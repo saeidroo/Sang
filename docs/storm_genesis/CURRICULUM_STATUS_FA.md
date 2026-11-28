@@ -42,7 +42,7 @@
 | ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ اعتبارسنجی spread/depth نیازمند اصلاح |
 | ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ اعتبارسنجی مستقیم timestamp نیازمند تقویت |
 | ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ ATR ساده است نه Wilder و اعتبارسنجی interval/duplicate نیازمند تکمیل |
-| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
+| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ خوشه‌بندی greedy و شروط sweep محدود به آخرین کندل است |
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
