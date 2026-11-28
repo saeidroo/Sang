@@ -69,10 +69,14 @@ def _parse_levels(rows: Any, reverse: bool) -> tuple[list[tuple[float, float]], 
             rejected += 1
             continue
         price, size = _finite(row[0]), _finite(row[1])
-        if price is None or size is None or price <= 0 or size <= 0:
+        if price is None or size is None or price <= 0 or size <= 0 or not math.isfinite(price * size):
             rejected += 1
             continue
-        parsed[price] = parsed.get(price, 0.0) + size
+        combined_size = parsed.get(price, 0.0) + size
+        if not math.isfinite(combined_size) or not math.isfinite(price * combined_size):
+            rejected += 1
+            continue
+        parsed[price] = combined_size
     return sorted(parsed.items(), key=lambda item: item[0], reverse=reverse), rejected
 
 
@@ -144,25 +148,40 @@ def analyze_market_structure(
     if book_status == "available":
         best_bid, bid_size = bids[0]
         best_ask, ask_size = asks[0]
-        mid = (best_bid + best_ask) / 2.0
+        mid = best_bid / 2.0 + best_ask / 2.0
         spread = (best_ask - best_bid) / mid * 10_000.0
         top_bids, top_asks = bids[:depth_levels], asks[:depth_levels]
-        bid_quote = sum(price * size for price, size in top_bids)
-        ask_quote = sum(price * size for price, size in top_asks)
-        total_depth = bid_quote + ask_quote
-        microprice = ((best_ask * bid_size) + (best_bid * ask_size)) / (bid_size + ask_size)
+        try:
+            bid_quote_raw = math.fsum(price * size for price, size in top_bids)
+            ask_quote_raw = math.fsum(price * size for price, size in top_asks)
+        except (OverflowError, ValueError):
+            bid_quote_raw = ask_quote_raw = None
+        bid_quote = bid_quote_raw if bid_quote_raw is not None and math.isfinite(bid_quote_raw) else None
+        ask_quote = ask_quote_raw if ask_quote_raw is not None and math.isfinite(ask_quote_raw) else None
+        size_scale = max(bid_size, ask_size)
+        bid_weight, ask_weight = bid_size / size_scale, ask_size / size_scale
+        weight_total = bid_weight + ask_weight
+        microprice = best_ask * (bid_weight / weight_total) + best_bid * (ask_weight / weight_total)
+        depth_imbalance = None
+        if bid_quote is not None and ask_quote is not None:
+            depth_scale = max(bid_quote, ask_quote)
+            if depth_scale > 0:
+                bid_scaled, ask_scaled = bid_quote / depth_scale, ask_quote / depth_scale
+                depth_imbalance = (bid_scaled - ask_scaled) / (bid_scaled + ask_scaled)
         book_out.update({
             "best_bid": best_bid, "best_ask": best_ask, "mid_price": mid,
             "spread_bps": round(spread, 6), "microprice": round(microprice, 12),
             "microprice_edge_bps": round((microprice / mid - 1.0) * 10_000.0, 6),
-            "bid_depth_quote": round(bid_quote, 8), "ask_depth_quote": round(ask_quote, 8),
-            "depth_imbalance": round((bid_quote - ask_quote) / total_depth, 8) if total_depth else None,
+            "bid_depth_quote": round(bid_quote, 8) if bid_quote is not None else None,
+            "ask_depth_quote": round(ask_quote, 8) if ask_quote is not None else None,
+            "depth_imbalance": round(depth_imbalance, 8) if depth_imbalance is not None else None,
+            "depth_status": "available" if bid_quote is not None and ask_quote is not None else "numeric_overflow",
             "depth_levels_used": min(len(top_bids), len(top_asks)),
             "bid_levels_available": len(bids), "ask_levels_available": len(asks),
-            "single_side_depth": bool(bid_quote <= 0 or ask_quote <= 0),
+            "single_side_depth": bool(bid_quote is None or ask_quote is None or bid_quote <= 0 or ask_quote <= 0),
         })
 
-    parsed_trades, ignored = [], {"invalid": 0, "stale": 0, "future": 0}
+    parsed_trades, ignored = [], {"invalid": 0, "stale": 0, "future": 0, "numeric_overflow": 0}
     for row in trades if isinstance(trades, list) else []:
         if not isinstance(row, dict):
             ignored["invalid"] += 1
@@ -180,18 +199,35 @@ def analyze_market_structure(
         if age > max_trade_age_ms:
             ignored["stale"] += 1
             continue
-        parsed_trades.append((side, price * size, stamp))
+        notional = price * size
+        if not math.isfinite(notional):
+            ignored["numeric_overflow"] += 1
+            continue
+        parsed_trades.append((side, notional, stamp))
 
-    buy_quote = sum(value for side, value, _ in parsed_trades if side == "buy")
-    sell_quote = sum(value for side, value, _ in parsed_trades if side == "sell")
-    total_traded = buy_quote + sell_quote
+    try:
+        buy_quote_raw = math.fsum(value for side, value, _ in parsed_trades if side == "buy")
+        sell_quote_raw = math.fsum(value for side, value, _ in parsed_trades if side == "sell")
+        total_traded_raw = math.fsum((buy_quote_raw, sell_quote_raw))
+    except (OverflowError, ValueError):
+        buy_quote_raw = sell_quote_raw = total_traded_raw = None
+    trade_totals_valid = all(x is not None and math.isfinite(x)
+                             for x in (buy_quote_raw, sell_quote_raw, total_traded_raw))
+    buy_quote = buy_quote_raw if trade_totals_valid else None
+    sell_quote = sell_quote_raw if trade_totals_valid else None
+    total_traded = total_traded_raw if trade_totals_valid else None
+    if not trade_totals_valid and parsed_trades:
+        ignored["numeric_overflow"] += 1
     trade_flow = {
-        "status": "available" if parsed_trades else "insufficient_data",
+        "status": ("numeric_overflow" if parsed_trades and not trade_totals_valid else
+                   ("available" if parsed_trades else "insufficient_data")),
         "valid_trade_count": len(parsed_trades),
-        "buy_quote_notional": round(buy_quote, 8), "sell_quote_notional": round(sell_quote, 8),
-        "total_quote_notional": round(total_traded, 8),
-        "taker_imbalance": round((buy_quote - sell_quote) / total_traded, 8) if total_traded else None,
-        "buy_share": round(buy_quote / total_traded, 8) if total_traded else None,
+        "buy_quote_notional": round(buy_quote, 8) if buy_quote is not None else None,
+        "sell_quote_notional": round(sell_quote, 8) if sell_quote is not None else None,
+        "total_quote_notional": round(total_traded, 8) if total_traded is not None else None,
+        "taker_imbalance": round((buy_quote - sell_quote) / total_traded, 8)
+            if trade_totals_valid and total_traded else None,
+        "buy_share": round(buy_quote / total_traded, 8) if trade_totals_valid and total_traded else None,
         "first_trade_timestamp_ms": min((x[2] for x in parsed_trades), default=None),
         "last_trade_timestamp_ms": max((x[2] for x in parsed_trades), default=None),
         "ignored": ignored, "max_age_ms": max_trade_age_ms,
