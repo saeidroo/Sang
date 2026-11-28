@@ -44,7 +44,7 @@
 | ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ ATR ساده است نه Wilder و اعتبارسنجی interval/duplicate نیازمند تکمیل |
 | ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ خوشه‌بندی greedy و شروط sweep محدود به آخرین کندل است |
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ معاملات ورودی age filter مستقل ندارند؛ فقط best level دفتر بررسی می‌شود؛ OFI کامل پیاده نیست |
-| ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
+| ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | مستند درس ثبت شد؛ کد و ۳ تست موجود؛ اجرای تست نیازمند تأیید؛ تغییرات OI محاسبه نمی‌شود؛ قرارداد/واحد و liquidation side به‌طور کامل اعتبارسنجی نمی‌شوند |
 | ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۱۱–۶۴ | هنوز از روی سورس کامل و قابل اجرا ممیزی نشده | در مسیرهای مورد انتظار در شاخهٔ main یافت نشد | موضوع و کد نباید حدس زده شود |
 
