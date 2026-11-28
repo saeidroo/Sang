@@ -1,4 +1,4 @@
-# آرشیو آموزش Storm Genesis — تا پایان درس ۳۸
+# آرشیو آموزش Storm Genesis — به‌روزرسانی تا پایان درس ۵۱
 
 > **هدف:** حفظ پیوستگی آموزش و تصمیم‌های پروژه در گفتگوهای بعدی.  
 > **وضعیت:** سند آموزشی/طراحی مفهومی؛ درج نام یک مغز یا ماژول به معنی پیاده‌سازی یا آموزش واقعی آن نیست.  
@@ -322,3 +322,191 @@
 > از آرشیو Storm Genesis ادامه بده؛ درس ۳۹ را شروع کن. نسخه V23.0.334 ثابت، Shadow-only و بدون تغییر ۱۳ ویژگی پایه.
 
 درس ۳۹ باید از همین نقطه شروع شود و درس‌های قبلی از ابتدا تکرار نشوند. هر درس جدید باید هدف، معماری، داده لازم، محدودیت‌ها، ماژول‌ها، آزمون تاریخی و وضعیت واقعی پیاده‌سازی را جدا کند.
+
+
+---
+
+# الحاقیه به‌روزرسانی ۲۸ نوامبر ۲۰۲۶ — درس‌های ۳۹ تا ۵۱
+
+> این الحاقیه، وضعیت قدیمی سند را تکمیل می‌کند. درس‌های ۳۹ تا ۵۱ در گفتگو به‌صورت آموزش و طراحی مفهومی ارائه شده‌اند؛ ثبت آن‌ها به معنی پیاده‌سازی، آموزش واقعی مدل یا تست نرم‌افزاری نیست.
+
+## ۱۲) درس‌های ۳۹ تا ۵۱ — فهرست آموزش‌های تکمیل‌شده
+
+### درس ۳۹ — MULTI_SECTOR_CYCLE_INTELLIGENCE
+- چرخه‌های مستقل بخش‌های بازار و عضویت تاریخی هر بخش؛ DeFi، L1/L2، Gaming/NFT، Meme، زیرساخت و اکوسیستم صرافی‌ها.
+- سنجش sector breadth، قدرت نسبی، رهبری زودهنگام و چرخش بین‌بخشی.
+- رشد ارزش بازار، حجم معاملات و جریان واقعی سرمایه باید جدا باشند.
+- عضویت بخش‌ها باید point-in-time باشد؛ پروژه‌های حذف‌شده حفظ شوند.
+
+### درس ۴۰ — CROSS_SECTOR_CAPITAL_ROTATION_PREDICTOR
+- تفکیک چرخش قیمت، نقدشوندگی، سرمایه، اطلاعات و فعالیت سفته‌بازانه.
+- شبکه انتقال بین‌بخشی و روابط lead-lag؛ کنترل عوامل مشترک.
+- پیش‌بینی مقصد احتمالی جریان با افق‌های مستقل؛ همبستگی علت را ثابت نمی‌کند.
+- آزمون خارج از نمونه و ablation برای اثبات ارزش افزوده.
+
+### درس ۴۱ — FUTURE_MARKET_LEADER_DISCOVERY_BRAIN
+- کشف رهبران آینده قبل از رشد عمومی بازار.
+- قدرت نسبی، مقاومت در افت، breadth، نقدشوندگی، پایداری رهبری و مرحله چرخه عمر.
+- تفکیک leader در سطح بازار، بخش، نقدینگی و اطلاعات.
+- رتبه‌بندی چندافقی، کنترل multiple testing/FDR و آزمون با universe تاریخی.
+
+### درس ۴۲ — ASSET_LIFECYCLE_INTELLIGENCE_BRAIN
+- چرخه عمر: birth، growth، maturity، leadership، decline، recovery و failure.
+- سن پروژه، سن توکن، سن بازار و تاریخچه قابل‌معامله مفاهیم جدا هستند.
+- مهاجرت توکن، rebrand، fork، تغییر قرارداد و شناسه دارایی باید lineage داشته باشند.
+- delisting به معنی شکست قطعی نیست؛ دارایی‌های شکست‌خورده و حذف‌شده در داده باقی بمانند.
+- survival analysis، censoring و outcomeهای نامعلوم لازم‌اند.
+
+### درس ۴۳ — MARKET_MANIPULATION_AND_DECEPTION_INTELLIGENCE_BRAIN
+- بررسی Wash Trading، Spoofing، Layering، Pump-and-Dump، دستکاری دفتر سفارش، دستکاری بین‌صرافی، ramping و liquidity illusion.
+- خروجی‌ها: NORMAL، ANOMALY_DETECTED، SUSPICIOUS_PATTERN، HIGH_CONFIDENCE_MANIPULATION_INDICATOR، INSUFFICIENT_DATA.
+- OHLCV به‌تنهایی spoofing، layering یا wash trading را اثبات نمی‌کند.
+- شواهد مستقل، معاملات، order book، زمان‌بندی، venue و false-positive controls لازم‌اند.
+- خروجی مدل ادعای اثبات قانونی نیست.
+
+### درس ۴۴ — SYSTEMIC_MARKET_COLLAPSE_AND_EARLY_WARNING_BRAIN
+- تفکیک market stress، systemic crisis، liquidity crisis، solvency crisis، contagion و common shock.
+- گراف وابستگی دارایی، صرافی، وام‌دهنده، وثیقه، استیبل‌کوین، متولی، بازارساز و بانک.
+- انتقال شوک از افت وثیقه به margin call، forced selling، withdrawal از نقدشوندگی و تشدید افت.
+- شاخص‌ها: funding، OI، liquidation، exchange flows، withdrawal queue، depeg، depth، spread، utilization و counterparty exposure.
+- OHLCV نمی‌تواند leverage یا ترازنامه طرف مقابل را دقیق آشکار کند.
+- خروجی‌ها: NORMAL، ELEVATED_STRESS، SYSTEMIC_STRESS_CANDIDATE، CONTAGION_DETECTED، CRISIS_CONFIRMED، RECOVERY، UNKNOWN.
+- آزمون تاریخی ۲۰۲۰، ۲۰۲۱، ۲۰۲۲، ۲۰۲۳ و ۲۰۲۵ به‌همراه دوره‌های بدون بحران.
+
+### درس ۴۵ — GLOBAL_MACRO_LIQUIDITY_AND_MONETARY_POLICY_TRANSMISSION_BRAIN
+- تفکیک policy rate، real yields، balance sheet، liquidity proxies، financial conditions و risk appetite.
+- کانال‌های انتقال: نرخ تنزیل، دلار و نقدینگی، بازتوازن پرتفوی، هزینه تأمین مالی و جریان استیبل‌کوین.
+- منابع عمومی بالقوه: Fed/FRED، Treasury، BLS، ECB، BIS، IMF و World Bank.
+- زمان انتشار و available_time حیاتی است؛ داده‌های بازنگری‌شده نباید به گذشته نشت کنند.
+- ارزش افزوده Macro باید در برابر Crypto-only و در آزمون walk-forward سنجیده شود.
+
+### درس ۴۶ — GLOBAL_GEOPOLITICAL_RISK_AND_SUPPLY_CHAIN_TRANSMISSION_BRAIN
+- تحلیل جنگ، تحریم، انرژی، تجارت، زنجیره تأمین تراشه/ASIC، اینترنت و زیرساخت؛ نه پیش‌بینی جنگ.
+- پنج کانال: انرژی و استخراج، تراشه و ASIC، تحریم و محدودیت مالی، اینترنت و زیرساخت دیجیتال، اشتهای ریسک و جریان سرمایه.
+- تفکیک threat، act، escalation و de-escalation؛ خبر منتشرشده لزوماً اطلاعات تازه برای بازار نیست.
+- Event registry با وضعیت UNVERIFIED، REPORTED، CORROBORATED، OFFICIALLY_CONFIRMED، DISPUTED و RETRACTED.
+- منابع حقوقی تحریم: OFAC، UN، EU و FATF؛ تطبیق هویت دقیق، بدون حدس.
+- مسیرهای حمل‌ونقل و chokepointها باید با میزان مواجهه واقعی مرتبط شوند.
+- شواهد hashrate به‌تنهایی علت ژئوپلیتیکی را ثابت نمی‌کند.
+- آزمون incremental value: Crypto-only در برابر Crypto+Macro و Crypto+Macro+Geopolitical.
+
+### درس ۴۷ — MULTI_BRAIN_CONFLICT_RESOLUTION_AND_EVIDENCE_FUSION_ENGINE
+- حل شش نوع تعارض: جهت، افق، رژیم، کیفیت داده، قابلیت اعتماد و علیت.
+- EVIDENCE_REGISTRY و EVIDENCE_DEPENDENCY_GRAPH برای provenance، زمان‌های مستقل، parent evidence و حذف دوباره‌شماری.
+- BRAIN_DOMAIN_COMPETENCY_ENGINE: هر مغز فقط در حوزه تخصصی و شرایط اعتبارسنجی‌شده خود معتبر باشد.
+- روش‌های قابل‌آزمایش: simple average، linear/log opinion pool، Bayesian Model Averaging، stacking، regime-conditional و dynamic model averaging.
+- Meta learner فقط از out-of-fold predictions استفاده کند.
+- GLOBAL_ABSTENTION_AND_UNCERTAINTY_ENGINE برای UNKNOWN، NO_CLEAR_SIGNAL، INSUFFICIENT_DATA و OUT_OF_DOMAIN.
+- توضیح نهایی باید شواهد موافق/مخالف، وابستگی‌ها، داده مفقود و شروط تغییر نتیجه را نشان دهد.
+- مقایسه base brain، simple ensemble و dependency-aware ensemble با walk-forward، purge و embargo.
+
+### درس ۴۸ — MARKET_OPPORTUNITY_DISCOVERY_AND_PRIORITY_ENGINE
+- تفکیک کشف فرصت، پیش‌بینی، رتبه‌بندی و قابلیت اجرای واقعی.
+- نامزدها از PRE_MOVE، BREAKOUT، TREND_CONTINUATION، RECOVERY، RELATIVE_STRENGTH، SECTOR_ROTATION، EVENT_DRIVEN، LIQUIDITY_DISLOCATION و MEAN_REVERSION.
+- بردار شواهد مستقل به‌جای امتیاز و وزن‌های دلخواه؛ hard constraints، Pareto frontier و ranking models به‌عنوان روش‌های قابل‌آزمایش.
+- افق‌های ۱۵m، ۱h، ۴h، ۱d، ۷d، ۳۰d و ۹۰d جداگانه ارزیابی شوند.
+- GROSS_OUTCOME از EXECUTABLE_NET_OUTCOME پس از fee، spread، slippage، funding و محدودیت فروش استقراضی جدا باشد.
+- معیارها: Precision@K، Recall@K، NDCG@K، MAP، net expectancy، drawdown، turnover، capacity، coverage، calibration، lead time و FDR.
+- universe باید point-in-time و شامل delistedها باشد؛ multiple testing و winner's curse کنترل شوند.
+
+### درس ۴۹ — OPPORTUNITY_LIFECYCLE_AND_MONITORING_ENGINE
+- چرخه وضعیت: DISCOVERED، ACTIVE، STRENGTHENING، WEAKENING، PAUSED، INVALIDATED، EXPIRED، CANCELLED و RECOVERY_REVIEW.
+- تقویت فرصت با صعودی بودن یکسان نیست؛ فرصت نزولی نیز می‌تواند تقویت شود.
+- انقضا، ابطال و توقف ناشی از نبود داده سه مفهوم جدا هستند.
+- پایش زمان‌بندی‌شده و event-driven؛ پایش تغییر رژیم، drift، کیفیت داده و سلامت مدل.
+- Deduplication بر اساس asset، venue، pair، opportunity type، horizon، زمان و dependency lineage.
+- تاریخچه رویداد append-only و قابل بازسازی باشد؛ هیچ رویداد قبلی بازنویسی نشود.
+- معیارها: detection delay، false/missed invalidation، duplicate alert rate، monitoring latency و coverage.
+
+### درس ۵۰ — RISK_ADJUSTED_OPPORTUNITY_PORTFOLIO_ENGINE
+- تشخیص فرصت مستقل در برابر فرصت‌های ظاهراً مستقل با عامل مشترک.
+- شبکه‌های وابستگی عادی، downside و crisis جداگانه.
+- سنجش volatility، drawdown، VaR، Expected Shortfall/CVaR، tail dependence و concentration.
+- روش‌های آزمایشی: Equal Weight، Minimum Variance، Risk Parity، Minimum CVaR، Minimum Correlation، Robust Optimization و Cluster-Based Selection.
+- محاسبه risk contribution، cluster/sector/venue concentration و ظرفیت اجرا.
+- سناریوهای BTC crash، stablecoin depeg، exchange failure، liquidity collapse، derivatives cascade، geopolitical shock و combined crisis.
+- ساخت Shadow Portfolio؛ وزن فرضی هرگز سفارش واقعی نیست.
+
+### درس ۵۱ — PORTFOLIO_RISK_GOVERNANCE_AND_CAPITAL_PRESERVATION_BRAIN
+- جداسازی Risk Prediction، Monitoring، Governance و Capital Preservation.
+- سلسله‌مراتب اختیار: مغزهای پیش‌بینی پیشنهاد می‌دهند؛ حاکمیت ریسک می‌تواند محدود کند و هیچ مغز فرصت‌یاب نمی‌تواند محدودیت را لغو کند.
+- محدودیت‌های کل ریسک، تمرکز دارایی/خوشه/بخش/صرافی، نقدشوندگی و drawdown.
+- محاسبه peak-to-trough drawdown و تفکیک افت درون‌روزی، افت از قله و زیان نسبت به سرمایه اولیه.
+- وضعیت‌ها: NORMAL، GUARDED، RESTRICTED، HALTED و RECOVERY_REVIEW.
+- GLOBAL_RISK_KILL_SWITCH، hysteresis و confirmation window برای توقف و بازگشت پایدار.
+- جداسازی market liquidity risk از counterparty/venue/custody/settlement risk.
+- آزمون بحران ترکیبی و ثبت نسخه سیاست‌ها و audit log.
+- HALTED در نسخه فعلی فقط ارزیابی پرتفوی سایه را متوقف می‌کند؛ سفارش واقعی وجود ندارد.
+
+## ۱۳) جمع‌بندی تاریخی آموزش بازار
+- مرور مفهومی تاریخ بازار از ۲۰۱۵ تا ۲۰۲۵ در آرشیو قبلی ثبت شده است.
+- دوره‌ها و رخدادهای مهم: رشد و شکست پروژه‌ها، halvingها، ICO، DeFi، NFT، COVID crash، بحران‌های ۲۰۲۲، ETFها، استیبل‌کوین‌ها، سیاست پولی، شوک اهرمی اکتبر ۲۰۲۵ و تغییرات سیاست‌گذاری.
+- جزئیات سال‌به‌سال در بخش ۴ این سند باقی است.
+- این مرور آموزشی به‌تنهایی دیتاست point-in-time یا آموزش واقعی مدل محسوب نمی‌شود.
+
+## ۱۴) چه چیزهایی هنوز آموزش داده نشده‌اند؟
+### درس بعدی
+- درس ۵۲ — MARKET_REGIME_ADAPTIVE_RISK_ENGINE: تنظیم سیاست ریسک متناسب با رژیم بازار، بدون تغییرات شتاب‌زده ناشی از نویز.
+
+### موضوعات آموزشی پیشنهادی بعدی
+این موارد هنوز درس تکمیل‌شده محسوب نمی‌شوند و باید به‌ترتیب طراحی شوند:
+1. Portfolio Monitoring، Attribution و Performance Decomposition.
+2. Execution Simulation و Realistic Market Impact (فقط شبیه‌سازی، بدون سفارش واقعی).
+3. Data Acquisition، Point-in-Time Data Governance و Historical Universe Reconstruction.
+4. Cross-Exchange Identity، Venue Mapping و Asset Lineage.
+5. News/Event Data Integrity و point-in-time event backtesting.
+6. On-chain، derivatives، order-book و ETF flow evidence با provenance و محدودیت دسترسی.
+7. End-to-End Walk-Forward Validation، purging، embargo، FDR و model selection.
+8. Model Registry، artifact versioning، reproducibility و rollback.
+9. Shadow Deployment، monitoring، alert audit و failure recovery.
+10. Final Radar Integration Gate؛ فقط بعد از تکمیل آموزش، داده، سازگاری، تست و پذیرش.
+
+## ۱۵) کارهای اجرایی باقی‌مانده — جدا از آموزش مفهومی
+
+### داده
+- تهیه تاریخچه قابل‌استفاده از ۲۰۱۵ به بعد و بازسازی Top100 هر تاریخ.
+- پوشش دارایی‌های delisted، شکست‌خورده، مهاجرت‌یافته و forkها با lineage صحیح.
+- توسعه provenance برای source، venue، market_type، quote و exchange.
+- دریافت داده‌های مکمل بازار، جریان سرمایه، مشتقات، order book، on-chain و macro؛ موارد فاقد داده UNKNOWN بمانند.
+- کنترل مجوز و شرایط استفاده از داده‌ها؛ مسیر رایگان/عمومی اولویت دارد و CMC پولی در دسترس نیست.
+
+### مهندسی و مدل
+- بررسی اعمال واقعی عضویت تاریخی Top100 در loader؛ در وضعیت قبلی snapshot ذخیره می‌شد اما load_examples عضویت تاریخی را اعمال نمی‌کرد.
+- رفع محدودیت loader انتخاب یک stream و فیلتر quote=USD و market_type=spot با حفظ تفکیک provenance.
+- تکمیل point-in-time feature/label pipeline و timestampهای available_time.
+- حفظ مدل پایه ۱۳ ویژگی؛ مدل‌های Extended مستقل بمانند.
+- آموزش و اعتبارسنجی هر مدل با walk-forward، purge، embargo، calibration، OOD، ablation و گزارش شکست‌ها.
+- ثبت تمام آزمایش‌ها و artifactها با نسخه داده، کد، مدل و تنظیمات.
+
+### یکپارچه‌سازی و تحویل
+- اتصال آزمایشی مغزها در محیط Shadow-only.
+- آزمون تعارض شواهد، توقف حفاظتی، بازیابی و قابلیت بازسازی تصمیم.
+- آزمون عملکرد و پایداری؛ هیچ اتصال به Radar پیش از عبور از gateهای پذیرش.
+- هدف ۳۵٪ Radar فقط یک هدف آتی است، نه وضعیت فعلی.
+- هیچ سفارش واقعی و هیچ تغییر نسخه از V23.0.334 مجاز نیست.
+
+## ۱۶) وضعیت واقعی و مرزبندی ادعاها تا این نقطه
+
+| موضوع | وضعیت |
+|---|---|
+| مرور تاریخی ۲۰۱۵–۲۰۲۵ | آموزش/یادداشت مفهومی |
+| درس‌های ۲۱ تا ۵۱ | آموزش مفهومی و طراحی معماری |
+| درس‌های ۱ تا ۲۰ | در این آرشیو جزئیات مستقل و قابل‌تأیید ندارند؛ باید از تاریخچه قبلی بازیابی شوند |
+| پیاده‌سازی تمام مغزهای ۲۱ تا ۵۱ | انجام نشده/تأیید نشده |
+| آموزش واقعی همه مدل‌های جدید | انجام نشده/تأیید نشده |
+| تست یکپارچه درس‌های ۳۹ تا ۵۱ | انجام نشده |
+| دیتابیس تاریخی Top100 از ۲۰۱۵ | موجود و کامل نیست |
+| پوشش کامل delistedها | موجود و کامل نیست |
+| ۱۳ ویژگی مدل پایه | باید بدون تغییر بمانند |
+| مدل‌های Extended | مستقل از مدل پایه |
+| نسخه نرم‌افزار | V23.0.334 ثابت |
+| وضعیت اجرا | SHADOW_ONLY |
+| سفارش واقعی | ممنوع |
+| اتصال وزن ۳۵٪ Radar | تا تکمیل اعتبارسنجی و پذیرش ممنوع |
+
+## ۱۷) دستور ادامه
+- نقطه ادامه آموزش: درس ۵۲ — MARKET_REGIME_ADAPTIVE_RISK_ENGINE.
+- درس‌های ۳۹ تا ۵۱ را از ابتدا تکرار نکن.
+- هر درس جدید باید با پژوهش به‌روز، منابع معتبر، معماری، داده لازم، محدودیت‌ها، آزمون‌ها و وضعیت واقعی ارائه شود.
+- هر بار که درس تکمیل شد، همین آرشیو GitHub با الحاقیه نسخه‌دار به‌روزرسانی شود.
+- نسخه V23.0.334، مدل پایه ۱۳ ویژگی، SHADOW_ONLY و ممنوعیت اتصال زودهنگام Radar ثابت بمانند.
