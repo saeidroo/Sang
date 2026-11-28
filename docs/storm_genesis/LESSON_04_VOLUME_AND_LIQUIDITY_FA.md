@@ -187,3 +187,16 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 - [x] مجموعهٔ ۳ فایل تست Genesis در Python 3.11 اجرا شد: 55 passed در 0.14s (run `46196018228`).
 - [ ] سایر تست‌های مرزی فهرست‌شده هنوز نوشته/اجرا نشده‌اند.
 - [ ] evidence adapter مشترک Genesis پس از ممیزی درس‌های پایه تثبیت شود.
+
+
+## نتیجهٔ ممیزی اجرایی تکمیلی درس ۴
+
+سه ورودی مرزی اصلاح شد:
+
+1. baseline_window باید integer و حداقل ۲ باشد؛ ورودی اعشاری یا boolean با invalid_request رد می‌شود.
+2. quote_volume منفی به‌عنوان شاهد نامعتبر به None تبدیل می‌شود؛ مقدار منفی دیگر در latest quote volume یا نسبت حجم مظنه وارد نمی‌شود. ردیف همچنان می‌تواند برای base volume معتبر بماند.
+3. کنترل منفی بودن spread و depth که در اصلاح قبلی اضافه شده بود، حفظ شد.
+
+تست‌های رگرسیون جدید: test_volume_quality_rejects_non_integer_baseline_window_without_crashing و test_volume_quality_does_not_use_negative_quote_volume.
+
+آخرین اجرای یکپارچهٔ GitHub Actions با Python 3.11.18: **61 passed** در 0.13 ثانیه، run 46196433713. provenance، هم‌زمانی snapshot و واحدهای volume هنوز باید در لایهٔ بالادست تضمین شوند.
