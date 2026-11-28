@@ -258,3 +258,33 @@ def test_swing_detection_rejects_close_time_not_after_open_time():
     out = detect_swings(bars, left_bars=1, right_bars=1)
     assert out["status"] == "invalid_data"
     assert out["lookahead_safe"] is False
+
+
+def test_normalizer_rejects_zero_duration_candles():
+    row = make_bars(1)[0]
+    row["close_time_ms"] = row["open_time_ms"]
+    out = normalized([row])
+    assert out["bars"] == []
+    assert out["quality"]["rejected"]["malformed"] == 1
+
+
+def test_return_risk_rejects_non_integer_minimum_sample_size():
+    out = analyze_return_risk([100, 101, 102], min_returns=2.5)
+    assert out["status"] == "invalid_request"
+    assert out["score"] is None
+
+
+def test_volume_quality_rejects_non_integer_baseline_window_without_crashing():
+    rows = [{"close": 100, "volume": 10}, {"close": 101, "volume": 12}]
+    out = analyze_volume_quality(rows, baseline_window=2.5)
+    assert out["status"] == "invalid_request"
+
+
+def test_volume_quality_does_not_use_negative_quote_volume():
+    rows = [
+        {"close": 100, "volume": 10, "quote_volume": 1000},
+        {"close": 101, "volume": 12, "quote_volume": -1212},
+    ]
+    out = analyze_volume_quality(rows, baseline_window=2)
+    assert out["latest_quote_volume"] is None
+    assert out["relative_quote_volume"] is None
