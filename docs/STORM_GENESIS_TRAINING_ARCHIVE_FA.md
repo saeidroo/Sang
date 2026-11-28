@@ -1038,3 +1038,88 @@ genesis_chain_blocks، genesis_chain_observations، genesis_chain_reorg_events،
 - مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
 - اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
 - درس بعدی: DERIVATIVES_MARKET_DATA_PROVENANCE_AND_FUNDING_OPEN_INTEREST_LIQUIDATIONS.
+
+
+## ۲۵) درس ۵۹ — DERIVATIVES_MARKET_DATA_PROVENANCE_AND_FUNDING_OPEN_INTEREST_LIQUIDATIONS
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ اتصال provider، جمع‌آوری تاریخچه کامل مشتقات، ساخت normalizer و آزمون تاریخی در پروژه انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+تعریف لایه مستقل داده مشتقات برای Funding، Open Interest، Mark/Index Price، Basis، Liquidations و ADL؛ حفظ venue و instrument identity و جلوگیری از تفسیر اشتباه OI به‌عنوان ورود سرمایه یا liquidation feed به‌عنوان پوشش کامل بازار. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل‌های Extended مستقل؛ سفارش واقعی ممنوع.
+
+### چهار خانواده داده
+- Funding: نرخ پرداخت دوره‌ای و پرداخت/دریافت بین طرف‌های قرارداد طبق قواعد venue.
+- Open Interest: تعداد یا ارزش قراردادهای باز و تسویه‌نشده؛ با حجم معاملات یکسان نیست.
+- Liquidation: سفارش/اجرای اجباری مشاهده‌شده طبق feed و قواعد venue؛ داده عمومی ممکن است ناقص باشد.
+- Basis: اختلاف قیمت قرارداد مشتقه با قیمت مرجع Spot/Index، با تعریف و timestamp مشخص.
+Long و Short در هر قرارداد باز دو سوی یک تعهدند؛ OI جهت خالص بازار را به‌تنهایی نشان نمی‌دهد.
+
+### Funding
+Funding مثبت معمولاً پرداخت Long به Short و Funding منفی معمولاً پرداخت Short به Long را نشان می‌دهد، اما قواعد قرارداد، فرمول، cap/floor، funding interval و special rates باید برای هر venue/instrument جداگانه نسخه‌بندی شوند. Funding بالا به‌تنهایی سیگنال reversal یا short نیست. Funding history باید fundingTime، rate، associated mark price، rateType، interval و مشخصات قرارداد را نگهداری کند. نرخ پیش‌بینی‌شده از نرخ نهایی پرداخت‌شده جدا باشد.
+
+### Open Interest
+Volume مجموع معاملات در بازه است؛ OI قراردادهای باز باقی‌مانده است. افزایش OI به‌تنهایی به معنی ورود پول نقد جدید، افزایش Longها یا افزایش جهت‌دار تقاضا نیست؛ هر قرارداد باز یک طرف Long و یک طرف Short دارد. OI بر حسب contract count، base quantity و notional value جدا نگهداری شود. واحد و multiplier قرارداد، quote/settlement asset و روش ارزش‌گذاری باید مشخص باشد.
+ماتریس Price × OI فقط فرضیه تولید می‌کند:
+- Price up + OI up: مشارکت/تعهدات باز بیشتر؛ جهت برنده معلوم نیست.
+- Price up + OI down: احتمال short covering یا بسته‌شدن موقعیت‌ها.
+- Price down + OI up: افزایش موقعیت‌های باز در افت؛ جهت پوزیشن‌ها نامعلوم.
+- Price down + OI down: احتمال کاهش اهرم یا بسته‌شدن Longها.
+Funding، Spot volume، basis، liquidation و market regime برای تفسیر لازم‌اند؛ هیچ حالت به‌تنهایی برچسب قطعی ندارد.
+
+### Liquidation و ADL
+Liquidation با قواعد maintenance margin و mark/reference price مرتبط است. Last Price به‌تنهایی معیار قطعی trigger نیست. ADL از liquidation عادی جدا باشد. feed حساب کاربر با public market stream یکسان نیست؛ یک public stream یا نمونه‌های انتخابی venue را به کل بازار تعمیم نده. liquidation quantity معادل زیان نهایی معامله‌گر نیست. رویدادهای مشاهده‌شده باید venue، instrument، side، order type، execution type، quantity، price، event time و source داشته باشند. نبود رویداد در feed اثبات نبود liquidation نیست.
+
+### Mark, Index و Last Price
+- last_price: آخرین معامله ثبت‌شده.
+- mark_price: قیمت مرجع محاسباتی برای risk/margin طبق قواعد venue.
+- index_price: شاخص حاصل از بازارهای مرجع.
+منبع index constituents، فرمول mark، basis، update interval و نسخه قواعد باید ثبت شوند. قیمت‌ها جایگزین یکدیگر نیستند.
+
+### هویت ابزار و واحدها
+هر مشاهده به venue_id و instrument_id متصل باشد و market_type، contract_type، settlement_asset، quote، linear_or_inverse، multiplier، expiry، quanto/contract specifications و version زمان‌مند داشته باشد. قراردادهای USD-M و COIN-M، perpetual و dated futures، linear و inverse کورکورانه ادغام نشوند. OI contracts و OI notional جدا بمانند و تبدیل inverse با multiplier و مشخصات قرارداد انجام شود.
+
+### Timestamp و provenance
+برای هر observation، event_time، exchange_time، published_at، ingested_at و available_at ثبت شود. فقط available_at <= decision_time در replay مجاز است. REST snapshot و WebSocket event جدا باشند؛ sequence/update IDs، reconnect gaps، duplicate events، late arrivals و provider revisions audit شوند. منبع، endpoint/stream، payload hash، schema version، retrieval status و transformation version نگهداری شود.
+
+### محدودیت منابع و پوشش
+- Binance USDⓈ-M REST documentation: funding rate history شامل fundingTime، fundingRate و markPrice مرتبط است و با startTime/endTime و pagination قابل دریافت است. https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
+- Binance USDⓈ-M Open Interest documentation: current OI و historical OI endpoints جدا هستند؛ مستندات endpoint تاریخی محدودیت پنجره داده را به آخرین یک ماه اعلام می‌کند و بازه‌های بدون معامله ممکن است رکورد نداشته باشند. https://developers.binance.info/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
+- Binance WebSocket Market Streams: اتصال ۲۴ ساعته، ping/pong و محدودیت تعداد پیام/stream دارد؛ قطع اتصال و recovery باید مدیریت شود. https://developers.binance.com/en/docs/products/derivatives-trading-coin-futures/websocket-market-streams/Connect
+- Binance user data streams: eventهای account/order شامل execution type و وضعیت‌های مرتبط با liquidation/ADL هستند؛ این داده خصوصی حساب است و معادل پوشش عمومی بازار نیست. https://developers.binance.com/en/docs/products/derivatives-trading-coin-futures/user-data-streams
+- CME Group Open Interest explainer و CFTC explanatory notes: OI قراردادهای باز و offset نشده است و با volume تفاوت دارد. https://www.cmegroup.com/education/courses/introduction-to-futures/open-interest ; https://www.cftc.gov/MarketReports/CommitmentsofTraders/ExplanatoryNotes/index.htm
+Historical OI، liquidation archives و long/short account ratios ممکن است محدود به پنجره کوتاه، provider، venue یا پلن باشند. در این درس داده‌ای دانلود یا به پروژه متصل نشده است.
+
+### معماری پیشنهادی
+Raw derivatives archive → instrument/venue resolver → funding store → OI store → mark/index/basis store → liquidation/ADL event store → point-in-time normalizer → independent evidence registry. این معماری پیشنهادی است؛ وجود آن در V23.0.334 تأیید نشده است.
+
+### آزمون‌های پذیرش
+1. Funding paid و predicted funding جدا باشند.
+2. تغییر funding interval، cap/floor و special rate ثبت شود.
+3. OI contracts از OI notional جدا باشد.
+4. linear و inverse فقط با تبدیل مستند مقایسه شوند.
+5. OI هر venue قابل ردیابی و جداگانه گزارش شود.
+6. OI increase به ورود سرمایه یا جهت Long تعبیر نشود.
+7. liquidation feed ناقص به کل بازار تعمیم داده نشود.
+8. liquidation از ADL و forced order از trade عادی جدا باشد.
+9. mark price از last و index price جدا باشد.
+10. event time و available_at در replay کنترل شوند.
+11. WebSocket disconnect/reconnect و sequence gaps آشکار شوند.
+12. missing observations به صفر تبدیل نشوند.
+معیارهای مستقل: funding coverage/lag/revision، OI coverage by venue and contract, OI unit consistency، basis error، liquidation feed coverage، reconnect gap duration، timestamp validity و replay leakage. امتیاز ترکیبی دلخواه ساخته نشود.
+
+### خروجی پیشنهادی
+FUNDING_EXTREME، FUNDING_REGIME_SHIFT، OI_EXPANSION، OI_CONTRACTION، PRICE_OI_DIVERGENCE، BASIS_DISLOCATION، OBSERVED_LIQUIDATION_CLUSTER، POSSIBLE_LEVERAGE_STRESS، DERIVATIVES_DATA_INCOMPLETE و UNKNOWN. این‌ها شواهد توصیفی‌اند، نه دستور معامله. coverage و uncertainty باید همراه خروجی باشند.
+
+### محدودیت فعلی پروژه
+اتصال مشتقات، آرشیو تاریخی OI/liquidations، cross-venue normalization و replay در پروژه انجام/تأیید نشده‌اند. دیتابیس ۱۹ نمادی موجود، پوشش کامل مشتقات بازار را ثابت نمی‌کند. هیچ کدی در این درس تغییر نکرده است.
+
+### وضعیت پس از درس ۵۹
+- آموزش مفهومی: تکمیل شد.
+- funding/OI/mark/index/basis pipeline: انجام/تأیید نشده.
+- liquidation و ADL archive: انجام/تأیید نشده.
+- cross-venue contract normalization: انجام/تأیید نشده.
+- point-in-time replay و leakage tests: انجام/تأیید نشده.
+- نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
+- اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
+- درس بعدی: ORDER_BOOK_AND_TRADE_MICROSTRUCTURE_DATA_PROVENANCE.
