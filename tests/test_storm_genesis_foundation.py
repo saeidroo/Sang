@@ -768,7 +768,7 @@ def test_return_risk_snaps_float_noise_when_tail_mass_is_exact_integer():
 
 
 def test_return_risk_rejects_missing_expected_interval():
-    out = analyze_return_risk([100, 101], expected_interval_ms=MINUTE, timestamps_ms=[NOW - MINUTE, NOW])
+    out = analyze_return_risk([100, 101], timestamps_ms=[NOW - MINUTE, NOW])
     assert out["status"] == "invalid_request"
     assert out["reason"] == "positive_expected_interval_required"
 
