@@ -1,3 +1,5 @@
+import math
+
 from backend.learning.storm_genesis_market_structure import analyze_market_structure
 
 NOW = 1_800_000_000_000
@@ -61,7 +63,7 @@ def test_invalid_stale_and_future_trades_are_counted_not_imputed():
         {"price":100,"size":1,"side":"unknown","timestamp_ms":NOW-100}]
     out=analyze_market_structure(INSTRUMENT,book(),trades,observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"]==0
-    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1}
+    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0}
     assert out["trade_flow"]["taker_imbalance"] is None
 
 
