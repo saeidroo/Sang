@@ -34,7 +34,7 @@
 بستهٔ اجرایی مستقل برای درس‌های ۱ تا ۵ در مسیرهای زیر ثبت شده است:
 - backend/learning/storm_genesis_market_structure.py — ریزساختار بازار (درس ۱)
 - backend/learning/storm_genesis_foundation.py — کندل، ریسک، حجم و ساختار روند (درس‌های ۲ تا ۵)
-- tests/test_storm_genesis_foundation.py — ۲۱ تست مستقل foundation
+- tests/test_storm_genesis_foundation.py — ۲۲ تست مستقل foundation
 
 اجرای موتور از ریشهٔ مخزن:
 python -m backend.learning.storm_genesis_foundation < request.json > result.json
