@@ -589,3 +589,12 @@ def test_foundation_pipeline_does_not_accept_unidentified_orderbook():
     })
     assert out["lesson_1_market_structure"]["orderbook"]["status"] == "instrument_identity_missing"
     assert out["lesson_1_market_structure"]["orderbook"]["observed"] is False
+
+
+
+def test_volume_quality_rejects_mixed_close_timestamp_availability():
+    rows = make_bars(3)
+    rows[1]["close_time_ms"] = None
+    out = analyze_volume_quality(rows)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "mixed_close_timestamp_availability"
