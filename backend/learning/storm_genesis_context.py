@@ -27,8 +27,13 @@ def _rows(value: Any) -> list[dict]:
     return [x for x in value if isinstance(x, dict)]
 
 
+def _ts(row: dict) -> int | None:
+    value = _num(row.get("timestamp_ms", row.get("close_time_ms")))
+    return int(value) if value is not None else None
+
+
 def _time_ok(row: dict, observed_at_ms: int) -> bool:
-    ts = _num(row.get("timestamp_ms", row.get("close_time_ms")))
+    ts = _ts(row)
     return ts is not None and ts <= observed_at_ms
 
 
@@ -45,7 +50,7 @@ def _ohlc(rows: Any, observed_at_ms: int) -> list[dict]:
         op, hi, lo, cl = (_positive(row, k) for k in ("open", "high", "low", "close"))
         if None in (op, hi, lo, cl) or hi < max(op, cl) or lo > min(op, cl) or hi < lo:
             continue
-        parsed.append({"timestamp_ms": int(_num(row.get("close_time_ms", row.get("timestamp_ms")))),
+        parsed.append({"timestamp_ms": _ts(row),
                        "open": op, "high": hi, "low": lo, "close": cl,
                        "volume": max(0.0, _num(row.get("volume")) or 0.0)})
     parsed.sort(key=lambda x: x["timestamp_ms"])
@@ -131,10 +136,13 @@ def build_support_resistance_zones(bars: Any, *, observed_at_ms: int,
     for kind in ("support", "resistance"):
         clusters: list[list[dict]] = []
         for pivot in sorted((p for p in pivots if p["kind"] == kind), key=lambda p: p["price"]):
-            target = next((c for c in clusters
-                           if abs(pivot["price"] - _mean([x["price"] for x in c])) /
-                           _mean([x["price"] for x in c]) <= tolerance_pct), None)
-            (target if target is not None else clusters.append([pivot]) or clusters[-1]).append(pivot) if target is not None else None
+            target = next((cluster for cluster in clusters
+                           if abs(pivot["price"] - _mean([x["price"] for x in cluster])) /
+                           _mean([x["price"] for x in cluster]) <= tolerance_pct), None)
+            if target is None:
+                clusters.append([pivot])
+            else:
+                target.append(pivot)
         for cluster in clusters:
             prices = [x["price"] for x in cluster]
             zones.append({"kind": kind, "lower": min(prices), "upper": max(prices),
@@ -164,7 +172,7 @@ def analyze_order_flow(trades: Any, orderbook: Any, *, observed_at_ms: int,
     for trade in _rows(trades):
         if not _time_ok(trade, observed_at_ms):
             continue
-        ts = int(_num(trade.get("timestamp_ms")))
+        ts = _ts(trade)
         price, qty = _positive(trade, "price"), _positive(trade, "quantity")
         side = str(trade.get("aggressor_side", "")).lower()
         if price is None or qty is None or side not in ("buy", "sell"):
@@ -175,7 +183,7 @@ def analyze_order_flow(trades: Any, orderbook: Any, *, observed_at_ms: int,
             sequence_ids.append(int(seq))
     book_out = {"status": "unavailable", "imbalance": None, "spread_bps": None}
     if isinstance(orderbook, dict) and _time_ok(orderbook, observed_at_ms):
-        ts = int(_num(orderbook.get("timestamp_ms")))
+        ts = _ts(orderbook)
         bids, asks = _rows(orderbook.get("bids")), _rows(orderbook.get("asks"))
         if observed_at_ms - ts <= max_age_ms and bids and asks:
             bp, bq = _positive({"v": bids[0].get("price")}, "v"), _positive({"v": bids[0].get("quantity")}, "v")
@@ -206,25 +214,25 @@ def analyze_derivatives_context(funding: Any, open_interest: Any, liquidations: 
         for row in _rows(value):
             if not _time_ok(row, observed_at_ms):
                 continue
-            ts = int(_num(row.get("timestamp_ms")))
+            ts = _ts(row)
             if observed_at_ms - ts > max_age_ms:
                 continue
             if all(_num(row.get(k)) is not None for k in required) and row.get("unit"):
                 candidates.append(row)
-        return max(candidates, key=lambda x: int(_num(x.get("timestamp_ms")))) if candidates else None
+        return max(candidates, key=lambda x: _ts(x)) if candidates else None
     f = latest(funding, ("rate",))
     oi = latest(open_interest, ("value",))
     liq = [x for x in _rows(liquidations) if _time_ok(x, observed_at_ms)
-           and observed_at_ms-int(_num(x.get("timestamp_ms"))) <= max_age_ms
+           and observed_at_ms-_ts(x) <= max_age_ms
            and _positive(x, "quantity") is not None and x.get("unit")]
     output = {
         "funding": ({"rate": _num(f["rate"]), "unit": f["unit"],
-                     "timestamp_ms": int(_num(f["timestamp_ms"]))} if f else None),
+                     "timestamp_ms": _ts(f)} if f else None),
         "open_interest": ({"value": _num(oi["value"]), "unit": oi["unit"],
-                           "timestamp_ms": int(_num(oi["timestamp_ms"]))} if oi else None),
+                           "timestamp_ms": _ts(oi)} if oi else None),
         "liquidations": [{"side": str(x.get("side", "unknown")).lower(),
                           "quantity": _num(x["quantity"]), "unit": x["unit"],
-                          "timestamp_ms": int(_num(x["timestamp_ms"]))} for x in liq]
+                          "timestamp_ms": _ts(x)} for x in liq]
     }
     available = any((f, oi, liq))
     return {"version": VERSION, "lesson": 9,
