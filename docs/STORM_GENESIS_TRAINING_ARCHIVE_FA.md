@@ -2379,3 +2379,57 @@ source_asset, target_asset, lag_interval, cross_corr, granger_pvalue, informatio
 - فایل الحاقیه: `StormGenesis_V23.0.334_LESSON_01_MARKET_STRUCTURE_PATCH.zip`، SHA256=`190861f203e5fb72bd1752f869e4414fcc4e07ac8a128f8890b9fd13da1e5343`.
 - بسته کامل به‌روزشده: `TradingSignalAIPro_V23.0.334_STORM_GENESIS_LESSON_01.zip`، SHA256=`7e9fee85d12aae80b9c56f68ebb938c9a4691fdb6a970362a1ba6cba8a088c10`.
 - این تحویل کد اجرایی و تست‌شدهٔ درس ۱ است؛ اتصال به مدل Genesis و ارزیاب مستقل candidateها هنوز انجام نشده است. Radar و وزن عملیاتی آن دست‌نخورده‌اند؛ هیچ ارتقای نسخه یا معامله واقعی انجام نشده است.
+
+---
+
+# ۱۶) شروع کدنویسی اجرایی از درس ۱ — FOUNDATION IMPLEMENTATION
+
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+
+## واقعیت مخزن و مرز نسخه
+ممیزی مستقیم GitHub نشان داد README مخزن می‌گوید سورس کامل برنامه هنوز به مخزن منتقل نشده و نسخه مبنای ثبت‌شده در README، V23.0.152 است. بنابراین کدهای زیر یک foundation مستقل و قابل اجرای در خود مخزن هستند؛ اتصال/اجرای کل برنامه V23.0.334 ادعا نمی‌شود. ZIP الحاقی دریافت‌شده در همین گفتگو هم سورس کامل برنامه نیست و چند ماژول و تست مستقل دارد.
+
+## درس ۱ — MARKET_STRUCTURE_AND_EXCHANGE_MICROSTRUCTURE
+ماژول مستقل موجود: backend/learning/storm_genesis_market_structure.py
+- instrument identity مستقل برای Spot، Linear Perpetual، Inverse Perpetual و Dated Future.
+- best bid/ask، mid price، spread bps، microprice، depth و trade-flow.
+- داده نامعتبر، stale، locked/crossed و آینده باید رد شود.
+- اصلاح زمانی: هر timestamp بزرگ‌تر از observed_at، حتی با اختلاف کوچک، future data است و نباید معتبر پذیرفته شود.
+- تست جدید برای skew کوچک timestamp به tests/test_storm_genesis_market_structure.py افزوده شده است؛ اجرای مجدد این تست جدید در محیط محلی این مرحله انجام نشده است.
+
+## درس ۲ — OHLCV_CANDLE_SEMANTICS_AND_TIMEFRAMES
+ماژول: backend/learning/storm_genesis_foundation.py
+- اعتبارسنجی open/high/low/close/volume و زمان باز/بسته کندل.
+- مرتب‌سازی، تشخیص duplicate دقیق و متعارض، تشخیص gap و حذف کندل باز/آینده.
+- محاسبه direction، body، wick، range، body-to-range و close-location.
+- resampling فقط روی کندل‌های کامل، هم‌تراز UTC و بدون forward-fill یا ساختن کندل از داده ناقص.
+
+## درس ۳ — RETURNS_DRAWDOWN_AND_RISK_DISTRIBUTIONS
+- simple return، cumulative return، mean return، sample volatility، downside deviation.
+- maximum drawdown، historical VaR و CVaR.
+- حداقل پیش‌فرض ۱۰۰ بازده برای status=available؛ نمونه کمتر وضعیت insufficient_data می‌گیرد. این آستانه برای وضعیت قابل‌استفاده‌بودن خروجی محافظه‌کارانه است، نه گواه کفایت آماری برای تصمیم معاملاتی.
+
+## درس ۴ — VOLUME_LIQUIDITY_AND_MARKET_QUALITY
+- relative volume در برابر median پنجره‌های قبلی، بدون استفاده از آینده.
+- quote volume فقط در صورت وجود داده واقعی.
+- واگرایی قیمت/حجم صرفاً توصیفی است.
+- spread و depth فقط از ورودی واقعی پذیرفته می‌شوند؛ از OHLCV به‌تنهایی نقدشوندگی ساختگی تخمین زده نمی‌شود.
+
+## درس ۵ — TREND_MARKET_STRUCTURE_AND_SWING_POINTS
+- swing high/low با left/right bars.
+- pivot فقط در close کندل تأییدکننده منتشر می‌شود؛ بدون close timestamp خروجی lookahead-safe صادر نمی‌شود.
+- ساختار روند تا وقتی دو swing high و دو swing low تأییدشده در دسترس نباشد insufficient_structure می‌ماند.
+
+## اجرا و تست
+- CLI: python -m backend.learning.storm_genesis_foundation < request.json > result.json
+- تست جدید: python -m pytest -q tests/test_storm_genesis_foundation.py
+- نتیجه محلی تست‌های جدید: ۲۱ passed.
+- py_compile موفق و ورودی نمونه JSON با status=ok اجرا شد.
+- این عدد فقط تست‌های foundation جدید را پوشش می‌دهد، نه کل test suite پروژه و نه اجرای برنامه کامل.
+
+## قرارداد ایمنی
+- read_only=true و shadow_only=true.
+- real_orders_enabled=false.
+- candidate membership، order و score رادار تغییر نمی‌کنند.
+- score_1_to_10 همچنان null است.
+- این بسته مدل ML را آموزش نمی‌دهد و هیچ verdict معاملاتی صادر نمی‌کند.
