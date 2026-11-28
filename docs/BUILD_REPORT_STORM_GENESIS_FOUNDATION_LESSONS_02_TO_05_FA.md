@@ -42,6 +42,6 @@ python -m backend.learning.storm_genesis_foundation < request.json > result.json
 
 ## آزمون
 
-۲۱ تست مستقل برای اعتبارسنجی، duplicate، gap، کندل، resampling، VaR/CVaR، volume، swing confirmation، pipeline و CLI اجرا شد: 21 passed.
+۲۲ تست مستقل برای اعتبارسنجی، duplicate، gap، کندل، resampling، VaR/CVaR، volume، swing confirmation، pipeline و CLI اجرا شد: 22 passed.
 
 این نتیجه صرفاً مربوط به فایل تست جدید است، نه کل test suite پروژه و نه اجرای برنامهٔ کامل V23.0.334.
