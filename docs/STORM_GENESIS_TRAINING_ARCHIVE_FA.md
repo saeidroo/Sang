@@ -963,3 +963,78 @@ event_type، affected_entities، event_status، first_public_time، first_seen_a
 - نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
 - اتصال Radar و وزن ۳۵٪: تا عبور از تمام gateهای داده، آموزش و اعتبارسنجی ممنوع.
 - درس بعدی: ON_CHAIN_DATA_PROVENANCE_AND_POINT_IN_TIME_METRICS.
+
+
+## ۲۴) درس ۵۸ — ON_CHAIN_DATA_PROVENANCE_AND_POINT_IN_TIME_METRICS
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ اتصال node/provider، ساخت آرشیو زنجیره، محاسبه معیارهای on-chain و آزمون point-in-time در پروژه انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+تعریف pipeline داده زنجیره‌ای با provenance، finality/reorg awareness و نسخه‌های تاریخی معیارها؛ جلوگیری از look-ahead ناشی از داده‌های دیررس، اصلاح‌شده یا برچسب‌های آدرس که بعداً کشف شده‌اند. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل‌های Extended مستقل؛ سفارش واقعی ممنوع.
+
+### سه لایه داده
+1. Raw blockchain data: block، header، parent hash، transaction، receipt، log و state.
+2. Decoded observations: تفسیر رویداد قرارداد، انتقال توکن، آدرس‌ها و تعاملات.
+3. Derived metrics: Exchange Netflow، Active Addresses، Realized Cap، MVRV، SOPR و Supply in Profit/Loss.
+درستی لایه خام تضمین‌کننده درستی تفسیر یا برچسب‌گذاری نیست. خطای entity labeling می‌تواند metric را حتی با تراکنش خام صحیح آلوده کند.
+
+### زمان‌های مستقل
+block_timestamp، block_observed_at، block_finalized_at، provider_ingested_at، metric_computed_at، metric_available_at و metric_revised_at جداگانه ذخیره شوند. فقط داده‌ای که metric_available_at <= decision_time داشته باشد در بازپخش مجاز است. زمان بلاک، زمان مشاهده توسط node و زمان availability در سامانه یکسان فرض نشوند.
+
+### Finality و reorganization
+در Ethereum JSON-RPC، latest، safe و finalized معانی متفاوت دارند. latest آخرین head پیشنهادی است؛ safe و finalized وضعیت‌های قوی‌تری را نشان می‌دهند. سیاست پذیرش بلاک باید chain-specific و versioned باشد. وضعیت‌های پیشنهادی: OBSERVED، CONFIRMING، SAFE، FINALIZED، REORGED و UNKNOWN. بلاک خارج‌شده از canonical chain حذف نشود؛ reorg event ثبت و canonical status با تاریخچه تغییر یابد. تعداد confirmation و زمان finality بین شبکه‌ها قابل تعمیم نیست.
+
+### Address intelligence و point-in-time labels
+برچسب آدرس باید شامل chain namespace، address، entity_id، label_type، valid_from، valid_to، first_public_at، first_seen_by_system_at، available_at، source_ref، confidence_state و revision_id باشد. زمان شروع مالکیت/استفاده از آدرس با زمان کشف و انتشار برچسب یکسان نیست. برچسبی که در آینده کشف شده نباید در replay گذشته استفاده شود. برچسب‌های ارائه‌دهنده نیز حقیقت قطعی تلقی نشوند و اصلاحات آن‌ها نسخه‌بندی شوند.
+
+### معیارها و محدودیت تفسیر
+- Exchange Netflow: به کیفیت برچسب آدرس و تفکیک انتقال داخلی حساس است.
+- Active Addresses: آدرس مساوی کاربر نیست؛ چندآدرسی و ربات‌ها تفسیر را محدود می‌کنند.
+- Realized Cap: به روش قیمت‌گذاری آخرین جابه‌جایی و انتقال‌های غیرمعاملاتی حساس است.
+- MVRV: به Realized Cap و تعریف عرضه وابسته است.
+- SOPR: تعریف دقیق UTXO و روش محاسبه هزینه مبنا لازم دارد.
+- Supply in Profit/Loss: به قیمت‌گذاری تاریخی، عرضه و روش provider وابسته است.
+این معیارها به‌تنهایی ورود/خروج سرمایه واقعی را اثبات نمی‌کنند. custody movement، self-transfer، bridge، wrapped assets و exchange internal transfers می‌توانند برداشت غلط ایجاد کنند.
+
+### معماری pipeline پیشنهادی
+Blockchain node/RPC/public archive → immutable raw archive → canonical-chain/finality resolver → address/entity intelligence → decoded on-chain events → point-in-time metrics store → evidence registry. Raw payload، block hash، parent hash، tx hash، log index، chain ID، provider، retrieval time، decoder/ABI version و transformation version نگهداری شوند. داده قابل بازتولید و قابل ممیزی باشد.
+
+### ساختارهای داده پیشنهادی برای ممیزی
+genesis_chain_blocks، genesis_chain_observations، genesis_chain_reorg_events، genesis_address_labels، genesis_address_label_revisions، genesis_onchain_events، genesis_metric_definitions، genesis_metric_observations، genesis_metric_revisions و genesis_onchain_source_audit. این نام‌ها پیشنهاد هستند؛ وجود آن‌ها در repository تأیید نشده و قبل از تغییر باید schema فعلی بررسی شود.
+
+### منابع و محدودیت‌های دسترسی
+- Ethereum JSON-RPC documentation: block tags latest، safe و finalized و روش خواندن داده از node. https://ethereum.org/developers/docs/apis/json-rpc/
+- Glassnode Research (15 Mar 2023), Introducing Point-in-Time Data: Addressing the Mutability of On-chain Metrics؛ درباره مسیر دسترسی داده و تغییرپذیری metricها و اهمیت point-in-time برای backtesting. https://research.glassnode.com/introducing-point-in-time-data/
+- Google Cloud BigQuery Public Datasets documentation: برنامه public datasets؛ یک ترابایت پردازش در ماه می‌تواند رایگان باشد، اما queryهای مازاد، location و الزامات پروژه باید بررسی شوند. https://docs.cloud.google.com/bigquery/public-data
+- OWASP Smart Contract Security Handbook, Evidence Collection and Preservation: raw response، trace، decoded logs، ABI و block hash را به‌عنوان شواهد قابل نگهداری توصیه می‌کند؛ node pruning و provider availability نیز باید در نظر گرفته شود. https://scs.owasp.org/handbooks/04-evm-forensics-defi-recovery/part2/evidence-collection-and-preservation/
+دسترسی به RPC archive، historical state و داده provider ممکن است rate-limited یا پولی باشد. public dataset نیز به معنی SLA، کامل‌بودن یا رایگان‌بودن همه queryها نیست. در این درس هیچ داده‌ای دانلود یا به پروژه متصل نشده است.
+
+### آزمون‌های پذیرش
+1. reorged block از تاریخچه حذف نشود و تغییر canonical status ثبت شود.
+2. معیار فقط از بلاک‌های پذیرفته‌شده طبق سیاست chain استفاده کند.
+3. برچسب آدرس کشف‌شده در آینده در replay گذشته قابل استفاده نباشد.
+4. metric revision به گذشته نشت نکند.
+5. انتقال داخلی صرافی با ورود سرمایه جدید یکی فرض نشود.
+6. bridge/wrapped/cross-chain movement دوباره‌شماری نشود.
+7. failed transaction از successful transaction تفکیک شود.
+8. ABI و contract version در طول زمان ثبت شوند.
+9. coverage و ingestion/finality lag برای هر chain گزارش شود.
+10. metric definition و نسخه کد محاسبه قابل بازتولید باشد.
+11. داده ناقص صفر یا neutral فرض نشود.
+12. point-in-time replay و leakage tests اجرا شوند.
+معیارهای مستقل: chain coverage، block lag، finality lag، reorg frequency، label revision rate، metric revision magnitude، address-label precision/recall، availability lag و replay leakage. امتیاز ترکیبی دلخواه ساخته نشود.
+
+### محدودیت فعلی پروژه
+اتصال node/provider، آرشیو خام زنجیره، reorg resolver، address intelligence و metric store در V23.0.334 انجام/تأیید نشده است. داده ۱۹ نمادی موجود، پوشش On-chain market-wide یا Top100 تاریخی را ثابت نمی‌کند. هیچ کدی در این درس تغییر نکرده است.
+
+### وضعیت پس از درس ۵۸
+- آموزش مفهومی: تکمیل شد.
+- اتصال node/provider: انجام/تأیید نشده.
+- آرشیو خام بلاک و reorg history: انجام/تأیید نشده.
+- address labels با زمان اعتبار و revision: انجام/تأیید نشده.
+- point-in-time on-chain metrics: انجام/تأیید نشده.
+- replay و leakage tests: انجام/تأیید نشده.
+- نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
+- اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
+- درس بعدی: DERIVATIVES_MARKET_DATA_PROVENANCE_AND_FUNDING_OPEN_INTEREST_LIQUIDATIONS.
