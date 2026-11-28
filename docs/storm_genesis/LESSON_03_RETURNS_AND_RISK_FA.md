@@ -221,3 +221,12 @@ CVaR اکنون با وزن‌دهی کسری به tail mass محاسبه می�
 GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
 
 این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
+
+
+## ثبت ممیزی نهایی این مرحله — ۲۹ نوامبر ۲۰۲۶
+
+- CVaR تاریخی اکنون دقیقاً tail mass برابر `n * (1-confidence)` را با وزن‌دهی کسری مشاهدهٔ مرزی محاسبه می‌کند؛ tie در VaR دیگر کل مرز را بیش‌ازحد وارد میانگین نمی‌کند.
+- نسبت قیمت متوالی که overflow یا underflow کند رد می‌شود. نسبت مثبت بسیار کوچکی که در دقت float به بازده `-1` گرد شود نیز با `return_ratio_precision_underflow` رد می‌شود؛ چون قیمت‌های ورودی مثبت‌اند، چنین خروجی‌ای نباید به‌اشتباه ورشکستگی کامل تعبیر شود.
+- مسیر محاسبهٔ drawdown از log-return استفاده می‌کند. اگر بازده مرکب خارج از محدودهٔ نمایش باشد، `cumulative_return=null` همراه هشدار عددی ثبت می‌شود.
+
+آخرین اجرای GitHub Actions: **113 passed in 0.29s**، Python 3.11.18، run **46199772562**. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
