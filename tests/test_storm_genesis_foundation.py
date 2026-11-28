@@ -822,3 +822,56 @@ def test_candle_geometry_rejects_normalized_bar_interval_mismatch():
                            "quality": {"expected_interval_ms": MINUTE}})
     assert out["status"] == "invalid_data"
     assert out["reason"] == "bar_0_interval_mismatch"
+
+
+
+def test_resample_rejects_malformed_source_bar_instead_of_raising():
+    out = resample_ohlcv(
+        {"status": "available", "bars": [{"open_time_ms": NOW}], "quality": {"expected_interval_ms": MINUTE}},
+        base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "source_bar_0_failed_validation"
+
+
+def test_resample_normalizes_integral_timestamp_strings_before_grouping():
+    rows = make_bars(5, start=NOW - 5 * MINUTE)
+    rows = [{**row, "open_time_ms": str(row["open_time_ms"]),
+             "close_time_ms": str(row["close_time_ms"])} for row in rows]
+    norm = {"status": "available", "bars": rows, "quality": {"expected_interval_ms": MINUTE}}
+    out = resample_ohlcv(norm, base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE)
+    assert out["status"] == "available"
+    assert len(out["bars"]) == 1
+    assert out["bars"][0]["open_time_ms"] == NOW - 5 * MINUTE
+
+
+def test_resample_rejects_duplicate_or_overlapping_source_candles():
+    rows = make_bars(5, start=NOW - 5 * MINUTE)
+    duplicate = rows + [dict(rows[0])]
+    out = resample_ohlcv(
+        {"status": "available", "bars": duplicate, "quality": {"expected_interval_ms": MINUTE}},
+        base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "source_open_timestamps_not_increasing"
+
+    overlapping = make_bars(5, start=NOW - 5 * MINUTE)
+    overlapping[1]["open_time_ms"] -= 30_000
+    overlapping[1]["close_time_ms"] = overlapping[1]["open_time_ms"] + MINUTE
+    out = resample_ohlcv(
+        {"status": "partial", "bars": overlapping, "quality": {}},
+        base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "source_open_timestamps_not_increasing"
+
+
+def test_resample_rejects_source_candles_with_wrong_duration():
+    rows = make_bars(5, start=NOW - 5 * MINUTE)
+    rows[2]["close_time_ms"] -= 1
+    out = resample_ohlcv(
+        {"status": "available", "bars": rows, "quality": {"expected_interval_ms": MINUTE}},
+        base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "source_bar_2_failed_validation"
