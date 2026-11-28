@@ -220,3 +220,17 @@ def test_pipeline_preserves_partial_data_quality_at_top_level():
     out = run_foundation({"bars": rows, "observed_at_ms": NOW, "interval_ms": MINUTE})
     assert out["status"] == "partial"
     assert out["normalization"]["quality"]["gap_count"] == 1
+
+def test_volume_quality_rejects_negative_liquidity_observations():
+    rows = [
+        {"close": 100, "volume": 10, "quote_volume": 1000},
+        {"close": 101, "volume": 12, "quote_volume": 1212},
+    ]
+    out = analyze_volume_quality(
+        rows, spread_bps=-2, bid_depth_quote=-100, ask_depth_quote=50
+    )
+    assert out["spread_bps"] is None
+    assert out["bid_depth_quote"] is None
+    assert out["ask_depth_quote"] == 50
+    assert out["depth_imbalance"] is None
+    assert out["invalid_liquidity_fields"] == ["spread_bps", "bid_depth_quote"]
