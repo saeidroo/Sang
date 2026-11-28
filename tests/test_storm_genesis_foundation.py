@@ -554,3 +554,38 @@ def test_return_risk_rejects_string_confidence_without_raising():
         [100, 101], timestamps_ms=[NOW - MINUTE, NOW], confidence="0.95"
     )
     assert out["status"] == "invalid_request"
+
+
+
+def test_foundation_pipeline_forwards_trade_identity_and_rejects_mismatch():
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    payload = {
+        "bars": make_bars(5), "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "instrument": {"venue":"binance","symbol":"BTCUSDT","instrument_type":"spot",
+                       "base_asset":"BTC","quote_asset":"USDT"},
+        "orderbook": {"timestamp_ms": NOW - 1000, "instrument_identity_key": identity,
+                      "bids": [[99, 2]], "asks": [[101, 1]]},
+        "microstructure_observed_at_ms": NOW,
+        "trades": [{"price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 1}],
+        "trade_instrument_identity_key": identity,
+        "minimum_returns": 2,
+    }
+    accepted = run_foundation(payload)
+    assert accepted["lesson_1_market_structure"]["orderbook"]["observed"] is True
+    assert accepted["lesson_1_market_structure"]["trade_flow"]["valid_trade_count"] == 1
+    mismatch = run_foundation({**payload, "trade_instrument_identity_key": "coinbase|BTCUSDT|spot|BTC|USDT||"})
+    assert mismatch["lesson_1_market_structure"]["trade_flow"]["valid_trade_count"] == 0
+    assert mismatch["lesson_1_market_structure"]["trade_flow"]["ignored"]["instrument_mismatch"] == 1
+
+
+def test_foundation_pipeline_does_not_accept_unidentified_orderbook():
+    out = run_foundation({
+        "bars": make_bars(5), "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "instrument": {"venue":"binance","symbol":"BTCUSDT","instrument_type":"spot",
+                       "base_asset":"BTC","quote_asset":"USDT"},
+        "orderbook": {"timestamp_ms": NOW - 1000, "bids": [[99, 2]], "asks": [[101, 1]]},
+        "microstructure_observed_at_ms": NOW,
+        "minimum_returns": 2,
+    })
+    assert out["lesson_1_market_structure"]["orderbook"]["status"] == "instrument_identity_missing"
+    assert out["lesson_1_market_structure"]["orderbook"]["observed"] is False
