@@ -410,10 +410,26 @@ def analyze_volume_quality(
     max_liquidity_age_ms: int = 5_000,
 ) -> dict:
     """Describe volume and use book liquidity only with fresh, matched provenance."""
+    source_status = "available"
+    source_quality = {}
+    if isinstance(bars, dict):
+        source_status = bars.get("status", "invalid_input")
+        source_quality = bars.get("quality", {})
+        if source_status in ("invalid_input", "invalid_request"):
+            return {"status": source_status, "lesson": 4, "score": None,
+                    "time_integrity": source_quality}
+        if isinstance(source_quality, dict) and source_quality.get("gap_count", 0):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "upstream_candle_gap", "time_integrity": source_quality}
+        bars = bars.get("bars", [])
+        if source_status == "insufficient_data":
+            return {"status": "insufficient_data", "lesson": 4, "score": None,
+                    "time_integrity": source_quality}
     if (not isinstance(bars, (list, tuple)) or isinstance(baseline_window, bool)
             or not isinstance(baseline_window, int) or baseline_window < 2):
         return {"status": "invalid_request", "lesson": 4, "score": None}
     parsed = []
+    invalid_bar_count = 0
     has_time_fields = any(isinstance(row, dict) and
                           (row.get("open_time_ms") is not None or row.get("close_time_ms") is not None)
                           for row in bars)
@@ -440,6 +456,7 @@ def analyze_volume_quality(
         time_order_verified = True
     for row in bars:
         if not isinstance(row, dict):
+            invalid_bar_count += 1
             continue
         price = _number(row.get("close"))
         volume = _number(row.get("volume"))
@@ -447,8 +464,13 @@ def analyze_volume_quality(
         if quote is not None and quote < 0:
             quote = None
         if price is None or price <= 0 or volume is None or volume < 0:
+            invalid_bar_count += 1
             continue
         parsed.append({"close": price, "volume": volume, "quote_volume": quote})
+    if has_time_fields and invalid_bar_count:
+        return {"status": "invalid_data", "lesson": 4, "score": None,
+                "reason": "timestamped_bar_failed_value_validation",
+                "invalid_bar_count": invalid_bar_count, "time_integrity": source_quality}
     if len(parsed) < 2:
         return {"status": "insufficient_data", "lesson": 4, "valid_bars": len(parsed), "score": None}
     last = parsed[-1]
@@ -531,8 +553,10 @@ def analyze_volume_quality(
         if depth_scale > 0:
             bid_scaled, ask_scaled = bid_depth / depth_scale, ask_depth / depth_scale
             depth_imbalance = (bid_scaled - ask_scaled) / (bid_scaled + ask_scaled)
-    return {"version": VERSION, "lesson": 4, "status": "available",
-            "valid_bars": len(parsed), "latest_price_return": price_return,
+    return {"version": VERSION, "lesson": 4,
+            "status": "partial" if source_status == "partial" else "available",
+            "valid_bars": len(parsed), "invalid_bar_count": invalid_bar_count,
+            "time_integrity": source_quality, "latest_price_return": price_return,
             "latest_base_volume": last["volume"], "median_prior_base_volume": median_volume,
             "relative_volume": relative_volume, "latest_quote_volume": last["quote_volume"],
             "median_prior_quote_volume": median_quote, "relative_quote_volume": relative_quote_volume,
@@ -683,7 +707,7 @@ def run_foundation(payload: dict) -> dict:
     ]
     instrument_identity_key = "|".join(identity_parts) if all(identity_parts[:5]) else None
     volume = analyze_volume_quality(
-        normalized.get("bars", []),
+        normalized,
         baseline_window=int(payload.get("volume_baseline_window", 20)),
         spread_bps=payload.get("spread_bps"), bid_depth_quote=payload.get("bid_depth_quote"),
         ask_depth_quote=payload.get("ask_depth_quote"), observed_at_ms=observed,
