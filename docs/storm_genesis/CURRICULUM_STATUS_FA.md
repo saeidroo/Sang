@@ -124,3 +124,21 @@
 ## آخرین اجرای ممیزی
 
 اجرای مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **84 passed in 0.20s**، run **46198777136**، روی commit نهایی تست **3fed1830dee548dcf7d8654366de8fd411e7fe2c** و HEAD فعلی main **0b5e7af6284b3962f592ead8c5175fd718b73734**. لینک: https://github.com/saeidroo/Sang/actions/runs/46198777136
+
+
+## ادامهٔ ممیزی درس‌های ۱ تا ۵ — اصلاحات ثبت‌شده
+
+- درس ۱: orderbook به `instrument_identity_key` منطبق نیاز دارد؛ batch معاملات باید با `trade_instrument_identity_key` معرفی شود. missing/mismatch موجب کنارگذاشتن evidence می‌شود. این تطبیق فقط metadata خوداظهاری را بررسی می‌کند و اصالت provider را اثبات نمی‌کند.
+- درس ۱: محاسبهٔ depth و notional در برابر overflow محافظت شده؛ مقادیر غیرقابل نمایش به unavailable تبدیل می‌شوند.
+- درس ۲: `analyze_candles` ورودی normalized را دفاعی بررسی می‌کند؛ نسبت درصدی غیرقابل نمایش null و در `invalid_numeric_fields` ثبت می‌شود.
+- درس ۳: overflow نسبت قیمت رد می‌شود؛ drawdown با مسیر log-return محاسبه می‌شود؛ cumulative return خارج از محدوده null و هشدار دارد؛ CVaR از tail mass وزن‌دار با مشاهدهٔ مرزی کسری استفاده می‌کند.
+- درس ۴: timestampهای زمان‌دار باید semantics یکنواخت و ترتیب افزایشی داشته باشند؛ دادهٔ فاقد timestamp با `time_order_verified=False` مشخص می‌شود. نسبت‌های غیرقابل نمایش null می‌شوند.
+- درس ۴ و resampling: وضعیت partial منبع در خروجی resample حفظ می‌شود؛ bucket دارای overflow حذف و کیفیت آن ثبت می‌شود.
+- درس ۵: قرارداد interval یکنواخت، بسته‌شدن confirmation bar و تفکیک pivot از زمان تأیید پابرجاست؛ BOS/CHoCH و ساختار چندتایم‌فریمی هنوز پیاده‌سازی نشده است.
+
+
+## آخرین تأیید اجرایی ممیزی درس‌های ۱ تا ۵
+
+GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
+
+این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
