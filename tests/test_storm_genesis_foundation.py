@@ -163,7 +163,7 @@ def test_swing_detection_only_emits_confirmed_pivots():
 
 
 def test_swing_detection_returns_insufficient_for_too_few_bars():
-    out = detect_swings([{"open_time_ms": i * MINUTE, "high": 3, "low": 1} for i in range(3)],
+    out = detect_swings([{"open_time_ms": i * MINUTE + 1, "high": 3, "low": 1} for i in range(3)],
                         left_bars=2, right_bars=2)
     assert out["status"] == "insufficient_data"
     assert out["structure"] == "insufficient_structure"
