@@ -1,0 +1,417 @@
+"""Executable foundation for Storm Genesis lessons 2-5.
+
+All routines are deterministic, read-only and dependency-free. They accept normalized
+OHLCV observations, preserve missing data as missing, and never emit a trade instruction.
+Candle and swing features are only available after their source bars have closed.
+"""
+from __future__ import annotations
+
+import json
+import math
+import statistics
+import sys
+from typing import Any, Sequence
+
+VERSION = "storm-genesis-foundation-v1"
+
+
+def _number(value: Any) -> float | None:
+    try:
+        value = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _integer(value: Any) -> int | None:
+    number = _number(value)
+    if number is None or not number.is_integer():
+        return None
+    return int(number)
+
+
+def _quantile(values: Sequence[float], probability: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    position = (len(ordered) - 1) * probability
+    lo = int(math.floor(position))
+    hi = int(math.ceil(position))
+    if lo == hi:
+        return ordered[lo]
+    weight = position - lo
+    return ordered[lo] * (1.0 - weight) + ordered[hi] * weight
+
+
+def normalize_ohlcv(
+    bars: Any,
+    *,
+    observed_at_ms: int,
+    expected_interval_ms: int | None = None,
+    require_closed: bool = True,
+) -> dict:
+    """Validate, deduplicate and time-order OHLCV bars without filling any gaps.
+
+    Input keys: open_time_ms, open, high, low, close, volume; optional close_time_ms,
+    quote_volume, trade_count and taker_buy_base_volume. If a close time is absent and
+    an expected interval is supplied, close_time_ms is derived as open_time+interval.
+    Bars whose close time is later than observed_at_ms are excluded when require_closed.
+    Conflicting duplicates at the same open_time invalidate that timestamp entirely.
+    """
+    now = _integer(observed_at_ms)
+    interval = _integer(expected_interval_ms) if expected_interval_ms is not None else None
+    if now is None or now <= 0 or (expected_interval_ms is not None and (interval is None or interval <= 0)):
+        return {"status": "invalid_request", "bars": [], "quality": {"reason": "invalid_time_or_interval"}}
+    if not isinstance(bars, (list, tuple)):
+        return {"status": "invalid_input", "bars": [], "quality": {"reason": "bars_must_be_a_sequence"}}
+
+    parsed: dict[int, dict] = {}
+    conflicts: set[int] = set()
+    rejected = {"malformed": 0, "invalid_ohlc": 0, "invalid_volume": 0, "future_open": 0,
+                "unclosed": 0, "conflicting_duplicate": 0, "exact_duplicate": 0,
+                "close_time_unknown": 0}
+    for raw in bars:
+        if not isinstance(raw, dict):
+            rejected["malformed"] += 1
+            continue
+        stamp = _integer(raw.get("open_time_ms"))
+        op, hi, lo, cl = (_number(raw.get(k)) for k in ("open", "high", "low", "close"))
+        vol = _number(raw.get("volume"))
+        if stamp is None or stamp <= 0 or any(v is None or v <= 0 for v in (op, hi, lo, cl)):
+            rejected["malformed"] += 1
+            continue
+        if hi < max(op, cl, lo) or lo > min(op, cl, hi):
+            rejected["invalid_ohlc"] += 1
+            continue
+        if vol is None or vol < 0:
+            rejected["invalid_volume"] += 1
+            continue
+        close_time = _integer(raw.get("close_time_ms"))
+        if close_time is None and interval is not None:
+            close_time = stamp + interval
+        if stamp > now:
+            rejected["future_open"] += 1
+            continue
+        if require_closed and close_time is None:
+            rejected["close_time_unknown"] += 1
+            continue
+        if require_closed and close_time > now:
+            rejected["unclosed"] += 1
+            continue
+        if close_time is not None and close_time < stamp:
+            rejected["malformed"] += 1
+            continue
+
+        quote_volume = _number(raw.get("quote_volume")) if raw.get("quote_volume") is not None else None
+        trade_count = _integer(raw.get("trade_count")) if raw.get("trade_count") is not None else None
+        taker_buy = _number(raw.get("taker_buy_base_volume")) if raw.get("taker_buy_base_volume") is not None else None
+        if quote_volume is not None and quote_volume < 0:
+            rejected["invalid_volume"] += 1
+            continue
+        if trade_count is not None and trade_count < 0:
+            rejected["malformed"] += 1
+            continue
+        if taker_buy is not None and (taker_buy < 0 or taker_buy > vol):
+            rejected["invalid_volume"] += 1
+            continue
+        row = {"open_time_ms": stamp, "close_time_ms": close_time,
+               "open": op, "high": hi, "low": lo, "close": cl, "volume": vol,
+               "quote_volume": quote_volume, "trade_count": trade_count,
+               "taker_buy_base_volume": taker_buy}
+        previous = parsed.get(stamp)
+        if previous is None and stamp not in conflicts:
+            parsed[stamp] = row
+        elif previous == row:
+            rejected["exact_duplicate"] += 1
+        else:
+            parsed.pop(stamp, None)
+            conflicts.add(stamp)
+            rejected["conflicting_duplicate"] += 1
+
+    ordered = [parsed[k] for k in sorted(parsed)]
+    gaps = []
+    if interval:
+        for previous, current in zip(ordered, ordered[1:]):
+            delta = current["open_time_ms"] - previous["open_time_ms"]
+            if delta > interval:
+                gaps.append({"after_ms": previous["open_time_ms"], "before_ms": current["open_time_ms"],
+                             "missing_intervals": max(0, delta // interval - 1)})
+            elif delta < interval:
+                gaps.append({"after_ms": previous["open_time_ms"], "before_ms": current["open_time_ms"],
+                             "missing_intervals": 0, "reason": "overlapping_or_irregular_interval"})
+    status = "available" if ordered and not any(rejected.values()) and not gaps else (
+        "partial" if ordered else "insufficient_data")
+    return {"status": status, "bars": ordered,
+            "quality": {"input_count": len(bars), "accepted_count": len(ordered), "rejected": rejected,
+                        "gaps": gaps, "gap_count": len(gaps), "expected_interval_ms": interval,
+                        "observed_at_ms": now, "require_closed": bool(require_closed),
+                        "no_synthetic_fill": True}}
+
+
+def analyze_candles(normalized: dict) -> dict:
+    """Compute candle geometry for each accepted, closed bar."""
+    rows = normalized.get("bars", []) if isinstance(normalized, dict) else []
+    output = []
+    for bar in rows:
+        op, hi, lo, cl = (bar[k] for k in ("open", "high", "low", "close"))
+        span = hi - lo
+        body = cl - op
+        output.append({
+            "open_time_ms": bar["open_time_ms"], "close_time_ms": bar.get("close_time_ms"),
+            "direction": "bullish" if body > 0 else ("bearish" if body < 0 else "doji"),
+            "body_pct_of_open": body / op * 100.0,
+            "range_pct_of_open": span / op * 100.0,
+            "body_to_range": abs(body) / span if span > 0 else None,
+            "upper_wick_pct_of_open": (hi - max(op, cl)) / op * 100.0,
+            "lower_wick_pct_of_open": (min(op, cl) - lo) / op * 100.0,
+            "close_location": (cl - lo) / span if span > 0 else None,
+            "volume": bar["volume"],
+        })
+    return {"version": VERSION, "lesson": 2, "status": normalized.get("status", "invalid_input"),
+            "candle_count": len(output), "candles": output,
+            "time_integrity": normalized.get("quality", {})}
+
+
+def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_ms: int) -> dict:
+    """Aggregate only fully populated, UTC-aligned target candles; never forward-fill."""
+    base = _integer(base_interval_ms)
+    target = _integer(target_interval_ms)
+    if base is None or target is None or base <= 0 or target <= base or target % base:
+        return {"status": "invalid_request", "bars": [], "reason": "target_must_be_a_multiple_of_base"}
+    source = normalized.get("bars", []) if isinstance(normalized, dict) else []
+    expected_per = target // base
+    grouped: dict[int, dict[int, dict]] = {}
+    for bar in source:
+        bucket = (bar["open_time_ms"] // target) * target
+        grouped.setdefault(bucket, {})[bar["open_time_ms"]] = bar
+    result = []
+    incomplete = 0
+    for bucket in sorted(grouped):
+        members = grouped[bucket]
+        expected = [bucket + i * base for i in range(expected_per)]
+        if any(stamp not in members for stamp in expected):
+            incomplete += 1
+            continue
+        items = [members[stamp] for stamp in expected]
+        qvols = [x.get("quote_volume") for x in items]
+        counts = [x.get("trade_count") for x in items]
+        taker = [x.get("taker_buy_base_volume") for x in items]
+        result.append({
+            "open_time_ms": bucket, "close_time_ms": bucket + target,
+            "open": items[0]["open"], "high": max(x["high"] for x in items),
+            "low": min(x["low"] for x in items), "close": items[-1]["close"],
+            "volume": sum(x["volume"] for x in items),
+            "quote_volume": sum(qvols) if all(x is not None for x in qvols) else None,
+            "trade_count": sum(counts) if all(x is not None for x in counts) else None,
+            "taker_buy_base_volume": sum(taker) if all(x is not None for x in taker) else None,
+        })
+    return {"status": "available" if result and not incomplete else ("partial" if result else "insufficient_data"),
+            "bars": result, "quality": {"base_interval_ms": base, "target_interval_ms": target,
+            "expected_bars_per_candle": expected_per, "complete_candles": len(result),
+            "incomplete_buckets_dropped": incomplete, "no_synthetic_fill": True}}
+
+
+def analyze_return_risk(closes: Any, *, confidence: float = 0.95, min_returns: int = 100) -> dict:
+    """Compute realized return and historical loss statistics from chronological closes."""
+    if not isinstance(closes, (list, tuple)):
+        return {"status": "invalid_input", "reason": "closes_must_be_a_sequence", "score": None}
+    if not 0.5 < confidence < 1.0 or min_returns < 2:
+        return {"status": "invalid_request", "reason": "invalid_confidence_or_minimum", "score": None}
+    values = [_number(x) for x in closes]
+    if any(x is None or x <= 0 for x in values):
+        return {"status": "invalid_data", "reason": "close_must_be_positive_finite", "score": None}
+    returns = [values[i] / values[i - 1] - 1.0 for i in range(1, len(values))]
+    if not returns:
+        return {"status": "insufficient_data", "sample_size": 0, "score": None}
+    equity, peak, max_dd = 1.0, 1.0, 0.0
+    for ret in returns:
+        equity *= 1.0 + ret
+        peak = max(peak, equity)
+        max_dd = max(max_dd, (peak - equity) / peak if peak else 0.0)
+    losses = [-x for x in returns]
+    var = _quantile(losses, confidence)
+    tail = [loss for loss in losses if var is not None and loss >= var]
+    downside = [min(0.0, r) for r in returns]
+    downside_deviation = math.sqrt(sum(x * x for x in downside) / len(downside))
+    enough = len(returns) >= min_returns
+    return {"version": VERSION, "lesson": 3, "status": "available" if enough else "insufficient_data",
+            "sample_size": len(returns), "returns": returns,
+            "cumulative_return": math.prod(1.0 + x for x in returns) - 1.0,
+            "mean_return": statistics.fmean(returns),
+            "volatility_sample": statistics.stdev(returns) if len(returns) > 1 else None,
+            "downside_deviation": downside_deviation, "max_drawdown": max_dd,
+            "historical_var_loss": var, "historical_cvar_loss": statistics.fmean(tail) if tail else None,
+            "confidence": confidence, "minimum_returns_required": min_returns,
+            "score": None, "trade_instruction": None,
+            "limitations": ["Historical VaR/CVaR are sample-dependent and do not bound future losses.",
+                            "No costs, funding, slippage or execution model are included."]}
+
+
+def analyze_volume_quality(
+    bars: Any,
+    *,
+    baseline_window: int = 20,
+    spread_bps: float | None = None,
+    bid_depth_quote: float | None = None,
+    ask_depth_quote: float | None = None,
+) -> dict:
+    """Describe observed volume and supplied liquidity evidence; do not infer fake flow."""
+    if not isinstance(bars, (list, tuple)) or baseline_window < 2:
+        return {"status": "invalid_request", "lesson": 4, "score": None}
+    parsed = []
+    for row in bars:
+        if not isinstance(row, dict):
+            continue
+        price = _number(row.get("close"))
+        volume = _number(row.get("volume"))
+        quote = _number(row.get("quote_volume")) if row.get("quote_volume") is not None else None
+        if price is None or price <= 0 or volume is None or volume < 0:
+            continue
+        parsed.append({"close": price, "volume": volume, "quote_volume": quote})
+    if len(parsed) < 2:
+        return {"status": "insufficient_data", "lesson": 4, "valid_bars": len(parsed), "score": None}
+    last = parsed[-1]
+    previous = parsed[max(0, len(parsed) - baseline_window - 1):-1]
+    volumes = [x["volume"] for x in previous]
+    median_volume = statistics.median(volumes) if volumes else None
+    relative_volume = last["volume"] / median_volume if median_volume and median_volume > 0 else None
+    previous_quote = [x["quote_volume"] for x in previous if x["quote_volume"] is not None]
+    median_quote = statistics.median(previous_quote) if previous_quote else None
+    relative_quote_volume = last["quote_volume"] / median_quote if last["quote_volume"] is not None and median_quote and median_quote > 0 else None
+    price_return = last["close"] / parsed[-2]["close"] - 1.0
+    volume_change = (last["volume"] / parsed[-2]["volume"] - 1.0) if parsed[-2]["volume"] > 0 else None
+    divergence = None
+    if volume_change is not None and price_return != 0 and volume_change != 0:
+        divergence = "price_up_volume_down" if price_return > 0 and volume_change < 0 else (
+            "price_down_volume_up" if price_return < 0 and volume_change > 0 else None)
+    spread = _number(spread_bps) if spread_bps is not None else None
+    bid_depth = _number(bid_depth_quote) if bid_depth_quote is not None else None
+    ask_depth = _number(ask_depth_quote) if ask_depth_quote is not None else None
+    depth_imbalance = None
+    if bid_depth is not None and ask_depth is not None and bid_depth >= 0 and ask_depth >= 0 and bid_depth + ask_depth > 0:
+        depth_imbalance = (bid_depth - ask_depth) / (bid_depth + ask_depth)
+    return {"version": VERSION, "lesson": 4, "status": "available",
+            "valid_bars": len(parsed), "latest_price_return": price_return,
+            "latest_base_volume": last["volume"], "median_prior_base_volume": median_volume,
+            "relative_volume": relative_volume, "latest_quote_volume": last["quote_volume"],
+            "median_prior_quote_volume": median_quote, "relative_quote_volume": relative_quote_volume,
+            "volume_change": volume_change, "price_volume_divergence": divergence,
+            "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
+            "depth_imbalance": depth_imbalance, "score": None,
+            "limitations": ["Base volume is not comparable across different instruments without unit normalization.",
+                            "Displayed depth is not guaranteed executable liquidity.",
+                            "OHLCV cannot identify wash trading or the beneficial owner of trades."]}
+
+
+def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2) -> dict:
+    """Find unique swing highs/lows and timestamp them only when right-side confirmation exists."""
+    if not isinstance(bars, (list, tuple)) or left_bars < 1 or right_bars < 1:
+        return {"status": "invalid_request", "lesson": 5, "swings": []}
+    highs, lows = [], []
+    for row in bars:
+        if not isinstance(row, dict):
+            return {"status": "invalid_data", "lesson": 5, "swings": []}
+        h, l = _number(row.get("high")), _number(row.get("low"))
+        stamp = _integer(row.get("open_time_ms"))
+        close_stamp = _integer(row.get("close_time_ms"))
+        if h is None or l is None or h <= 0 or l <= 0 or h < l or stamp is None:
+            return {"status": "invalid_data", "lesson": 5, "swings": []}
+        highs.append((h, stamp, close_stamp))
+        lows.append((l, stamp, close_stamp))
+    swings = []
+    for i in range(left_bars, len(bars) - right_bars):
+        high = highs[i][0]
+        high_window = [x[0] for x in highs[i - left_bars:i + right_bars + 1]]
+        low = lows[i][0]
+        low_window = [x[0] for x in lows[i - left_bars:i + right_bars + 1]]
+        confirm_index = i + right_bars
+        confirm_time = _integer(bars[confirm_index].get("close_time_ms"))
+        if confirm_time is None:
+            return {"status": "insufficient_data", "lesson": 5, "swings": [],
+                    "reason": "confirmation_bar_close_time_required", "lookahead_safe": False}
+        if high == max(high_window) and high_window.count(high) == 1:
+            swings.append({"type": "swing_high", "index": i, "price": high,
+                           "pivot_open_time_ms": highs[i][1], "confirmed_at_ms": confirm_time,
+                           "confirmation_delay_bars": right_bars})
+        if low == min(low_window) and low_window.count(low) == 1:
+            swings.append({"type": "swing_low", "index": i, "price": low,
+                           "pivot_open_time_ms": lows[i][1], "confirmed_at_ms": confirm_time,
+                           "confirmation_delay_bars": right_bars})
+    swings.sort(key=lambda x: (x["index"], x["type"]))
+    high_swings = [x for x in swings if x["type"] == "swing_high"]
+    low_swings = [x for x in swings if x["type"] == "swing_low"]
+    trend = "insufficient_structure"
+    if len(high_swings) >= 2 and len(low_swings) >= 2:
+        higher_highs = high_swings[-1]["price"] > high_swings[-2]["price"]
+        higher_lows = low_swings[-1]["price"] > low_swings[-2]["price"]
+        lower_highs = high_swings[-1]["price"] < high_swings[-2]["price"]
+        lower_lows = low_swings[-1]["price"] < low_swings[-2]["price"]
+        trend = "uptrend_structure" if higher_highs and higher_lows else (
+            "downtrend_structure" if lower_highs and lower_lows else "mixed_or_range")
+    return {"version": VERSION, "lesson": 5, "status": "available" if swings else "insufficient_data",
+            "swings": swings, "swing_high_count": len(high_swings), "swing_low_count": len(low_swings),
+            "structure": trend, "lookahead_safe": True,
+            "confirmation_rule": "pivot is emitted at the close of the final right-side confirmation bar",
+            "score": None}
+
+
+def run_foundation(payload: dict) -> dict:
+    """Run lessons 1-5 over one JSON request; no candidate or order is mutated."""
+    if not isinstance(payload, dict):
+        return {"version": VERSION, "status": "invalid_input", "error": "payload_must_be_object"}
+    observed = payload.get("observed_at_ms")
+    interval = payload.get("interval_ms")
+    normalized = normalize_ohlcv(payload.get("bars"), observed_at_ms=observed,
+                                 expected_interval_ms=interval, require_closed=True)
+    candles = analyze_candles(normalized)
+    closes = [x["close"] for x in normalized.get("bars", [])]
+    risk = analyze_return_risk(closes, confidence=float(payload.get("risk_confidence", 0.95)),
+                               min_returns=int(payload.get("minimum_returns", 100)))
+    volume = analyze_volume_quality(normalized.get("bars", []),
+                                    baseline_window=int(payload.get("volume_baseline_window", 20)))
+    swings = detect_swings(normalized.get("bars", []),
+                           left_bars=int(payload.get("swing_left_bars", 2)),
+                           right_bars=int(payload.get("swing_right_bars", 2)))
+    resampled = None
+    if payload.get("target_interval_ms") is not None and interval is not None:
+        resampled = resample_ohlcv(normalized, base_interval_ms=interval,
+                                   target_interval_ms=payload["target_interval_ms"])
+    lesson_1 = None
+    if all(key in payload for key in ("instrument", "orderbook", "microstructure_observed_at_ms")):
+        from .storm_genesis_market_structure import analyze_market_structure
+        lesson_1 = analyze_market_structure(
+            payload["instrument"], payload["orderbook"], payload.get("trades"),
+            observed_at_ms=payload["microstructure_observed_at_ms"],
+            max_book_age_ms=int(payload.get("max_book_age_ms", 5_000)),
+            max_trade_age_ms=int(payload.get("max_trade_age_ms", 180_000)),
+            depth_levels=int(payload.get("depth_levels", 20)),
+        )
+    return {"version": VERSION, "status": "ok" if normalized.get("bars") else normalized.get("status"),
+            "read_only": True, "shadow_only": True, "real_orders_enabled": False,
+            "candidate_membership_changed": False, "candidate_order_changed": False,
+            "candidate_score_changed": False, "score_1_to_10": None,
+            "lesson_1_market_structure": lesson_1,
+            "normalization": normalized, "lesson_2_candles": candles,
+            "lesson_3_returns_risk": risk, "lesson_4_volume_quality": volume,
+            "lesson_5_trend_structure": swings, "resampled": resampled}
+
+
+def main() -> int:
+    try:
+        payload = json.load(sys.stdin)
+        result = run_foundation(payload)
+        json.dump(result, sys.stdout, ensure_ascii=False, allow_nan=False, indent=2)
+        sys.stdout.write("\n")
+        return 0
+    except Exception as exc:  # CLI boundary: fail closed and expose a useful error.
+        json.dump({"version": VERSION, "status": "error", "error_type": type(exc).__name__,
+                   "error": str(exc), "real_orders_enabled": False}, sys.stdout,
+                  ensure_ascii=False, allow_nan=False, indent=2)
+        sys.stdout.write("\n")
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
