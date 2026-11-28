@@ -42,6 +42,18 @@ def _positive(row: dict, key: str) -> float | None:
     return value if value is not None and value > 0 else None
 
 
+def _book_level(level: Any) -> tuple[float | None, float | None]:
+    if isinstance(level, dict):
+        price, quantity = _num(level.get("price")), _num(level.get("quantity", level.get("size")))
+    elif isinstance(level, (list, tuple)) and len(level) >= 2:
+        price, quantity = _num(level[0]), _num(level[1])
+    else:
+        return None, None
+    if price is None or quantity is None or price <= 0 or quantity <= 0:
+        return None, None
+    return price, quantity
+
+
 def _ohlc(rows: Any, observed_at_ms: int) -> list[dict]:
     parsed = []
     for row in _rows(rows):
@@ -186,8 +198,8 @@ def analyze_order_flow(trades: Any, orderbook: Any, *, observed_at_ms: int,
         ts = _ts(orderbook)
         bids, asks = _rows(orderbook.get("bids")), _rows(orderbook.get("asks"))
         if observed_at_ms - ts <= max_age_ms and bids and asks:
-            bp, bq = _positive({"v": bids[0].get("price")}, "v"), _positive({"v": bids[0].get("quantity")}, "v")
-            ap, aq = _positive({"v": asks[0].get("price")}, "v"), _positive({"v": asks[0].get("quantity")}, "v")
+            bp, bq = _book_level(orderbook.get("bids")[0])
+            ap, aq = _book_level(orderbook.get("asks")[0])
             if bp and bq and ap and aq and bp < ap:
                 book_out = {"status": "available", "imbalance": (bq-aq)/(bq+aq),
                             "spread_bps": (ap-bp)/((ap+bp)/2)*10000}
