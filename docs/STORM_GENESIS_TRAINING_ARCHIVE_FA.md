@@ -708,3 +708,82 @@ Opportunity Discovery → Portfolio Risk Governance → Market Regime Adaptive R
 - اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
 - وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
 - درس بعدی roadmap: DATA_ACQUISITION_POINT_IN_TIME_GOVERNANCE_AND_HISTORICAL_UNIVERSE_RECONSTRUCTION.
+
+
+## ۲۱) درس ۵۵ — DATA_ACQUISITION, POINT_IN_TIME_GOVERNANCE_AND_HISTORICAL_UNIVERSE_RECONSTRUCTION
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ ممیزی مجدد کد، تکمیل دیتابیس تاریخی، جمع‌آوری کامل داده و آزمون end-to-end در این درس انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+تعریف زنجیرهٔ دادهٔ قابل‌ردیابی برای جلوگیری از look-ahead و survivorship bias و بازسازی universe تاریخی. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی بدون تغییر؛ Extended مستقل؛ هیچ سفارش واقعی یا اتصال زودهنگام Radar مجاز نیست.
+
+### چهار زمان مستقل
+- event_time: زمان وقوع رویداد/مشاهده در بازار یا جهان.
+- published_at: زمان انتشار عمومی.
+- ingested_at: زمان دریافت در سامانه.
+- available_at: اولین زمان واقعی قابل استفاده برای تصمیم.
+در صورت وجود باید effective/valid time و revision time نیز نگهداری شوند. قانون point-in-time: فقط رکوردهایی مجازند که available_at <= decision_time باشد. زمان انتشار با زمان ingest یا tradable/available یکسان فرض نشود.
+
+### Historical Universe و survivorship
+برای هر تاریخ، عضویت universe از snapshot همان زمان بازسازی شود؛ نه از فهرست امروز. ثبت listing/delisting، rank، market cap، source timestamp، exchange/instrument availability و وضعیت فعال/غیرفعال لازم است. هدف پروژه Top100 تاریخی از ۲۰۱۵ به بعد با حفظ delisted، failed، migrated و forked assets است. اگر snapshot تاریخی موجود نیست، رتبه یا عضویت گذشته حدس زده نشود و UNKNOWN/INSUFFICIENT_HISTORY ثبت شود.
+
+### Identity و lineage
+symbol شناسهٔ یکتا نیست. asset_id، instrument_id، venue_id، market_type و quote_asset جدا بمانند. جفت‌های یک دارایی در venueها یا quoteهای مختلف کورکورانه ادغام نشوند. مهاجرت قرارداد، rebrand، fork، redenomination و token swap با lineage و زمان اثر ثبت شوند. USDT/USDC بدون نرخ تبدیل point-in-time و provenance برابر USD فرض نشوند.
+
+### لایه‌های داده
+Raw immutable archive → source/provenance registry → normalization/identity mapping → point-in-time database → universe snapshots و market/event data → quality audit → point-in-time features → chronological validation. داده خام دست‌نخورده بماند؛ transformations نسخه‌بندی و قابل بازسازی باشند؛ هر رکورد به source و روش تبدیل قابل ردیابی باشد.
+
+### منابع و محدودیت پوشش
+- Exchange public archives/API: مستقیم و exchange-specific؛ پوشش جفت، زمان listing و عمق تاریخی محدود به همان venue است.
+- CCXT و APIهای عمومی: ابزار جمع‌آوری از venueها؛ pagination، rate limits، gaps و عمق تاریخچه باید جداگانه کنترل شوند.
+- CoinGecko: تاریخچه و metadata تجمیعی؛ عمق و granularity تابع پلن و پوشش تاریخی هر asset/venue است.
+- CoinMarketCap: OHLCV historical API؛ دسترسی و نرخ/عمق داده تابع پلن و API key است؛ منبع رایگان نامحدود فرض نشود.
+- آرشیوهای عمومی/جامعه‌محور: فقط پس از بررسی schema، coverage، provenance و license پذیرفته شوند.
+هیچ داده‌ای بدون تأیید دانلود، وجود یا پوشش آن ادعا نشود. مجوز personal/research/commercial/redistribution جداگانه بررسی شود.
+
+### Data Quality states
+VALID، MISSING، STALE، DUPLICATE، CONFLICTING، INVALID، ESTIMATED و UNKNOWN. کندل مصنوعی برای پرکردن gap نساز؛ volume=0 را با missing یکی نکن؛ outlier را بدون audit حذف نکن؛ raw را overwrite نکن؛ اختلاف منابع را حفظ و conflict ثبت کن. قیمت و حجم quote باید با هویت بازار و conversion timestamp تفسیر شوند.
+
+### طراحی تکمیلی پیشنهادی
+ساختار موجود گزارش‌شده: genesis_assets، genesis_ohlcv، genesis_universe_snapshots، genesis_import_audit، genesis_data_issues. موجودیت‌های پیشنهادی برای بررسی schema پیش از هر تغییر: genesis_sources، genesis_instruments، genesis_asset_lineage، genesis_observations، genesis_revision_history، genesis_universe_membership و genesis_transformation_audit. این‌ها پیشنهاد معماری‌اند؛ وجودشان در کد فعلی تأیید نشده و نباید بدون ممیزی دوباره ساخته شوند.
+
+### کنترل نشت اطلاعات
+برای هر نمونه feature_available_at، decision_time و label_end_time نگهداری شود. داده‌ای که available_at آن بعد از decision_time است ممنوع. از رتبهٔ نهایی امروز برای universe گذشته، revision آینده برای بازسازی نسخهٔ اولیه، کندل هنوز بسته‌نشده و خبر منتشرشده بعد از تصمیم استفاده نشود. Purging نمونه‌های دارای label horizon هم‌پوشان و embargo در مرز split لازم است؛ split تصادفی برای این مسئله کافی نیست.
+
+### نقشهٔ اجرایی
+1. ممیزی مجدد schema و importer موجود، بدون تغییر.
+2. فهرست منابع آزاد/مجاز و coverage/license matrix.
+3. تثبیت identity و asset/instrument lineage.
+4. بازسازی point-in-time universe و snapshots.
+5. تکمیل provenance و timestampها.
+6. کنترل کیفیت و conflict resolution.
+7. point-in-time feature pipeline.
+8. تست look-ahead و survivorship bias.
+9. گزارش coverage برحسب asset/venue/timeframe/سال.
+10. پذیرش مستقل پیش از آموزش گسترده و اتصال مغزها.
+
+### معیار پذیرش
+برای هر نمونه تاریخی باید اثبات شود دارایی در آن زمان عضو universe بوده؛ instrument و venue مشخص‌اند؛ داده قبل از تصمیم available بوده؛ source و transformation قابل ردیابی‌اند؛ missing/conflicting data پنهان نشده؛ delisted/failed assets حذف نشده‌اند؛ و هیچ اطلاعات آینده وارد featureها نشده است. تا آن زمان DATA_GOVERNANCE_INCOMPLETE و توقف ادعای آموزش market-wide الزامی است.
+
+### محدودیت فعلی پروژه
+دادهٔ قبلاً ممیزی‌شده حدود ۱۹ نماد و عمدتاً از ۲۰۲۲ به بعد است و برای اثبات Top100 از ۲۰۱۵ کافی نیست. importer موجود snapshotها را ذخیره می‌کند اما گزارش قبلی نشان می‌دهد عضویت تاریخی Top100 هنوز در load_examples اعمال نشده بود. این مورد نیازمند ممیزی و اصلاح جداگانه است؛ در این درس اصلاح کد انجام نشده است.
+
+### منابع پژوهشی و فنی درس ۵۵
+- CoinGecko, Best Historical Crypto Data APIs (updated 13 Nov 2026; vendor-authored guide, verify plan-specific claims in API docs). https://www.coingecko.com/learn/best-historical-crypto-data-apis
+- CoinGecko API documentation / historical data FAQ. https://www.coingecko.com/en/api/
+- CoinGecko, How to Choose Crypto Data API (updated 23 Nov 2026). https://www.coingecko.com/learn/how-to-choose-crypto-data-api
+- CoinMarketCap Pro API, OHLCV Historical v5 documentation. https://coinmarketcap.com/api/documentation/pro-api-reference/cryptocurrency
+- Wang (2026), “Point-In-Time Data Integrity in Quantitative Equity Research: A Reproducible Framework for Eliminating Look-Ahead Bias” (SSRN working paper; preliminary). https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7183438
+- “Point-In-Time Backtesting of Momentum-Trend Equity Strategies: A Formal Bias Taxonomy…” (2026; methodological paper). https://www.mdpi.com/2227-7390/14/12/2182
+- CRYPTEX Dataset report (2024), fine-grained cryptocurrency pricing data and acquisition limitations. https://datasys.cs.iit.edu/reports/2024_IIT-CRYPTEX-report.pdf
+- Crypto market data vendor coverage comparison (2026; secondary source, use for discovery rather than authoritative verification). https://aperiodic.io/compare?metric=derivative_price
+
+### وضعیت پس از درس ۵۵
+- آموزش مفهومی: تکمیل شد.
+- ممیزی مجدد schema/importer: انجام/تأیید نشده.
+- تکمیل Top100 تاریخی از ۲۰۱۵: انجام/تأیید نشده.
+- تکمیل delisted/failed/migrated lineage: انجام/تأیید نشده.
+- Point-in-time feature pipeline و leakage tests: انجام/تأیید نشده.
+- اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
+- وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- درس بعدی roadmap: CROSS_EXCHANGE_IDENTITY_VENUE_MAPPING_AND_ASSET_LINEAGE؛ پس از آن News/Event Data Integrity و سپس on-chain/derivatives/order-book/ETF flow provenance.
