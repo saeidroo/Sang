@@ -356,13 +356,27 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
 
     losses = [-x for x in returns]
     var = _quantile(losses, confidence)
-    tail = [loss for loss in losses if var is not None and loss >= var]
+    ordered_losses = sorted(losses, reverse=True)
+    tail_mass = len(ordered_losses) * (1.0 - confidence)
+    full_tail_count = int(math.floor(tail_mass))
+    fractional_tail_weight = tail_mass - full_tail_count
+    tail_scale = max((abs(x) for x in ordered_losses), default=0.0)
+    if tail_scale > 0 and tail_mass > 0:
+        weighted_tail_sum = math.fsum(
+            ordered_losses[i] / tail_scale for i in range(full_tail_count)
+        )
+        if fractional_tail_weight > 0 and full_tail_count < len(ordered_losses):
+            weighted_tail_sum += (
+                ordered_losses[full_tail_count] / tail_scale
+            ) * fractional_tail_weight
+        cvar = tail_scale * (weighted_tail_sum / tail_mass)
+    else:
+        cvar = 0.0 if tail_mass > 0 else None
     downside = [min(0.0, r) for r in returns]
     downside_scale = max((abs(x) for x in downside), default=0.0)
     downside_deviation = (downside_scale * math.sqrt(
         math.fsum((x / downside_scale) ** 2 for x in downside) / len(downside)
     )) if downside_scale else 0.0
-    cvar = stable_mean(tail) if tail else None
     enough = len(returns) >= min_returns
     return {"version": VERSION, "lesson": 3, "status": "available" if enough else "insufficient_data",
             "sample_size": len(returns), "returns": returns,
