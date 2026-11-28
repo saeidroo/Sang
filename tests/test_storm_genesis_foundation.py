@@ -173,7 +173,7 @@ def test_pipeline_is_shadow_only_and_never_scores():
     payload = {"bars": make_bars(30), "observed_at_ms": NOW, "interval_ms": MINUTE,
                "minimum_returns": 10, "target_interval_ms": 5 * MINUTE}
     out = run_foundation(payload)
-    assert out["status"] == "ok"
+    assert out["status"] == "available"
     assert out["read_only"] and out["shadow_only"]
     assert not out["real_orders_enabled"]
     assert not out["candidate_membership_changed"]
@@ -192,7 +192,7 @@ def test_cli_accepts_json_and_outputs_json():
                           capture_output=True, check=False)
     assert proc.returncode == 0
     result = json.loads(proc.stdout)
-    assert result["status"] == "ok"
+    assert result["status"] == "available"
     assert result["real_orders_enabled"] is False
 
 
@@ -212,3 +212,11 @@ def test_swing_detection_refuses_unknown_confirmation_close_time():
     out = detect_swings(bars, left_bars=1, right_bars=1)
     assert out["status"] == "insufficient_data"
     assert out["lookahead_safe"] is False
+
+
+def test_pipeline_preserves_partial_data_quality_at_top_level():
+    rows = make_bars(4)
+    rows.pop(2)
+    out = run_foundation({"bars": rows, "observed_at_ms": NOW, "interval_ms": MINUTE})
+    assert out["status"] == "partial"
+    assert out["normalization"]["quality"]["gap_count"] == 1
