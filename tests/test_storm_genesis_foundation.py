@@ -701,3 +701,19 @@ def test_volume_quality_does_not_compare_missing_price_return_after_numeric_over
     assert out["latest_price_return"] is None
     assert out["price_volume_divergence"] is None
     assert "latest_price_return" in out["invalid_numeric_outputs"]
+
+
+
+def test_resample_rejects_unknown_normalizer_status():
+    out = resample_ohlcv(
+        {"status": "mystery", "bars": make_bars(3), "quality": {}},
+        base_interval_ms=MINUTE, target_interval_ms=3 * MINUTE,
+    )
+    assert out["status"] == "invalid_input"
+    assert out["reason"] == "source_normalization_not_usable"
+
+
+def test_volume_quality_rejects_unknown_normalizer_status():
+    out = analyze_volume_quality({"status": "mystery", "bars": make_bars(3), "quality": {}})
+    assert out["status"] == "invalid_input"
+    assert out["reason"] == "source_normalization_not_usable"
