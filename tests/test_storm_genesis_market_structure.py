@@ -137,3 +137,39 @@ def test_market_structure_rejects_boolean_prices_and_sizes():
     out = analyze_market_structure(INSTRUMENT, book(), [bad_trade], observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"] == 0
     assert out["trade_flow"]["ignored"]["invalid"] == 1
+
+
+
+def test_market_structure_never_emits_infinite_depth_or_trade_totals():
+    huge_book = {
+        "timestamp_ms": NOW - 1000,
+        "bids": [[99, 1e306], [98, 1e306]],
+        "asks": [[101, 1]],
+    }
+    huge_trades = [
+        {"price": 100, "size": 1e306, "side": "buy", "timestamp_ms": NOW - 2},
+        {"price": 100, "size": 1e306, "side": "buy", "timestamp_ms": NOW - 1},
+    ]
+    out = analyze_market_structure(INSTRUMENT, huge_book, huge_trades, observed_at_ms=NOW)
+    assert out["status"] == "ok"
+    assert out["orderbook"]["depth_status"] == "numeric_overflow"
+    assert out["orderbook"]["bid_depth_quote"] is None
+    assert out["orderbook"]["depth_imbalance"] is None
+    assert out["trade_flow"]["status"] == "numeric_overflow"
+    assert out["trade_flow"]["total_quote_notional"] is None
+    for section in (out["orderbook"], out["trade_flow"]):
+        for value in section.values():
+            if isinstance(value, float):
+                assert math.isfinite(value)
+
+
+def test_market_structure_uses_stable_mid_and_microprice_calculation():
+    book_data = {
+        "timestamp_ms": NOW - 1000,
+        "bids": [[1e308, 1e-308]],
+        "asks": [[1.1e308, 1e-308]],
+    }
+    out = analyze_market_structure(INSTRUMENT, book_data, [], observed_at_ms=NOW)
+    assert out["orderbook"]["status"] == "available"
+    assert math.isfinite(out["orderbook"]["mid_price"])
+    assert math.isfinite(out["orderbook"]["microprice"])
