@@ -112,7 +112,7 @@ Imbalance = \frac{BidDepth-AskDepth}{BidDepth+AskDepth}
 - `invalid_liquidity_fields`: فهرست ورودی‌های اختیاری نقدشوندگی که منفی یا غیرمتناهی بوده‌اند و به‌جای ورود به شواهد، null شده‌اند.
 - `score=None`
 
-اگر نوع bars یا baseline_window نامعتبر باشد، status برابر `invalid_request` است. اگر کمتر از دو ردیف معتبر باقی بماند، `insufficient_data` برمی‌گردد. ردیف‌های نامعتبر در حلقهٔ فعلی نادیده گرفته می‌شوند؛ این رفتار می‌تواند فاصلهٔ زمانی را پنهان کند، پس کیفیت زمانی باید از normalizer بالادست نیز بررسی شود.
+اگر نوع bars یا baseline_window نامعتبر باشد، status برابر `invalid_request` است. اگر کمتر از دو ردیف معتبر باقی بماند، `insufficient_data` برمی‌گردد. در ورودی زمان‌دار، timestampها باید مثبت، صحیح و اکیداً صعودی باشند؛ ترتیب نامعتبر یا ترکیب ناقص زمان‌های بسته‌شدن با `invalid_data` رد می‌شود. ورودی قدیمی بدون timestamp هنوز برای سازگاری قابل محاسبه است، اما `time_order_verified=False` می‌گیرد و ترتیب زمانی آن اثبات نشده است.
 
 ## ۵. نکات حیاتی برای استفاده در بازار رمزارز
 
@@ -222,3 +222,15 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 ## آخرین اجرای ممیزی
 
 اجرای مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **84 passed in 0.20s**، run **46198777136**، روی commit نهایی تست **3fed1830dee548dcf7d8654366de8fd411e7fe2c** و HEAD فعلی main **0b5e7af6284b3962f592ead8c5175fd718b73734**. لینک: https://github.com/saeidroo/Sang/actions/runs/46198777136
+
+
+## ممیزی تکمیلی: ترتیب زمانی یکنواخت و مقیاس عددی
+
+وقتی دادهٔ زمان‌دار وارد تابع می‌شود، timestampها باید از یک semantics یکنواخت انتخاب شوند: اگر close_time در بخشی از ردیف‌ها وجود داشته باشد، وجود آن برای همهٔ ردیف‌ها الزامی است؛ در غیر این صورت استفادهٔ یکپارچه از open_time مجاز است. ترتیب باید اکیداً افزایشی باشد. نسبت‌های حجم/قیمت که از محدودهٔ float خارج شوند به null تبدیل می‌شوند و در `invalid_numeric_outputs` ثبت می‌شوند. Depth imbalance با مقیاس‌بندی عددی محاسبه می‌شود تا جمع دو عمق بزرگ سرریز نکند.
+
+
+## آخرین تأیید اجرایی ممیزی درس‌های ۱ تا ۵
+
+GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
+
+این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
