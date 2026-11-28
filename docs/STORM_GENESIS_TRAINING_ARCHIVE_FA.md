@@ -2105,3 +2105,152 @@ SHA-256 تأییدشده: 889261c9f62f8e5e968ef56eede6d016dc2130c7e5e1a8c6187aa1
 - API و UI فعلی باید از نظر رفتار و ترتیب کاملاً ثابت بمانند.
 - هیچ کد اجرایی تغییر نکرده و هیچ endpoint یا badge جدیدی ساخته نشده است.
 - گام بعد: نوشتن schema machine-readable و adapter read-only به‌صورت patch جدا، ابتدا با تست fixture و invariant؛ سپس بررسی و تست روی سورس کامل. 
+
+---
+
+# ۱۴) تکمیل آموزشی پایه: درس‌های ۱ تا ۲۰ — بازسازی آموزشی جدید
+تاریخ: ۲۰۲۶-۱۱-۲۸ | هدف: V23.0.334 | حالت: SHADOW_ONLY
+
+## شفافیت بازیابی
+متن اصلی درس‌های ۱ تا ۲۰ در تاریخچه قابل‌بازیابی پیدا نشد. بنابراین این ۲۰ درس، بازیابی تاریخی نیستند؛ آن‌ها از این تاریخ به بعد به‌عنوان بازسازی آموزشی جدید و رسمی دوره ثبت می‌شوند. تصمیم‌های مقدماتی تاریخی در بخش ۱۱.۱۱ جدا باقی می‌مانند. هیچ ادعایی درباره آموزش واقعی مدل یا پیاده‌سازی این درس‌ها وجود ندارد.
+
+## درس ۱ — MARKET_STRUCTURE_AND_EXCHANGE_MICROSTRUCTURE
+هدف: شناخت venue، instrument، order book، معاملات، bid/ask، spread و liquidity. نماد یکسان در دو صرافی به معنی بازار یکسان نیست؛ last price، mid-price، mark و index price متفاوت‌اند. کندل باید venue و quote مشخص داشته باشد. مثال: افزایش قیمت در یک صرافی با عمق کم ممکن است حرکت پایدار بازار نباشد. قابلیت: snapshot سازگار با venue. آزمون: تشخیص quote/venue mismatch، قیمت stale و اختلاف بازار.
+
+## درس ۲ — OHLCV_CANDLE_SEMANTICS_AND_TIMEFRAMES
+هدف: فهم Open/High/Low/Close/Volume و مرز زمانی. کندل باز قطعی نیست؛ حجم base با quote volume فرق دارد؛ gap را نباید با داده ساختگی پر کرد؛ تجمیع تایم‌فریم نیازمند timezone و مرز دقیق است. مثال: شکست روی کندل ۱۵ دقیقه‌ای باز ممکن است قبل از بسته‌شدن محو شود. قابلیت: candle validator/resampler. آزمون: open candle، gap، duplicate و timezone.
+
+## درس ۳ — RETURNS_DRAWDOWN_AND_RISK_DISTRIBUTIONS
+هدف: تفاوت قیمت، بازده و ریسک. بازده ساده/لگاریتمی، cumulative return، drawdown، skew، kurtosis و tail risk؛ بازده خالص باید fee، spread، slippage و funding را لحاظ کند. مثال: دو فرصت با سود ناخالص یکسان ممکن است پس از هزینه و drawdown متفاوت باشند. قابلیت: outcome calculator. آزمون: محاسبه دستی و کنترل هزینه.
+
+## درس ۴ — VOLUME_LIQUIDITY_AND_MARKET_QUALITY
+هدف: تمایز حجم، turnover، spread، depth و market impact. حجم زیاد به‌تنهایی bullish نیست و می‌تواند ناشی از فروش یا liquidation باشد؛ نقدشوندگی در بحران ناپدید می‌شود. مثال: رشد ۵٪ با حجم کم و spread رو به افزایش شکننده است. قابلیت: liquidity quality assessment. آزمون: coverage، outlier، spread/depth و missingness.
+
+## درس ۵ — TREND_MARKET_STRUCTURE_AND_SWING_POINTS
+هدف: تشخیص روند صعودی/نزولی/خنثی با higher high/low و lower high/low. swing فقط پس از تأیید واقعی قابل استفاده است؛ pivot آینده‌نگر ممنوع. تایم‌فریم بالاتر context است، نه تضمین. مثال: حرکت صعودی ۵ دقیقه‌ای می‌تواند اصلاح در روند نزولی ۴ ساعته باشد. قابلیت: structure detector. آزمون: تأخیر تأیید swing و نبود pivot leakage.
+
+## درس ۶ — VOLATILITY_REGIMES_AND_RANGE_EXPANSION
+هدف: فهم realized volatility، ATR، range و volatility clustering. فشردگی ممکن است قبل از expansion رخ دهد، اما جهت را تعیین نمی‌کند؛ نوسان بالا هم فرصت و هم ریسک لغزش را بالا می‌برد. مثال: ATR دوبرابر می‌تواند آغاز روند یا آشفتگی باشد. قابلیت: volatility regime classifier. آزمون: پایداری بین دارایی‌ها و دوره‌ها.
+
+## درس ۷ — SUPPORT_RESISTANCE_LIQUIDITY_POOLS
+هدف: دیدن سطوح به‌صورت zone نه خط قطعی. سطوح از swing، حجم و واکنش‌های گذشته تخمین زده می‌شوند؛ محل stopها بدون داده مستقیم معلوم نیست؛ sweep با breakout معتبر فرق دارد. مثال: عبور لحظه‌ای از سقف و بسته‌شدن زیر آن شکست ناموفق محتمل است. قابلیت: zone map. آزمون: حساسیت پارامتر و false positive.
+
+## درس ۸ — ORDER_FLOW_BID_ASK_AND_IMBALANCE
+هدف: فهم aggressor buy/sell، bid/ask volume، order-book imbalance و cumulative delta. سفارش ثبت‌شده ممکن است لغو شود؛ معامله انجام‌شده با سفارش منتظر یکی نیست؛ داده باید venue-specific باشد. مثال: delta خرید مثبت با قیمت ثابت می‌تواند فرضیه جذب فروش باشد، نه اثبات آن. قابلیت: order-flow evidence provider. آزمون: sequence gaps و replay.
+
+## درس ۹ — DERIVATIVES_FUNDING_OPEN_INTEREST_AND_LIQUIDATIONS
+هدف: درک اهرم. Funding هزینه قرارداد دائمی است، نه نرخ بهره اقتصاد؛ OI جهت معامله را نشان نمی‌دهد؛ liquidation اجباری با حجم عادی فرق دارد. مثال: قیمت بالا، OI و funding بسیار مثبت می‌تواند crowding و خطر long squeeze بسازد. قابلیت: derivatives context. آزمون: contract، unit، venue و timestamp.
+
+## درس ۱۰ — BITCOIN_DOMINANCE_BREADTH_AND_MARKET_BETA
+هدف: سنجش گستردگی حرکت بازار. BTC dominance، market cap، breadth و بازده نسبی بخش‌ها مکمل‌اند؛ dominance با قیمت BTC یکی نیست؛ همبستگی altcoinها با BTC ثابت نیست. مثال: BTC ثابت و breadth مثبت همراه افت dominance می‌تواند چرخش نسبی سرمایه باشد، نه تضمین رشد همه آلت‌ها. قابلیت: market breadth features. آزمون: universe تاریخی point-in-time.
+
+## درس ۱۱ — ASSET_IDENTITY_UNIVERSE_AND_SURVIVORSHIP_BIAS
+هدف: جلوگیری از اشتباه symbol با هویت دارایی. canonical identity، chain/contract، venue instrument و lineage لازم‌اند؛ دارایی delisted، شکست‌خورده و مهاجرت‌کرده باید بماند؛ Top N هر تاریخ باید با اطلاعات همان تاریخ ساخته شود. مثال: بک‌تست فقط با برندگان امروز، آینده‌نگری و survivorship bias دارد. قابلیت: asset registry. آزمون: delisted، migration و symbol reuse.
+
+## درس ۱۲ — HISTORICAL_DATA_PROVENANCE_AND_POINT_IN_TIME
+هدف: جداسازی event_time، published_at، ingested_at و available_at. اصلاحات داده نباید به گذشته نشت کنند؛ source، venue، quote، timezone، license و quality حفظ شوند. مثال: مقدار نهایی بازنگری‌شده CPI نباید در زمان انتشار اولیه استفاده شود. قابلیت: point-in-time store. آزمون: replay و رد available_at پس از decision_time.
+
+## درس ۱۳ — EVENT_LABELING_AND_NET_OUTCOME_DEFINITION
+هدف: تعریف دقیق هدف پیش‌بینی. label باید asset، جهت، افق، زمان شروع، favorable/adverse excursion و هزینه را مشخص کند؛ افق‌ها مخلوط نشوند؛ نمونه‌های هم‌پوشان مدیریت شوند. مثال: رشد باید به outcome خالص مشخص در ۴ ساعت تبدیل شود. قابلیت: label factory. آزمون: reproducibility و sensitivity.
+
+## درس ۱۴ — FEATURE_ENGINEERING_AND_LEAKAGE_CONTROL
+هدف: ساخت ویژگی قابل دسترس در زمان تصمیم. هر feature دارای formula، window، source، units، availability و version است؛ scaling فقط روی train fit می‌شود؛ centered window و کندل باز ممنوع؛ ۱۳ ویژگی پایه Genesis تغییر نمی‌کند. مثال: close نهایی کندل جاری پیش از بسته‌شدن feature مجاز نیست. قابلیت: feature registry/leakage tests. آزمون: future-data injection.
+
+## درس ۱۵ — BASELINES_MODELS_AND_TEMPORAL_SPLITS
+هدف: مقایسه مدل پیچیده با baseline. chronological split، purge و embargo لازم‌اند؛ tuning فقط در train/validation و test نهایی دست‌نخورده می‌ماند. مثال: مدلی که از majority/no-change baseline بهتر نیست نباید پذیرفته شود. قابلیت: walk-forward trainer. آزمون: split audit و reproducibility.
+
+## درس ۱۶ — MODEL_METRICS_AND_FAILURE_ANALYSIS
+هدف: سنجش کیفیت واقعی. accuracy کافی نیست؛ precision، recall، balanced accuracy، PR-AUC، confusion matrix و subgroup metrics برحسب asset، venue، regime و horizon لازم‌اند. تعداد نمونه و uncertainty گزارش شود. مثال: recall بالا با هشدارهای کاذب بسیار زیاد مفید نیست. قابلیت: evaluation suite. آزمون: confidence intervals و baseline comparison.
+
+## درس ۱۷ — PROBABILITY_CALIBRATION_AND_ABSTENTION
+هدف: تمایز probability، confidence، coverage و score. probability خام کالیبره نیست؛ Brier/log-loss/reliability/ECE روی داده مستقل سنجیده شود؛ خارج از دامنه یا evidence conflict باید abstain شود. مثال: خروجی ۰٫۸ باید در گروه مشابه تقریباً ۸۰٪ رخداد داشته باشد. قابلیت: calibration monitor. آزمون: temporal calibration و abstention.
+
+## درس ۱۸ — RISK_CONTEXT_DRAWDOWN_AND_FAILURE_MODES
+هدف: جدا کردن کیفیت پیش‌بینی از ریسک تحقق. volatility، gap، liquidity، leverage، counterparty و concentration جدا سنجیده شوند؛ تحلیل سناریو مجوز تخصیص سرمایه یا سفارش نیست. مثال: candidate با احتمال مطلوب اما عمق کم باید هشدار impact بگیرد. قابلیت: risk context analyzer. آزمون: stress test و fail-closed.
+
+## درس ۱۹ — NEWS_MACRO_EVENT_AWARENESS_AND_SOURCE_INTEGRITY
+هدف: تبدیل خبر خام به رویداد زمان‌مند. source، URL، published/ingested/available time، entity، کشور، دارایی و اصلاحیه ثبت شوند؛ CPI/PCE/NFP/FOMC، نرخ‌ها، بازده و دلار کانال‌های متفاوت دارند؛ surprise نسبت به consensus و میزان قیمت‌گذاری قبلی مهم است؛ duplicate news یک رویداد مستقل نیست. مثال: کاهش نرخ مورد انتظار ممکن است اثر کمی داشته باشد. قابلیت: event taxonomy/provenance؛ تحلیل عمیق در درس ۶۴. آزمون: timestamp، source quality، deduplication و no-look-ahead.
+
+## درس ۲۰ — EVIDENCE_SYNTHESIS_DECISION_AND_SYSTEM_GOVERNANCE
+هدف: تبدیل شواهد به تصمیم قابل توضیح. evidence هم‌بسته دوباره‌شماری نشود؛ تعارض، identity نامطمئن و داده ناکافی به UNKNOWN برسند؛ verdict سه‌حالته با reason code، evidence refs، horizon و نسخه‌ها ثبت شود. Reviewer sidecar است و Radar را تغییر نمی‌دهد. مثال: خبر مثبت همراه ساختار منفی و نقدشوندگی ضعیف می‌تواند UNKNOWN بسازد. قابلیت: evidence ledger. آزمون: conflict، missing brain، timeout و Radar invariants.
+
+## نقشه وابستگی
+درس‌های ۱–۴ مشاهده بازار؛ ۵–۱۰ ساختار و زمینه؛ ۱۱–۱۲ هویت و زمان داده؛ ۱۳–۱۶ برچسب و مدل؛ ۱۷–۱۸ احتمال و ریسک؛ ۱۹ رویداد؛ ۲۰ حاکمیت شواهد. این پایه برای درس‌های ۲۱–۶۳ است.
+
+وضعیت: درس‌های ۱–۲۰ از این تاریخ RECONSTRUCTED_AND_TAUGHT هستند، نه HISTORICALLY_RECOVERED. آموزش مفهومی به معنی IMPLEMENTED یا VALIDATED نیست.
+
+---
+
+# ۱۵) درس تکمیلی ۶۴ — NEWS_MACRO_CAUSALITY_AND_CROSS_ASSET_TRANSMISSION_BRAIN
+تاریخ: ۲۰۲۶-۱۱-۲۸ | وضعیت: آموزش مفهومی و specification draft | اجرا: SHADOW_ONLY
+
+## ۱۵.۱ هدف
+Storm باید بفهمد خبر چه اتفاقی را گزارش می‌کند، چه چیزی نسبت به انتظار بازار غافلگیرکننده است، از چه کانال‌هایی بر دارایی‌ها اثر می‌گذارد، اثر واقعی در چند افق چه بوده و چه زمانی باید UNKNOWN بدهد. تیتر مثبت/منفی به‌تنهایی تحلیل نیست. خبر شوک اطلاعاتی است؛ قیمت از مسیر انتظارات، نرخ واقعی، دلار، نقدینگی، ریسک‌پذیری و موقعیت‌گیری واکنش می‌دهد.
+
+## ۱۵.۲ زنجیره انتقال سیاست پولی
+تصمیم و بیانیه FOMC ← انتظارات نرخ کوتاه‌مدت ← بازده اسمی/واقعی اوراق ← دلار و شرایط مالی ← هزینه فرصت و appetite ریسک ← جریان سرمایه و قیمت دارایی‌ها. این انتقال با تأخیر است و نرخ سیاستی تنها عامل شرایط مالی نیست.
+
+## ۱۵.۳ افزایش نرخ بهره
+سناریوی پایه hawkish: بازده واقعی و احتمالاً دلار بالا می‌رود؛ هزینه فرصت نگهداری طلا بیشتر می‌شود؛ شرایط مالی سخت‌تر و دارایی‌های پرریسک/BTC ممکن است تحت فشار قرار گیرند؛ هزینه اهرم و خطر squeeze افزایش می‌یابد.
+استثناها: اگر افزایش کاملاً قیمت‌گذاری شده باشد واکنش ممکن است کم باشد؛ اگر کمتر از انتظار باشد ممکن است dovish تعبیر شود؛ اگر تورم/بحران ارزی علت افزایش باشد تقاضای پوشش ریسک می‌تواند طلا را حمایت کند. پس «افزایش نرخ = افت قطعی طلا و BTC» قانون نیست.
+
+## ۱۵.۴ کاهش نرخ بهره
+سناریوی پایه dovish: نرخ‌ها و احتمالاً real yields پایین می‌آیند؛ دلار ممکن است ضعیف شود؛ هزینه فرصت طلا کاهش می‌یابد؛ شرایط مالی آسان‌تر می‌تواند به BTC کمک کند.
+استثنا: کاهش به علت رکود یا بحران ممکن است ابتدا risk-off ایجاد کند؛ طلا از تقاضای پناهگاه امن حمایت شود ولی BTC همراه دارایی‌های پرریسک افت کند؛ سپس با غالب شدن نقدینگی/انتظارات انبساطی مسیر تغییر کند. پس «کاهش نرخ = رشد قطعی» ممنوع است.
+
+## ۱۵.۵ اقدام در برابر انتظار و guidance
+چهار مقدار مستقل ثبت شود: expected_action، actual_action، policy_surprise و guidance_surprise. بازار به تفاوت اقدام واقعی و انتظار واکنش نشان می‌دهد. کاهش ۲۵bp مطابق انتظار surprise اقدام نزدیک صفر دارد؛ guidance می‌تواند مهم‌تر باشد. ثابت نگه‌داشتن نرخ با پیام hawkish می‌تواند tightening surprise باشد. افزایش نرخ همراه با guidance نرم‌تر، دو پیام متعارض دارد و باید جدا تحلیل شود.
+
+## ۱۵.۶ جدول سناریوهای خبری
+- CPI/PCE بالاتر از انتظار: مسیر نرخ/real yields/USD ممکن است بالا رود؛ فشار بالقوه بر طلا و risk assets. استثنا: خبر قبلاً قیمت‌گذاری شده باشد.
+- CPI/PCE پایین‌تر: احتمال کاهش نرخ و حمایت بالقوه طلا/BTC؛ اگر افت از فروپاشی تقاضا باشد BTC می‌تواند risk-off شود.
+- NFP و دستمزد قوی: احتمال سیاست سخت‌تر؛ اثر وابسته به کیفیت اشتغال و دستمزد.
+- بیکاری جهشی: نگرانی رکود؛ طلا ممکن است حمایت شود، BTC واکنش دو مرحله‌ای داشته باشد.
+- FOMC hawkish hold: مسیر نرخ بالاتر برای مدت بیشتر؛ اثر بالقوه منفی بر دارایی حساس به نرخ.
+- FOMC dovish hold: حمایت انتظاراتی؛ ولی نگرانی رکود می‌تواند risk-off را غالب کند.
+- QT سریع‌تر: فشار بالقوه نقدینگی؛ اثر با تأخیر و وابسته به شرایط مالی.
+- QE/تسهیلات: نقدینگی و stress ممکن است بهبود یابد؛ فروش اجباری اولیه در بحران ممکن است.
+- real yield بالاتر: معمولاً هزینه فرصت طلا را بالا می‌برد.
+- دلار قوی: می‌تواند بر طلا و دارایی جهانی فشار بیاورد؛ رابطه ثابت و کامل نیست.
+- جنگ/تنش ژئوپلیتیک: طلا ممکن است تقاضای پناهگاه بگیرد؛ BTC می‌تواند risk asset یا دارایی جایگزین تلقی شود.
+- بحران بانکی: طلا ممکن است از ریسک طرف مقابل منتفع شود؛ BTC ممکن است ابتدا فروخته شود و بعداً از روایت استقلال پولی حمایت بگیرد.
+- ETF inflow/outflow: جریان تقاضای دارایی مربوط؛ باید با قیمت، حجم و basis بررسی شود.
+- هک صرافی/پل: ریسک counterparty و contagion برای دارایی/اکوسیستم مرتبط.
+- unlock توکن: عرضه بالقوه؛ unlock مساوی فروش قطعی نیست.
+- قانون‌گذاری/حکم: اثر وابسته به متن، حوزه قضایی و دارایی/venue.
+- ارتقای شبکه یا اختلال: اثر وابسته به utility، uptime، fee و میزان قیمت‌گذاری قبلی.
+این‌ها priorهای شرطی‌اند، نه برچسب قطعی.
+
+## ۱۵.۷ رابطه طلا و بیت‌کوین
+داده‌های rolling بررسی‌شده برای ۲۷ نوامبر ۲۰۲۶ در یک منبع، همبستگی بازده روزانه BTC و طلا را حدود ۰٫۵۰ در ۳۰ روز، ۰٫۴۷ در ۹۰ روز و ۰٫۳۹ در ۳۶۵ روز گزارش می‌کنند؛ منبع مستقل دیگری برای ۹۰ روز حدود ۰٫۴۸ گزارش می‌کند. بنابراین هم‌حرکتی مثبت اخیر قابل مشاهده است، اما رابطه همیشگی یا علیت ثابت اثبات نشده است.
+Storm باید correlation را از بازده‌ها، نه سطح قیمت، در پنجره‌های ۳۰/۹۰/۲۵۰/۳۶۵ روزه محاسبه کند؛ داده‌های ۲۴/۷ BTC با ساعات بسته‌شدن طلا هم‌تراز شوند؛ Pearson/Spearman، beta و regime جدا گزارش شوند. PAXG/XAUT توکن طلا هستند و با COMEX futures یا spot benchmark یکی نیستند. فرضیه: در برخی رژیم‌ها BTC و طلا هر دو hedge کاهش ارزش پول‌اند؛ در رژیم‌های دیگر BTC مانند دارایی پرریسک و طلا مانند پناهگاه امن رفتار می‌کند. همبستگی مثبت به معنی علت مشترک یا تضمین هم‌جهتی آینده نیست.
+
+## ۱۵.۸ ساختار رکورد خبر
+برای هر رویداد: event_id، canonical_event_id، source، source_url، source_tier، source_reliability، published_at، ingested_at، available_at، updated_at، event_type، entities، countries، assets، expected_value، actual_value، prior_value، revision، consensus_source، policy_surprise، guidance_surprise، novelty، duplicate_cluster، correction_status، extraction_confidence، regime_at_event و data_snapshot_id.
+برای داده زمان‌بندی‌شده، consensus باید قبل از انتشار snapshot شود. consensus اصلاح‌شده بعد از رویداد نباید به گذشته نشت کند. بدون consensus معتبر، surprise محاسبه نمی‌شود.
+
+## ۱۵.۹ مدل اثر بین‌بازاری
+پنجره‌ها: ۰–۱۵ دقیقه (فقط با داده intraday مناسب)، ۱ ساعت، ۴ ساعت، ۱ روز، ۳ روز و در صورت پوشش معتبر ۱–۴ هفته. برای BTC، طلا، DXY، real yields، equities و بخش‌های کریپتو جداگانه محاسبه شود: abnormal return، volatility، spread، volume، depth، funding، lead/lag، تأخیر واکنش و confidence.
+روش: event study از پیش تعریف‌شده، benchmark مناسب، matched events، regime matching، walk-forward، purge/embargo، ablation و ثبت رویدادهای بی‌اثر. بدون طراحی کنترل confounder ادعای علیت ممنوع است.
+
+## ۱۵.۱۰ خروجی provider خبر برای Storm
+news_macro_context شامل event_risk_state (NONE/UPCOMING/JUST_RELEASED/ACTIVE_REPRICING/STALE/UNKNOWN)، event_type، surprise_direction، affected_assets، transmission_channels، observed_cross_asset_response، historical_analogs، confidence، evidence_refs و available_at باشد. این provider verdict مستقل نمی‌سازد و فقط evidence به fusion می‌دهد.
+
+## ۱۵.۱۱ اتصال به خبرخوان فعلی V23.0.334 — بررسی مستقیم سورس
+در ZIP سورس موجود، backend/news.py و endpoint GET /api/news/impact در backend/api.py مشاهده شد. ماژول فعلی RSS از CoinDesk و Cointelegraph، Fear & Greed و رویدادهای پراثر تقویم اقتصادی USD را می‌خواند؛ تیتر فارسی می‌کند و برای رویداد مهم USD در ۳۰ دقیقه آینده هشدار می‌سازد. کد صریحاً RSS headline را informational می‌داند و sentiment inference خودکار را انجام نمی‌دهد؛ sentiment فعلی neutral/not_available است.
+تصمیم معماری: Storm باید از همین collector/provider موجود استفاده کند و یک لایه تحلیلی news_macro_impact بسازد؛ خبرخوان موازی نسازد. داده فعلی actual/consensus/revision و provenance کامل را تضمین نمی‌کند؛ تا تکمیل آن‌ها surprise/impact معتبر ساخته نشود و UNKNOWN بماند. endpoint و هشدار موجود نباید تغییر رفتار دهند.
+
+## ۱۵.۱۲ معیار پذیرش
+۱) deduplicate خبرهای تکراری؛ ۲) جداسازی زمان انتشار/دریافت/دسترسی؛ ۳) منع future leakage؛ ۴) freeze کردن consensus پیش از رویداد؛ ۵) تفکیک action از guidance؛ ۶) طبقه‌بندی hawkish/dovish بر مبنای surprise و context، نه واژه تیتر؛ ۷) تحلیل مستقل BTC، طلا، دلار، real yields و equities؛ ۸) correlation چندپنجره‌ای با alignment درست؛ ۹) منع ادعای علیت بدون شواهد؛ ۱۰) UNKNOWN در داده ناکافی؛ ۱۱) عدم تغییر Radar و عدم سفارش؛ ۱۲) event replay و OOS قبل از مصرف تصمیمی.
+
+## ۱۵.۱۳ وضعیت آموزشی
+Curriculum اکنون ۶۴ درس مستند دارد: درس‌های ۱–۲۰ بازسازی آموزشی جدید؛ ۲۱–۶۳ مطابق آرشیو قبلی؛ درس ۶۴ جدید. این عدد به معنی ۶۴ مدل پیاده‌سازی‌شده یا آموزش‌دیده نیست. همه‌چیز SHADOW_ONLY باقی می‌ماند.
+
+## منابع تحقیق درس ۶۴
+- Federal Reserve Education، سازوکار dual mandate و انتقال نرخ به شرایط مالی: https://www.federalreserveeducation.org/teaching-resources/economics/monetary-policy-the-federal-reserve/the-fed-and-the-dual-mandate
+- Federal Reserve Bank of New York، Monetary Policy Implementation: https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation
+- World Gold Council، Gold Mid-Year Outlook 2026: https://www.gold.org/goldhub/research/gold-mid-year-outlook-2026
+- IMF، Gold in Central Bank Reserves (2026): https://www.elibrary.imf.org/view/journals/068/2026/007/article-A001-en.xml
+- Research on monetary policy shocks and Bitcoin prices: https://www.sciencedirect.com/science/article/abs/pii/S027553192200099X
+- Rolling BTC/Gold correlation data (27 Nov 2026): https://blackalmanak.com/bitcoin/correlation-to-gold/
+- Independent cross-asset correlation table (27 Nov 2026): https://www.xauusdglobal.com/tools/gold-correlations/
