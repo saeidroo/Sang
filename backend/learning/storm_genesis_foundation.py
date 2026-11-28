@@ -399,7 +399,11 @@ def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2,
             return {"status": "invalid_data", "lesson": 5, "swings": [],
                     "reason": "unexpected_bar_interval", "lookahead_safe": False,
                     "interval_integrity": False}
-        if close_stamp is None or close_stamp - stamp != expected_interval_ms:
+        if close_stamp is None:
+            return {"status": "insufficient_data", "lesson": 5, "swings": [],
+                    "reason": "bar_close_time_required_for_interval_check", "lookahead_safe": False,
+                    "interval_integrity": False}
+        if close_stamp - stamp != expected_interval_ms:
             return {"status": "invalid_data", "lesson": 5, "swings": [],
                     "reason": "bar_close_time_must_match_expected_interval", "lookahead_safe": False,
                     "interval_integrity": False}
