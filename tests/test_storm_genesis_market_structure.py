@@ -88,3 +88,14 @@ def test_dated_future_requires_explicit_contract_identity():
     out=analyze_market_structure(dated,book(),[],observed_at_ms=NOW)
     assert out["status"]=="invalid_instrument"
     assert out["reason"]=="dated_future_contract_id_missing"
+
+
+def test_small_future_skew_is_still_rejected_as_future_data():
+    future_book = book(NOW + 1_000)
+    out = analyze_market_structure(INSTRUMENT, future_book, [
+        {"price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW + 1_000}
+    ], observed_at_ms=NOW)
+    assert out["orderbook"]["status"] == "future_timestamp"
+    assert out["trade_flow"]["ignored"]["future"] == 1
+    assert out["entry_ready"] is False
+    assert out["real_orders_enabled"] is False
