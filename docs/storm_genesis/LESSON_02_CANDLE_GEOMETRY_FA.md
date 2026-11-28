@@ -138,3 +138,10 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
 
 این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
+
+
+## ثبت ممیزی نهایی این مرحله — ۲۹ نوامبر ۲۰۲۶
+
+تابع `analyze_candles` اکنون ساختار ورودی normalized و هر bar را دفاعی بررسی می‌کند. اگر یک نسبت درصدی به‌علت گسترهٔ عددی خارج از محدودهٔ float قرار گیرد، مقدار آن `null` و نام فیلد در `invalid_numeric_fields` ثبت می‌شود؛ دادهٔ نامتناهی منتشر نمی‌شود. ورودی malformed نیز به‌جای KeyError یا خروجی ناقص، با `invalid_data` رد می‌شود.
+
+آخرین اجرای GitHub Actions: **113 passed in 0.29s**، Python 3.11.18، run **46199772562**. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
