@@ -203,3 +203,12 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 
 
 کنترل نوع baseline_window فقط در تابع مستقل نیست؛ run_foundation نیز قبل از تبدیل ورودی به int، نوع و حداقل مقدار را بررسی می‌کند تا مقدار اعشاری به‌صورت خاموش truncate نشود.
+
+
+## ممیزی تکمیلی: منشأ و تازگی snapshot نقدشوندگی
+
+مقادیر spread و bid/ask depth فقط وقتی وارد خروجی می‌شوند که liquidity_evidence دارای source غیرخالی، instrument_identity_key منطبق، timestamp_ms و received_at_ms معتبر باشد. زمان snapshot نباید آینده باشد، زمان دریافت نباید از زمان مشاهدهٔ موتور جلوتر باشد یا پیش از زمان snapshot قرار بگیرد، و سن snapshot نباید از max_liquidity_age_ms عبور کند.
+
+وضعیت‌های رد شامل missing، missing_context، invalid_metadata، instrument_mismatch، future، receive_time_future، clock_inconsistent و stale هستند. در همهٔ این حالت‌ها مقادیر نقدشوندگی None می‌مانند و وارد محاسبات نمی‌شوند.
+
+مرز اعتماد: liquidity_provenance_status=validated فقط سازگاری ساختاری metadata خوداظهاری‌شده را تأیید می‌کند؛ امضای رمزنگاری‌شده یا اصالت واقعی provider را اثبات نمی‌کند. این اعتبارسنجی اکنون در run_foundation نیز با هویت instrument و زمان مشاهده اعمال می‌شود.
