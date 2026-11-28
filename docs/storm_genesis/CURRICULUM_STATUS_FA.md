@@ -168,3 +168,23 @@ GitHub Actions با Python 3.11.18: **113 passed in 0.29s**، run **46199772562*
 - `backend/learning/storm_genesis_foundation.py`: `e6f53becfb5760bc3d478b84deb5aeb951aaa3c8`
 - `tests/test_storm_genesis_market_structure.py`: `0d1c9fd203ff80a67a7e5f457c2d53dae7b0ecdb`
 - `tests/test_storm_genesis_foundation.py`: `768dde2f19a7eba1dc69795eab5b69ae8a58035c`
+
+
+## ادامهٔ ممیزی اجرایی درس‌های ۱ تا ۵ — ثبت اصلاحات جدید
+
+- درس ۱: شناسه‌های instrument باید رشته‌های معتبر باشند؛ خط لوله برای liquidity provenance از همان canonical identity استفاده می‌کند. book/trade identity mismatch همچنان fail-closed است.
+- درس ۲: هندسهٔ کندل حجم منفی، پنجره‌های زمانی هم‌پوشان و مدت ناسازگار را رد می‌کند؛ بازنمونه‌گیری ورودی normalized را از نظر schema، زمان، OHLC، volume، فیلدهای اختیاری، duplicate، overlap، interval و UTC/base alignment بررسی می‌کند.
+- درس ۳: محاسبهٔ ریسک به interval مثبت نیاز دارد و فاصلهٔ timestampهای متوالی را دقیقاً برابر آن می‌سنجد. gap باعث توقف VaR/CVaR و volatility می‌شود. timestamp_spacing_verified، expected_interval_ms و cvar_tail_mass در خروجی موفق آشکارند.
+- درس ۴: state ناشناختهٔ normalizer رد می‌شود؛ null شدن بازده قیمت به خطای مقایسه در محاسبهٔ divergence منجر نمی‌شود؛ کیفیت upstream و وضعیت partial/gap حفظ می‌شوند.
+- درس ۵: قرارداد interval و زمان confirmation پابرجاست؛ طبقه‌بندی روند هنوز BOS/CHoCH یا MTF نیست.
+
+### SHAهای اجرایی مبنای ثبت
+
+- backend/learning/storm_genesis_market_structure.py: 379bddcecb64008f12c8d34d9551e10c4c6b4b9d
+- backend/learning/storm_genesis_foundation.py: f64a737a4c5cc6402c43a3597f6f6d5005b8826e
+- tests/test_storm_genesis_market_structure.py: 32dbe44d4098cf20fff167c8ca8c96819bda0778
+- tests/test_storm_genesis_foundation.py: 04d19e606c997f031759e19c8c07bafa2c5ec256
+
+### آخرین اجرای تأییدشده
+
+GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**، commit تست ca3606178a923d099371741edb25bdf13e4cd124. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
