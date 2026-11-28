@@ -643,3 +643,68 @@ Net Return، Maximum Drawdown، Drawdown Duration، Sortino، Expected Shortfall
 - اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
 - وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
 - درس بعدی roadmap: EXECUTION_SIMULATION_AND_REALISTIC_MARKET_IMPACT (فقط شبیه‌سازی).
+
+
+## ۲۰) درس ۵۴ — EXECUTION_SIMULATION_AND_REALISTIC_MARKET_IMPACT
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ پیاده‌سازی، اجرای replay، کالیبراسیون، مقایسه با fills واقعی و پذیرش اجرایی انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+ساخت شبیه‌ساز Shadow برای تخمین قیمت اجرای فرضی، هزینه، market impact، latency، partial fill و no fill. هیچ سفارش واقعی یا اتصال اجرایی به صرافی مجاز نیست. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل؛ اتصال Radar ممنوع تا پذیرش نهایی.
+
+### تفاوت قیمت‌ها
+Signal price، mid-price، arrival price و average fill price متفاوت‌اند. اجرای فرضی ممکن است چند سطح دفتر سفارش را مصرف کند و میانگین fill را از بهترین قیمت دور کند. snapshot قدیمی تضمین‌کننده قیمت قابل‌اجرا نیست.
+
+### اجزای هزینه با تعریف بدون دوباره‌شماری
+- Exchange fees؛
+- bid-ask spread؛
+- market impact (temporary/permanent)؛
+- slippage نسبت به benchmark صریح؛
+- latency/price movement؛
+- partial-fill و opportunity cost؛
+- funding/borrow فقط برای ابزار مربوط.
+هر جزء باید benchmark price، فرمول، timestamp و شمول/عدم شمول اجزای دیگر را مشخص کند. اگر slippage از mid تا average fill حساب شده، spread و impact ممکن است داخل آن باشند؛ دوباره‌شماری ممنوع. دادهٔ هزینه ناموجود صفر فرض نشود؛ UNKNOWN/NOT_ESTIMABLE ثبت شود.
+
+### سه سطح شبیه‌سازی
+1. Bar-based OHLCV: baseline ساده؛ درون کندل، صف سفارش و عمق واقعی را نمی‌بیند.
+2. Order-book snapshot: محاسبهٔ اجرای فوری با سطوح bid/ask؛ snapshot آینده یا stale ممنوع و تغییرات پس از snapshot پوشش داده نمی‌شود.
+3. Event-driven LOB replay: بازسازی ترتیبی سفارش‌ها، لغوها، معاملات و تغییرات با timestamp؛ واقع‌گرایانه‌تر اما نیازمند داده granular، sequence و clock synchronization.
+سطح مدل باید در خروجی اعلام شود؛ مدل ساده نباید به‌عنوان بازسازی واقعی معرفی شود.
+
+### محاسبهٔ نمونه
+برای خرید، حجم از بهترین Ask مصرف می‌شود و در صورت ناکافی بودن به سطوح بعدی می‌رود. مثال آموزشی: ۲ واحد در 100.10 و ۲ واحد در 100.20 => average fill=100.15 برای ۴ واحد؛ در برابر mid=100، اختلاف 0.15% پیش از fee. مثال، داده یا خروجی واقعی پروژه نیست.
+
+### Market impact و execution risk
+Temporary impact ممکن است پس از اجرا کاهش یابد؛ permanent impact می‌تواند پایدار بماند یا با اطلاعات جدید بازار اشتباه شود. چارچوب ورودی مدل: order size نسبت به depth، volatility، spread، liquidity و regime. مدل Almgren–Chriss هزینهٔ اجرا را در برابر ریسک تغییر قیمت طی زمان مبادله می‌کند: اجرای سریع هزینه فوری/impact بیشتری ممکن است داشته باشد؛ اجرای آهسته ریسک انتظار و تغییر قیمت بیشتری دارد. پارامترها باید per venue/pair/regime کالیبره شوند؛ ضریب ثابت عمومی ممنوع.
+
+### Latency و fill states
+شبیه‌سازی باید SUBMISSION_DELAY، EXCHANGE_PROCESSING_DELAY، BOOK_UPDATE_DELAY، PARTIAL_FILL، NO_FILL، CANCEL_REJECTED، PRICE_MOVED_BEFORE_FILL و ADVERSE_SELECTION را پشتیبانی کند. Marketable limit هم تضمین fill فوری ندارد. زمان دریافت snapshot، ارسال فرضی، پردازش، تغییر دفتر و fill از هم جدا باشند.
+
+### خروجی استاندارد
+شامل engine، project_version، SHADOW_ONLY، execution_type=SIMULATED، venue/symbol/market_type/quote، reference/arrival price، estimated fill، fill ratio، model tier، fees/spread/impact/latency/total cost، data quality، status، reason codes و execution_authority=NONE باشد. اگر داده ناکافی است status=NOT_SIMULATED و هزینه NOT_ESTIMABLE بماند. نمونه JSON درس آموزشی است و داده یا artifact واقعی نیست.
+
+### آزمون پذیرش
+1. ترتیب زمانی صحیح LOB replay؛ 2. جلوگیری از look-ahead و stale snapshots؛ 3. مقایسه fill با mid و arrival price؛ 4. سنجش اندازه سفارش نسبت به depth؛ 5. تفکیک رژیم‌های volatility/liquidity؛ 6. partial/no fill و latency tests؛ 7. مقایسه Bar-based و LOB replay؛ 8. اعتبارسنجی در برابر fills تاریخی دارای مجوز و provenance؛ 9. MAE/RMSE/bias/fill-ratio error/cost error؛ 10. گزارش جداگانه بر حسب venue، pair، market_type، order size و regime.
+خطای بالا در بحران نباید در میانگین کل دوره پنهان شود. عدم دسترسی به order book/trades به معنی UNKNOWN یا محدودکردن مدل به سطح bar-based است، نه ساخت داده مصنوعی.
+
+### اتصال معماری
+Opportunity Discovery → Portfolio Risk Governance → Market Regime Adaptive Risk → Execution Simulation → Portfolio Monitoring → Attribution/Audit → Shadow Evaluation → Acceptance Gate. این زنجیره صرفاً معماری هدف است؛ اتصال اجرایی و Radar انجام/تأیید نشده است.
+
+### منابع پژوهشی درس ۵۴
+- Donnelly, R. (2022), “Optimal Execution: A Review”, Applied Mathematical Finance 29(3), 181–212. https://doi.org/10.1080/1350486X.2022.2161588
+- Engle, R. & Ferstenberg, R. (2007), “Measuring and Modeling Execution Cost and Risk”. https://pages.stern.nyu.edu/~rengle/executioncost.pdf
+- Aleti, S. & Mizrach, B. (2021), “Bitcoin spot and futures market microstructure”, Journal of Futures Markets 41(2), 194–225. https://doi.org/10.1002/fut.22163
+- Angerer, M., Gramlich, M. & Hanke, M. (2021), “Order Book Liquidity on Crypto Exchanges”. https://cryptoassetlab.org/docs/CAL2021/Investments-and-trading_Angerer_Gramlich_Hanke.pdf
+- Albers et al. (2022), “Fragmentation, Price Formation and Cross-Impact in Bitcoin Markets”, Applied Mathematical Finance. https://doi.org/10.1080/1350486X.2022.2080083
+- “The good, the bad, and latency: exploratory trading on Bybit and Binance” (2025), Quantitative Finance. https://doi.org/10.1080/14697688.2025.2515933
+- European Central Bank (2023), “Gauging the interplay between market liquidity and funding liquidity”. https://www.ecb.europa.eu/press/financial-stability-publications/fsr/special/html/ecb.fsrart202305_01~830184261b.en.html
+- Maglaras, C., Moallemi, C. & Zheng, H. (2015), “Optimal execution in a limit order book and an associated microstructure market impact model”, Columbia Business School. https://business.columbia.edu/faculty/research/optimal-execution-limit-order-book-and-associated-microstructure-market-impact
+
+### وضعیت پس از درس ۵۴
+- آموزش مفهومی: تکمیل شد.
+- پیاده‌سازی شبیه‌ساز در V23.0.334: انجام/تأیید نشده.
+- Order-book replay و کالیبراسیون: انجام/تأیید نشده.
+- آزمون تاریخی و مقایسه با fills: انجام/تأیید نشده.
+- اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
+- وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- درس بعدی roadmap: DATA_ACQUISITION_POINT_IN_TIME_GOVERNANCE_AND_HISTORICAL_UNIVERSE_RECONSTRUCTION.
