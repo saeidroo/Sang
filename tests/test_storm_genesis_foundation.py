@@ -109,7 +109,7 @@ def test_resample_rejects_non_multiple_interval():
 
 
 def test_return_risk_metrics_and_drawdown():
-    out = analyze_return_risk([100, 110, 99, 108.9], timestamps_ms=[NOW-3*MINUTE, NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
+    out = analyze_return_risk([100, 110, 99, 108.9], expected_interval_ms=MINUTE, timestamps_ms=[NOW-3*MINUTE, NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
     assert out["status"] == "available"
     assert out["max_drawdown"] == pytest.approx(0.1)
     assert out["cumulative_return"] == pytest.approx(0.089)
@@ -345,7 +345,7 @@ def test_normalizer_rejects_close_time_not_matching_expected_interval():
 
 
 def test_return_risk_requires_explicit_chronological_timestamps():
-    assert analyze_return_risk([100, 101, 102])["status"] == "invalid_request"
+    assert analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE)["status"] == "invalid_request"
     assert analyze_return_risk([100, 101, 102], timestamps_ms=[NOW, NOW-MINUTE, NOW+MINUTE])["status"] == "invalid_data"
     assert analyze_return_risk([100, 101, 102], timestamps_ms=[NOW-MINUTE, NOW-MINUTE, NOW])["status"] == "invalid_data"
 
@@ -412,6 +412,8 @@ def test_foundation_pipeline_does_not_bridge_candle_gaps_for_swings():
     out = run_foundation({"bars": rows, "observed_at_ms": NOW, "interval_ms": MINUTE,
                           "minimum_returns": 2, "swing_left_bars": 1, "swing_right_bars": 1})
     assert out["normalization"]["quality"]["gap_count"] == 1
+    assert out["lesson_3_returns_risk"]["status"] == "invalid_data"
+    assert out["lesson_3_returns_risk"]["reason"] == "timestamps_must_match_expected_interval"
     assert out["lesson_5_trend_structure"]["status"] == "invalid_data"
     assert out["lesson_5_trend_structure"]["lookahead_safe"] is False
 
@@ -762,3 +764,34 @@ def test_return_risk_snaps_float_noise_when_tail_mass_is_exact_integer():
     assert out["status"] == "available"
     assert out["cvar_tail_mass"] == 5.0
     assert out["historical_cvar_loss"] == pytest.approx(0.7)
+
+
+
+def test_return_risk_rejects_missing_expected_interval():
+    out = analyze_return_risk([100, 101], timestamps_ms=[NOW - MINUTE, NOW])
+    assert out["status"] == "invalid_request"
+    assert out["reason"] == "positive_expected_interval_required"
+
+
+def test_return_risk_rejects_timestamp_gap_even_when_order_is_increasing():
+    out = analyze_return_risk(
+        [100, 101, 102],
+        timestamps_ms=[NOW - 3 * MINUTE, NOW - 2 * MINUTE, NOW],
+        expected_interval_ms=MINUTE,
+        min_returns=2,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "timestamps_must_match_expected_interval"
+
+
+def test_return_risk_reports_uniform_spacing_verification():
+    out = analyze_return_risk(
+        [100, 101, 102],
+        timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
+        expected_interval_ms=MINUTE,
+        min_returns=2,
+    )
+    assert out["status"] == "available"
+    assert out["timestamp_order_verified"] is True
+    assert out["timestamp_spacing_verified"] is True
+    assert out["expected_interval_ms"] == MINUTE
