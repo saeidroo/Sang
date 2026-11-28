@@ -749,3 +749,16 @@ def test_foundation_pipeline_does_not_use_coerced_invalid_instrument_for_liquidi
     assert volume["spread_bps"] is None
     assert volume["bid_depth_quote"] is None
     assert volume["ask_depth_quote"] is None
+
+
+
+def test_return_risk_snaps_float_noise_when_tail_mass_is_exact_integer():
+    returns = [-0.9, -0.8, -0.7, -0.6, -0.5] + [0.0] * 95
+    closes = [100.0]
+    for value in returns:
+        closes.append(closes[-1] * (1.0 + value))
+    stamps = [NOW - (100 - i) * MINUTE for i in range(101)]
+    out = analyze_return_risk(closes, timestamps_ms=stamps, confidence=0.95, min_returns=100)
+    assert out["status"] == "available"
+    assert out["cvar_tail_mass"] == 5.0
+    assert out["historical_cvar_loss"] == pytest.approx(0.7)
