@@ -288,3 +288,20 @@ def test_volume_quality_does_not_use_negative_quote_volume():
     out = analyze_volume_quality(rows, baseline_window=2)
     assert out["latest_quote_volume"] is None
     assert out["relative_quote_volume"] is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("minimum_returns", 2.5),
+        ("volume_baseline_window", 2.5),
+        ("swing_left_bars", 1.5),
+        ("swing_right_bars", True),
+    ],
+)
+def test_foundation_pipeline_rejects_non_integer_learning_windows(field, value):
+    payload = {"bars": make_bars(5), "observed_at_ms": NOW, "interval_ms": MINUTE,
+               "minimum_returns": 2, field: value}
+    out = run_foundation(payload)
+    assert out["status"] == "invalid_request"
+    assert out["real_orders_enabled"] is False
