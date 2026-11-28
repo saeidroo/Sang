@@ -158,3 +158,17 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 - [ ] اجرای تست‌ها و گزارش نتیجه تأیید شود.
 - [ ] اعتبارسنجی مستقیم detector تقویت شود.
 - [ ] قرارداد evidence مشترک Genesis پس از ممیزی درس‌های پایه تثبیت شود.
+
+
+## نتیجهٔ ممیزی اجرایی تکمیلی درس ۵
+
+تابع مستقیم detect_swings اکنون پیش از محاسبهٔ pivot این کنترل‌ها را انجام می‌دهد:
+
+- left_bars و right_bars باید integer مثبت باشند؛ boolean و عدد اعشاری پذیرفته نمی‌شود.
+- open_time_ms باید مثبت و در کل ورودی اکیداً صعودی باشد؛ ترتیب نامعتبر یا timestamp تکراری با invalid_data و lookahead_safe=False رد می‌شود.
+- هر close_time_ms ارائه‌شده باید بعد از open همان کندل باشد و زمان‌های بسته‌شدن موجود نیز باید اکیداً صعودی باشند.
+- زمان بسته‌شدن کندل تأیید باید بعد از زمان بازشدن pivot باشد؛ نبود close time کندل تأیید همچنان insufficient_data است.
+
+تست‌های رگرسیون test_swing_detection_rejects_non_monotonic_or_duplicate_open_times و test_swing_detection_rejects_close_time_not_after_open_time اضافه شدند. اجرای اول با این تست‌ها 2 شکست واقعی نشان داد؛ پس از اصلاح، یک ناسازگاری fixture قدیمی (timestamp صفر) اصلاح شد. اجرای یکپارچهٔ نهایی با Python 3.11.18: **61 passed** در 0.13 ثانیه، run 46196433713.
+
+محدودیت باقیمانده: خود detector فاصلهٔ مورد انتظار بین کندل‌ها را نمی‌داند؛ تشخیص gap و interval همچنان باید از normalize_ohlcv با expected_interval_ms انجام شود. همچنین طبقه‌بندی روند فعلی فقط بر دو swing high و دو swing low آخر متکی است و BOS/CHoCH یا ساختار چندتایم‌فریمی نمی‌سازد.
