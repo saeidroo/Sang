@@ -188,3 +188,10 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 
 
 در ممیزی مسیر end-to-end، run_foundation نیز پیش از فراخوانی توابع از تبدیل خام int() برای minimum_returns خودداری می‌کند و مقدار اعشاری/boolean را در سطح درخواست با invalid_request رد می‌کند. این کنترل با تست پارامتری خط لوله پوشش داده شده است.
+
+
+## ممیزی تکمیلی: اثبات ترتیب زمانی ورودی بازده
+
+analyze_return_risk اکنون آرایهٔ timestamps_ms هم‌اندازه با آرایهٔ close می‌خواهد. timestampها باید مثبت، صحیح و اکیداً صعودی باشند؛ نبود timestamp یا تکرار/وارونگی زمان، محاسبه را متوقف می‌کند. خروجی موفق شامل timestamp_order_verified=true و بازهٔ زمانی نمونه است.
+
+run_foundation این زمان‌ها را از close_time_ms کندل‌های نرمال‌شده می‌فرستد. این کنترل ترتیب زمانی را اثبات می‌کند، نه صحت منبع قیمت یا کامل بودن تاریخچه را.
