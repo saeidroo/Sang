@@ -388,7 +388,7 @@ def run_foundation(payload: dict) -> dict:
             max_trade_age_ms=int(payload.get("max_trade_age_ms", 180_000)),
             depth_levels=int(payload.get("depth_levels", 20)),
         )
-    return {"version": VERSION, "status": "ok" if normalized.get("bars") else normalized.get("status"),
+    return {"version": VERSION, "status": normalized.get("status", "invalid_input"),
             "read_only": True, "shadow_only": True, "real_orders_enabled": False,
             "candidate_membership_changed": False, "candidate_order_changed": False,
             "candidate_score_changed": False, "score_1_to_10": None,
