@@ -1,0 +1,90 @@
+from backend.learning.storm_genesis_market_structure import analyze_market_structure
+
+NOW = 1_800_000_000_000
+INSTRUMENT = {"venue":"binance","symbol":"BTCUSDT","instrument_type":"spot","base_asset":"BTC","quote_asset":"USDT"}
+
+
+def book(ts=NOW-1000):
+    return {"timestamp_ms":ts,"bids":[[99.0,2.0],[98.0,3.0]],"asks":[[101.0,1.0],[102.0,4.0]]}
+
+
+def test_market_structure_computes_spread_depth_imbalance_and_microprice():
+    out=analyze_market_structure(INSTRUMENT,book(),[
+        {"price":100,"size":2,"side":"buy","timestamp_ms":NOW-500},
+        {"price":100,"size":1,"side":"sell","timestamp_ms":NOW-300}],observed_at_ms=NOW)
+    assert out["status"]=="ok"
+    assert out["instrument"]["instrument_type"]=="spot"
+    assert out["orderbook"]["spread_bps"]>0
+    assert out["orderbook"]["bid_depth_quote"]>0 and out["orderbook"]["ask_depth_quote"]>0
+    assert out["orderbook"]["depth_imbalance"] is not None
+    assert out["orderbook"]["microprice"]>0
+    assert out["trade_flow"]["taker_imbalance"]>0
+    assert out["score"] is None and out["score_contribution"]==0
+    assert out["entry_ready"] is False and out["real_orders_enabled"] is False
+
+
+def test_spot_and_derivative_identity_are_not_collapsed():
+    derivative={**INSTRUMENT,"instrument_type":"linear_perpetual","settlement_asset":"USDT"}
+    a=analyze_market_structure(derivative,book(),[],observed_at_ms=NOW)
+    b=analyze_market_structure(INSTRUMENT,book(),[],observed_at_ms=NOW)
+    assert a["instrument"]["identity_key"]!=b["instrument"]["identity_key"]
+
+
+def test_missing_settlement_currency_rejects_derivative_identity():
+    derivative={**INSTRUMENT,"instrument_type":"linear_perpetual"}
+    out=analyze_market_structure(derivative,book(),[],observed_at_ms=NOW)
+    assert out["status"]=="invalid_instrument"
+    assert out["reason"]=="derivative_settlement_asset_missing"
+
+
+def test_stale_or_future_orderbook_never_becomes_valid():
+    stale=analyze_market_structure(INSTRUMENT,book(NOW-20_000),[],observed_at_ms=NOW)
+    future=analyze_market_structure(INSTRUMENT,book(NOW+10_000),[],observed_at_ms=NOW)
+    assert stale["orderbook"]["status"]=="stale"
+    assert future["orderbook"]["status"]=="future_timestamp"
+    assert stale["entry_ready"] is False and future["entry_ready"] is False
+
+
+def test_crossed_book_is_rejected_and_trades_remain_separate():
+    crossed={"timestamp_ms":NOW-100,"bids":[[102,1]],"asks":[[101,1]]}
+    trades=[{"price":100,"size":1,"side":"buy","timestamp_ms":NOW-100}]
+    out=analyze_market_structure(INSTRUMENT,crossed,trades,observed_at_ms=NOW)
+    assert out["orderbook"]["status"]=="locked_or_crossed_book"
+    assert out["trade_flow"]["valid_trade_count"]==1
+    assert out["status"]=="partial"
+
+
+def test_invalid_stale_and_future_trades_are_counted_not_imputed():
+    trades=[
+        {"price":100,"size":1,"side":"buy","timestamp_ms":NOW-500_000},
+        {"price":100,"size":1,"side":"sell","timestamp_ms":NOW+10_000},
+        {"price":100,"size":1,"side":"unknown","timestamp_ms":NOW-100}]
+    out=analyze_market_structure(INSTRUMENT,book(),trades,observed_at_ms=NOW)
+    assert out["trade_flow"]["valid_trade_count"]==0
+    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1}
+    assert out["trade_flow"]["taker_imbalance"] is None
+
+
+def test_invalid_numeric_levels_do_not_contaminate_depth():
+    dirty={"timestamp_ms":NOW-100,"bids":[[99,1],[float("nan"),2],[98,-1]],
+           "asks":[[101,1],[102,0]]}
+    out=analyze_market_structure(INSTRUMENT,dirty,[],observed_at_ms=NOW)
+    assert out["orderbook"]["status"]=="available"
+    assert out["orderbook"]["rejected_bid_levels"]==2
+    assert out["orderbook"]["rejected_ask_levels"]==1
+    assert out["orderbook"]["depth_levels_used"]==1
+
+
+def test_dated_futures_keep_expiry_contracts_separate():
+    near={**INSTRUMENT,"instrument_type":"dated_future","settlement_asset":"USDT","contract_id":"BTCUSDT-20261225"}
+    far={**INSTRUMENT,"instrument_type":"dated_future","settlement_asset":"USDT","contract_id":"BTCUSDT-20270326"}
+    a=analyze_market_structure(near,book(),[],observed_at_ms=NOW)
+    b=analyze_market_structure(far,book(),[],observed_at_ms=NOW)
+    assert a["instrument"]["identity_key"]!=b["instrument"]["identity_key"]
+
+
+def test_dated_future_requires_explicit_contract_identity():
+    dated={**INSTRUMENT,"instrument_type":"dated_future","settlement_asset":"USDT"}
+    out=analyze_market_structure(dated,book(),[],observed_at_ms=NOW)
+    assert out["status"]=="invalid_instrument"
+    assert out["reason"]=="dated_future_contract_id_missing"
