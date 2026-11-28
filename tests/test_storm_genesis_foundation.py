@@ -652,3 +652,35 @@ def test_return_risk_rejects_price_ratio_that_underflows_to_zero():
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "return_ratio_underflow"
+
+
+
+def test_volume_quality_preserves_normalizer_partial_status_and_rejects_gaps():
+    rows = make_bars(5)
+    rows.pop(2)
+    norm = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert norm["status"] == "partial"
+    out = analyze_volume_quality(norm)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "upstream_candle_gap"
+    assert out["time_integrity"]["gap_count"] == 1
+
+
+def test_volume_quality_preserves_partial_status_without_bridging_known_gap():
+    rows = make_bars(5)
+    rows.append(rows[0])
+    norm = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert norm["status"] == "partial"
+    assert norm["quality"]["gap_count"] == 0
+    out = analyze_volume_quality(norm)
+    assert out["status"] == "partial"
+    assert out["time_integrity"]["rejected"]["exact_duplicate"] == 1
+
+
+def test_volume_quality_does_not_skip_bad_timestamped_rows():
+    rows = make_bars(3)
+    rows[1]["close"] = float("nan")
+    out = analyze_volume_quality(rows)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "timestamped_bar_failed_value_validation"
+    assert out["invalid_bar_count"] == 1
