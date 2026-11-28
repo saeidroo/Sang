@@ -1907,3 +1907,129 @@ F) پذیرش: shadow replay، fault injection، audit manifest، rollback و ا
 5. برای بستن این شکاف، باید یا محتوای واقعی درس‌های ۱ تا ۲۰ از منبع دیگری ارائه/بازیابی شود، یا دوره به‌صورت شفاف با ۴۳ درس مستند و یک بخش مقدماتیِ بدون شماره بازتعریف شود. تا آن زمان وضعیت کل دوره «آموزش ۶۳ درس تأیید نشده» باقی می‌ماند.
 
 این اصلاحیه عمداً ادعاهای قبلی درباره تکمیل قطعی هر ۶۳ درس را محدود می‌کند تا آرشیو آموزشی قابل اعتماد بماند.
+
+
+---
+
+# ۱۲) قرارداد فنی Reviewer Sidecar — SPECIFICATION DRAFT v0.1
+تاریخ: ۲۰۲۶-۱۱-۲۸ | هدف سازگاری: V23.0.334 | اجرا: SHADOW_ONLY
+این بخش، ماتریس را به قرارداد قابل‌پیاده‌سازی نزدیک می‌کند. هنوز کد اجرایی نیست و تا بررسی سورس و تست قراردادی، نسخه نهایی API محسوب نمی‌شود.
+
+## ۱۲.۱) اصول غیرقابل‌نقض
+1. Radar تنها مالک کشف، عضویت، حذف، ترتیب و امتیاز candidateها است.
+2. Reviewer فقط snapshot دریافتی را می‌خواند و یک نتیجه جانبی به همان شناسه candidate برمی‌گرداند.
+3. Reviewer حق فراخوانی تابع mutation رادار، تغییر score، تغییر tier، تغییر profit_focus_rank یا تغییر candidate list را ندارد.
+4. شکست، timeout، داده ناقص یا ناسازگاری identity نباید باعث توقف یا تغییر خروجی Radar شود.
+5. هیچ سفارش، سیگنال اجرایی یا تغییر سرمایه‌ای مجاز نیست.
+6. هر review باید قابل بازتولید باشد: request ID، candidate ID، زمان‌ها، نسخه داده، نسخه مدل، نسخه policy و evidence references ثبت شوند.
+
+## ۱۲.۲) قرارداد درخواست — فیلدهای لازم
+
+| فیلد | الزام | توضیح |
+|---|---|---|
+| schema_version | اجباری | نسخه قرارداد درخواست |
+| request_id | اجباری | شناسه یکتای درخواست برای idempotency |
+| candidate_id | اجباری | شناسه پایدار همان candidate در Radar؛ symbol جایگزین آن نیست |
+| symbol | اجباری برای نمایش | نام نمایشی بازار؛ به‌تنهایی هویت asset نیست |
+| asset_identity | اجباری برای review معتبر | شناسه canonical، chain/contract در صورت کاربرد، lineage |
+| instrument | اجباری | venue، market_type، base، quote، pair و نوع قرارداد |
+| direction | اجباری | جهت candidate ورودی؛ reviewer حق بازنویسی آن را ندارد |
+| radar_snapshot_id | اجباری | شناسه snapshot تغییرناپذیر رادار |
+| radar_observed_at | اجباری | زمان مشاهده candidate توسط Radar |
+| decision_time | اجباری | آخرین زمان مجاز برای استفاده از داده |
+| requested_at | اجباری | زمان درخواست ارزیابی |
+| timeframe | اجباری | تایم‌فریم شواهد |
+| horizon | اجباری | افق ارزیابی؛ باید از فهرست افق‌های پشتیبانی‌شده باشد |
+| data_refs | اجباری | ارجاع به snapshot داده و provenance، نه فقط symbol |
+| feature_contracts | اجباری | نام/نسخه قرارداد ویژگی‌های قابل استفاده |
+| radar_fields | read-only | فیلدهای لازم برای نمایش و invariant audit؛ صرفاً snapshot |
+
+قواعد زمانی: event_time، published_at، ingested_at و available_at مستقل نگهداری می‌شوند. فقط داده‌ای مجاز است که available_at آن از decision_time جلوتر نباشد. کندل باز یا ناقص نباید به‌عنوان کندل بسته وارد ویژگی شود.
+
+## ۱۲.۳) قرارداد پاسخ — فیلدهای لازم
+
+| فیلد | الزام | قاعده |
+|---|---|---|
+| schema_version | اجباری | نسخه پاسخ |
+| request_id / candidate_id | اجباری | باید دقیقاً با درخواست منطبق باشد |
+| reviewer_status | اجباری | COMPLETE، INSUFFICIENT_DATA یا ERROR |
+| decision | اجباری | APPROVE، REJECT یا UNKNOWN |
+| score_1_10 | nullable | تا عبور calibration/OOS همیشه null |
+| confidence | nullable | احتمال/اطمینان کالیبره‌شده؛ مستقل از score |
+| evidence_coverage | nullable | میزان پوشش شواهد؛ confidence نیست |
+| data_quality | اجباری | وضعیت کیفیت و freshness داده |
+| horizon | اجباری | افق بررسی‌شده |
+| reason_codes | اجباری | کدهای ماشین‌خوان علت تصمیم/عدم تصمیم |
+| evidence_refs | اجباری | منابع و بازه زمانی شواهد |
+| model_version | اجباری | نسخه مدل یا مجموعه قواعد |
+| calibration_version | nullable | فقط اگر calibration معتبر وجود دارد |
+| data_snapshot_version | اجباری | نسخه snapshot داده |
+| policy_version | اجباری | نسخه قواعد verdict |
+| evaluated_at | اجباری | زمان پایان ارزیابی |
+| expires_at | nullable | زمان انقضای نتیجه در صورت تعریف سیاست |
+| execution_mode | اجباری | همیشه SHADOW_ONLY |
+
+## ۱۲.۴) سیاست verdict و امتیاز
+- APPROVE: فقط وقتی شواهد کافی، کیفیت داده قابل قبول، جهت و افق منطبق و policy معتبر باشد.
+- REJECT: فقط وقتی blocker معتبر و تعریف‌شده وجود داشته باشد؛ نبود داده به‌تنهایی دلیل رد نیست.
+- UNKNOWN: وقتی شواهد ناکافی، متعارض، stale، خارج از دامنه یا identity نامطمئن باشد.
+- reviewer_status=INSUFFICIENT_DATA باید decision=UNKNOWN و score_1_10=null داشته باشد.
+- reviewer_status=ERROR نیز نباید به REJECT تبدیل شود؛ نتیجه قابل نمایش UNKNOWN/در انتظار بررسی است.
+- score_1_10 تا زمانی که outcome خالص (پس از هزینه)، افق، calibration، validation/test زمانی مستقل و score mapping versioned تعریف و قبول نشده‌اند، null باقی می‌ماند.
+- confidence، evidence_coverage و data_quality سه مفهوم جدا هستند و نباید در یک عدد ادغام شوند.
+- جهت candidate و افق آن باید در label و ارزیابی حفظ شود؛ مدل جهت مخالف نباید تأیید تلقی شود.
+
+## ۱۲.۵) Reason codeهای اولیه
+این فهرست قرارداد پیشنهادی است و پیش از پیاده‌سازی باید با taxonomy موجود پروژه تطبیق داده شود:
+- IDENTITY_UNRESOLVED
+- VENUE_OR_QUOTE_MISMATCH
+- DATA_STALE
+- DATA_GAP
+- INSUFFICIENT_HISTORY
+- INSUFFICIENT_LIQUIDITY
+- SPREAD_OR_IMPACT_BLOCKER
+- EVENT_CONFLICT
+- MODEL_OUT_OF_DOMAIN
+- REGIME_UNCERTAIN
+- CALIBRATION_UNAVAILABLE
+- EVIDENCE_CONFLICT
+- DIRECTION_MISMATCH
+- REVIEW_TIMEOUT
+- REVIEW_INTERNAL_ERROR
+- SHADOW_ONLY
+
+کدها باید machine-readable و پایدار باشند؛ توضیح انسانی در فیلد جداگانه ارائه می‌شود. هیچ reason code نباید بدون evidence reference یا منبع سیاست تعریف‌شده تولید شود.
+
+## ۱۲.۶) مرز خطا و ایزوله‌سازی
+- درخواست با schema نامعتبر: رد فقط همان درخواست؛ Radar untouched.
+- candidate با identity نامعتبر: UNKNOWN و IDENTITY_UNRESOLVED.
+- داده ناقص/قدیمی: UNKNOWN و reason code مناسب.
+- timeout یا crash سرویس Reviewer: Radar پاسخ اصلی خود را بدون انتظار برای Reviewer برمی‌گرداند.
+- پاسخ دیررس: فقط اگر request_id و snapshot هنوز معتبرند ذخیره می‌شود؛ پاسخ قدیمی نباید review جدیدتر را overwrite کند.
+- retry باید idempotent باشد.
+- cache باید با candidate_id + snapshot_id + horizon + model/policy version کلید بخورد؛ symbol به‌تنهایی کافی نیست.
+- هیچ exception یا network call از Reviewer نباید داخل مسیر critical اجرای scan_once قرار گیرد.
+
+## ۱۲.۷) تست‌های قراردادی اجباری پیش از اتصال
+1. Schema validation برای request و response.
+2. Identity collision: دو دارایی با symbol مشابه نباید ادغام شوند.
+3. Point-in-time: هر داده با available_at > decision_time باید رد شود.
+4. Open candle: کندل ناقص نباید به feature builder برسد.
+5. Missing data: UNKNOWN/null score، نه عدد حدسی.
+6. Direction/horizon mismatch: نباید APPROVE صادر شود.
+7. Timeout/crash: پاسخ Radar بدون تغییر و بدون تأخیر وابسته به Reviewer.
+8. Duplicate/retry: idempotency و عدم overwrite پاسخ جدید با قدیمی.
+9. Calibration absent: score_1_10 حتماً null.
+10. SHADOW_ONLY: نبود مسیر سفارش/اجرای معامله.
+11. Radar invariant: candidate IDs، ترتیب، تعداد، score، phase، verified و profit_focus_rank قبل و بعد byte-for-byte یا بر اساس snapshot canonical برابر بمانند.
+12. Fault injection: خطای هر brain فرعی به UNKNOWN یا evidence ناقص منجر شود، نه crash کل Radar.
+13. Audit replay: یک request با همان snapshot و نسخه‌ها نتیجه قابل بازتولید بدهد.
+
+## ۱۲.۸) شرط تبدیل این پیش‌نویس به SPECIFIED
+- بررسی کامل کد V23.0.334 و ساختار واقعی candidate.
+- تطبیق نام فیلدها با schema فعلی، بدون تغییر رفتار Radar.
+- تعریف stable candidate ID و asset identity با lineage.
+- تعیین قراردادهای feature builder و data snapshot.
+- نوشتن schema machine-readable و تست‌های قرارداد.
+- ثبت dependency graph و مالکیت هر فیلد.
+تا پیش از این موارد، وضعیت این سند SPECIFICATION_DRAFT است و نباید به‌عنوان API آماده یا کد موجود معرفی شود.
