@@ -1323,3 +1323,118 @@ Opportunity/decision timestamp → point-in-time L1/L2/trades/fees/funding/laten
 - مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
 - اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
 - درس بعدی: DATA_QUALITY_GOVERNANCE_AND_CROSS_BRAIN_ACCEPTANCE_TESTING.
+
+
+## ۲۸) درس ۶۲ — DATA_QUALITY_GOVERNANCE_AND_CROSS_BRAIN_ACCEPTANCE_TESTING
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ Brain Contract نهایی در کد، تست‌های جامع و پذیرش واقعی همه مغزها در پروژه انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+تعریف چارچوب حاکمیت داده، قرارداد استاندارد مغزها، آزمون کیفیت، آزمون مستقل هر مغز، آزمون Cross-Brain و Gateهای پذیرش. پایان این درس به معنی اجرای تست‌ها یا پذیرش سامانه نیست. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل؛ سفارش واقعی ممنوع.
+
+### چارچوب حاکمیت
+NIST AI RMF چهار عملکرد GOVERN، MAP، MEASURE و MANAGE را تعریف می‌کند:
+- GOVERN: مسئولیت، سیاست، مالکیت، مجوز، versioning و پاسخگویی.
+- MAP: کاربرد، زمینه، وابستگی‌ها، محدودیت‌ها و خطرها.
+- MEASURE: آزمون کمی/کیفی، uncertainty، benchmark، پایش و مستندسازی.
+- MANAGE: اولویت‌بندی ریسک، کاهش، توقف، اصلاح و بازبینی.
+این چهار عملکرد چرخه‌ای و مستمرند، نه checklist یک‌باره.
+منابع: NIST AI RMF 1.0 https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf ؛ NIST AI RMF Core https://airc.nist.gov/airmf-resources/airmf/5-sec-core/
+
+### Brain Contract
+هر مغز باید قرارداد نسخه‌دار و قابل اعتبارسنجی داشته باشد که حداقل شامل:
+brain_id، brain_version، input_schema_version، output_schema_version، as_of_time، event_time، published_at، ingested_at، available_at، source_refs، coverage، quality_status، evidence_vector، uncertainty، limitations، abstention_reason، dependency_refs، computation_version و audit_id باشد.
+خروجی صرفاً عدد/label نیست. محدوده پوشش، provenance، زمان و دلیل abstention باید همراه آن باشد. Contract validation باید قبل از پذیرش خروجی انجام شود.
+
+### کیفیت داده: ابعاد مستقل
+- accuracy/validity
+- completeness
+- timeliness/freshness
+- schema/type compatibility
+- uniqueness/duplicate control
+- timestamp integrity
+- provenance/traceability
+- universe/venue coverage
+- license/usage constraints
+- point-in-time availability
+- revision/retraction lineage
+کیفیت به یک امتیاز ترکیبی تقلیل داده نشود. داده ممکن است از نظر عددی معتبر ولی stale باشد؛ برای تحلیل تاریخی مناسب، اما برای تصمیم لحظه‌ای نامناسب. Missing ≠ zero و UNKNOWN حفظ شود.
+TensorFlow Data Validation قابلیت schema-based validation، anomaly detection، training-serving skew و drift detection را فراهم می‌کند؛ این ابزار نمونه مرجع است، نه الزام به استفاده از TFDV در پروژه.
+منابع: https://www.tensorflow.org/tfx/guide/tfdv ؛ https://www.tensorflow.org/tfx/data_validation/get_started
+
+### چهار لایه تست
+1. Data Tests: OHLC/units/ranges، duplicate، missing intervals، timestamp، schema، provenance، license و coverage.
+2. Brain/Component Tests: unit tests، boundary cases، malformed inputs، missing data، UNKNOWN، OOD، determinism، calibration و abstention.
+3. Integration/Cross-Brain Tests: contract compatibility، temporal alignment، dependency graph، duplicate evidence، shared-source dependence، UNKNOWN propagation، conflict handling و failure propagation.
+4. System Tests: provider outage، stale feed، schema migration، latency، reconnect، kill switch، rollback، restart/recovery و SHADOW_ONLY enforcement.
+Google ML Test Score paper 28 tests/monitoring needs برای production readiness مطرح می‌کند؛ تست زیرساخت، داده، مدل و پایش همگی لازم‌اند.
+منابع: Breck et al., The ML Test Score (2017), IEEE Big Data https://doi.org/10.1109/BigData.2017.8258038 ؛ Google Research https://research.google/pubs/the-ml-test-score-a-rubric-for-ml-production-readiness-and-technical-debt-reduction/
+
+### Cross-Brain contracts و dependency
+نمونه آزمون‌های ضروری:
+- Macro ↔ Market Regime: publication/available time و revision alignment.
+- On-chain ↔ Smart Money Flow: internal transfers، entity labels و double counting.
+- Derivatives ↔ Liquidation: instrument identity، venue، contract multiplier و event-time alignment.
+- Order Book ↔ Execution Simulator: snapshot sequence، latency و book validity.
+- Asset Lifecycle ↔ Historical Memory: identity lineage، ticker migration، delisted assets.
+- Opportunity ↔ Risk Governance: hard constraints و rejection propagation.
+- Manipulation ↔ Evidence Fusion: suspicious pattern هرگز به اثبات قطعی تبدیل نشود.
+دو مغز متکی بر یک منبع مشترک دو شاهد مستقل نیستند. dependency graph، source lineage و correlation/dependence باید در evidence registry ثبت شود تا double counting رخ ندهد.
+
+### Conflict and failure behavior
+- شواهد همسو: توافق همراه provenance و استقلال بررسی‌شده ثبت شود.
+- تعارض: حذف یا میانگین‌گیری پنهان ممنوع؛ domain competency، quality، timing و dependency بررسی شود.
+- UNKNOWN: به خروجی نهایی propagate شود؛ به صفر یا جهت تبدیل نشود.
+- OUT_OF_DOMAIN: خارج از دامنه اعتبار مغز اعلام شود.
+- مغز/منبع حیاتی unavailable: downstream output محدود یا متوقف شود.
+- stale/incompatible schema/temporal mismatch: داده تا رفع مشکل quarantine شود.
+- نقض SHADOW_ONLY: مسیر مربوط fail-closed و متوقف شود.
+NO_CLEAR_SIGNAL و INSUFFICIENT_DATA نیز خروجی معتبرند.
+
+### Training-serving skew و reproducibility
+Google Rules of ML توصیه می‌کند زیرساخت مستقل از مدل تست شود، ویژگی‌های واقعی زمان serving ثبت و با training مقایسه شوند، و مدل روی داده‌های زمانی پس از دوره آموزش ارزیابی شود. training-serving skew می‌تواند از pipeline متفاوت، تغییر داده یا feedback loop ایجاد شود.
+برای Genesis: schema و transform نسخه‌دار، fixed-model deterministic replay، logged serving features، temporal holdout، walk-forward و feature parity لازم‌اند.
+منبع: https://developers.google.com/machine-learning/guides/rules-of-ml
+
+### Acceptance Gates
+G0 Identity & Contract: شناسه، نسخه، schema، مالکیت و scope.
+G1 Data Quality: validity، provenance، timestamp، coverage و license.
+G2 Component Tests: unit، boundary، failure و determinism.
+G3 Historical/PIT: replay بدون look-ahead، survivorship و leakage.
+G4 Cross-Brain: contract، time alignment، dependencies، conflict و UNKNOWN.
+G5 Shadow Stability: پایداری، auditability، fail-closed و SHADOW_ONLY.
+G6 Independent Acceptance: گزارش مستقل، issues، limitations، sign-off و rollback plan.
+شکست Gate حیاتی با امتیاز خوب Gate دیگر جبران نمی‌شود. PENDING مساوی PASS نیست و نبود آزمون به معنی قبولی نیست.
+
+### Acceptance dashboard
+برای هر مغز گزارش مجزا: Data Quality، Schema Compatibility، Point-in-Time Integrity، Component Tests، Cross-Brain Tests، Shadow Stability، Open Critical Issues، Test Coverage، Version/Artifact Hash و Acceptance Decision.
+وضعیت‌ها: PASS، FAIL، UNKNOWN، PENDING، NOT_APPLICABLE با دلیل مستند. تصمیم نهایی ACCEPTED/REJECTED/PENDING؛ همه نتایج باید قابل بازتولید باشند.
+
+### System-level acceptance
+- نسخه V23.0.334 ثابت و hash/config قابل ثبت باشد.
+- ۱۳ ویژگی مدل پایه دقیقاً حفظ شوند.
+- Extended models مستقل باشند.
+- تمام خروجی‌ها و مسیرها SHADOW_ONLY باشند؛ هیچ order submission مجاز نیست.
+- Evidence Registry provenance، timestamp، dependency و uncertainty را حفظ کند.
+- conflict resolution تعارض‌ها را پنهان نکند.
+- kill switch، fail-closed و rollback آزموده شوند.
+- UNKNOWN، OUT_OF_DOMAIN، INSUFFICIENT_DATA و NO_CLEAR_SIGNAL حفظ شوند.
+- اتصال Radar و وزن هدف ۳۵٪ تا پذیرش مستقل همه Gateها ممنوع بماند.
+
+### معیارهای آزمون و گزارش
+Data contract pass rate، schema anomaly rate، missingness، duplicate rate، stale-data rate، timestamp violations، provenance coverage، PIT leakage count، training-serving feature parity، deterministic replay parity، dependency/duplicate-evidence detection، UNKNOWN propagation correctness، fail-closed success، rollback success، critical issue count و shadow stability duration به‌صورت جداگانه گزارش شوند. آستانه‌ها باید بر اساس نوع داده و ریسک تعیین و نسخه‌بندی شوند؛ threshold یا وزن دلخواه سراسری ساخته نشود.
+
+### محدودیت فعلی پروژه
+Brain Contract نهایی در کد، جامعیت data quality tests، integration tests، cross-brain dependency tests، system failover/rollback tests و acceptance sign-off در V23.0.334 انجام/تأیید نشده‌اند. این درس فقط استاندارد آموزشی و طراحی پذیرش را ثبت می‌کند؛ هیچ تست واقعی روی کل پروژه در این مرحله ادعا نمی‌شود و هیچ کدی تغییر نکرده است.
+
+### وضعیت پس از درس ۶۲
+- آموزش مفهومی: تکمیل شد.
+- Brain Contract نهایی و schema registry: انجام/تأیید نشده.
+- Data quality test suite جامع: انجام/تأیید نشده.
+- Cross-Brain integration suite: انجام/تأیید نشده.
+- System resilience/fail-closed/rollback tests: انجام/تأیید نشده.
+- مستقل acceptance sign-off: صادر نشده.
+- نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- مدل پایه ۱۳ ویژگی دست‌نخورده؛ Extended مستقل.
+- اتصال Radar و وزن ۳۵٪ تا عبور از همه Gateها ممنوع.
+- درس بعدی: STORM_GENESIS_FINAL_SYSTEM_BLUEPRINT_AND_COMPLETION_GATES.
