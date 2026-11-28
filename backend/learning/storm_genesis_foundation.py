@@ -286,9 +286,19 @@ def analyze_volume_quality(
     if volume_change is not None and price_return != 0 and volume_change != 0:
         divergence = "price_up_volume_down" if price_return > 0 and volume_change < 0 else (
             "price_down_volume_up" if price_return < 0 and volume_change > 0 else None)
-    spread = _number(spread_bps) if spread_bps is not None else None
-    bid_depth = _number(bid_depth_quote) if bid_depth_quote is not None else None
-    ask_depth = _number(ask_depth_quote) if ask_depth_quote is not None else None
+    invalid_liquidity_fields = []
+    def nonnegative_optional(value: Any, field_name: str) -> float | None:
+        if value is None:
+            return None
+        parsed_value = _number(value)
+        if parsed_value is None or parsed_value < 0:
+            invalid_liquidity_fields.append(field_name)
+            return None
+        return parsed_value
+
+    spread = nonnegative_optional(spread_bps, "spread_bps")
+    bid_depth = nonnegative_optional(bid_depth_quote, "bid_depth_quote")
+    ask_depth = nonnegative_optional(ask_depth_quote, "ask_depth_quote")
     depth_imbalance = None
     if bid_depth is not None and ask_depth is not None and bid_depth >= 0 and ask_depth >= 0 and bid_depth + ask_depth > 0:
         depth_imbalance = (bid_depth - ask_depth) / (bid_depth + ask_depth)
@@ -299,7 +309,8 @@ def analyze_volume_quality(
             "median_prior_quote_volume": median_quote, "relative_quote_volume": relative_quote_volume,
             "volume_change": volume_change, "price_volume_divergence": divergence,
             "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
-            "depth_imbalance": depth_imbalance, "score": None,
+            "depth_imbalance": depth_imbalance, "invalid_liquidity_fields": invalid_liquidity_fields,
+            "score": None,
             "limitations": ["Base volume is not comparable across different instruments without unit normalization.",
                             "Displayed depth is not guaranteed executable liquidity.",
                             "OHLCV cannot identify wash trading or the beneficial owner of trades."]}
