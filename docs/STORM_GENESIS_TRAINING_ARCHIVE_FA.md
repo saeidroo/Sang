@@ -1123,3 +1123,105 @@ FUNDING_EXTREME، FUNDING_REGIME_SHIFT، OI_EXPANSION، OI_CONTRACTION، PRICE_O
 - مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
 - اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
 - درس بعدی: ORDER_BOOK_AND_TRADE_MICROSTRUCTURE_DATA_PROVENANCE.
+
+
+## ۲۶) درس ۶۰ — ORDER_BOOK_AND_TRADE_MICROSTRUCTURE_DATA_PROVENANCE
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ پیاده‌سازی collector، order-book reconstruction، microstructure feature pipeline و replay tests در پروژه انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+ساخت چارچوب داده‌ای برای L1/L2/L3، trades، order-flow، عمق، اسپرد، لغزش و نقدینگی؛ بدون اشتباه‌گرفتن سفارش ثبت‌شده با معامله اجراشده یا تعمیم دفتر یک venue به کل بازار. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل؛ سفارش واقعی ممنوع.
+
+### خانواده‌های داده
+- L1 / Best Bid-Ask: بهترین Bid و Ask و مقدار آن‌ها؛ برای spread و وضعیت top-of-book.
+- L2 / Market by Price: مقدار تجمیعی هر سطح قیمت؛ queue position و هویت تک‌تک سفارش‌ها را کامل نمی‌دهد.
+- L3 / Market by Order: جزئیات سفارش‌های منفرد و اطلاعات صف، در صورت ارائه venue.
+- Trades / Matches: معاملات اجراشده؛ با سفارش‌های باز یا لغوشده یکی نیست.
+CME توضیح می‌دهد MBO اطلاعات سفارش منفرد و queue position را فراهم می‌کند، درحالی‌که MBP مقادیر را در سطح قیمت تجمیع می‌کند و بازسازی دقیق جایگاه صف را ممکن نمی‌کند.
+
+### Snapshot و incremental order book
+دفتر محلی باید با Snapshot اولیه و جریان incremental updates ساخته شود:
+1. WebSocket را باز و رویدادها را buffer کن.
+2. REST depth snapshot و آخرین update ID را دریافت کن.
+3. رویدادهای قدیمی‌تر از snapshot را کنار بگذار.
+4. نخستین رویداد باید از نظر update ID با snapshot همپوشانی معتبر داشته باشد.
+5. هر event بعدی باید پیوستگی sequence را حفظ کند.
+6. مقدار quantity جدید برای price level جایگزین مقدار قبلی شود؛ quantity صفر سطح را حذف کند.
+7. اگر sequence gap تشخیص داده شد، دفتر محلی invalid شود و snapshot/resync از نو انجام شود.
+Binance Spot WebSocket documentation جزئیات U/u و روش snapshot-buffer synchronization را مشخص می‌کند. Snapshot محدود به تعداد مشخصی level است و سطح‌های خارج از محدوده لزوماً شناخته‌شده نیستند. بنابراین partial depth را با full book اشتباه نکن.
+
+### شاخص‌های پایه
+- Spread = BestAsk - BestBid.
+- Relative spread = Spread / MidPrice؛ MidPrice = (BestBid + BestAsk) / 2.
+- Depth: مقدار Bid و Ask در محدوده قیمت/سطوح تعریف‌شده، جداگانه و با واحد مشخص.
+- OBI = (BidDepth - AskDepth) / (BidDepth + AskDepth)، در پنجره و تعداد سطوح تعریف‌شده.
+- Microprice = (AskPrice × BidQty + BidPrice × AskQty) / (BidQty + AskQty)، در شرایط معتبر بودن هر دو طرف.
+OBI و Microprice توصیف عدم‌تعادل مشاهده‌شده‌اند، نه تضمین جهت آینده. پارامتر پنجره، تعداد level، normalization و واحد باید ثبت شود.
+
+### Order Flow Imbalance
+Snapshot تنها یک عکس لحظه‌ای است. OFI تغییرات Bid/Ask و رویدادهای limit order addition، cancellation و execution را در طول زمان تحلیل می‌کند. پژوهش Cont, Kukanov & Stoikov (2014) رابطه کوتاه‌مدت OFI با تغییر قیمت را گزارش می‌کند و شیب اثر را وابسته به عمق بازار می‌داند. این یافته تضمین علّیت یا تعمیم قطعی به همه venueها و دارایی‌ها نیست.
+منبع: https://academic.oup.com/jfec/article/12/1/47/816163
+
+### Order, cancellation, execution و spoofing
+Limit addition، cancellation و trade execution باید event typeهای مستقل باشند. سفارش ثبت‌شده معامله نیست و ممکن است لغو شود. لغو سریع یا سفارش بزرگ به‌تنهایی spoofing را ثابت نمی‌کند. الگوهای تکرارشونده، زمان‌بندی، تغییر قیمت، execution، رفتار دو طرف و پوشش چند venue فقط می‌توانند شواهد مشکوک ایجاد کنند؛ خروجی حقوقی/قطعی تولید نشود. OHLCV یا L2 تجمیعی برای شناسایی قطعی سفارش‌دهنده یا قصد او کافی نیست.
+
+### Trade aggressor semantics
+Maker/Taker و aggressor side باید طبق تعریف همان API تفسیر شوند. Buyer/Seller field لزوماً aggressor را تعیین نمی‌کند مگر semantics صریح venue این رابطه را تعریف کرده باشد. Coinbase Exchange مستندات Level2 و Matches را به‌عنوان کانال‌های جداگانه عرضه می‌کند؛ یکی برای book updates و دیگری برای معاملات اجراشده. feedها و schema versions باید مستقل بمانند.
+
+### Liquidity و market impact
+Displayed depth با executed volume یا کل نقدینگی بازار برابر نیست. موارد زیر جداگانه اندازه‌گیری شوند:
+- displayed depth و executed volume
+- cancellation rate با تعریف روشن صورت/مخرج و پنجره
+- resiliency: سرعت بازسازی depth پس از معامله یا شوک
+- slippage نسبت به decision/arrival benchmark
+- market impact و adverse selection
+- spread، latency و fillability به‌عنوان ابعاد مستقل
+Hidden/Iceberg orders، off-venue liquidity، محدودیت snapshot و venue coverage باید به‌عنوان محدودیت ثبت شوند.
+
+### Provenance و timestamp
+برای هر event/snapshot:
+venue_id، instrument_id، market_type، source/feed/channel، schema_version، event_time، exchange_time، published_at، received_at، ingested_at، available_at، sequence/update IDs، payload hash، snapshot ID، retrieval status و collector version.
+REST snapshot و WebSocket incremental event از هم تفکیک شوند. Reconnect، sequence gap، duplicate، late event، stale book، dropped messages و resync در audit log ثبت شوند. فقط داده‌ای که available_at آن از decision_time تجاوز نمی‌کند در replay مجاز است.
+
+### منابع معتبر
+- Binance Spot WebSocket Streams: diff depth، U/u update IDs، snapshot synchronization، حذف سطح با quantity صفر و محدودیت depth snapshot. https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md
+- Binance Spot WebSocket API docs: مشخصات stream و event schema. https://developers.binance.info/en/docs/catalog/core-trading-spot-trading/api/ws-streams
+- Coinbase Exchange WebSocket feeds: Level2، Matches و Full channel و تفاوت کارکرد آنها. https://help.coinbase.com/en/developer-platform/websocket-feeds/exchange
+- CME Group Market by Order FAQ: تفاوت MBO و MBP و queue/order-level visibility. https://www.cmegroup.com/articles/faqs/market-by-order-mbo.html
+- Cont, Kukanov & Stoikov, The Price Impact of Order Book Events, Journal of Financial Econometrics (2014): empirical OFI and depth relationship. https://academic.oup.com/jfec/article/12/1/47/816163
+- Binance API changelog: تغییرات نسخه‌ای depth endpointها؛ schema و محدودیت‌ها باید زمان‌مند نگهداری شوند. https://binance-docs.github.io/apidocs/spot/en/
+مستندات API متغیرند؛ در پیاده‌سازی باید schema و changelog زمان استفاده pin و ثبت شود.
+
+### معیارهای آزمون پذیرش
+1. snapshot و stream با update ID همگام شوند.
+2. sequence gap باعث invalidation و resync شود.
+3. duplicate event دوباره اعمال نشود.
+4. zero quantity سطح را حذف کند.
+5. L2 تجمیعی به‌عنوان L3 معرفی نشود.
+6. order addition/cancellation/execution مستقل باشند.
+7. maker/taker با aggressor side بدون تعریف صریح یکی نشود.
+8. partial snapshot به‌عنوان full depth معرفی نشود.
+9. tick size، lot size، quantity units و contract specs رعایت شوند.
+10. stale book، latency، packet loss و reconnect قابل مشاهده باشند.
+11. venueها و spot/derivatives با هویت مستقل بمانند.
+12. available_at و point-in-time replay leakage کنترل شوند.
+13. OBI/OFI در چند پنجره و رژیم ارزیابی و پایداری آن‌ها بررسی شود.
+14. market impact و slippage با داده اجرا/بازپخش معتبر سنجیده شود؛ داده مصنوعی به‌عنوان حقیقت بازار استفاده نشود.
+معیارهای مستقل: book coverage، sequence continuity، resync frequency، event latency، stale duration، spread/depth accuracy، trade coverage، OFI stability، impact error و venue coverage. وزن ترکیبی دلخواه ساخته نشود.
+
+### خروجی پیشنهادی
+SPREAD_WIDENING، DEPTH_IMBALANCE، ORDER_FLOW_IMBALANCE، AGGRESSOR_BUY_PRESSURE، AGGRESSOR_SELL_PRESSURE، DEPTH_WITHDRAWAL، LIQUIDITY_REPLENISHMENT، POSSIBLE_ABSORPTION، POSSIBLE_ORDER_DECEPTION، MARKET_IMPACT_ELEVATED، ORDER_BOOK_STALE، SEQUENCE_GAP، MICROSTRUCTURE_DATA_INCOMPLETE و UNKNOWN. همه شواهد توصیفی و وابسته به venue/time window/coverage هستند؛ دستور معامله نیستند.
+
+### محدودیت فعلی پروژه
+وجود L1/L2/L3 archive، collector، local book reconstruction، OFI engine، trade aggressor normalizer و تاریخی چندساله در V23.0.334 انجام/تأیید نشده است. دیتابیس ۱۹ نمادی OHLCV موجود جایگزین این داده‌ها نیست. در این درس هیچ کدی در پروژه تغییر نکرده است.
+
+### وضعیت پس از درس ۶۰
+- آموزش مفهومی: تکمیل شد.
+- L1/L2/L3 و trade archive: انجام/تأیید نشده.
+- order book reconstruction و sequence recovery: انجام/تأیید نشده.
+- OFI و microstructure feature pipeline: انجام/تأیید نشده.
+- historical replay و leakage tests: انجام/تأیید نشده.
+- نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
+- اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
+- درس بعدی: EXECUTION_COST_AND_MARKET_IMPACT_MODEL_VALIDATION.
