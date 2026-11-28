@@ -441,3 +441,29 @@ def test_foundation_pipeline_does_not_truncate_lesson_one_limits():
     out = run_foundation(payload)
     assert out["lesson_1_market_structure"]["status"] == "invalid_request"
     assert out["lesson_1_market_structure"]["reason"] == "invalid_time_or_limits"
+
+
+
+@pytest.mark.parametrize("confidence", ["not-a-number", True, 1.0, 0.5])
+def test_pipeline_rejects_invalid_risk_confidence_without_crashing(confidence):
+    out = run_foundation({
+        "bars": make_bars(5), "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "minimum_returns": 2, "risk_confidence": confidence,
+    })
+    assert out["status"] == "invalid_request"
+    assert out["score_1_to_10"] is None
+
+
+def test_normalizer_rejects_boolean_numeric_ohlcv_fields_and_timestamps():
+    row = make_bars(1)[0]
+    row["open"] = True
+    out = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert out["bars"] == []
+    row = make_bars(1)[0]
+    row["open_time_ms"] = True
+    out = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert out["bars"] == []
+    out = normalize_ohlcv(make_bars(1), observed_at_ms=True, expected_interval_ms=MINUTE)
+    assert out["status"] == "invalid_request"
+    out = normalize_ohlcv(make_bars(1), observed_at_ms=NOW, expected_interval_ms=True)
+    assert out["status"] == "invalid_request"
