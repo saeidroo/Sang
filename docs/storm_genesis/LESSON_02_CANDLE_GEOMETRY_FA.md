@@ -145,3 +145,14 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 تابع `analyze_candles` اکنون ساختار ورودی normalized و هر bar را دفاعی بررسی می‌کند. اگر یک نسبت درصدی به‌علت گسترهٔ عددی خارج از محدودهٔ float قرار گیرد، مقدار آن `null` و نام فیلد در `invalid_numeric_fields` ثبت می‌شود؛ دادهٔ نامتناهی منتشر نمی‌شود. ورودی malformed نیز به‌جای KeyError یا خروجی ناقص، با `invalid_data` رد می‌شود.
 
 آخرین اجرای GitHub Actions: **113 passed in 0.29s**، Python 3.11.18، run **46199772562**. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
+
+
+## ممیزی تکمیلی: مرز دفاعی هندسه و بازنمونه‌گیری
+
+تابع analyze_candles اکنون علاوه بر OHLC و زمان‌ها، volume غیرمنفی، ترتیب بازشدن کندل‌ها، عدم هم‌پوشانی پنجره‌های زمانی و مدت دقیق کندل مطابق interval ثبت‌شده در metadata نرمال‌ساز را هم کنترل می‌کند. نسبت‌های درصدی خارج از محدودهٔ float همچنان null و در invalid_numeric_fields ثبت می‌شوند.
+
+تابع resample_ohlcv پیش از گروه‌بندی، هر ردیف را از نظر OHLC، حجم، فیلدهای اختیاری، باز/بسته‌شدن، interval، ترتیب زمانی، هم‌پوشانی و هم‌ترازی با base interval بررسی می‌کند. timestamp عددی متنی ابتدا به عدد صحیح نرمال می‌شود؛ bar ناقص، تکراری، هم‌پوشان یا با مدت اشتباه دیگر باعث KeyError/TypeError یا aggregation ظاهراً معتبر نمی‌شود. bucket ناقص یا دارای overflow همچنان حذف و در کیفیت گزارش می‌شود.
+
+## آخرین اجرای تأییدشده
+
+GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
