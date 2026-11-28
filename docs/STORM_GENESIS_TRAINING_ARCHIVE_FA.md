@@ -1225,3 +1225,101 @@ SPREAD_WIDENING، DEPTH_IMBALANCE، ORDER_FLOW_IMBALANCE، AGGRESSOR_BUY_PRESSUR
 - مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
 - اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
 - درس بعدی: EXECUTION_COST_AND_MARKET_IMPACT_MODEL_VALIDATION.
+
+
+## ۲۷) درس ۶۱ — EXECUTION_COST_AND_MARKET_IMPACT_MODEL_VALIDATION
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ پیاده‌سازی شبیه‌ساز، گردآوری داده اجرای واقعی، کالیبراسیون و آزمون خارج از نمونه در پروژه انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+تعریف چارچوب مستقل برای هزینه اجرا، implementation shortfall، market impact، fill probability، partial/no fill، latency و اعتبارسنجی شبیه‌ساز. این درس مجوز اجرای سفارش نیست. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل؛ سفارش واقعی و آزمایشی به صرافی ممنوع.
+
+### قیمت‌های مرجع
+- decision_price: قیمت قابل مشاهده در لحظه تصمیم.
+- arrival_price: قیمت مرجع در زمان رسیدن فرضی سفارش به بازار.
+- execution_price: قیمت اجرای واقعی یا شبیه‌سازی‌شده؛ نوع آن باید صریح باشد.
+- exit_price: قیمت مرجع خروج.
+زمان تصمیم، زمان ارسال فرضی، زمان ورود به venue و زمان fill باید timestampهای مستقل داشته باشند. قیمت سیگنال معادل قیمت اجرا نیست.
+
+### اجزای هزینه
+Exchange/trading fees، bid-ask spread، slippage، temporary/permanent market impact، funding، borrow cost، latency cost، opportunity cost، settlement/transfer costs و هزینه‌های شبکه در صورت کاربرد. هزینه‌ها باید جدا ثبت و از double counting جلوگیری شود. اگر execution VWAP از عبور سطوح book محاسبه شده و spread را دربر دارد، spread نباید دوباره به آن افزوده شود.
+MiFID II best execution عوامل قیمت، هزینه، سرعت، احتمال اجرا و تسویه، اندازه و ماهیت سفارش را در نظر می‌گیرد.
+منبع: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32014L0065
+
+### Implementation Shortfall
+برای خرید، صورت ساده‌شده:
+IS = Q × (average_execution_price - decision_price) + explicit_costs.
+برای فروش علامت جهت معامله معکوس می‌شود. در چند fill، قیمت متوسط باید با مقدار هر fill وزن‌دهی شود؛ partial/no fill و opportunity cost جداگانه گزارش شوند. IS تماماً market impact نیست؛ حرکت عمومی بازار بین تصمیم و اجرا نیز می‌تواند در آن اثر بگذارد. تفکیک price impact، delay cost و opportunity cost نیازمند benchmark و روش attribution روشن است.
+منابع: CFA Institute Research Foundation, Transaction Cost Measurement and Management (2015): https://www.cfainstitute.org/sites/default/files/-/media/documents/book/rf-publication/2015/rf-v2015-n4-1-pdf.pdf ؛ Harris, Transaction Cost Analysis: https://pages.stern.nyu.edu/~jhasbrou/STPP/drafts/STPPms13b.pdf
+
+### Market impact
+Almgren–Chriss دو مؤلفه اصلی را جدا می‌کند:
+- Temporary impact: اثر کوتاه‌مدت مصرف نقدینگی و عدم‌تعادل عرضه/تقاضا.
+- Permanent impact: مؤلفه پایدارتر در قیمت مرجع.
+همچنین هزینه مورد انتظار باید در برابر ریسک تغییر قیمت حین اجرا سنجیده شود؛ اجرای سریع‌تر می‌تواند impact را بالا ببرد و اجرای آهسته‌تر می‌تواند timing risk و opportunity cost را افزایش دهد. فرض‌های مدل (فرایند قیمت، شکل تابع impact، ریسک و نقدشوندگی) باید ثبت شوند؛ نتایج مدل تحلیلی بدون کالیبراسیون تجربی واقعیت بازار محسوب نمی‌شوند.
+منبع: Almgren & Chriss, Optimal Execution of Portfolio Transactions (2000): https://www.smallake.kr/wp-content/uploads/2016/03/optliq.pdf
+
+### مثال محاسبه order-book sweep
+برای ask levels برابر (100.00,20)، (100.10,30)، (100.20,50)، سفارش خرید فرضی 60 واحد از سه سطح اول به‌ترتیب 20، 30 و 10 واحد می‌گیرد. VWAP = [20×100 + 30×100.10 + 10×100.20]/60 ≈ 100.0833. در مقایسه با benchmark برابر 100، لغزش حدود 0.0833 دلار در هر واحد است. این صرفاً snapshot sweep است و تغییرات دفتر تا رسیدن سفارش، صف، latency، احتمال fill، fees و impact ناشی از سفارش را کامل مدل نمی‌کند.
+
+### سطوح شبیه‌سازی
+1. OHLCV/bar-based: تخمین محدود؛ ترتیب معاملات، spread و صف واقعی در دسترس نیستند.
+2. L1/L2 snapshot: عمق قابل مشاهده در یک لحظه؛ تغییرات میان snapshotها و صف دقیق کامل نیست.
+3. Event-driven order-book replay: نیازمند eventهای مرتب، sequence معتبر، trades و reconstruction قابل اتکا.
+سطح روش باید همراه هر نتیجه گزارش شود. نتیجه bar-based نباید به‌عنوان full order-book replay معرفی شود. داده مصنوعی صرفاً برای unit test الگوریتم است و شاهد بازار محسوب نمی‌شود.
+
+### Fill و lifecycle سفارش فرضی
+خروجی‌ها FULL_FILL، PARTIAL_FILL، NO_FILL، CANCELLED، EXPIRED و UNKNOWN جدا باشند. مدل باید quantity filled، remaining quantity، time-to-first-fill، completion time، queue assumptions، cancellation، price-through و market state را لحاظ کند. بدون داده صف یا event replay کافی، fill probability باید UNKNOWN/NOT_SIMULATED باشد؛ fill کامل فرض نشود.
+SEC Rule 605 FAQs تفکیک partial execution/cancellation و زمان دریافت/اجرا را تشریح می‌کند: https://www.sec.gov/rules-regulations/staff-guidance/trading-markets-frequently-asked-questions/frequently-asked-questions-rule-605-regulation-nms
+SEC Rule 606 FAQ نیز درباره محاسبه زمان سفارش‌های چند fill و لغو remainder راهنمایی دارد: https://www.sec.gov/rules-regulations/staff-guidance/trading-markets-frequently-asked-questions/faq-rule-606-regulation
+
+### ورودی‌های بالقوه مدل هزینه
+order size، size/volume participation، visible depth، spread، volatility، OFI، market regime، time-of-day، venue، instrument/contract type، order type، latency، fees، funding/borrow و historical execution conditions. هر ویژگی باید point-in-time باشد. اثرات linear/nonlinear، interaction و regime dependence باید روی داده خارج از نمونه سنجیده شوند؛ ضرایب حدسی پذیرفته نیستند.
+
+### اعتبارسنجی
+- MAE/RMSE برای خطای هزینه و قیمت اجرا.
+- Bias برای کم‌برآورد یا بیش‌برآورد سیستماتیک.
+- Fill-ratio error و fill-probability calibration.
+- Completion-time error.
+- Tail-cost error در بازارهای کم‌عمق/بحرانی.
+- Coverage و نرخ NOT_SIMULATED/UNKNOWN.
+گزارش باید به تفکیک venue، instrument، اندازه سفارش، order type، رژیم بازار، ساعت و سطح شبیه‌سازی باشد. میانگین کل می‌تواند خطای شدید زیرگروه را پنهان کند. benchmark و واحد basis points/quote/base باید مشخص باشند.
+
+### جلوگیری از leakage
+- snapshot و trades فقط تا available_at و زمان تصمیم مجازند.
+- latency و processing delay لحاظ شوند.
+- داده آینده، fill آینده و عمق پس از تصمیم وارد ویژگی‌های تصمیم نشوند.
+- calibration و evaluation زمانی جدا باشند.
+- walk-forward، purging و embargo اعمال شوند.
+- market regimeهای بحران و liquidity stress جدا ارزیابی شوند.
+- هر تغییر در venue fee schedule یا contract specification نسخه‌بندی شود.
+
+### معماری پیشنهادی
+Opportunity/decision timestamp → point-in-time L1/L2/trades/fees/funding/latency → spread/slippage/impact/fill/time models → shadow execution simulator → validation/error registry. این معماری پیشنهادی است؛ وجود یا اتصال آن در V23.0.334 تأیید نشده است.
+
+### معیارهای پذیرش
+1. همه اجزای هزینه جدا و بدون double counting باشند.
+2. decision/arrival/execution/exit benchmarks مشخص باشند.
+3. partial/no fill و opportunity cost حذف نشوند.
+4. مدل با داده اجرای معتبر یا replay کالیبره شود.
+5. سطح شبیه‌سازی و پوشش داده اعلام شود.
+6. هزینه و fill error برای هر venue و regime گزارش شود.
+7. بحران و بازار کم‌عمق جدا آزموده شوند.
+8. leakage در point-in-time replay رد شود.
+9. baseline ساده با challenger خارج از نمونه مقایسه شود.
+10. خروجی ناکافی NOT_SIMULATED/UNKNOWN باشد.
+11. تمام عملیات SHADOW_ONLY باقی بماند؛ هیچ سفارش واقعی یا آزمایشی ارسال نشود.
+
+### محدودیت فعلی پروژه
+وجود event-driven execution replay، داده کامل صف/اجرای venueها، calibrated impact/fill model و validation خارج از نمونه در پروژه انجام/تأیید نشده است. دیتابیس OHLCV فعلی به‌تنهایی برای اثبات fill یا هزینه اجرای واقعی کافی نیست. در این درس هیچ کدی در پروژه تغییر نکرده است.
+
+### وضعیت پس از درس ۶۱
+- آموزش مفهومی: تکمیل شد.
+- execution cost ledger و benchmark timestamps: انجام/تأیید نشده.
+- event-driven replay و fill model: انجام/تأیید نشده.
+- market impact calibration: انجام/تأیید نشده.
+- out-of-sample validation و regime stress tests: انجام/تأیید نشده.
+- نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل.
+- اتصال Radar و وزن ۳۵٪ تا عبور از تمام gateها ممنوع.
+- درس بعدی: DATA_QUALITY_GOVERNANCE_AND_CROSS_BRAIN_ACCEPTANCE_TESTING.
