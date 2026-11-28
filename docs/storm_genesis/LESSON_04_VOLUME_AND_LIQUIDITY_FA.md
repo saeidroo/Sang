@@ -109,6 +109,7 @@ Imbalance = \frac{BidDepth-AskDepth}{BidDepth+AskDepth}
 - `latest_quote_volume`, `median_prior_quote_volume`, `relative_quote_volume`
 - `volume_change`, `price_volume_divergence`
 - `spread_bps`, `bid_depth_quote`, `ask_depth_quote`, `depth_imbalance`
+- `invalid_liquidity_fields`: فهرست ورودی‌های اختیاری نقدشوندگی که منفی یا غیرمتناهی بوده‌اند و به‌جای ورود به شواهد، null شده‌اند.
 - `score=None`
 
 اگر نوع bars یا baseline_window نامعتبر باشد، status برابر `invalid_request` است. اگر کمتر از دو ردیف معتبر باقی بماند، `insufficient_data` برمی‌گردد. ردیف‌های نامعتبر در حلقهٔ فعلی نادیده گرفته می‌شوند؛ این رفتار می‌تواند فاصلهٔ زمانی را پنهان کند، پس کیفیت زمانی باید از normalizer بالادست نیز بررسی شود.
@@ -145,13 +146,17 @@ Imbalance = \frac{BidDepth-AskDepth}{BidDepth+AskDepth}
 - `test_volume_quality_does_not_invent_quote_volume_or_depth`: نبود quote volume و depth به null تبدیل می‌شود و داده ساخته نمی‌شود.
 - `test_volume_quality_detects_descriptive_price_volume_divergence`: واگرایی قیمت/حجم فقط به‌صورت توصیفی تشخیص داده می‌شود.
 
+تست رگرسیون اضافه‌شده و اجراشده:
+
+- `test_volume_quality_rejects_negative_liquidity_observations`: spread منفی و bid depth منفی را از شواهد حذف می‌کند و نام فیلدهای نامعتبر را گزارش می‌دهد.
+
 تست‌های تکمیلی لازم برای پذیرش کامل:
 
 - baseline_window کمتر از ۲ و نوع ورودی نامعتبر رد شود.
 - median حجم قبلی صفر باشد و relative_volume برابر null بماند.
 - حجم کندل قبلی صفر باشد و volume_change برابر null بماند.
 - quote volume ناقص یا نامعتبر به‌صورت fail-closed مدیریت شود.
-- spread منفی و عمق منفی رد شوند؛ این مورد در نسخهٔ فعلی نیازمند اصلاح کد است.
+- spread منفی و عمق منفی نباید به‌عنوان شاهد معتبر وارد شوند؛ این باگ با تابع اعتبارسنجی ورودی‌های اختیاری اصلاح شد و در `invalid_liquidity_fields` گزارش می‌شود.
 - عمق دو سمت صفر باشد و imbalance null بماند.
 - عدم‌توازن عمق در حالت‌های bid-dominant و ask-dominant با محاسبهٔ دستی تطبیق داده شود.
 - ترتیب زمانی و فاصلهٔ کندل‌ها پیش از تحلیل اعتبارسنجی شود.
@@ -176,7 +181,9 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 - [x] فرمول‌های پیاده‌سازی‌شده با کد تطبیق داده شدند.
 - [x] محدودیت‌های OHLCV و نبود دادهٔ ساختگی مستند شد.
 - [x] اتصال مفهومی به کندل‌های روزهای قبل و جلوگیری از دوباره‌شماری ثبت شد.
-- [ ] اعتبارسنجی spread/depth و provenance در کد تقویت شود.
-- [ ] تست‌های مرزی تکمیلی نوشته و اجرا شوند.
-- [ ] اجرای تست‌های فعلی ثبت و نتیجه تأیید شود.
+- [x] اعتبارسنجی non-negative بودن spread/depth در کد تقویت و با تست رگرسیون بررسی شد.
+- [ ] provenance، هم‌زمانی snapshot و سازگاری instrument/exchange در کد بالادست تضمین شود.
+- [x] تست رگرسیون ورودی نقدشوندگی منفی نوشته و در GitHub Actions اجرا شد.
+- [x] مجموعهٔ ۳ فایل تست Genesis در Python 3.11 اجرا شد: 55 passed در 0.14s (run `46196018228`).
+- [ ] سایر تست‌های مرزی فهرست‌شده هنوز نوشته/اجرا نشده‌اند.
 - [ ] evidence adapter مشترک Genesis پس از ممیزی درس‌های پایه تثبیت شود.
