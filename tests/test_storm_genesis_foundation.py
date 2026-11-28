@@ -224,6 +224,8 @@ def test_pipeline_preserves_partial_data_quality_at_top_level():
     out = run_foundation({"bars": rows, "observed_at_ms": NOW, "interval_ms": MINUTE})
     assert out["status"] == "partial"
     assert out["normalization"]["quality"]["gap_count"] == 1
+    assert out["lesson_4_volume_quality"]["status"] == "invalid_data"
+    assert out["lesson_4_volume_quality"]["reason"] == "upstream_candle_gap"
 
 def test_volume_quality_rejects_negative_liquidity_observations():
     rows = [
