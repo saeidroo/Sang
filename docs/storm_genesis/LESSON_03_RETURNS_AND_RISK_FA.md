@@ -184,4 +184,7 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 
 پارامتر min_returns اکنون باید عدد صحیح و حداقل ۲ باشد؛ مقدار اعشاری یا boolean به‌عنوان درخواست نامعتبر رد می‌شود، نه اینکه به‌طور ضمنی به حد نمونه تبدیل شود. تست رگرسیون test_return_risk_rejects_non_integer_minimum_sample_size این رفتار را تثبیت می‌کند.
 
-آخرین اجرای یکپارچهٔ GitHub Actions با Python 3.11.18: **61 passed** در 0.13 ثانیه، run 46196433713. محدودیت ترتیب زمانی closes همچنان پابرجاست: تابع به‌تنهایی timestamp ندارد و صحت ترتیب را اثبات نمی‌کند.
+آخرین اجرای یکپارچهٔ GitHub Actions با Python 3.11.18: **65 passed** در 0.13 ثانیه، run 46196573243. محدودیت ترتیب زمانی closes همچنان پابرجاست: تابع به‌تنهایی timestamp ندارد و صحت ترتیب را اثبات نمی‌کند.
+
+
+در ممیزی مسیر end-to-end، run_foundation نیز پیش از فراخوانی توابع از تبدیل خام int() برای minimum_returns خودداری می‌کند و مقدار اعشاری/boolean را در سطح درخواست با invalid_request رد می‌کند. این کنترل با تست پارامتری خط لوله پوشش داده شده است.
