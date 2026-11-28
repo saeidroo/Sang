@@ -248,3 +248,14 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 تست pipeline اکنون صریحاً بررسی می‌کند که وجود gap در normalizer، خروجی درس ۴ را نیز fail-closed کند.
 
 آخرین اجرای GitHub Actions: **113 passed in 0.29s**، Python 3.11.18، run **46199772562**. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
+
+
+## ممیزی تکمیلی: رد state نامعتبر و محاسبهٔ امن واگرایی
+
+analyze_volume_quality و resample_ohlcv فقط stateهای شناخته‌شدهٔ normalizer را می‌پذیرند؛ state ناشناخته دیگر به‌طور ضمنی به خروجی available/partial تبدیل نمی‌شود. خط لوله شیء کامل normalized را به lesson 4 می‌دهد؛ gap زمانی upstream مانع تحلیل حجم می‌شود و وضعیت partial بدون gap در خروجی محفوظ می‌ماند.
+
+اگر محاسبهٔ بازده قیمت در درس ۴ به‌علت overflow unavailable شود، تابع واگرایی دیگر مقدار null را با صفر مقایسه نمی‌کند؛ price_volume_divergence null می‌ماند و نام metric در invalid_numeric_outputs ثبت می‌شود.
+
+## آخرین اجرای تأییدشده
+
+GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
