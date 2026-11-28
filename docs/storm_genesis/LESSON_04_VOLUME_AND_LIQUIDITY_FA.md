@@ -234,3 +234,17 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
 
 این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
+
+
+## ثبت ممیزی نهایی این مرحله — ۲۹ نوامبر ۲۰۲۶
+
+خط لولهٔ `run_foundation` اکنون کل شیء normalized را به `analyze_volume_quality` می‌دهد، نه فقط فهرست کندل‌ها؛ در نتیجه کیفیت و محدودیت‌های normalizer در درس ۴ گم نمی‌شوند:
+
+- اگر normalizer شکاف زمانی گزارش کند، درس ۴ با `invalid_data / upstream_candle_gap` متوقف می‌شود.
+- اگر منبع `partial` باشد ولی شکاف زمانی نداشته باشد، وضعیت `partial` در خروجی درس ۴ حفظ می‌شود.
+- ورودی زمان‌دار که یکی از کندل‌هایش از اعتبارسنجی مقدار عبور نکند، دیگر با حذف خاموش آن ردیف ادامه نمی‌دهد و با `timestamped_bar_failed_value_validation` رد می‌شود.
+- ورودی legacy بدون timestamp همچنان ممکن است برای سازگاری محاسبه شود، اما `time_order_verified=false` باقی می‌ماند.
+
+تست pipeline اکنون صریحاً بررسی می‌کند که وجود gap در normalizer، خروجی درس ۴ را نیز fail-closed کند.
+
+آخرین اجرای GitHub Actions: **113 passed in 0.29s**، Python 3.11.18، run **46199772562**. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
