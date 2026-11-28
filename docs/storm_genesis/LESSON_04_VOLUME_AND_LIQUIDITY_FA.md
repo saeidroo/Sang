@@ -199,4 +199,7 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 
 تست‌های رگرسیون جدید: test_volume_quality_rejects_non_integer_baseline_window_without_crashing و test_volume_quality_does_not_use_negative_quote_volume.
 
-آخرین اجرای یکپارچهٔ GitHub Actions با Python 3.11.18: **61 passed** در 0.13 ثانیه، run 46196433713. provenance، هم‌زمانی snapshot و واحدهای volume هنوز باید در لایهٔ بالادست تضمین شوند.
+آخرین اجرای یکپارچهٔ GitHub Actions با Python 3.11.18: **65 passed** در 0.13 ثانیه، run 46196573243. provenance، هم‌زمانی snapshot و واحدهای volume هنوز باید در لایهٔ بالادست تضمین شوند.
+
+
+کنترل نوع baseline_window فقط در تابع مستقل نیست؛ run_foundation نیز قبل از تبدیل ورودی به int، نوع و حداقل مقدار را بررسی می‌کند تا مقدار اعشاری به‌صورت خاموش truncate نشود.
