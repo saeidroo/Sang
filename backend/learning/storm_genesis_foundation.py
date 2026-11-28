@@ -162,27 +162,55 @@ def normalize_ohlcv(
 
 
 def analyze_candles(normalized: dict) -> dict:
-    """Compute candle geometry for each accepted, closed bar."""
-    rows = normalized.get("bars", []) if isinstance(normalized, dict) else []
+    """Compute finite candle geometry only from validated, closed normalized bars."""
+    base = {"version": VERSION, "lesson": 2, "candle_count": 0, "candles": []}
+    if not isinstance(normalized, dict) or not isinstance(normalized.get("bars", []), (list, tuple)):
+        return {**base, "status": "invalid_input", "reason": "normalized_bars_required",
+                "time_integrity": {}}
+    source_status = normalized.get("status", "invalid_input")
+    if source_status not in ("available", "partial", "insufficient_data"):
+        return {**base, "status": source_status, "time_integrity": normalized.get("quality", {})}
     output = []
-    for bar in rows:
-        op, hi, lo, cl = (bar[k] for k in ("open", "high", "low", "close"))
+    for index, bar in enumerate(normalized.get("bars", [])):
+        if not isinstance(bar, dict):
+            return {**base, "status": "invalid_data", "reason": f"bar_{index}_must_be_object",
+                    "time_integrity": normalized.get("quality", {})}
+        op, hi, lo, cl = (_number(bar.get(k)) for k in ("open", "high", "low", "close"))
+        open_ts, close_ts = _integer(bar.get("open_time_ms")), _integer(bar.get("close_time_ms"))
+        if (any(v is None or v <= 0 for v in (op, hi, lo, cl))
+                or hi < max(op, cl, lo) or lo > min(op, cl, hi)
+                or open_ts is None or close_ts is None or open_ts <= 0 or close_ts <= open_ts):
+            return {**base, "status": "invalid_data", "reason": f"bar_{index}_failed_candle_validation",
+                    "time_integrity": normalized.get("quality", {})}
         span = hi - lo
         body = cl - op
+        invalid_numeric_fields = []
+
+        def safe_percent(value: float, field_name: str) -> float | None:
+            result = value / op * 100.0
+            if not math.isfinite(result):
+                invalid_numeric_fields.append(field_name)
+                return None
+            return result
+
+        body_pct = safe_percent(body, "body_pct_of_open")
+        range_pct = safe_percent(span, "range_pct_of_open")
+        upper_wick_pct = safe_percent(hi - max(op, cl), "upper_wick_pct_of_open")
+        lower_wick_pct = safe_percent(min(op, cl) - lo, "lower_wick_pct_of_open")
         output.append({
-            "open_time_ms": bar["open_time_ms"], "close_time_ms": bar.get("close_time_ms"),
+            "open_time_ms": open_ts, "close_time_ms": close_ts,
             "direction": "bullish" if body > 0 else ("bearish" if body < 0 else "doji"),
-            "body_pct_of_open": body / op * 100.0,
-            "range_pct_of_open": span / op * 100.0,
+            "body_pct_of_open": body_pct, "range_pct_of_open": range_pct,
             "body_to_range": abs(body) / span if span > 0 else None,
-            "upper_wick_pct_of_open": (hi - max(op, cl)) / op * 100.0,
-            "lower_wick_pct_of_open": (min(op, cl) - lo) / op * 100.0,
+            "upper_wick_pct_of_open": upper_wick_pct,
+            "lower_wick_pct_of_open": lower_wick_pct,
             "close_location": (cl - lo) / span if span > 0 else None,
-            "volume": bar["volume"],
+            "volume": _number(bar.get("volume")),
+            "invalid_numeric_fields": invalid_numeric_fields,
         })
-    return {"version": VERSION, "lesson": 2, "status": normalized.get("status", "invalid_input"),
-            "candle_count": len(output), "candles": output,
+    return {**base, "status": source_status, "candle_count": len(output), "candles": output,
             "time_integrity": normalized.get("quality", {})}
+
 
 
 def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_ms: int) -> dict:
