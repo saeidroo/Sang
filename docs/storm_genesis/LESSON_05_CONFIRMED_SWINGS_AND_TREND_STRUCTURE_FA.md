@@ -192,3 +192,15 @@ run_foundation interval درخواستی را به detector منتقل می‌ک
 ## آخرین اجرای ممیزی
 
 اجرای مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **84 passed in 0.20s**، run **46198777136**، روی commit نهایی تست **3fed1830dee548dcf7d8654366de8fd411e7fe2c** و HEAD فعلی main **0b5e7af6284b3962f592ead8c5175fd718b73734**. لینک: https://github.com/saeidroo/Sang/actions/runs/46198777136
+
+
+## ممیزی تکمیلی: آخرین قرارداد زمانی
+
+کنترل interval، ترتیب open/close و زمان بسته‌شدن کندل تأیید در detector حفظ شده است. برچسب trend همچنان یک خلاصهٔ ساده از دو swing high و دو swing low آخر است؛ تا زمان طراحی و تست مستقل، نباید به‌عنوان BOS/CHoCH یا الگوی چندتایم‌فریمی استفاده شود.
+
+
+## آخرین تأیید اجرایی ممیزی درس‌های ۱ تا ۵
+
+GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
+
+این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
