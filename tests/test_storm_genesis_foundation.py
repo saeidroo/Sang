@@ -426,3 +426,18 @@ def test_foundation_pipeline_validates_liquidity_provenance_against_instrument()
     })
     assert out["lesson_4_volume_quality"]["liquidity_provenance_status"] == "validated"
     assert out["lesson_4_volume_quality"]["spread_bps"] == 1.5
+
+
+
+def test_foundation_pipeline_does_not_truncate_lesson_one_limits():
+    payload = {
+        "bars": make_bars(5), "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "instrument": {"venue": "binance", "symbol": "BTCUSDT", "instrument_type": "spot",
+                       "base_asset": "BTC", "quote_asset": "USDT"},
+        "orderbook": {"timestamp_ms": NOW - 1000, "bids": [[99, 1]], "asks": [[101, 1]]},
+        "microstructure_observed_at_ms": NOW,
+        "max_book_age_ms": 1000.5,
+    }
+    out = run_foundation(payload)
+    assert out["lesson_1_market_structure"]["status"] == "invalid_request"
+    assert out["lesson_1_market_structure"]["reason"] == "invalid_time_or_limits"
