@@ -522,3 +522,34 @@ def test_volume_quality_marks_untimestamped_legacy_input_unverified():
     out = analyze_volume_quality([{"close": 100, "volume": 10}, {"close": 101, "volume": 12}])
     assert out["status"] == "available"
     assert out["time_order_verified"] is False
+
+
+
+def test_return_risk_rejects_overflowing_adjacent_price_ratio():
+    out = analyze_return_risk(
+        [1e-308, 1e308], timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_ratio_overflow"
+
+
+def test_return_risk_keeps_finite_metrics_when_compounded_return_exceeds_float_range():
+    out = analyze_return_risk(
+        [1e-200, 1.0, 1e200],
+        timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
+        min_returns=2,
+    )
+    assert out["status"] == "available"
+    assert out["cumulative_return"] is None
+    assert "cumulative_return_out_of_float_range" in out["numeric_warnings"]
+    assert math.isfinite(out["mean_return"])
+    assert math.isfinite(out["volatility_sample"])
+    assert math.isfinite(out["max_drawdown"])
+    assert all(math.isfinite(x) for x in out["returns"])
+
+
+def test_return_risk_rejects_string_confidence_without_raising():
+    out = analyze_return_risk(
+        [100, 101], timestamps_ms=[NOW - MINUTE, NOW], confidence="0.95"
+    )
+    assert out["status"] == "invalid_request"
