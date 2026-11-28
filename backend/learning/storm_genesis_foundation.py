@@ -318,17 +318,31 @@ def analyze_volume_quality(
 
 def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2) -> dict:
     """Find unique swing highs/lows and timestamp them only when right-side confirmation exists."""
-    if not isinstance(bars, (list, tuple)) or left_bars < 1 or right_bars < 1:
-        return {"status": "invalid_request", "lesson": 5, "swings": []}
+    if (not isinstance(bars, (list, tuple))
+            or isinstance(left_bars, bool) or not isinstance(left_bars, int) or left_bars < 1
+            or isinstance(right_bars, bool) or not isinstance(right_bars, int) or right_bars < 1):
+        return {"status": "invalid_request", "lesson": 5, "swings": [], "lookahead_safe": False}
     highs, lows = [], []
+    previous_open_time = None
+    previous_close_time = None
     for row in bars:
         if not isinstance(row, dict):
-            return {"status": "invalid_data", "lesson": 5, "swings": []}
+            return {"status": "invalid_data", "lesson": 5, "swings": [], "lookahead_safe": False}
         h, l = _number(row.get("high")), _number(row.get("low"))
         stamp = _integer(row.get("open_time_ms"))
         close_stamp = _integer(row.get("close_time_ms"))
-        if h is None or l is None or h <= 0 or l <= 0 or h < l or stamp is None:
-            return {"status": "invalid_data", "lesson": 5, "swings": []}
+        if (h is None or l is None or h <= 0 or l <= 0 or h < l
+                or stamp is None or stamp <= 0):
+            return {"status": "invalid_data", "lesson": 5, "swings": [], "lookahead_safe": False}
+        if previous_open_time is not None and stamp <= previous_open_time:
+            return {"status": "invalid_data", "lesson": 5, "swings": [],
+                    "reason": "open_timestamps_must_be_strictly_increasing", "lookahead_safe": False}
+        if close_stamp is not None:
+            if close_stamp <= stamp or (previous_close_time is not None and close_stamp <= previous_close_time):
+                return {"status": "invalid_data", "lesson": 5, "swings": [],
+                        "reason": "close_timestamps_must_follow_open_and_increase", "lookahead_safe": False}
+            previous_close_time = close_stamp
+        previous_open_time = stamp
         highs.append((h, stamp, close_stamp))
         lows.append((l, stamp, close_stamp))
     swings = []
@@ -342,6 +356,9 @@ def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2) -> dict
         if confirm_time is None:
             return {"status": "insufficient_data", "lesson": 5, "swings": [],
                     "reason": "confirmation_bar_close_time_required", "lookahead_safe": False}
+        if confirm_time <= highs[i][1]:
+            return {"status": "invalid_data", "lesson": 5, "swings": [],
+                    "reason": "confirmation_must_follow_pivot_time", "lookahead_safe": False}
         if high == max(high_window) and high_window.count(high) == 1:
             swings.append({"type": "swing_high", "index": i, "price": high,
                            "pivot_open_time_ms": highs[i][1], "confirmed_at_ms": confirm_time,
