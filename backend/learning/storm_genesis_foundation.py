@@ -364,6 +364,9 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     var = _quantile(losses, confidence)
     ordered_losses = sorted(losses, reverse=True)
     tail_mass = len(ordered_losses) * (1.0 - confidence)
+    nearest_tail_mass = round(tail_mass)
+    if nearest_tail_mass >= 1 and math.isclose(tail_mass, nearest_tail_mass, rel_tol=0.0, abs_tol=1e-12):
+        tail_mass = float(nearest_tail_mass)
     full_tail_count = int(math.floor(tail_mass))
     fractional_tail_weight = tail_mass - full_tail_count
     tail_scale = max((abs(x) for x in ordered_losses), default=0.0)
@@ -389,6 +392,7 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
             "cumulative_return": cumulative_return, "mean_return": mean_return,
             "volatility_sample": volatility, "downside_deviation": downside_deviation,
             "max_drawdown": max_dd, "historical_var_loss": var, "historical_cvar_loss": cvar,
+            "cvar_tail_mass": tail_mass,
             "confidence": confidence, "minimum_returns_required": min_returns,
             "timestamp_order_verified": True, "first_timestamp_ms": stamps[0],
             "last_timestamp_ms": stamps[-1], "numeric_warnings": numeric_warnings,
