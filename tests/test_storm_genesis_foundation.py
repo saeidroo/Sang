@@ -686,3 +686,18 @@ def test_volume_quality_does_not_skip_bad_timestamped_rows():
     assert out["status"] == "invalid_data"
     assert out["reason"] == "timestamped_bar_failed_value_validation"
     assert out["invalid_bar_count"] == 1
+
+
+
+def test_volume_quality_does_not_compare_missing_price_return_after_numeric_overflow():
+    rows = [
+        {"open_time_ms": NOW - 2 * MINUTE, "close_time_ms": NOW - MINUTE,
+         "close": 1e-308, "volume": 100},
+        {"open_time_ms": NOW - MINUTE, "close_time_ms": NOW,
+         "close": 1e308, "volume": 50},
+    ]
+    out = analyze_volume_quality(rows, baseline_window=2)
+    assert out["status"] == "available"
+    assert out["latest_price_return"] is None
+    assert out["price_volume_divergence"] is None
+    assert "latest_price_return" in out["invalid_numeric_outputs"]
