@@ -57,12 +57,14 @@ def _book_level(level: Any) -> tuple[float | None, float | None]:
 def _ohlc(rows: Any, observed_at_ms: int) -> list[dict]:
     parsed = []
     for row in _rows(rows):
-        if not _time_ok(row, observed_at_ms):
+        # OHLCV must be gated by the bar CLOSE time, never an ambiguous/open timestamp.
+        close_ts = _num(row.get("close_time_ms"))
+        if close_ts is None or close_ts > observed_at_ms:
             continue
         op, hi, lo, cl = (_positive(row, k) for k in ("open", "high", "low", "close"))
         if None in (op, hi, lo, cl) or hi < max(op, cl) or lo > min(op, cl) or hi < lo:
             continue
-        parsed.append({"timestamp_ms": _ts(row),
+        parsed.append({"timestamp_ms": int(close_ts),
                        "open": op, "high": hi, "low": lo, "close": cl,
                        "volume": max(0.0, _num(row.get("volume")) or 0.0)})
     parsed.sort(key=lambda x: x["timestamp_ms"])
@@ -263,7 +265,7 @@ def analyze_market_breadth(assets: Any, *, observed_at_ms: int,
     for row in _rows(assets):
         if not _time_ok(row, observed_at_ms):
             continue
-        ts = int(_num(row.get("timestamp_ms", row.get("close_time_ms"))))
+        ts = _ts(row)
         symbol = str(row.get("symbol", "")).upper()
         ret = _num(row.get("return_pct"))
         listed = row.get("is_listed")
