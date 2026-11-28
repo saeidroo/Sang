@@ -21,6 +21,15 @@ def _finite(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _strict_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    number = _finite(value)
+    if number is None or not number.is_integer():
+        return None
+    return int(number)
+
+
 def _identity(instrument: dict) -> tuple[dict | None, str | None]:
     if not isinstance(instrument, dict):
         return None, "instrument_missing"
@@ -94,26 +103,29 @@ def analyze_market_structure(
                 "trade_flow": {"status": "not_evaluated"}}
     base["instrument"] = identity
     try:
-        now = int(observed_at_ms)
-        max_book_age_ms = int(max_book_age_ms)
-        max_trade_age_ms = int(max_trade_age_ms)
-        depth_levels = int(depth_levels)
-        if now <= 0 or max_book_age_ms < 0 or max_trade_age_ms < 0 or not 1 <= depth_levels <= 200:
+        now = _strict_int(observed_at_ms)
+        book_age_limit = _strict_int(max_book_age_ms)
+        trade_age_limit = _strict_int(max_trade_age_ms)
+        levels_limit = _strict_int(depth_levels)
+        if (now is None or book_age_limit is None or trade_age_limit is None or levels_limit is None
+                or now <= 0 or book_age_limit < 0 or trade_age_limit < 0
+                or not 1 <= levels_limit <= 200):
             raise ValueError
+        max_book_age_ms, max_trade_age_ms, depth_levels = book_age_limit, trade_age_limit, levels_limit
     except (TypeError, ValueError, OverflowError):
         return {**base, "status": "invalid_request", "reason": "invalid_time_or_limits",
                 "orderbook": {"status": "not_evaluated"}, "trade_flow": {"status": "not_evaluated"}}
 
     book = orderbook if isinstance(orderbook, dict) else {}
-    ts = _finite(book.get("timestamp_ms"))
+    ts = _strict_int(book.get("timestamp_ms"))
     bids, bad_bids = _parse_levels(book.get("bids"), True)
     asks, bad_asks = _parse_levels(book.get("asks"), False)
     book_status = "available"
     age_ms = None
     if ts is None or ts <= 0:
-        book_status = "timestamp_missing"
+        book_status = "timestamp_missing_or_invalid"
     else:
-        age_ms = now - int(ts)
+        age_ms = now - ts
         if age_ms < 0:
             book_status = "future_timestamp"
         elif age_ms > max_book_age_ms:
@@ -154,19 +166,19 @@ def analyze_market_structure(
             ignored["invalid"] += 1
             continue
         price, size = _finite(row.get("price")), _finite(row.get("size"))
-        stamp = _finite(row.get("timestamp_ms"))
+        stamp = _strict_int(row.get("timestamp_ms"))
         side = str(row.get("side") or "").strip().lower()
         if price is None or size is None or stamp is None or price <= 0 or size <= 0 or side not in ("buy", "sell"):
             ignored["invalid"] += 1
             continue
-        age = now - int(stamp)
+        age = now - stamp
         if age < 0:
             ignored["future"] += 1
             continue
         if age > max_trade_age_ms:
             ignored["stale"] += 1
             continue
-        parsed_trades.append((side, price * size, int(stamp)))
+        parsed_trades.append((side, price * size, stamp))
 
     buy_quote = sum(value for side, value, _ in parsed_trades if side == "buy")
     sell_quote = sum(value for side, value, _ in parsed_trades if side == "sell")
