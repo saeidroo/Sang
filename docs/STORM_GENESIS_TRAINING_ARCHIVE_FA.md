@@ -2362,3 +2362,20 @@ source_asset, target_asset, lag_interval, cross_corr, granger_pvalue, informatio
 - Kroner, Mohammed & Vega (2026), How Do Cryptocurrencies Price Economic News?: https://users.nber.org/~confer/conf_papers/2387/f238700/f238700.pdf
 - Chernoff (2026), Bitcoin, Ethereum, and the Ambiguity of Price Discovery: https://www.mdpi.com/1911-8074/19/9/678
 - New York Fed Staff Report 1052: https://www.newyorkfed.org/research/staff_reports/sr1052.html
+
+## شروع پیاده‌سازی درس ۱ — MARKET_STRUCTURE_AND_EXCHANGE_MICROSTRUCTURE
+
+- آموزش مفهومی متوقف شد؛ مسیر کار از این نقطه تبدیل درس‌ها به کد، تست و گزارش اجرایی است.
+- ممیزی بسته کامل V23.0.334 نشان داد اجزای موجود شامل Binance/Bybit order-book streams، spread/depth، trade-flow، cross-venue sequence، freshness checks و evidence coverage هستند؛ این اجزا دوباره‌نویسی نشدند.
+- ماژول جدید `backend/learning/storm_genesis_market_structure.py` به‌صورت pure و بدون شبکه اضافه شد.
+- قرارداد instrument شامل venue، symbol، instrument_type، base_asset، quote_asset، settlement_asset و contract_id است. Spot، linear perpetual، inverse perpetual و dated future جدا می‌مانند؛ قراردادهای سررسیددار با contract_id متمایز می‌شوند.
+- محاسبات: best bid/ask، mid، spread bps، microprice، microprice edge، quote depth، depth imbalance، buy/sell quote notional و taker imbalance.
+- timestampهای stale/future، book خالی، locked/crossed book و سطوح نامعتبر صریحاً کنترل می‌شوند؛ داده ناموجود impute نمی‌شود.
+- خروجی `score=null`, `score_contribution=0`, `entry_ready=false`, `real_orders_enabled=false` دارد. ماژول به Scout/Radar متصل نیست و روی candidate membership/order/score اثر ندارد.
+- مدل پایه ۱۳ ویژگی OHLC تغییر نکرده است؛ این خروجی فقط برای Extended Feature pipeline آینده است.
+- ۹ تست جدید؛ ۳۰ تست متمرکز در ۶ فایل مرتبط با نتیجه pass؛ py_compile موفق.
+- اجرای کل suite در محیط فعلی کامل نشد: ۱۰ تست قدیمی به علت نبود Flask در collection متوقف شدند و اجرای وسیع با کنارگذاشتن آن‌ها به timeout خورد. full-suite pass ادعا نمی‌شود.
+- گزارش: `docs/BUILD_REPORT_STORM_GENESIS_LESSON_01_FA.md`.
+- فایل الحاقیه: `StormGenesis_V23.0.334_LESSON_01_MARKET_STRUCTURE_PATCH.zip`، SHA256=`190861f203e5fb72bd1752f869e4414fcc4e07ac8a128f8890b9fd13da1e5343`.
+- بسته کامل به‌روزشده: `TradingSignalAIPro_V23.0.334_STORM_GENESIS_LESSON_01.zip`، SHA256=`7e9fee85d12aae80b9c56f68ebb938c9a4691fdb6a970362a1ba6cba8a088c10`.
+- این تحویل کد اجرایی و تست‌شدهٔ درس ۱ است؛ اتصال به مدل Genesis و ارزیاب مستقل candidateها هنوز انجام نشده است. Radar و وزن عملیاتی آن دست‌نخورده‌اند؛ هیچ ارتقای نسخه یا معامله واقعی انجام نشده است.
