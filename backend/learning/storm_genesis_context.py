@@ -196,10 +196,11 @@ def analyze_order_flow(trades: Any, orderbook: Any, *, observed_at_ms: int,
     book_out = {"status": "unavailable", "imbalance": None, "spread_bps": None}
     if isinstance(orderbook, dict) and _time_ok(orderbook, observed_at_ms):
         ts = _ts(orderbook)
-        bids, asks = _rows(orderbook.get("bids")), _rows(orderbook.get("asks"))
-        if observed_at_ms - ts <= max_age_ms and bids and asks:
-            bp, bq = _book_level(orderbook.get("bids")[0])
-            ap, aq = _book_level(orderbook.get("asks")[0])
+        bids, asks = orderbook.get("bids"), orderbook.get("asks")
+        if (observed_at_ms - ts <= max_age_ms and isinstance(bids, (list, tuple))
+                and isinstance(asks, (list, tuple)) and bids and asks):
+            bp, bq = _book_level(bids[0])
+            ap, aq = _book_level(asks[0])
             if bp and bq and ap and aq and bp < ap:
                 book_out = {"status": "available", "imbalance": (bq-aq)/(bq+aq),
                             "spread_bps": (ap-bp)/((ap+bp)/2)*10000}
