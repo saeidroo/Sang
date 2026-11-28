@@ -2423,8 +2423,8 @@ source_asset, target_asset, lag_interval, cross_corr, granger_pvalue, informatio
 ## اجرا و تست
 - CLI: python -m backend.learning.storm_genesis_foundation < request.json > result.json
 - تست جدید: python -m pytest -q tests/test_storm_genesis_foundation.py
-- نتیجه محلی تست‌های جدید: ۲۱ passed.
-- py_compile موفق و ورودی نمونه JSON با status=ok اجرا شد.
+- نتیجه محلی تست‌های جدید: ۲۲ passed.
+- py_compile موفق و ورودی نمونه JSON با status=available اجرا شد.
 - این عدد فقط تست‌های foundation جدید را پوشش می‌دهد، نه کل test suite پروژه و نه اجرای برنامه کامل.
 
 ## قرارداد ایمنی
