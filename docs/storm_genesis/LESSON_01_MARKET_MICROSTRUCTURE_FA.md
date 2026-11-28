@@ -1,6 +1,6 @@
 # درس ۱ — هویت ابزار معاملاتی و ریزساختار بازار (Market Identity & Microstructure)
 
-> وضعیت این درس: **کد و تست در GitHub Actions اجرا و تأیید شده‌اند؛ ممیزی edge caseها ادامه دارد.**  
+> وضعیت این درس: **کد و تست در GitHub Actions اجرا شده‌اند؛ هر شاهد باید با هویت ابزار منطبق باشد.**  
 > کد مرجع موجود: `backend/learning/storm_genesis_market_structure.py`  
 > تابع عمومی واقعی: `analyze_market_structure(...)`  
 > تست مرجع موجود: `tests/test_storm_genesis_market_structure.py`
@@ -46,6 +46,7 @@ Genesis باید قبل از تفسیر هر دادهٔ بازار بداند د
 ```python
 orderbook = {
     "timestamp_ms": 1800000000000,
+    "instrument_identity_key": "binance|BTCUSDT|spot|BTC|USDT||",
     "bids": [[99.0, 2.0], [98.0, 3.0]],
     "asks": [[101.0, 1.0], [102.0, 4.0]],
 }
@@ -53,8 +54,10 @@ orderbook = {
 
 هر سطح باید قیمت و اندازهٔ مثبت و متناهی داشته باشد. سطوح هم‌قیمت با هم جمع می‌شوند. سمت خرید از بالاترین قیمت به پایین‌ترین و سمت فروش از پایین‌ترین قیمت به بالاترین مرتب می‌شود. سطوح خراب شمرده می‌شوند و وارد محاسبات نمی‌شوند.
 
+فیلد `instrument_identity_key` باید دقیقاً با کلید canonical ساخته‌شده از `instrument` برابر باشد؛ نبود آن یا مغایرت آن به‌ترتیب `instrument_identity_missing` و `instrument_identity_mismatch` می‌دهد و هیچ metric دفتر سفارش محاسبه نمی‌شود.
+
 زمان مشاهده با `observed_at_ms` مقایسه می‌شود:
-- timestamp مفقود: `timestamp_missing`
+- timestamp مفقود/نامعتبر: `timestamp_missing_or_invalid`
 - timestamp بعد از زمان مشاهده: `future_timestamp`
 - سن بیشتر از `max_book_age_ms`: `stale`
 - نبود سطح معتبر در یکی از دو سمت: `empty_or_invalid_book`
@@ -83,7 +86,7 @@ Microprice صرفاً یک شاخص توصیفی از وزن اندازهٔ دو
 
 ## ۶. محاسبات معاملات عمومی
 
-هر معامله باید `price`، `size`، `side` و `timestamp_ms` معتبر داشته باشد. side فقط `buy` یا `sell` پذیرفته می‌شود و باید معنای aggressor side گزارش‌شده توسط منبع را داشته باشد.
+هر معامله باید `price`، `size`، `side` و `timestamp_ms` معتبر داشته باشد. side فقط `buy` یا `sell` پذیرفته می‌شود و باید معنای aggressor side گزارش‌شده توسط منبع را داشته باشد. علاوه بر آن، کل batch باید با پارامتر `trade_instrument_identity_key` معرفی شود؛ این کلید باید دقیقاً با هویت canonical همان instrument برابر باشد. در صورت نبود کلید، همهٔ رکوردهای آن batch با شمارندهٔ `identity_missing` کنار گذاشته می‌شوند؛ در صورت عدم تطابق، با `instrument_mismatch` رد می‌شوند.
 
 - ارزش خرید تهاجمی = مجموع قیمت × اندازه برای side=buy
 - ارزش فروش تهاجمی = مجموع قیمت × اندازه برای side=sell
@@ -106,6 +109,7 @@ analyze_market_structure(
     max_book_age_ms=5_000,
     max_trade_age_ms=180_000,
     depth_levels=20,
+    trade_instrument_identity_key=None,
 )
 ```
 
@@ -113,6 +117,7 @@ analyze_market_structure(
 - `max_book_age_ms`: حداکثر عمر مجاز دفتر سفارش.
 - `max_trade_age_ms`: حداکثر عمر مجاز معاملات.
 - `depth_levels`: تعداد سطوح عمق، بین ۱ تا ۲۰۰.
+- `trade_instrument_identity_key`: شناسهٔ canonical ابزار برای کل batch معاملات؛ اجباری است وقتی trades خالی نیست.
 
 خروجی شامل `status`، `instrument`، `orderbook`، `trade_flow`، `limitations` و پرچم‌های ایمنی است. در تمام حالات `entry_ready=False`، `real_orders_enabled=False` و `score=None` باقی می‌مانند.
 
@@ -130,6 +135,7 @@ analyze_market_structure(
 فایل تست فعلی باید این رفتارها را پوشش دهد:
 
 1. محاسبهٔ Spread، عمق، عدم‌تعادل و Microprice.
+2. الزام تطبیق هویت دفتر سفارش و batch معاملات با instrument و رد missing/mismatch.
 2. جدا ماندن هویت Spot و مشتقه.
 3. رد مشتقه بدون settlement asset.
 4. رد دفتر سفارش کهنه یا آینده.
@@ -178,3 +184,17 @@ python -m pytest -q tests/test_storm_genesis_market_structure.py
 ## آخرین اجرای ممیزی
 
 اجرای مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **84 passed in 0.20s**، run **46198777136**، روی commit نهایی تست **3fed1830dee548dcf7d8654366de8fd411e7fe2c** و HEAD فعلی main **0b5e7af6284b3962f592ead8c5175fd718b73734**. لینک: https://github.com/saeidroo/Sang/actions/runs/46198777136
+
+
+## ممیزی تکمیلی: تطبیق هویت دفتر سفارش و معاملات
+
+تابع اکنون `orderbook.instrument_identity_key` را با هویت canonical ابزار مقایسه می‌کند. نبود شناسه یا عدم تطابق، دفتر سفارش را unavailable می‌کند و محاسبهٔ spread/depth/microprice را متوقف می‌سازد. برای batch معاملات نیز پارامتر `trade_instrument_identity_key` لازم است؛ batch بدون کلید یا متعلق به instrument دیگر وارد flow نمی‌شود. خط لولهٔ `run_foundation` این پارامتر را از payload عبور می‌دهد.
+
+این کنترل، سازگاری metadata اعلام‌شده توسط caller را بررسی می‌کند؛ اثبات رمزنگاری‌شدهٔ منبع یا اینکه خود provider حقیقتاً آن نماد را فرستاده است نیست. محاسبات depth و notional نیز در صورت سرریز به‌جای Infinity مقدار unavailable می‌دهند.
+
+
+## آخرین تأیید اجرایی ممیزی درس‌های ۱ تا ۵
+
+GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
+
+این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
