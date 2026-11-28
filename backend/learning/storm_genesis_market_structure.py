@@ -35,19 +35,36 @@ def _strict_int(value: Any) -> int | None:
 def _identity(instrument: dict) -> tuple[dict | None, str | None]:
     if not isinstance(instrument, dict):
         return None, "instrument_missing"
-    venue = str(instrument.get("venue") or "").strip().lower()
-    symbol = str(instrument.get("symbol") or "").strip().upper()
-    instrument_type = str(instrument.get("instrument_type") or "").strip().lower()
-    base = str(instrument.get("base_asset") or "").strip().upper()
-    quote = str(instrument.get("quote_asset") or "").strip().upper()
-    if not venue or not symbol or not base or not quote:
-        return None, "instrument_identity_incomplete"
+    def identifier(field: str, *, required: bool = False) -> str | None:
+        value = instrument.get(field)
+        if value is None and not required:
+            return ""
+        if not isinstance(value, str):
+            return None
+        normalized = value.strip()
+        return normalized if normalized or not required else None
+
+    venue_raw = identifier("venue", required=True)
+    symbol_raw = identifier("symbol", required=True)
+    type_raw = identifier("instrument_type", required=True)
+    base_raw = identifier("base_asset", required=True)
+    quote_raw = identifier("quote_asset", required=True)
+    settlement_raw = identifier("settlement_asset")
+    contract_raw = identifier("contract_id")
+    if any(x is None for x in (venue_raw, symbol_raw, type_raw, base_raw, quote_raw,
+                                settlement_raw, contract_raw)):
+        return None, "instrument_identity_fields_must_be_strings"
+    venue = venue_raw.lower()
+    symbol = symbol_raw.upper()
+    instrument_type = type_raw.lower()
+    base = base_raw.upper()
+    quote = quote_raw.upper()
     if instrument_type not in INSTRUMENT_TYPES:
         return None, "instrument_type_unknown"
-    settlement = str(instrument.get("settlement_asset") or "").strip().upper()
+    settlement = settlement_raw.upper()
     if instrument_type != "spot" and not settlement:
         return None, "derivative_settlement_asset_missing"
-    contract_id = str(instrument.get("contract_id") or "").strip()
+    contract_id = contract_raw
     if instrument_type == "dated_future" and not contract_id:
         return None, "dated_future_contract_id_missing"
     identity = {
