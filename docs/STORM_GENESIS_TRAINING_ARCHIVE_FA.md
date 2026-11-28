@@ -2433,3 +2433,29 @@ source_asset, target_asset, lag_interval, cross_corr, granger_pvalue, informatio
 - candidate membership، order و score رادار تغییر نمی‌کنند.
 - score_1_to_10 همچنان null است.
 - این بسته مدل ML را آموزش نمی‌دهد و هیچ verdict معاملاتی صادر نمی‌کند.
+
+
+---
+
+# وضعیت پیاده‌سازی اجرایی درس‌های ۶ تا ۱۰
+
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۹  
+وضعیت: کد اولیهٔ مستقل در مخزن ثبت شد؛ اجرای تست‌ها و اعتبارسنجی تاریخی هنوز انجام‌نشده است.
+
+## فایل‌ها
+- `backend/learning/storm_genesis_context.py`: قابلیت‌های توصیفی درس‌های ۶ تا ۱۰.
+- `tests/test_storm_genesis_context.py`: ۲۲ تست متمرکز نوشته‌شده؛ تعداد تابع‌های تست، به معنی تست موفق نیست.
+
+## پوشش درس‌ها
+- درس ۶: ATR، realized volatility و برچسب رژیم low/normal/high؛ بدون استنباط جهت بازار.
+- درس ۷: پیوت‌های تأییدشده و خوشه‌بندی zoneهای حمایت/مقاومت؛ محل سفارش‌های stop ادعا نمی‌شود.
+- درس ۸: delta فقط از aggressor side صریح؛ order-book imbalance/spread، تازگی داده و sequence gaps.
+- درس ۹: funding، open interest و liquidation با حفظ واحد و timestamp؛ جهت از OI به‌تنهایی استنباط نمی‌شود.
+- درس ۱۰: breadth مقطعی با universe اعلام‌شده، فیلتر دارایی‌های delisted و هم‌ترازی timestamp؛ dominance فقط وقتی همهٔ market capهای لازم موجود باشند.
+
+## محدودیت‌ها و معیار پذیرش
+- این ماژول به دادهٔ ورودی متکی است؛ collector زنده یا اتصال به دیتابیس برنامه را پیاده‌سازی نمی‌کند.
+- ویژگی‌ها descriptive/context هستند و هنوز مدل آموزش‌دیده، calibration، verdict یا امتیاز ۱ تا ۱۰ تولید نمی‌کنند.
+- نتیجه فقط SHADOW_ONLY و read-only است؛ سفارش واقعی و mutation رادار غیرفعال‌اند.
+- اجرای ۲۲ تست، py_compile، تست یکپارچه با سورس کامل V23.0.334، replay تاریخی و بررسی look-ahead هنوز تأیید نشده‌اند.
+- پیش از استفاده عملی باید قرارداد timestamp/units هر provider با دادهٔ واقعی تطبیق داده شود؛ خصوصاً sequence، contract unit، universe point-in-time و زمان بسته‌شدن کندل.
