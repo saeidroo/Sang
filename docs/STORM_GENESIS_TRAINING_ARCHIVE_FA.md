@@ -510,3 +510,75 @@
 - هر درس جدید باید با پژوهش به‌روز، منابع معتبر، معماری، داده لازم، محدودیت‌ها، آزمون‌ها و وضعیت واقعی ارائه شود.
 - هر بار که درس تکمیل شد، همین آرشیو GitHub با الحاقیه نسخه‌دار به‌روزرسانی شود.
 - نسخه V23.0.334، مدل پایه ۱۳ ویژگی، SHADOW_ONLY و ممنوعیت اتصال زودهنگام Radar ثابت بمانند.
+
+
+## ۱۸) درس ۵۲ — MARKET_REGIME_ADAPTIVE_RISK_ENGINE
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ پیاده‌سازی، آموزش مدل، backtest و اتصال اجرایی انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+ساخت موتور سیاست‌گذاری ریسک که محدودیت‌ها و سطح احتیاط را با وضعیت بازار تطبیق دهد، بدون آنکه برچسب رژیم را به سیگنال جهت معامله تبدیل کند. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل Extended مستقل؛ هیچ اتصال Radar یا سفارش واقعی مجاز نیست.
+
+### اصل طراحی: رژیم چندبعدی است
+رژیم را به یک برچسب Bull/Bear یا یک scalar تقلیل نده:
+- Direction/structure: صعودی، نزولی، خنثی، انتقالی.
+- Volatility/tail risk: آرام، عادی، پرنوسان، شوک و ریسک دنباله‌ای.
+- Liquidity/dependency: عمق و spread، نقدشوندگی، همبستگی و tail dependence.
+- Systemic/exogenous stress: بحران venue، depeg، رویدادهای کلان/ژئوپلیتیک، فقط با provenance و زمان قابل‌دسترسی معتبر.
+محورهای مستقل می‌توانند هم‌زمان وضعیت‌های متفاوت داشته باشند؛ Bull بودن مجوز افزایش ریسک نیست.
+
+### ورودی‌ها و point-in-time
+خانواده داده‌ها: بازده و ساختار قیمت؛ realized/downside volatility و tail quantiles؛ نقدشوندگی و وابستگی؛ رویدادهای بیرونی و شواهد counterparty/venue. زمان‌های event_time، published_at، ingested_at و available_at مستقل بمانند. Replay تاریخی فقط داده‌ای را مصرف کند که در همان زمان واقعاً در دسترس بوده است. فقدان داده UNKNOWN است، نه CALM. OHLCV به‌تنهایی عمق واقعی، جریان سرمایه، سفارش پنهان، ترازنامه صرافی یا leverage دقیق را اثبات نمی‌کند.
+
+### روش‌های تشخیص رقیب
+- Robust statistical thresholds به‌عنوان baseline قابل‌توضیح.
+- HMM/Markov switching برای احتمال حالت و انتقال.
+- Change-point detection برای تغییر ساختاری.
+- Smooth-transition برای گذار تدریجی.
+- Hierarchical/adaptive regime models برای لایه‌های محلی و کلان؛ فقط در صورت توجیه داده‌ای.
+خروجی احتمالات رژیم و عدم‌قطعیت باشد، نه صرفاً class قطعی. معنای حالت‌ها پس از fit باید با توزیع‌های شرطی و شواهد تفسیر شود. HMM به‌خودی‌خود تضمین‌کنندهٔ رژیم واقعی نیست و امکان label switching، ناپایداری و بیش‌برازش وجود دارد.
+
+### نگاشت مفهومی به سیاست ریسک
+حالت‌های نمونه: CALM، NORMAL، STRESSED، CRISIS_CANDIDATE، CRISIS_CONFIRMED، TRANSITION، UNKNOWN.
+- CALM/NORMAL: سیاست پایه؛ افزایش ریسک تنها با شواهد مستقل و gateهای موجود.
+- STRESSED: بازبینی سقف مواجهه، tail risk، نقدشوندگی و dependency.
+- CRISIS_CANDIDATE: محدودیت احتیاطی و تأیید مستقل؛ هنوز بحران قطعی نیست.
+- CRISIS_CONFIRMED: محدودیت‌های شدیدتر طبق risk governance مصوب.
+- TRANSITION: جلوگیری از افزایش ریسک تا روشن‌شدن وضعیت.
+- UNKNOWN: عدم افزایش ریسک و ثبت دلیل کمبود شواهد.
+هیچ درصد، multiplier یا وزن دلخواه تعیین نشود. حدود باید از سیاست مصوب، داده تاریخی و آزمون خارج‌ازنمونه استخراج شوند.
+
+### ماشین حالت و کنترل نویز
+چرخه نمونه: NORMAL → TRANSITION → STRESSED → CRISIS_CANDIDATE → CRISIS_CONFIRMED → RECOVERY_REVIEW → NORMAL/STRESSED.
+کنترل‌ها: hysteresis (شرط ورود/خروج مجزا)، confirmation window، minimum dwell time و emergency override مبتنی بر شواهد مستقل و قواعد ازپیش‌مصوب. همه انتقال‌ها append-only audit شوند: state قبلی/جدید، posteriorها، شواهد، timestampها، reason codes و policy version.
+
+### خروجی‌های مستقل ریسک
+Exposure governance؛ tail-risk governance؛ liquidity governance؛ correlation/dependency governance؛ counterparty/venue governance؛ data-quality governance. موتور رژیم فقط پیشنهاد/محدودیت Shadow تولید می‌کند؛ اختیار نهایی محدودسازی در Risk Governance و Capital Preservation باقی می‌ماند.
+
+### قرارداد خروجی پیشنهادی
+هر ارزیابی شامل engine، project_version، mode، as_of، regime vector چندمحوره، posterior probabilities، transition state، policy version، risk controls، data_quality، UNKNOWN/OOD flags، reason_codes و execution_authority=NONE باشد. نمونه JSON در متن درس آموزشی است و داده یا خروجی واقعی پروژه محسوب نمی‌شود.
+
+### آزمون‌های لازم پیش از پذیرش
+1. Chronological walk-forward؛ 2. Purging و embargo؛ 3. Point-in-time replay؛ 4. Transition audit (false transitions، detection delay، dwell time)؛ 5. Risk outcome tests (VaR/ES exceedance، drawdown، tail loss و breaches)؛ 6. Ablation بین volatility-only، multi-dimensional و regime-aware policy؛ 7. Stress replay (BTC crash، stablecoin depeg، exchange failure، liquidity collapse، liquidation cascade، geopolitical shock)؛ 8. سنجش هزینه false alarms و فرصت‌های ازدست‌رفته.
+معیارها: regime stability، transition precision/recall، detection delay، false transition rate، dwell time، VaR/ES exceedance، max drawdown، tail loss، policy breach count، recovery time، calibration، coverage و UNKNOWN/OOD rate.
+
+### محدودیت داده فعلی پروژه
+دادهٔ ۱۹ نمادی موجود و پوشش تاریخی محدود، برای اثبات رژیم کل بازار رمزارز کافی نیست. order book، flow، counterparty و macro/geopolitical history ممکن است ناقص یا unavailable باشند؛ در این شرایط UNKNOWN حفظ شود. آموزش مفهومی این درس به معنی پیاده‌سازی یا تست واقعی نیست.
+
+### منابع پژوهشی درس ۵۲
+- Ang, A. & Timmermann, A. (2012), “Regime Changes and Financial Markets”, Annual Review of Financial Economics 4, 313–337. DOI: 10.1146/annurev-financial-110311-101808. https://doi.org/10.1146/annurev-financial-110311-101808
+- Moreira, A. & Muir, T. (2017), “Volatility-Managed Portfolios”, The Journal of Finance 72(4), 1611–1644. DOI: 10.1111/jofi.12513. https://doi.org/10.1111/jofi.12513
+- Werge, N. (2021), “Predicting risk-adjusted returns using an asset independent regime-switching model”, Expert Systems with Applications. DOI: 10.1016/j.eswa.2021.115576. https://doi.org/10.1016/j.eswa.2021.115576
+- “Data Driven Investment Strategies Using Bayesian Inference in Regime-Switching Models” (2025), Applied Stochastic Models in Business and Industry. DOI: 10.1002/asmb.70058. https://doi.org/10.1002/asmb.70058
+- Basel Committee on Banking Supervision, Basel Consolidated Guidelines, RMA30 Stress testing (published 2026). https://www.bis.org/committees/bcbs/basel_consolidated_guidelines/module/rma/30
+- “Comparative analysis of volatility proxies and regime-based asset allocation” (2026), Finance Research-related article. https://www.sciencedirect.com/science/article/pii/S105905602600479X
+- Tampouris & Dritsaki (2026), “Adaptive Hierarchical Hidden Markov Models for Structural Market Change”, Journal of Risk and Financial Management 19(1), 15. DOI: 10.3390/jrfm19010015. https://doi.org/10.3390/jrfm19010015
+
+### وضعیت پس از درس ۵۲
+- درس ۵۲: آموزش مفهومی تکمیل شد.
+- پیاده‌سازی در V23.0.334: انجام/تأیید نشده.
+- آموزش واقعی مدل رژیم: انجام/تأیید نشده.
+- آزمون تاریخی و walk-forward: انجام/تأیید نشده.
+- اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
+- وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- درس بعدی: ادامه roadmap پس از درس ۵۲، بدون ادعای تکمیل موارد اجرایی.
