@@ -234,3 +234,27 @@ def test_volume_quality_rejects_negative_liquidity_observations():
     assert out["ask_depth_quote"] == 50
     assert out["depth_imbalance"] is None
     assert out["invalid_liquidity_fields"] == ["spread_bps", "bid_depth_quote"]
+
+
+def test_swing_detection_rejects_non_monotonic_or_duplicate_open_times():
+    bars = [
+        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE,
+         "high": h, "low": l}
+        for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
+    ]
+    out_of_order = [bars[0], bars[2], bars[1], bars[3], bars[4]]
+    duplicate_time = [bars[0], bars[1], {**bars[2], "open_time_ms": bars[1]["open_time_ms"]}, bars[3], bars[4]]
+    assert detect_swings(out_of_order, left_bars=1, right_bars=1)["status"] == "invalid_data"
+    assert detect_swings(duplicate_time, left_bars=1, right_bars=1)["status"] == "invalid_data"
+
+
+def test_swing_detection_rejects_close_time_not_after_open_time():
+    bars = [
+        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE,
+         "high": h, "low": l}
+        for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
+    ]
+    bars[3]["close_time_ms"] = bars[3]["open_time_ms"]
+    out = detect_swings(bars, left_bars=1, right_bars=1)
+    assert out["status"] == "invalid_data"
+    assert out["lookahead_safe"] is False
