@@ -598,3 +598,29 @@ def test_volume_quality_rejects_mixed_close_timestamp_availability():
     out = analyze_volume_quality(rows)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "mixed_close_timestamp_availability"
+
+
+
+def test_candle_geometry_never_emits_infinite_percentages():
+    row = {
+        "open_time_ms": NOW - MINUTE, "close_time_ms": NOW,
+        "open": 1e-308, "high": 1e308, "low": 1e-308, "close": 1e-308,
+        "volume": 1.0,
+    }
+    norm = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    out = analyze_candles(norm)
+    candle = out["candles"][0]
+    assert out["status"] == "available"
+    assert candle["range_pct_of_open"] is None
+    assert candle["upper_wick_pct_of_open"] is None
+    assert "range_pct_of_open" in candle["invalid_numeric_fields"]
+    for value in candle.values():
+        if isinstance(value, float):
+            assert math.isfinite(value)
+
+
+def test_candle_geometry_rejects_malformed_normalized_bar_without_raising():
+    out = analyze_candles({"status": "available", "bars": [{"open": 100}]})
+    assert out["status"] == "invalid_data"
+    assert out["candle_count"] == 0
+    assert out["candles"] == []
