@@ -582,3 +582,64 @@ Exposure governance؛ tail-risk governance؛ liquidity governance؛ correlation/
 - اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
 - وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
 - درس بعدی: ادامه roadmap پس از درس ۵۲، بدون ادعای تکمیل موارد اجرایی.
+
+
+## ۱۹) درس ۵۳ — PORTFOLIO_MONITORING_AND_PERFORMANCE_ATTRIBUTION_ENGINE
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ پیاده‌سازی، محاسبه روی داده واقعی، backtest و پذیرش اجرایی انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+پایش عملکرد پرتفوی فرضی و توضیح منبع بازده و ریسک؛ تفکیک measurement، attribution و appraisal. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ بدون سفارش واقعی؛ بدون تغییر مدل پایه ۱۳ ویژگی؛ بدون اتصال زودهنگام Radar.
+
+### سه لایه مستقل
+- Performance Measurement: چه نتیجه‌ای حاصل شد؟ بازده، NAV، نوسان، افت، هزینه.
+- Performance Attribution: نتیجه چگونه حاصل شد؟ بازار، بخش، دارایی، زمان‌بندی، هزینه و تصمیم‌ها.
+- Performance Appraisal: آیا شواهد کافی برای ارزش افزوده پایدار وجود دارد یا نتیجه می‌تواند ناشی از شانس، رژیم بازار یا خطای داده باشد؟
+بازده مثبت به‌تنهایی اثبات کیفیت مدل نیست.
+
+### اجزای attribution
+1. Market contribution؛
+2. Sector contribution؛
+3. Asset-specific contribution؛
+4. Timing contribution؛
+5. Execution-cost contribution؛
+6. Risk contribution؛
+7. Model/decision contribution پس از کنترل عوامل مشترک.
+Return Contribution سهم اجزا از بازده مطلق را توضیح می‌دهد؛ Return Attribution بازده اضافه نسبت به benchmark را تجزیه می‌کند. این دو یکی نیستند.
+
+### Benchmark governance
+Benchmarkهای مستقل و ازپیش‌تعیین‌شده: BTC، market، sector، cash/zero-return reference و matched-risk. انتخاب باید متناسب با هدف، قابل‌اندازه‌گیری و point-in-time باشد. Universe امروز نباید برای تاریخ گذشته به‌کار رود. تغییر benchmark پس از مشاهده نتایج ممنوع؛ تفاوت benchmark attribution و strategy باید افشا شود.
+
+### Gross/net و هزینه‌ها
+چارچوب: R_net = R_gross - fees - spread - slippage - funding - market impact؛ در پیاده‌سازی ترتیب زمانی و دوباره‌شماری هزینه‌ها کنترل شود. Funding فقط برای ابزار مربوط اعمال شود. داده هزینه/عمق ناموجود صفر فرض نشود؛ UNKNOWN یا سناریوی هزینه با provenance ثبت شود. در Shadow همه هزینه‌ها تخمینی/شبیه‌سازی‌اند، نه هزینه واقعی معامله.
+
+### شاخص‌های پایش
+Net Return، Maximum Drawdown، Drawdown Duration، Sortino، Expected Shortfall، Turnover، Exposure Concentration، Benchmark-relative Return، Attribution Residual، Opportunity Capture، False Discovery Rate و Detection Lead Time. هیچ معیار منفردی معیار پذیرش نیست؛ sample size، multiple testing و هزینه‌ها باید کنترل شوند.
+
+### Residual governance
+اختلاف بین بازده اضافه و اثرهای توضیح‌داده‌شده به‌صورت ATTRIBUTION_RESIDUAL ثبت شود؛ آن را به زور به اجزای دیگر تخصیص نده. timestamp، قیمت‌گذاری، هزینه، universe، روش arithmetic/geometric، exposure ثبت‌نشده و خطای داده بررسی شوند. Residual ناموجه یا ناپایدار => ATTRIBUTION_INCOMPLETE و عدم ادعای performance attribution کامل.
+
+### خروجی استاندارد
+شامل engine، project_version، SHADOW_ONLY، hypothetical portfolio، benchmark_id، period، gross/net status، attribution vector، residual، risk metrics، data quality، appraisal status و execution_authority=NONE. مثال JSON در درس آموزشی است و داده یا artifact واقعی پروژه نیست.
+
+### آزمون پذیرش
+1. بازسازی NAV و cash flows؛ 2. gross/net و هزینه مستند؛ 3. reconciliation contribution + residual؛ 4. benchmark attribution ازپیش‌تعیین‌شده؛ 5. point-in-time universe و survivorship control؛ 6. chronological walk-forward، purging و embargo؛ 7. حساسیت به fee/spread/slippage/funding؛ 8. baseline و benchmark comparison؛ 9. گزارش جداگانه بر اساس رژیم و افق؛ 10. ثبت data/code/config/method versions.
+معیار عبور: residual مهم پنهان نشود؛ هزینه و benchmark افشا شوند؛ Shadow با عملکرد واقعی یا تضمین سود اشتباه نشود.
+
+### منابع پژوهشی درس ۵۳
+- CFA Institute, Portfolio Performance Evaluation, 2026 curriculum. https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/portfolio-performance-evaluation
+- CFA Institute, Guide for Return Attribution Reporting, 23 November 2026. https://rpc.cfainstitute.org/research/reports/2026/guide-return-attribution-reporting
+- CFA Institute, Guide for Return Attribution Reporting (PDF). https://rpc.cfainstitute.org/sites/default/files/docs/research-reports/guide-for-return-attribution-reporting_online.pdf
+- GIPS Standards Handbook for Firms. https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/
+- CFA Institute, Overview of the Global Investment Performance Standards. https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/overview-of-the-global-investment-performance-standards
+- Nefedov (2026), “How Much Sharpe is Illusory? Quantifying Backtest Overfitting in Crypto Factor Strategies” (SSRN preprint; treat as preliminary research, not settled consensus). https://papers.ssrn.com/sol3/Delivery.cfm?abstractid=7350238
+- “The diversification benefits of cryptocurrency factor portfolios: Are they there?” (2024). https://doi.org/10.1007/s11156-024-01260-w
+
+### وضعیت پس از درس ۵۳
+- آموزش مفهومی درس ۵۳: تکمیل شد.
+- پیاده‌سازی و اجرای محاسبات در V23.0.334: انجام/تأیید نشده.
+- Portfolio NAV و attribution واقعی: انجام/تأیید نشده.
+- اعتبارسنجی تاریخی و walk-forward: انجام/تأیید نشده.
+- اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
+- وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- درس بعدی roadmap: EXECUTION_SIMULATION_AND_REALISTIC_MARKET_IMPACT (فقط شبیه‌سازی).
