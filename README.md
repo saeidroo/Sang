@@ -27,3 +27,19 @@
 2. اجرای مجموعهٔ تست کامل و تفکیک خطاهای محیط از باگ‌های محصول.
 3. ادامهٔ ممیزی مرحله‌ای با تمرکز بر یادگیری تاریخی پامپ و دامپ و ارزیابی نتیجهٔ سیگنال‌ها.
 
+
+
+## Storm Genesis — کد اجرایی پایه
+
+بستهٔ اجرایی مستقل برای درس‌های ۱ تا ۵ در مسیرهای زیر ثبت شده است:
+- backend/learning/storm_genesis_market_structure.py — ریزساختار بازار (درس ۱)
+- backend/learning/storm_genesis_foundation.py — کندل، ریسک، حجم و ساختار روند (درس‌های ۲ تا ۵)
+- tests/test_storm_genesis_foundation.py — ۲۱ تست مستقل foundation
+
+اجرای موتور از ریشهٔ مخزن:
+python -m backend.learning.storm_genesis_foundation < request.json > result.json
+
+اجرای تست‌های foundation:
+python -m pytest -q tests/test_storm_genesis_foundation.py
+
+توجه: README همچنان درست می‌گوید سورس کامل برنامه در این مخزن موجود نیست. foundation فعلی مستقل و read-only است؛ اجرای کل برنامه V23.0.334، اتصال به Radar و آموزش ML از این ثبت نتیجه نمی‌شود. SHADOW_ONLY و عدم سفارش واقعی حفظ شده‌اند.
