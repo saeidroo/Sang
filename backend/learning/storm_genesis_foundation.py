@@ -393,6 +393,20 @@ def run_foundation(payload: dict) -> dict:
     """Run lessons 1-5 over one JSON request; no candidate or order is mutated."""
     if not isinstance(payload, dict):
         return {"version": VERSION, "status": "invalid_input", "error": "payload_must_be_object"}
+    integer_options = {
+        "minimum_returns": (100, 2),
+        "volume_baseline_window": (20, 2),
+        "swing_left_bars": (2, 1),
+        "swing_right_bars": (2, 1),
+    }
+    for field, (default, minimum) in integer_options.items():
+        value = payload.get(field, default)
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            return {"version": VERSION, "status": "invalid_request",
+                    "error": f"{field}_must_be_integer_at_least_{minimum}",
+                    "read_only": True, "shadow_only": True, "real_orders_enabled": False,
+                    "candidate_membership_changed": False, "candidate_order_changed": False,
+                    "candidate_score_changed": False, "score_1_to_10": None}
     observed = payload.get("observed_at_ms")
     interval = payload.get("interval_ms")
     normalized = normalize_ohlcv(payload.get("bars"), observed_at_ms=observed,
