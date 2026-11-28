@@ -38,7 +38,7 @@
 |---:|---|---|---|
 | ۱ | هویت ابزار و ریزساختار بازار | `storm_genesis_market_structure.py` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۲ | هندسهٔ کندل | `storm_genesis_foundation.py` / `analyze_candles` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
-| ۳ | بازده و ریسک تاریخی | `storm_genesis_foundation.py` / `analyze_return_risk` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
+| ۳ | بازده و ریسک تاریخی | `storm_genesis_foundation.py` / `analyze_return_risk` | کد و تست موجود؛ مستند درس ثبت شد؛ اجرای تست نیازمند تأیید |
 | ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۵ | سوئینگ‌های تأییدشده و خط لولهٔ پایه | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
