@@ -787,3 +787,86 @@ VALID، MISSING، STALE، DUPLICATE، CONFLICTING، INVALID، ESTIMATED و UNKNO
 - اتصال Radar و وزن ۳۵٪: ممنوع تا عبور از تمام gateها.
 - وضعیت اجرا: SHADOW_ONLY؛ سفارش واقعی ممنوع.
 - درس بعدی roadmap: CROSS_EXCHANGE_IDENTITY_VENUE_MAPPING_AND_ASSET_LINEAGE؛ پس از آن News/Event Data Integrity و سپس on-chain/derivatives/order-book/ETF flow provenance.
+
+
+## ۲۲) درس ۵۶ — CROSS_EXCHANGE_IDENTITY_VENUE_MAPPING_AND_ASSET_LINEAGE
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ ممیزی schema، پیاده‌سازی identity resolver، نگاشت کامل venueها و آزمون end-to-end انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+ساخت هویت پایدار و قابل‌ردیابی برای دارایی، قرارداد توکن، ابزار معاملاتی و محل معامله؛ جلوگیری از ادغام اشتباه نمادهای مشابه و جلوگیری از مخلوط‌شدن بازارهای spot، futures، swap، linear و inverse. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل‌های Extended مستقل؛ سفارش واقعی ممنوع.
+
+### اصل بنیادین: Symbol شناسه نیست
+نماد معاملاتی به‌تنهایی هویت یکتا نیست. شناسه داخلی بازار در هر صرافی معنا دارد و ممکن است بین صرافی‌ها متفاوت باشد؛ unified symbol نیز از native market id جداست. حتی نماد یکسان می‌تواند متعلق به پروژه‌های متفاوت باشد. از نام، ticker، لوگو یا شباهت قیمت به‌تنهایی برای ادغام استفاده نشود. شناسه پایدار ارائه‌دهنده مانند CMC ID یا CoinGecko ID کمک‌کننده است، اما باید provider namespace و تاریخ اعتبارش نگهداری شود و جایگزین شواهد قرارداد/شبکه و lineage نیست.
+
+### پنج سطح هویت
+1. asset_id: هویت اقتصادی/پروژه‌ای دارایی.
+2. token_instance_id: نمونه توکن روی یک شبکه؛ شامل chain namespace و contract address.
+3. instrument_id: ابزار معاملاتی مشخص، مانند جفت spot یا قرارداد مشتقه.
+4. venue_id: صرافی/محل معامله و محیط بازار.
+5. market_version_id: نسخه زمان‌مند مشخصات ابزار، برای تغییر نماد، tick size، settlement یا قرارداد.
+
+Aliasها باید در جدول جداگانه و با provider، valid_from، valid_to، observed_at و evidence_ref نگهداری شوند. Alias هرگز کلید اصلی asset نیست.
+
+### هویت توکن و شبکه
+برای توکن قراردادی، حداقل chain namespace/chain_id و contract address لازم است. آدرس قرارداد بدون شبکه کافی نیست؛ یک رشته آدرس می‌تواند در شبکه‌های مختلف تکرار شود. checksum و canonicalization باید مطابق استاندارد همان زنجیره انجام شود. برای دارایی native که قرارداد ندارد، نوع هویت native-asset صریح باشد. wrapped asset، bridged asset و نسخه‌های رپ‌شده به‌صورت instanceهای جدا نگهداری و فقط با رابطه مستند به دارایی مرجع متصل شوند.
+
+### Asset lineage و رویدادهای تغییر
+رویدادها append-only و زمان‌مند ثبت شوند:
+- REBRAND و TICKER_CHANGE
+- TOKEN_MIGRATION و CONTRACT_REPLACEMENT
+- FORK و TOKEN_SPLIT
+- RE_DENOMINATION و redenomination ratio
+- WRAP/UNWRAP و BRIDGE_RELATION
+- VENUE_LISTING و VENUE_DELISTING
+هر رویداد باید source_ref، event_time، published_at، ingested_at، available_at، valid_from، valid_to، verification_status و evidence payload داشته باشد. نسبت تبدیل یا تاریخ اثر بدون سند معتبر حدس زده نشود. داده‌های قرارداد قدیمی حذف یا به‌صورت بی‌قیدوشرط به قرارداد جدید منتقل نشوند.
+
+### Venue و instrument mapping
+ساختار پیشنهادی instrument:
+venue_id، native_market_id، unified_symbol، base_asset_id، quote_asset_id، market_type، contract_type، expiry، settlement_asset، linear_or_inverse، multiplier، listing_time و delisting_time.
+Spot، margin، dated future، perpetual swap و option ابزارهای متمایزند. قرارداد linear و inverse نیز از نظر واحد قیمت‌گذاری، وثیقه و PnL یکسان نیستند. market id را global فرض نکن؛ کلید آن حداقل با venue و بازار/محیط ترکیب شود. مشخصات تاریخی بازار را با snapshot زمان‌مند نگهداری کن، نه فقط metadata امروز.
+
+### تعارض و وضعیت تصمیم
+خروجی resolver:
+IDENTITY_CONFIRMED، IDENTITY_PROBABLE، IDENTITY_CONFLICT، IDENTITY_UNKNOWN، LINEAGE_UNVERIFIED.
+برای هر تطبیق، evidence vector مستقل نگهداری شود: شناسه provider، chain، contract، نام رسمی، اسناد مهاجرت، مشخصات بازار، منبع venue و زمان اعتبار. وزن ترکیبی دلخواه نساز؛ معیارهای پذیرش و آستانه‌های هر نوع evidence باید جداگانه مستند و با داده برچسب‌خورده ارزیابی شوند. در تعارض یا کمبود شواهد، abstain کن و ادغام نکن.
+
+### لایه‌های داده پیشنهادی برای ممیزی
+- genesis_asset_aliases: aliasها و بازه اعتبار.
+- genesis_token_instances: chain و contract.
+- genesis_instruments: ابزارهای معاملاتی و مشخصات قرارداد.
+- genesis_venues: صرافی و محیط.
+- genesis_asset_lineage: رویدادهای رابطه و مهاجرت.
+- genesis_identity_evidence: شواهد، منبع، زمان و وضعیت.
+این نام‌ها پیشنهاد طراحی‌اند؛ وجود یا نیاز واقعی آن‌ها در repository تأیید نشده است. پیش از هر تغییر باید schema و importer موجود ممیزی شوند و از ایجاد جدول تکراری خودداری شود.
+
+### آزمون‌های پذیرش
+1. دو پروژه با ticker یکسان هرگز صرفاً با ticker ادغام نشوند.
+2. یک دارایی در دو venue بتواند asset_id مشترک ولی instrument_id متفاوت داشته باشد.
+3. Spot و perpetual در ابزارهای جدا بمانند.
+4. Linear و inverse قراردادهای مجزا با settlement و multiplier مشخص باشند.
+5. token migration تاریخچه قرارداد قبلی را حفظ کند و نسبت تبدیل مستند داشته باشد.
+6. fork، wrapped و bridged assets به‌اشتباه یکی نشوند.
+7. delisted instrument و asset در داده تاریخی باقی بمانند.
+8. هر alias و lineage event دارای زمان اعتبار و provenance باشد.
+9. point-in-time replay نتواند از identity mapping منتشرشده پس از decision_time استفاده کند.
+10. تعارض‌ها به IDENTITY_CONFLICT/UNKNOWN منتهی شوند، نه انتخاب خاموش یکی از منابع.
+
+### محدودیت فعلی پروژه
+وجود identity resolver کامل یا نگاشت همه venueها در کد فعلی تأیید نشده است. دیتابیس ۱۹ نمادی گزارش‌شده برای پوشش تاریخی Top100 کافی نیست. این درس هیچ داده‌ای دانلود نکرده و هیچ کدی را تغییر نداده است. load_examples و عضویت تاریخی Top100 همچنان نیازمند ممیزی/اصلاح جداگانه‌اند.
+
+### منابع پژوهشی و فنی درس ۵۶
+- CCXT Manual, Market Structure, Symbols and Market IDs; market IDs are exchange-specific and market types are distinct: https://docs.ccxt.com/docs/manual
+- CCXT GitHub Manual, exchange market structure and market identifiers: https://github.com/ccxt/ccxt/wiki/Manual
+- CoinMarketCap API Standards and Conventions, preferred cryptocurrency identifier and alternative symbol/slug lookup: https://coinmarketcap.com/api/documentation/guides/standards-and-conventions/
+- CoinMarketCap API schemas, cryptocurrency map identity fields: https://coinmarketcap.com/api/documentation/pro-api-reference/~schemas
+
+### وضعیت پس از درس ۵۶
+- آموزش مفهومی: تکمیل شد.
+- identity resolver و asset lineage در کد: انجام/تأیید نشده.
+- cross-exchange venue/instrument mapping: انجام/تأیید نشده.
+- مهاجرت‌ها، forkها و delisted lineage: پوشش کامل انجام/تأیید نشده.
+- point-in-time identity replay و تست تعارض: انجام/تأیید نشده.
+- نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- اتصال Radar و وزن ۳۵٪: تا عبور از تمام gateهای داده، آموزش و اعتبارسنجی ممنوع.
+- درس بعدی: NEWS_AND_EVENT_DATA_POINT_IN_TIME_INTEGRITY.
