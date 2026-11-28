@@ -6,14 +6,28 @@ NOW = 1_800_000_000_000
 INSTRUMENT = {"venue":"binance","symbol":"BTCUSDT","instrument_type":"spot","base_asset":"BTC","quote_asset":"USDT"}
 
 
-def book(ts=NOW-1000):
-    return {"timestamp_ms":ts,"bids":[[99.0,2.0],[98.0,3.0]],"asks":[[101.0,1.0],[102.0,4.0]]}
+def identity_key(instrument=INSTRUMENT):
+    return "|".join((
+        instrument["venue"].lower(), instrument["symbol"].upper(),
+        instrument["instrument_type"].lower(), instrument["base_asset"].upper(),
+        instrument["quote_asset"].upper(), instrument.get("settlement_asset", "").upper(),
+        instrument.get("contract_id", ""),
+    ))
+
+
+IDENTITY_KEY = identity_key()
+
+
+def book(ts=NOW-1000, instrument=INSTRUMENT):
+    return {"timestamp_ms":ts,"instrument_identity_key":identity_key(instrument),
+            "bids":[[99.0,2.0],[98.0,3.0]],"asks":[[101.0,1.0],[102.0,4.0]]}
 
 
 def test_market_structure_computes_spread_depth_imbalance_and_microprice():
     out=analyze_market_structure(INSTRUMENT,book(),[
         {"price":100,"size":2,"side":"buy","timestamp_ms":NOW-500},
-        {"price":100,"size":1,"side":"sell","timestamp_ms":NOW-300}],observed_at_ms=NOW)
+        {"price":100,"size":1,"side":"sell","timestamp_ms":NOW-300}],
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
     assert out["status"]=="ok"
     assert out["instrument"]["instrument_type"]=="spot"
     assert out["orderbook"]["spread_bps"]>0
@@ -27,7 +41,7 @@ def test_market_structure_computes_spread_depth_imbalance_and_microprice():
 
 def test_spot_and_derivative_identity_are_not_collapsed():
     derivative={**INSTRUMENT,"instrument_type":"linear_perpetual","settlement_asset":"USDT"}
-    a=analyze_market_structure(derivative,book(),[],observed_at_ms=NOW)
+    a=analyze_market_structure(derivative,book(instrument=derivative),[],observed_at_ms=NOW)
     b=analyze_market_structure(INSTRUMENT,book(),[],observed_at_ms=NOW)
     assert a["instrument"]["identity_key"]!=b["instrument"]["identity_key"]
 
@@ -48,9 +62,9 @@ def test_stale_or_future_orderbook_never_becomes_valid():
 
 
 def test_crossed_book_is_rejected_and_trades_remain_separate():
-    crossed={"timestamp_ms":NOW-100,"bids":[[102,1]],"asks":[[101,1]]}
+    crossed={"timestamp_ms":NOW-100,"instrument_identity_key":IDENTITY_KEY,"bids":[[102,1]],"asks":[[101,1]]}
     trades=[{"price":100,"size":1,"side":"buy","timestamp_ms":NOW-100}]
-    out=analyze_market_structure(INSTRUMENT,crossed,trades,observed_at_ms=NOW)
+    out=analyze_market_structure(INSTRUMENT,crossed,trades,trade_instrument_identity_key=IDENTITY_KEY,observed_at_ms=NOW)
     assert out["orderbook"]["status"]=="locked_or_crossed_book"
     assert out["trade_flow"]["valid_trade_count"]==1
     assert out["status"]=="partial"
@@ -61,15 +75,15 @@ def test_invalid_stale_and_future_trades_are_counted_not_imputed():
         {"price":100,"size":1,"side":"buy","timestamp_ms":NOW-500_000},
         {"price":100,"size":1,"side":"sell","timestamp_ms":NOW+10_000},
         {"price":100,"size":1,"side":"unknown","timestamp_ms":NOW-100}]
-    out=analyze_market_structure(INSTRUMENT,book(),trades,observed_at_ms=NOW)
+    out=analyze_market_structure(INSTRUMENT,book(),trades,trade_instrument_identity_key=IDENTITY_KEY,observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"]==0
-    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0}
+    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0,"identity_missing":0,"instrument_mismatch":0}
     assert out["trade_flow"]["taker_imbalance"] is None
 
 
 def test_invalid_numeric_levels_do_not_contaminate_depth():
-    dirty={"timestamp_ms":NOW-100,"bids":[[99,1],[float("nan"),2],[98,-1]],
-           "asks":[[101,1],[102,0]]}
+    dirty={"timestamp_ms":NOW-100,"instrument_identity_key":IDENTITY_KEY,
+           "bids":[[99,1],[float("nan"),2],[98,-1]],"asks":[[101,1],[102,0]]}
     out=analyze_market_structure(INSTRUMENT,dirty,[],observed_at_ms=NOW)
     assert out["orderbook"]["status"]=="available"
     assert out["orderbook"]["rejected_bid_levels"]==2
@@ -80,8 +94,8 @@ def test_invalid_numeric_levels_do_not_contaminate_depth():
 def test_dated_futures_keep_expiry_contracts_separate():
     near={**INSTRUMENT,"instrument_type":"dated_future","settlement_asset":"USDT","contract_id":"BTCUSDT-20261225"}
     far={**INSTRUMENT,"instrument_type":"dated_future","settlement_asset":"USDT","contract_id":"BTCUSDT-20270326"}
-    a=analyze_market_structure(near,book(),[],observed_at_ms=NOW)
-    b=analyze_market_structure(far,book(),[],observed_at_ms=NOW)
+    a=analyze_market_structure(near,book(instrument=near),[],observed_at_ms=NOW)
+    b=analyze_market_structure(far,book(instrument=far),[],observed_at_ms=NOW)
     assert a["instrument"]["identity_key"]!=b["instrument"]["identity_key"]
 
 
@@ -96,7 +110,7 @@ def test_small_future_skew_is_still_rejected_as_future_data():
     future_book = book(NOW + 1_000)
     out = analyze_market_structure(INSTRUMENT, future_book, [
         {"price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW + 1_000}
-    ], observed_at_ms=NOW)
+    ], trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
     assert out["orderbook"]["status"] == "future_timestamp"
     assert out["trade_flow"]["ignored"]["future"] == 1
     assert out["entry_ready"] is False
@@ -109,7 +123,7 @@ def test_market_structure_rejects_fractional_and_boolean_timestamps():
     out = analyze_market_structure(INSTRUMENT, fractional_book, [], observed_at_ms=NOW)
     assert out["orderbook"]["status"] == "timestamp_missing_or_invalid"
     fractional_trade = {"price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 1.5}
-    out = analyze_market_structure(INSTRUMENT, book(), [fractional_trade], observed_at_ms=NOW)
+    out = analyze_market_structure(INSTRUMENT, book(), [fractional_trade], trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"] == 0
     assert out["trade_flow"]["ignored"]["invalid"] == 1
     boolean_book = {**book(), "timestamp_ms": True}
@@ -132,11 +146,12 @@ def test_market_structure_rejects_fractional_or_boolean_time_limits():
 
 
 def test_market_structure_rejects_boolean_prices_and_sizes():
-    bad_book = {"timestamp_ms": NOW - 1000, "bids": [[True, 2]], "asks": [[101, 1]]}
+    bad_book = {"timestamp_ms": NOW - 1000, "instrument_identity_key": IDENTITY_KEY,
+                "bids": [[True, 2]], "asks": [[101, 1]]}
     out = analyze_market_structure(INSTRUMENT, bad_book, [], observed_at_ms=NOW)
     assert out["orderbook"]["status"] == "empty_or_invalid_book"
     bad_trade = {"price": True, "size": 1, "side": "buy", "timestamp_ms": NOW - 1}
-    out = analyze_market_structure(INSTRUMENT, book(), [bad_trade], observed_at_ms=NOW)
+    out = analyze_market_structure(INSTRUMENT, book(), [bad_trade], trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"] == 0
     assert out["trade_flow"]["ignored"]["invalid"] == 1
 
@@ -144,7 +159,7 @@ def test_market_structure_rejects_boolean_prices_and_sizes():
 
 def test_market_structure_never_emits_infinite_depth_or_trade_totals():
     huge_book = {
-        "timestamp_ms": NOW - 1000,
+        "timestamp_ms": NOW - 1000, "instrument_identity_key": IDENTITY_KEY,
         "bids": [[99, 1e306], [98, 1e306]],
         "asks": [[101, 1]],
     }
@@ -152,7 +167,7 @@ def test_market_structure_never_emits_infinite_depth_or_trade_totals():
         {"price": 100, "size": 1e306, "side": "buy", "timestamp_ms": NOW - 2},
         {"price": 100, "size": 1e306, "side": "buy", "timestamp_ms": NOW - 1},
     ]
-    out = analyze_market_structure(INSTRUMENT, huge_book, huge_trades, observed_at_ms=NOW)
+    out = analyze_market_structure(INSTRUMENT, huge_book, huge_trades, trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
     assert out["status"] == "ok"
     assert out["orderbook"]["depth_status"] == "numeric_overflow"
     assert out["orderbook"]["bid_depth_quote"] is None
@@ -167,7 +182,7 @@ def test_market_structure_never_emits_infinite_depth_or_trade_totals():
 
 def test_market_structure_uses_stable_mid_and_microprice_calculation():
     book_data = {
-        "timestamp_ms": NOW - 1000,
+        "timestamp_ms": NOW - 1000, "instrument_identity_key": IDENTITY_KEY,
         "bids": [[1e308, 1e-308]],
         "asks": [[1.1e308, 1e-308]],
     }
@@ -175,3 +190,34 @@ def test_market_structure_uses_stable_mid_and_microprice_calculation():
     assert out["orderbook"]["status"] == "available"
     assert math.isfinite(out["orderbook"]["mid_price"])
     assert math.isfinite(out["orderbook"]["microprice"])
+
+
+
+def test_market_structure_rejects_missing_or_mismatched_orderbook_identity():
+    missing = book()
+    missing.pop("instrument_identity_key")
+    out = analyze_market_structure(INSTRUMENT, missing, [], observed_at_ms=NOW)
+    assert out["orderbook"]["status"] == "instrument_identity_missing"
+    mismatched = book()
+    mismatched["instrument_identity_key"] = "coinbase|BTCUSDT|spot|BTC|USDT||"
+    out = analyze_market_structure(INSTRUMENT, mismatched, [], observed_at_ms=NOW)
+    assert out["orderbook"]["status"] == "instrument_identity_mismatch"
+    assert out["orderbook"]["spread_bps"] if "spread_bps" in out["orderbook"] else True
+    assert out["orderbook"]["observed"] is False
+
+
+def test_market_structure_requires_matching_identity_for_trade_batch():
+    trades = [{"price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 1}]
+    missing = analyze_market_structure(INSTRUMENT, book(), trades, observed_at_ms=NOW)
+    assert missing["trade_flow"]["valid_trade_count"] == 0
+    assert missing["trade_flow"]["ignored"]["identity_missing"] == 1
+    mismatch = analyze_market_structure(
+        INSTRUMENT, book(), trades, trade_instrument_identity_key="coinbase|BTCUSDT|spot|BTC|USDT||",
+        observed_at_ms=NOW,
+    )
+    assert mismatch["trade_flow"]["valid_trade_count"] == 0
+    assert mismatch["trade_flow"]["ignored"]["instrument_mismatch"] == 1
+    accepted = analyze_market_structure(
+        INSTRUMENT, book(), trades, trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    assert accepted["trade_flow"]["valid_trade_count"] == 1
