@@ -114,7 +114,7 @@ def analyze_market_structure(
         book_status = "timestamp_missing"
     else:
         age_ms = now - int(ts)
-        if age_ms < -5_000:
+        if age_ms < 0:
             book_status = "future_timestamp"
         elif age_ms > max_book_age_ms:
             book_status = "stale"
@@ -160,7 +160,7 @@ def analyze_market_structure(
             ignored["invalid"] += 1
             continue
         age = now - int(stamp)
-        if age < -5_000:
+        if age < 0:
             ignored["future"] += 1
             continue
         if age > max_trade_age_ms:
