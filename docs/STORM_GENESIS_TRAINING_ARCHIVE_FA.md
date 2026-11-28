@@ -2284,3 +2284,42 @@ Curriculum اکنون ۶۴ درس مستند دارد: درس‌های ۱–۲۰
 - Clometrix, BTC around 15 March 2020: https://www.clometrix.com/macro/fed-emergency-cut-2020-03-15
 - Clometrix, BTC reaction to 18 September 2024: https://www.clometrix.com/data/fomc-meeting/ad3te1u3q577/BTC
 - Reuters, dollar reaction to 18 September 2024: https://www.reuters.com/markets/currencies/dollar-catches-footing-ahead-fed-2024-09-18/
+
+## درس ۶۴ — بخش سوم: Event Study Engine، بازده غیرعادی و گروه کنترل
+
+### ۱) بازده غیرعادی
+AR_t = R_actual,t - R_expected,t. این مقدار اختلاف بازده واقعی با بازده پیش‌بینی‌شده از رابطه‌ای است که فقط روی داده‌های قبل از رویداد تخمین زده شده است. AR تخمین واکنش غیرعادی است و به‌تنهایی اثبات علیت نیست.
+
+### ۲) مدل بازده مورد انتظار
+سه سطح پیشنهادی: (الف) میانگین تاریخی همان ساعت و روزهای مشابه به‌عنوان baseline؛ (ب) market model با شاخص بازار کریپتو؛ (ج) مدل چندعاملی با شاخص broad crypto ex-asset، دلار، طلا و دارایی‌های ریسک. ضرایب فقط در estimation window پیش از رویداد تخمین زده شوند. هنگام تحلیل BTC، شاخص بازار باید تا حد امکان BTC را از خودش حذف کند تا کنترل مکانیکی/درون‌زایی ایجاد نشود. عوامل کلان در مدل باید با توجه به timestamp، کیفیت داده و احتمال هم‌زمانی ارزیابی شوند.
+
+### ۳) پنجره‌های زمانی
+- پیش از خبر: [-60m,-5m] برای تشخیص روند قبلی و احتمال پیش‌خور شدن.
+- واکنش فوری: [-5m,+5m] و [0m,+15m].
+- واکنش کوتاه‌مدت: [0m,+60m] و [0m,+4h].
+- ماندگاری: [0m,+24h] و [0m,+72h].
+پنجره‌ها باید از timestamp دقیق انتشار و منطقه زمانی استانداردشده ساخته شوند. بیانیه و کنفرانس مطبوعاتی رویدادهای مجزا با شناسه‌های مجزا هستند؛ در صورت هم‌پوشانی، پنجرهٔ ارتباطی مرکب نیز گزارش شود.
+
+### ۴) Placebo و گروه کنترل
+رویداد واقعی با همان روز هفته و ساعت در هفته‌های مجاور یا روزهای بدون رویداد مقایسه شود. آزمون placebo باید نشان دهد جهش مشاهده‌شده صرفاً ناشی از الگوی ساعتی/روز هفته نیست. برای هر رویداد کنترل‌های هم‌زمان مانند خبرهای بزرگ دیگر، نقدینگی، funding، تغییرات spread و وضعیت بازار ثبت شوند.
+
+### ۵) شواهد پژوهشی
+مقاله Finance Research Letters در ۲۰۲۶ با ۴۱ اعلامیه FOMC (ژانویه ۲۰۲۱ تا ژانویه ۲۰۲۶) گزارش می‌کند قدر مطلق بازده ساعتی BTC در ساعت پس از اعلام از ۰٫۶۶٪ به ۱٫۲۵٪ افزایش یافته و حجم دلاری حدود ۲٫۵۴ برابر شده است. این نتیجه افزایش نوسان/فعالیت را نشان می‌دهد، نه جهت بازده یا سیگنال خرید/فروش. مطالعه از matched-week controls، hour-matched placebos، HAC inference و replication بین صرافی‌ها استفاده می‌کند.
+مطالعه New York Fed با عنوان The Bitcoin–Macro Disconnect (2023) نیز هشدار می‌دهد که رابطه BTC با اخبار کلان ممکن است ضعیف یا ناپایدار باشد؛ بنابراین نباید اثر کلان را از پیش مفروض گرفت. پژوهش ۲۰۲۵ درباره نوسان BTC و ETH نیز اهمیت تفکیک دورهٔ پیش از انتشار، حین انتشار و پس از آن را برجسته می‌کند.
+
+### ۶) خروجی Event Study برای Storm
+برای هر دارایی/رویداد ذخیره شود: event_id, asset, event_timestamp_utc, estimation_window, event_window, expected_return, actual_return, abnormal_return, cumulative_abnormal_return, absolute_return, realized_volatility, volume_ratio, spread_change, control_group_id, placebo_result, confounder_flags, sample_size, standard_error, p_value, confidence_interval, data_quality, evidence_refs, model_version.
+
+### ۷) محدودیت‌ها و گیت تصمیم
+- AR مثبت معادل پیش‌بینی رشد آینده نیست؛ AR منفی نیز به‌تنهایی دستور فروش نیست.
+- اگر داده‌های کنترل یا timestamp ناقص باشند، نتیجه باید INSUFFICIENT_DATA/UNKNOWN شود.
+- اگر placebo اثر مشابه نشان دهد، attribution به خبر تضعیف می‌شود.
+- اگر خبرهای هم‌زمان جدی باشند، رویداد باید confounded علامت‌گذاری شود یا از برآورد علّی کنار گذاشته شود.
+- نتیجه آماری باید همراه با اندازه اثر، فاصله اطمینان، تعداد رویداد و تکرار خارج از نمونه گزارش شود.
+- این بخش specification آموزشی است؛ هنوز کد، دیتاست event-study یا مدل آموزش‌دیده‌ای ایجاد نشده است.
+
+### منابع
+- Yang & Wang (2026), Scheduled FOMC statements and intraday macro event risk in cryptocurrency markets, Finance Research Letters: https://doi.org/10.1016/j.frl.2026.110073
+- Benigno & Rosa (2023), The Bitcoin–Macro Disconnect, Federal Reserve Bank of New York Staff Report 1052: https://www.newyorkfed.org/research/staff_reports/sr1052.html
+- Ben Omrane et al. (2025), Exploring volatility reactions in cryptocurrency markets using intraday macroeconomic news analysis: https://doi.org/10.1016/j.iref.2025.104509
+- Financial event-study abnormal-return methodology, Harvard Business School paper: https://www.hbs.edu/ris/Publication%20Files/16-021_9f43f33c-94bd-4107-b0e0-cf06b5e3c72a.pdf
