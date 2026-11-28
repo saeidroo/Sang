@@ -795,3 +795,30 @@ def test_return_risk_reports_uniform_spacing_verification():
     assert out["timestamp_order_verified"] is True
     assert out["timestamp_spacing_verified"] is True
     assert out["expected_interval_ms"] == MINUTE
+
+
+
+def test_candle_geometry_rejects_negative_volume_in_forged_normalized_input():
+    row = make_bars(1)[0]
+    row["volume"] = -1
+    out = analyze_candles({"status": "available", "bars": [row], "quality": {"expected_interval_ms": MINUTE}})
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "bar_0_failed_candle_validation"
+
+
+def test_candle_geometry_rejects_overlapping_normalized_candle_windows():
+    rows = make_bars(2)
+    rows[1]["open_time_ms"] = rows[0]["open_time_ms"] + 30_000
+    rows[1]["close_time_ms"] = rows[1]["open_time_ms"] + MINUTE
+    out = analyze_candles({"status": "partial", "bars": rows, "quality": {}})
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "overlapping_candle_windows"
+
+
+def test_candle_geometry_rejects_normalized_bar_interval_mismatch():
+    row = make_bars(1)[0]
+    row["close_time_ms"] = row["open_time_ms"] + MINUTE // 2
+    out = analyze_candles({"status": "available", "bars": [row],
+                           "quality": {"expected_interval_ms": MINUTE}})
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "bar_0_interval_mismatch"
