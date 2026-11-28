@@ -624,3 +624,14 @@ def test_candle_geometry_rejects_malformed_normalized_bar_without_raising():
     assert out["status"] == "invalid_data"
     assert out["candle_count"] == 0
     assert out["candles"] == []
+
+
+
+def test_return_risk_cvar_uses_fractional_tail_mass_at_quantile_boundary():
+    closes = [100.0, 100.0, 90.0, 72.0, 57.6, 34.56]
+    stamps = [NOW - 5 * MINUTE, NOW - 4 * MINUTE, NOW - 3 * MINUTE,
+              NOW - 2 * MINUTE, NOW - MINUTE, NOW]
+    out = analyze_return_risk(closes, timestamps_ms=stamps, confidence=0.7, min_returns=2)
+    assert out["status"] == "available"
+    assert out["historical_var_loss"] == pytest.approx(0.2)
+    assert out["historical_cvar_loss"] == pytest.approx((0.4 + 0.5 * 0.2) / 1.5)
