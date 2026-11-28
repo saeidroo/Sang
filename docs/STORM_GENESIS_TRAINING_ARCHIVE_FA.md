@@ -2254,3 +2254,33 @@ Curriculum اکنون ۶۴ درس مستند دارد: درس‌های ۱–۲۰
 - Research on monetary policy shocks and Bitcoin prices: https://www.sciencedirect.com/science/article/abs/pii/S027553192200099X
 - Rolling BTC/Gold correlation data (27 Nov 2026): https://blackalmanak.com/bitcoin/correlation-to-gold/
 - Independent cross-asset correlation table (27 Nov 2026): https://www.xauusdglobal.com/tools/gold-correlations/
+
+
+## درس ۶۴ — بخش دوم: مطالعه رویدادهای تاریخی فدرال رزرو و واکنش چنددارایی
+
+### اصل آموزشی
+کاهش نرخ بهره به‌تنهایی سیگنال خرید نیست. تصمیم باید نسبت به انتظارات بازار سنجیده شود و واکنش بازار در رژیم نقدینگی و ریسک همان زمان تحلیل شود. بیانیه FOMC و کنفرانس رئیس فدرال رزرو دو رویداد اطلاعاتی مجزا هستند.
+
+### مطالعات موردی
+1. **۳ مارس ۲۰۲۰:** کاهش اضطراری ۵۰ واحد پایه؛ گزارش Reuters از رشد حدود ۳٪ طلا، افت دلار و بازده ۱۰ساله زیر ۱٪ خبر داد؛ گزارش CoinDesk از افت حدود ۲٫۲٪ بیت‌کوین پس از اعلام خبر نوشت. داده ساعتی تاریخی Clometrix افت حدود ۰٫۱۶٪ BTC در ۲۴ ساعت و افت عمیق‌تر در روزهای بعد را گزارش می‌کند. هم‌زمانی بحران کرونا و شوک نقدینگی مانع انتساب علّی حرکت به تصمیم Fed است.
+2. **۱۵ مارس ۲۰۲۰:** داده ساعتی Binance در Clometrix افت حدود ۵٫۵۵٪ BTC در روز نخست و رشد حدود ۱۴٫۲۰٪ تا روز هفتم و ۳۲٫۳۷٪ تا روز سی‌ام را نسبت به قیمت رویداد گزارش می‌کند. این‌ها توصیف بازده‌اند، نه برآورد علّی.
+3. **۱۸ سپتامبر ۲۰۲۴:** کاهش ۵۰ واحد پایه؛ داده Clometrix رشد حدود ۱٫۰۳٪ BTC در یک ساعت بعد را گزارش می‌کند. گزارش Reuters می‌گوید دلار ابتدا افت کرد و پس از کنفرانس پاول بخشی از افت را جبران کرد؛ بنابراین بیانیه و کنفرانس باید timestamp/event جدا داشته باشند.
+
+### طراحی اجرایی پیشنهادی برای Storm
+برای هر رویداد این فیلدها جدا ثبت شوند: event_id, event_type, scheduled_at, published_at, available_at, expected_action, actual_action, policy_surprise, guidance_surprise, pre_event_regime, liquidity_stress, risk_sentiment, asset_returns_15m_1h_4h_1d_3d, volatility_change, volume_change, spread_change, evidence_refs, confounders, confidence.
+
+### قانون جلوگیری از خطا
+- خبر و واکنش قیمت را یکی نکن؛ واکنش پس از انتشار اندازه‌گیری شود.
+- واکنش اولیه، واکنش پس از کنفرانس و بازده چندروزه جدا باشند.
+- رویدادهای ۲۰۲۰ به علت شوک کرونا و بحران نقدینگی نباید بدون کنترل confounder با چرخه‌های عادی نرخ بهره ادغام شوند.
+- هم‌زمانی، علیت نیست؛ داده‌های توصیفی Clometrix به‌تنهایی برای آموزش رابطه علّی کافی نیستند.
+- این بخش آموزش مفهومی و specification است؛ هنوز کد، دیتاست event-study یا مدل آموزش‌دیده‌ای ایجاد نشده است.
+
+### منابع
+- Federal Reserve, FOMC Minutes, 15 March 2020: https://www.federalreserve.gov/monetarypolicy/fomcminutes20200315.htm
+- Reuters, 3 March 2020 market reaction: https://ng.investing.com/news/stock-market-news/global-marketsstocks-slide-10year-treasury-at-record-low-after-feds-rate-cut-145906
+- CoinDesk, 3 March 2020 Bitcoin reaction: https://www.coindesk.com/markets/2020/03/03/bitcoin-drops-2-following-feds-first-emergency-rate-cut-since-2008
+- Clometrix, BTC around 3 March 2020: https://www.clometrix.com/macro/fed-emergency-cut-2020-03-03
+- Clometrix, BTC around 15 March 2020: https://www.clometrix.com/macro/fed-emergency-cut-2020-03-15
+- Clometrix, BTC reaction to 18 September 2024: https://www.clometrix.com/data/fomc-meeting/ad3te1u3q577/BTC
+- Reuters, dollar reaction to 18 September 2024: https://www.reuters.com/markets/currencies/dollar-catches-footing-ahead-fed-2024-09-18/
