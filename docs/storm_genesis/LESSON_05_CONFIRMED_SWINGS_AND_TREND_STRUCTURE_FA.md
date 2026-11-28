@@ -1,6 +1,6 @@
 # درس ۵ — سوئینگ‌های تأییدشده و ساختار روند
 
-> وضعیت: مستند بر اساس تابع واقعی مخزن ثبت می‌شود؛ اجرای تست‌ها هنوز در این مرحله تأیید نشده است.
+> وضعیت: مستند بر اساس تابع واقعی مخزن ثبت شده؛ اجرای مجموعهٔ یکپارچه در GitHub Actions تأیید شده است.
 > کد مرجع: `backend/learning/storm_genesis_foundation.py`
 > توابع واقعی: `detect_swings(bars, left_bars=2, right_bars=2)` و `run_foundation(payload)`
 > اصل ایمنی: pivot فقط پس از بسته‌شدن کندل تأیید سمت راست قابل انتشار است.
@@ -182,3 +182,8 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 detect_swings اکنون expected_interval_ms مثبت و صحیح را اجباری می‌کند. برای تمام کندل‌ها، زمان بسته‌شدن باید دقیقاً یک interval پس از زمان بازشدن باشد و فاصلهٔ open دو کندل متوالی باید دقیقاً همان interval باشد. هر gap، overlap یا interval نامنظم، خروجی invalid_data با lookahead_safe=false می‌دهد؛ زمان بسته‌شدن ناموجود insufficient_data می‌دهد.
 
 run_foundation interval درخواستی را به detector منتقل می‌کند. بنابراین detector دیگر pivot را با عبور از شکاف زمانی تأیید نمی‌کند.
+
+
+## آخرین تأیید اجرایی
+
+مجموعهٔ تست‌های درس‌های ۱ تا ۵ و ماژول context در Python 3.11.18 با نتیجهٔ **79 passed in 0.21s** اجرا شد؛ run **46198687305**. detector به بازهٔ زمانی یکنواخت نیاز دارد و برچسب روند آن همچنان فقط مقایسهٔ دو سقف و دو کف آخر است؛ BOS/CHoCH و ساختار چندتایم‌فریمی پیاده‌سازی نشده‌اند.
