@@ -126,3 +126,14 @@ def test_market_structure_rejects_fractional_or_boolean_time_limits():
         args.update(kwargs)
         out = analyze_market_structure(INSTRUMENT, book(), [], **args)
         assert out["status"] == "invalid_request"
+
+
+
+def test_market_structure_rejects_boolean_prices_and_sizes():
+    bad_book = {"timestamp_ms": NOW - 1000, "bids": [[True, 2]], "asks": [[101, 1]]}
+    out = analyze_market_structure(INSTRUMENT, bad_book, [], observed_at_ms=NOW)
+    assert out["orderbook"]["status"] == "empty_or_invalid_book"
+    bad_trade = {"price": True, "size": 1, "side": "buy", "timestamp_ms": NOW - 1}
+    out = analyze_market_structure(INSTRUMENT, book(), [bad_trade], observed_at_ms=NOW)
+    assert out["trade_flow"]["valid_trade_count"] == 0
+    assert out["trade_flow"]["ignored"]["invalid"] == 1
