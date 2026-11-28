@@ -372,13 +372,17 @@ def analyze_volume_quality(
                           for row in bars)
     time_order_verified = False
     if has_time_fields:
+        if any(not isinstance(row, dict) for row in bars):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "timestamped_bars_must_be_objects"}
+        has_close_times = [row.get("close_time_ms") is not None for row in bars]
+        if any(has_close_times) and not all(has_close_times):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "mixed_close_timestamp_availability"}
+        time_key = "close_time_ms" if all(has_close_times) else "open_time_ms"
         stamps = []
         for row in bars:
-            if not isinstance(row, dict):
-                return {"status": "invalid_data", "lesson": 4, "score": None,
-                        "reason": "timestamped_bars_must_be_objects"}
-            stamp_value = row.get("close_time_ms", row.get("open_time_ms"))
-            stamp = _integer(stamp_value)
+            stamp = _integer(row.get(time_key))
             if stamp is None or stamp <= 0:
                 return {"status": "invalid_data", "lesson": 4, "score": None,
                         "reason": "bar_timestamps_must_be_positive_integers"}
