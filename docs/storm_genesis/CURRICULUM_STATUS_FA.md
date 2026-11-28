@@ -85,7 +85,7 @@
 - درس ۳: min_returns اعشاری/boolean اکنون invalid_request می‌دهد.
 - درس ۴: baseline_window اعشاری/boolean رد می‌شود و quote volume منفی به None تبدیل می‌شود.
 - درس ۵: detector مستقیم، ترتیب صعودی و یکتایی timestampها و رابطهٔ open/close را کنترل می‌کند؛ دو باگ واقعی ابتدا با تست قرمز اثبات شدند و سپس اصلاح شدند.
-- تست‌های تازهٔ این دور: چهار تست رگرسیون مرزی؛ fixture قدیمی فقط برای سازگاری با قرارداد timestamp مثبت تغییر کرد.
+- تست‌های تازهٔ این دور: شش تست رگرسیون مرزی؛ fixture قدیمی فقط برای سازگاری با قرارداد timestamp مثبت تغییر کرد.
 - نتیجهٔ نهایی GitHub Actions: **61 passed in 0.13s**، Python 3.11.18، run 46196433713 روی commit 978f80b94a974dd83d35d5cdc83549efc3a3c220.
 - مسیر اجرا: https://github.com/saeidroo/Sang/actions/runs/46196433713
 
