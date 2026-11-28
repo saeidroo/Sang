@@ -2459,3 +2459,6 @@ source_asset, target_asset, lag_interval, cross_corr, granger_pvalue, informatio
 - نتیجه فقط SHADOW_ONLY و read-only است؛ سفارش واقعی و mutation رادار غیرفعال‌اند.
 - اجرای ۲۲ تست، py_compile، تست یکپارچه با سورس کامل V23.0.334، replay تاریخی و بررسی look-ahead هنوز تأیید نشده‌اند.
 - پیش از استفاده عملی باید قرارداد timestamp/units هر provider با دادهٔ واقعی تطبیق داده شود؛ خصوصاً sequence، contract unit، universe point-in-time و زمان بسته‌شدن کندل.
+
+
+اصلاح ایمنی پس از بازبینی کد: ورودی OHLCV در ماژول درس‌های ۶ تا ۱۰ فقط با `close_time_ms` و در صورتی پذیرفته می‌شود که زمان بسته‌شدن کندل از `observed_at_ms` جلوتر نباشد؛ timestamp مبهم/زمان باز به‌عنوان جایگزین زمان بسته‌شدن پذیرفته نمی‌شود.
