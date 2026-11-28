@@ -32,15 +32,23 @@
 9. اتصال مشخص به موتور Genesis.
 10. وضعیت ثبت، اجرای تست و commit.
 
+## گزارش اجرای واقعی تست‌ها
+
+- اجرا در GitHub Actions روی Python 3.11 انجام شد؛ فرمان: `python -m pytest -q tests/test_storm_genesis_foundation.py tests/test_storm_genesis_context.py tests/test_storm_genesis_market_structure.py`.
+- نتیجهٔ اجرای اولیه روی commit `0862eea6160c8aa3880f42306cbbe5f060727ae6`: `54 passed in 0.16s`.
+- تست رگرسیون ورودی نقدشوندگی منفی اضافه شد؛ اجرای آن روی commit `c6fb980a00934add1f51bd48345a7cc27ba01321` با نتیجهٔ `1 failed, 54 passed` باگ را آشکار کرد: `spread_bps=-2` بدون رد شدن وارد خروجی می‌شد.
+- اصلاح در commit `ed5c894027fc66aa27f69168bf6355e12ddc5dbc` انجام شد؛ اجرای مجدد روی GitHub Actions run `46196018228` نتیجه داد: **`55 passed in 0.14s`**.
+- این نتیجه فقط تست‌های موجود در سه فایل تست Genesis را تأیید می‌کند؛ پوشش خطی/شاخه‌ای کامل، تست یکپارچه با Radar، رابط برنامه، دادهٔ زنده و اعتبارسنجی آماری خارج از نمونه را اثبات نمی‌کند.
+
 ## نقشهٔ فعلی بر اساس سورس قابل مشاهده در شاخهٔ main
 
 | درس | موضوع فعلی | کد واقعی قابل مشاهده | وضعیت اولیه |
 |---:|---|---|---|
-| ۱ | هویت ابزار و ریزساختار بازار | `storm_genesis_market_structure.py` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
+| ۱ | هویت ابزار و ریزساختار بازار | `storm_genesis_market_structure.py` | کد و تست موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: 55 passed |
 | ۲ | هندسهٔ کندل | `storm_genesis_foundation.py` / `analyze_candles` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۳ | بازده و ریسک تاریخی | `storm_genesis_foundation.py` / `analyze_return_risk` | کد و تست موجود؛ مستند درس ثبت شد؛ اجرای تست نیازمند تأیید |
-| ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ اعتبارسنجی spread/depth نیازمند اصلاح |
-| ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ اعتبارسنجی مستقیم timestamp نیازمند تقویت |
+| ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | کد و تست موجود؛ تست رگرسیون منفی اضافه و باگ رد کردن spread/depth منفی اصلاح شد؛ کل مجموعهٔ تست Genesis: 55 passed |
+| ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | مستند درس ثبت شد؛ کد و تست موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: 55 passed؛ اعتبارسنجی مستقیم timestamp نیازمند تقویت |
 | ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ ATR ساده است نه Wilder و اعتبارسنجی interval/duplicate نیازمند تکمیل |
 | ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ خوشه‌بندی greedy و شروط sweep محدود به آخرین کندل است |
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ معاملات ورودی age filter مستقل ندارند؛ فقط best level دفتر بررسی می‌شود؛ OFI کامل پیاده نیست |
@@ -50,7 +58,7 @@
 | ۱۲ | رژیم بازار و هم‌زمانی روندها | شواهد پایه در درس‌های ۵، ۶ و ۱۰؛ تابع تجمیع و کلید ۱۲ در `run_context` وجود ندارد | سند آموزشی/مشخصات طراحی ثبت شد؛ پیاده‌سازی و تست اختصاصی وجود ندارد
 | ۱۳ | فشار نقدشوندگی و جریان سرمایه | `analyze_volume_quality` و `analyze_market_structure`؛ بدون موتور جامع stress/capital flow | سند ممیزی ثبت شد؛ تست‌های مرتبط شناسایی شده‌اند ولی اجرا نشده‌اند؛ net exchange/on-chain flow پیاده‌سازی نشده |
 | ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `analyze_derivatives_context` و `run_context` فقط دادهٔ funding/OI/liquidation را محدود و توصیف می‌کنند؛ موتور cascade وجود ندارد | سند آموزشی/ممیزی ثبت شد؛ ۳ تست درس ۹ شناسایی شده‌اند ولی اجرا نشده‌اند؛ تشخیص cascade، OI delta و deduplication پیاده‌سازی نشده |
-| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `normalize_ohlcv`, `resample_ohlcv`, `run_foundation` در `storm_genesis_foundation.py` | کد و تست‌های اختصاصی موجود؛ تست‌ها شناسایی شده‌اند ولی اجرا نشده‌اند؛ محدودیت timestamp provenance، optional fields و کیفیت ورودی resample ثبت شد |
+| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `normalize_ohlcv`, `resample_ohlcv`, `run_foundation` در `storm_genesis_foundation.py` | کد و تست‌های اختصاصی موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: 55 passed؛ محدودیت timestamp provenance، optional fields و کیفیت ورودی resample ثبت شد |
 | ۱۶–۶۴ | هنوز از روی سورس کامل و قابل اجرا ممیزی نشده | موضوع/تابع اجرایی تأیید نشده | موضوع و کد نباید حدس زده شود |
 
 ## ترتیب توسعه
