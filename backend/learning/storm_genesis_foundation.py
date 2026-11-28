@@ -73,7 +73,7 @@ def normalize_ohlcv(
     conflicts: set[int] = set()
     rejected = {"malformed": 0, "invalid_ohlc": 0, "invalid_volume": 0, "future_open": 0,
                 "unclosed": 0, "conflicting_duplicate": 0, "exact_duplicate": 0,
-                "close_time_unknown": 0}
+                "close_time_unknown": 0, "invalid_quote_volume": 0, "invalid_trade_count": 0, "invalid_taker_buy_volume": 0}
     for raw in bars:
         if not isinstance(raw, dict):
             rejected["malformed"] += 1
@@ -90,7 +90,12 @@ def normalize_ohlcv(
         if vol is None or vol < 0:
             rejected["invalid_volume"] += 1
             continue
-        close_time = _integer(raw.get("close_time_ms"))
+        close_time_raw = raw.get("close_time_ms")
+        close_time_supplied = close_time_raw is not None
+        close_time = _integer(close_time_raw) if close_time_supplied else None
+        if close_time_supplied and close_time is None:
+            rejected["malformed"] += 1
+            continue
         if close_time is None and interval is not None:
             close_time = stamp + interval
         if stamp > now:
@@ -107,18 +112,21 @@ def normalize_ohlcv(
             rejected["malformed"] += 1
             continue
 
-        quote_volume = _number(raw.get("quote_volume")) if raw.get("quote_volume") is not None else None
-        trade_count = _integer(raw.get("trade_count")) if raw.get("trade_count") is not None else None
-        taker_buy = _number(raw.get("taker_buy_base_volume")) if raw.get("taker_buy_base_volume") is not None else None
-        if quote_volume is not None and quote_volume < 0:
-            rejected["invalid_volume"] += 1
-            continue
-        if trade_count is not None and trade_count < 0:
-            rejected["malformed"] += 1
-            continue
-        if taker_buy is not None and (taker_buy < 0 or taker_buy > vol):
-            rejected["invalid_volume"] += 1
-            continue
+        quote_raw = raw.get("quote_volume")
+        quote_volume = _number(quote_raw) if quote_raw is not None else None
+        if quote_raw is not None and (quote_volume is None or quote_volume < 0):
+            rejected["invalid_quote_volume"] += 1
+            quote_volume = None
+        count_raw = raw.get("trade_count")
+        trade_count = _integer(count_raw) if count_raw is not None else None
+        if count_raw is not None and (trade_count is None or trade_count < 0):
+            rejected["invalid_trade_count"] += 1
+            trade_count = None
+        taker_raw = raw.get("taker_buy_base_volume")
+        taker_buy = _number(taker_raw) if taker_raw is not None else None
+        if taker_raw is not None and (taker_buy is None or taker_buy < 0 or taker_buy > vol):
+            rejected["invalid_taker_buy_volume"] += 1
+            taker_buy = None
         row = {"open_time_ms": stamp, "close_time_ms": close_time,
                "open": op, "high": hi, "low": lo, "close": cl, "volume": vol,
                "quote_volume": quote_volume, "trade_count": trade_count,
@@ -183,14 +191,25 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
     target = _integer(target_interval_ms)
     if base is None or target is None or base <= 0 or target <= base or target % base:
         return {"status": "invalid_request", "bars": [], "reason": "target_must_be_a_multiple_of_base"}
-    source = normalized.get("bars", []) if isinstance(normalized, dict) else []
+    if not isinstance(normalized, dict) or not isinstance(normalized.get("bars", []), (list, tuple)):
+        return {"status": "invalid_input", "bars": [], "reason": "normalized_bars_required"}
+    source_status = normalized.get("status", "invalid_input")
+    source_quality = normalized.get("quality", {})
+    if source_status in ("invalid_input", "invalid_request"):
+        return {"status": source_status, "bars": [], "reason": "source_normalization_not_usable",
+                "quality": {"source_status": source_status, "source_quality": source_quality}}
+    source = normalized.get("bars", [])
     expected_per = target // base
     grouped: dict[int, dict[int, dict]] = {}
     for bar in source:
+        if not isinstance(bar, dict) or _integer(bar.get("open_time_ms")) is None:
+            return {"status": "invalid_data", "bars": [], "reason": "invalid_source_bar",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
         bucket = (bar["open_time_ms"] // target) * target
         grouped.setdefault(bucket, {})[bar["open_time_ms"]] = bar
     result = []
     incomplete = 0
+    numeric_overflow = 0
     for bucket in sorted(grouped):
         members = grouped[bucket]
         expected = [bucket + i * base for i in range(expected_per)]
@@ -198,22 +217,39 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
             incomplete += 1
             continue
         items = [members[stamp] for stamp in expected]
-        qvols = [x.get("quote_volume") for x in items]
-        counts = [x.get("trade_count") for x in items]
-        taker = [x.get("taker_buy_base_volume") for x in items]
+        try:
+            volume_sum = math.fsum(x["volume"] for x in items)
+            quote_values = [x.get("quote_volume") for x in items]
+            count_values = [x.get("trade_count") for x in items]
+            taker_values = [x.get("taker_buy_base_volume") for x in items]
+            quote_sum = math.fsum(quote_values) if all(x is not None for x in quote_values) else None
+            taker_sum = math.fsum(taker_values) if all(x is not None for x in taker_values) else None
+        except (OverflowError, ValueError):
+            numeric_overflow += 1
+            continue
+        if not math.isfinite(volume_sum) or (quote_sum is not None and not math.isfinite(quote_sum)) or (
+                taker_sum is not None and not math.isfinite(taker_sum)):
+            numeric_overflow += 1
+            continue
         result.append({
             "open_time_ms": bucket, "close_time_ms": bucket + target,
             "open": items[0]["open"], "high": max(x["high"] for x in items),
             "low": min(x["low"] for x in items), "close": items[-1]["close"],
-            "volume": sum(x["volume"] for x in items),
-            "quote_volume": sum(qvols) if all(x is not None for x in qvols) else None,
-            "trade_count": sum(counts) if all(x is not None for x in counts) else None,
-            "taker_buy_base_volume": sum(taker) if all(x is not None for x in taker) else None,
+            "volume": volume_sum,
+            "quote_volume": quote_sum if quote_sum is not None else None,
+            "trade_count": sum(count_values) if all(x is not None for x in count_values) else None,
+            "taker_buy_base_volume": taker_sum if taker_sum is not None else None,
         })
-    return {"status": "available" if result and not incomplete else ("partial" if result else "insufficient_data"),
-            "bars": result, "quality": {"base_interval_ms": base, "target_interval_ms": target,
-            "expected_bars_per_candle": expected_per, "complete_candles": len(result),
-            "incomplete_buckets_dropped": incomplete, "no_synthetic_fill": True}}
+    clean_source = source_status == "available"
+    status = "available" if result and clean_source and not incomplete and not numeric_overflow else (
+        "partial" if result else "insufficient_data")
+    return {"status": status, "bars": result, "quality": {
+        "base_interval_ms": base, "target_interval_ms": target,
+        "expected_bars_per_candle": expected_per, "complete_candles": len(result),
+        "incomplete_buckets_dropped": incomplete, "numeric_overflow_buckets_dropped": numeric_overflow,
+        "source_status": source_status, "source_quality": source_quality,
+        "no_synthetic_fill": True}}
+
 
 
 def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
@@ -280,6 +316,26 @@ def analyze_volume_quality(
             or not isinstance(baseline_window, int) or baseline_window < 2):
         return {"status": "invalid_request", "lesson": 4, "score": None}
     parsed = []
+    has_time_fields = any(isinstance(row, dict) and
+                          (row.get("open_time_ms") is not None or row.get("close_time_ms") is not None)
+                          for row in bars)
+    time_order_verified = False
+    if has_time_fields:
+        stamps = []
+        for row in bars:
+            if not isinstance(row, dict):
+                return {"status": "invalid_data", "lesson": 4, "score": None,
+                        "reason": "timestamped_bars_must_be_objects"}
+            stamp_value = row.get("close_time_ms", row.get("open_time_ms"))
+            stamp = _integer(stamp_value)
+            if stamp is None or stamp <= 0:
+                return {"status": "invalid_data", "lesson": 4, "score": None,
+                        "reason": "bar_timestamps_must_be_positive_integers"}
+            stamps.append(stamp)
+        if any(current <= previous for previous, current in zip(stamps, stamps[1:])):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "bar_timestamps_must_be_strictly_increasing"}
+        time_order_verified = True
     for row in bars:
         if not isinstance(row, dict):
             continue
@@ -297,12 +353,24 @@ def analyze_volume_quality(
     previous = parsed[max(0, len(parsed) - baseline_window - 1):-1]
     volumes = [x["volume"] for x in previous]
     median_volume = statistics.median(volumes) if volumes else None
-    relative_volume = last["volume"] / median_volume if median_volume and median_volume > 0 else None
+    invalid_numeric_outputs = []
+    def safe_ratio(numerator: float, denominator: float, field_name: str) -> float | None:
+        if denominator <= 0:
+            return None
+        value = numerator / denominator
+        if not math.isfinite(value):
+            invalid_numeric_outputs.append(field_name)
+            return None
+        return value
+
+    relative_volume = safe_ratio(last["volume"], median_volume, "relative_volume") if median_volume and median_volume > 0 else None
     previous_quote = [x["quote_volume"] for x in previous if x["quote_volume"] is not None]
     median_quote = statistics.median(previous_quote) if previous_quote else None
-    relative_quote_volume = last["quote_volume"] / median_quote if last["quote_volume"] is not None and median_quote and median_quote > 0 else None
-    price_return = last["close"] / parsed[-2]["close"] - 1.0
-    volume_change = (last["volume"] / parsed[-2]["volume"] - 1.0) if parsed[-2]["volume"] > 0 else None
+    relative_quote_volume = safe_ratio(last["quote_volume"], median_quote, "relative_quote_volume") if last["quote_volume"] is not None and median_quote and median_quote > 0 else None
+    price_ratio = safe_ratio(last["close"], parsed[-2]["close"], "latest_price_return")
+    price_return = price_ratio - 1.0 if price_ratio is not None else None
+    volume_ratio = safe_ratio(last["volume"], parsed[-2]["volume"], "volume_change") if parsed[-2]["volume"] > 0 else None
+    volume_change = volume_ratio - 1.0 if volume_ratio is not None else None
     divergence = None
     if volume_change is not None and price_return != 0 and volume_change != 0:
         divergence = "price_up_volume_down" if price_return > 0 and volume_change < 0 else (
@@ -356,9 +424,11 @@ def analyze_volume_quality(
         if provenance_status != "validated":
             spread = bid_depth = ask_depth = None
     depth_imbalance = None
-    depth_imbalance = None
-    if bid_depth is not None and ask_depth is not None and bid_depth >= 0 and ask_depth >= 0 and bid_depth + ask_depth > 0:
-        depth_imbalance = (bid_depth - ask_depth) / (bid_depth + ask_depth)
+    if bid_depth is not None and ask_depth is not None and bid_depth >= 0 and ask_depth >= 0:
+        depth_scale = max(bid_depth, ask_depth)
+        if depth_scale > 0:
+            bid_scaled, ask_scaled = bid_depth / depth_scale, ask_depth / depth_scale
+            depth_imbalance = (bid_scaled - ask_scaled) / (bid_scaled + ask_scaled)
     return {"version": VERSION, "lesson": 4, "status": "available",
             "valid_bars": len(parsed), "latest_price_return": price_return,
             "latest_base_volume": last["volume"], "median_prior_base_volume": median_volume,
@@ -369,6 +439,8 @@ def analyze_volume_quality(
             "depth_imbalance": depth_imbalance, "invalid_liquidity_fields": invalid_liquidity_fields,
             "liquidity_provenance_status": provenance_status,
             "liquidity_evidence": provenance_summary,
+            "time_order_verified": time_order_verified,
+            "invalid_numeric_outputs": invalid_numeric_outputs,
             "score": None,
             "limitations": ["Base volume is not comparable across different instruments without unit normalization.",
                             "Displayed depth is not guaranteed executable liquidity.",
