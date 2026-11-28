@@ -223,8 +223,9 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
         return {"status": "invalid_input", "bars": [], "reason": "normalized_bars_required"}
     source_status = normalized.get("status", "invalid_input")
     source_quality = normalized.get("quality", {})
-    if source_status in ("invalid_input", "invalid_request"):
-        return {"status": source_status, "bars": [], "reason": "source_normalization_not_usable",
+    if source_status not in ("available", "partial", "insufficient_data"):
+        status = source_status if source_status in ("invalid_input", "invalid_request") else "invalid_input"
+        return {"status": status, "bars": [], "reason": "source_normalization_not_usable",
                 "quality": {"source_status": source_status, "source_quality": source_quality}}
     source = normalized.get("bars", [])
     expected_per = target // base
@@ -415,9 +416,10 @@ def analyze_volume_quality(
     if isinstance(bars, dict):
         source_status = bars.get("status", "invalid_input")
         source_quality = bars.get("quality", {})
-        if source_status in ("invalid_input", "invalid_request"):
-            return {"status": source_status, "lesson": 4, "score": None,
-                    "time_integrity": source_quality}
+        if source_status not in ("available", "partial", "insufficient_data"):
+            status = source_status if source_status in ("invalid_input", "invalid_request") else "invalid_input"
+            return {"status": status, "lesson": 4, "score": None,
+                    "reason": "source_normalization_not_usable", "time_integrity": source_quality}
         if isinstance(source_quality, dict) and source_quality.get("gap_count", 0):
             return {"status": "invalid_data", "lesson": 4, "score": None,
                     "reason": "upstream_candle_gap", "time_integrity": source_quality}
