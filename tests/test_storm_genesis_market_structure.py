@@ -221,3 +221,16 @@ def test_market_structure_requires_matching_identity_for_trade_batch():
         INSTRUMENT, book(), trades, trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
     )
     assert accepted["trade_flow"]["valid_trade_count"] == 1
+
+
+
+def test_market_structure_rejects_non_string_instrument_identity_fields():
+    for field, value in (
+        ("venue", True), ("symbol", 123), ("instrument_type", ["spot"]),
+        ("base_asset", {"asset": "BTC"}), ("quote_asset", False),
+        ("settlement_asset", 123), ("contract_id", True),
+    ):
+        candidate = {**INSTRUMENT, field: value}
+        out = analyze_market_structure(candidate, book(), [], observed_at_ms=NOW)
+        assert out["status"] == "invalid_instrument"
+        assert out["reason"] == "instrument_identity_fields_must_be_strings"
