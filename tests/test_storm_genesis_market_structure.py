@@ -99,3 +99,30 @@ def test_small_future_skew_is_still_rejected_as_future_data():
     assert out["trade_flow"]["ignored"]["future"] == 1
     assert out["entry_ready"] is False
     assert out["real_orders_enabled"] is False
+
+
+
+def test_market_structure_rejects_fractional_and_boolean_timestamps():
+    fractional_book = {**book(), "timestamp_ms": NOW - 1000.5}
+    out = analyze_market_structure(INSTRUMENT, fractional_book, [], observed_at_ms=NOW)
+    assert out["orderbook"]["status"] == "timestamp_missing_or_invalid"
+    fractional_trade = {"price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 1.5}
+    out = analyze_market_structure(INSTRUMENT, book(), [fractional_trade], observed_at_ms=NOW)
+    assert out["trade_flow"]["valid_trade_count"] == 0
+    assert out["trade_flow"]["ignored"]["invalid"] == 1
+    boolean_book = {**book(), "timestamp_ms": True}
+    out = analyze_market_structure(INSTRUMENT, boolean_book, [], observed_at_ms=NOW)
+    assert out["orderbook"]["status"] == "timestamp_missing_or_invalid"
+
+
+def test_market_structure_rejects_fractional_or_boolean_time_limits():
+    for kwargs in (
+        {"observed_at_ms": NOW + 0.5},
+        {"max_book_age_ms": 5000.5},
+        {"max_trade_age_ms": True},
+        {"depth_levels": 2.5},
+    ):
+        args = {"observed_at_ms": NOW}
+        args.update(kwargs)
+        out = analyze_market_structure(INSTRUMENT, book(), [], **args)
+        assert out["status"] == "invalid_request"
