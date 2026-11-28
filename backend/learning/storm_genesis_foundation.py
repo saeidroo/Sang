@@ -239,7 +239,7 @@ def analyze_candles(normalized: dict) -> dict:
 
 
 def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_ms: int) -> dict:
-    """Aggregate only fully populated, UTC-aligned target candles; never forward-fill."""
+    """Aggregate only fully populated, UTC-aligned normalized candles; never forward-fill."""
     base = _integer(base_interval_ms)
     target = _integer(target_interval_ms)
     if base is None or target is None or base <= 0 or target <= base or target % base:
@@ -252,15 +252,71 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
         status = source_status if source_status in ("invalid_input", "invalid_request") else "invalid_input"
         return {"status": status, "bars": [], "reason": "source_normalization_not_usable",
                 "quality": {"source_status": source_status, "source_quality": source_quality}}
+    if not isinstance(source_quality, dict):
+        return {"status": "invalid_data", "bars": [], "reason": "normalization_quality_must_be_object"}
+    source_expected_interval = source_quality.get("expected_interval_ms")
+    if source_expected_interval is not None and _integer(source_expected_interval) != base:
+        return {"status": "invalid_request", "bars": [], "reason": "base_interval_must_match_source_normalization"}
     source = normalized.get("bars", [])
+    if not source:
+        return {"status": "insufficient_data", "bars": [], "quality": {
+            "base_interval_ms": base, "target_interval_ms": target,
+            "source_status": source_status, "source_quality": source_quality,
+            "no_synthetic_fill": True}}
     expected_per = target // base
     grouped: dict[int, dict[int, dict]] = {}
-    for bar in source:
-        if not isinstance(bar, dict) or _integer(bar.get("open_time_ms")) is None:
-            return {"status": "invalid_data", "bars": [], "reason": "invalid_source_bar",
+    normalized_rows = []
+    previous_open_ts = None
+    previous_close_ts = None
+    for index, bar in enumerate(source):
+        if not isinstance(bar, dict):
+            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_must_be_object",
                     "quality": {"source_status": source_status, "source_quality": source_quality}}
-        bucket = (bar["open_time_ms"] // target) * target
-        grouped.setdefault(bucket, {})[bar["open_time_ms"]] = bar
+        stamp = _integer(bar.get("open_time_ms"))
+        close_stamp = _integer(bar.get("close_time_ms"))
+        op, hi, lo, cl, vol = (_number(bar.get(key)) for key in ("open", "high", "low", "close", "volume"))
+        if (stamp is None or close_stamp is None or stamp <= 0 or close_stamp - stamp != base
+                or any(value is None or value <= 0 for value in (op, hi, lo, cl))
+                or hi < max(op, cl, lo) or lo > min(op, cl, hi)
+                or vol is None or vol < 0):
+            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_failed_validation",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        if stamp % base:
+            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_not_base_aligned",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        if previous_open_ts is not None and stamp <= previous_open_ts:
+            return {"status": "invalid_data", "bars": [], "reason": "source_open_timestamps_not_increasing",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        if previous_close_ts is not None and stamp < previous_close_ts:
+            return {"status": "invalid_data", "bars": [], "reason": "overlapping_source_candles",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        quote_raw = bar.get("quote_volume")
+        quote = _number(quote_raw) if quote_raw is not None else None
+        if quote_raw is not None and (quote is None or quote < 0):
+            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_invalid_quote_volume",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        count_raw = bar.get("trade_count")
+        count = _integer(count_raw) if count_raw is not None else None
+        if count_raw is not None and (count is None or count < 0):
+            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_invalid_trade_count",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        taker_raw = bar.get("taker_buy_base_volume")
+        taker = _number(taker_raw) if taker_raw is not None else None
+        if taker_raw is not None and (taker is None or taker < 0 or taker > vol):
+            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_invalid_taker_buy_volume",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        row = {"open_time_ms": stamp, "close_time_ms": close_stamp,
+               "open": op, "high": hi, "low": lo, "close": cl, "volume": vol,
+               "quote_volume": quote, "trade_count": count, "taker_buy_base_volume": taker}
+        normalized_rows.append(row)
+        previous_open_ts, previous_close_ts = stamp, close_stamp
+        bucket = (stamp // target) * target
+        members = grouped.setdefault(bucket, {})
+        if stamp in members:
+            return {"status": "invalid_data", "bars": [], "reason": "duplicate_source_open_timestamp",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        members[stamp] = row
+
     result = []
     incomplete = 0
     numeric_overflow = 0
@@ -273,9 +329,9 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
         items = [members[stamp] for stamp in expected]
         try:
             volume_sum = math.fsum(x["volume"] for x in items)
-            quote_values = [x.get("quote_volume") for x in items]
-            count_values = [x.get("trade_count") for x in items]
-            taker_values = [x.get("taker_buy_base_volume") for x in items]
+            quote_values = [x["quote_volume"] for x in items]
+            count_values = [x["trade_count"] for x in items]
+            taker_values = [x["taker_buy_base_volume"] for x in items]
             quote_sum = math.fsum(quote_values) if all(x is not None for x in quote_values) else None
             taker_sum = math.fsum(taker_values) if all(x is not None for x in taker_values) else None
         except (OverflowError, ValueError):
