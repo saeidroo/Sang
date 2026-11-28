@@ -100,7 +100,8 @@ def normalize_ohlcv(
         if require_closed and close_time > now:
             rejected["unclosed"] += 1
             continue
-        if close_time is not None and close_time <= stamp:
+        if close_time is not None and (close_time <= stamp
+                or (interval is not None and close_time - stamp != interval)):
             rejected["malformed"] += 1
             continue
 
@@ -213,13 +214,21 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
             "incomplete_buckets_dropped": incomplete, "no_synthetic_fill": True}}
 
 
-def analyze_return_risk(closes: Any, *, confidence: float = 0.95, min_returns: int = 100) -> dict:
-    """Compute realized return and historical loss statistics from chronological closes."""
+def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
+                        confidence: float = 0.95, min_returns: int = 100) -> dict:
+    """Compute historical risk only when every close has a strictly ordered timestamp."""
     if not isinstance(closes, (list, tuple)):
         return {"status": "invalid_input", "reason": "closes_must_be_a_sequence", "score": None}
     if (not 0.5 < confidence < 1.0 or isinstance(min_returns, bool)
             or not isinstance(min_returns, int) or min_returns < 2):
         return {"status": "invalid_request", "reason": "invalid_confidence_or_minimum", "score": None}
+    if not isinstance(timestamps_ms, (list, tuple)) or len(timestamps_ms) != len(closes):
+        return {"status": "invalid_request", "reason": "matching_timestamps_required", "score": None}
+    stamps = [_integer(x) for x in timestamps_ms]
+    if any(x is None or x <= 0 for x in stamps):
+        return {"status": "invalid_data", "reason": "timestamps_must_be_positive_integers", "score": None}
+    if any(current <= previous for previous, current in zip(stamps, stamps[1:])):
+        return {"status": "invalid_data", "reason": "timestamps_must_be_strictly_increasing", "score": None}
     values = [_number(x) for x in closes]
     if any(x is None or x <= 0 for x in values):
         return {"status": "invalid_data", "reason": "close_must_be_positive_finite", "score": None}
@@ -245,6 +254,8 @@ def analyze_return_risk(closes: Any, *, confidence: float = 0.95, min_returns: i
             "downside_deviation": downside_deviation, "max_drawdown": max_dd,
             "historical_var_loss": var, "historical_cvar_loss": statistics.fmean(tail) if tail else None,
             "confidence": confidence, "minimum_returns_required": min_returns,
+            "timestamp_order_verified": True, "first_timestamp_ms": stamps[0],
+            "last_timestamp_ms": stamps[-1],
             "score": None, "trade_instruction": None,
             "limitations": ["Historical VaR/CVaR are sample-dependent and do not bound future losses.",
                             "No costs, funding, slippage or execution model are included."]}
@@ -257,8 +268,12 @@ def analyze_volume_quality(
     spread_bps: float | None = None,
     bid_depth_quote: float | None = None,
     ask_depth_quote: float | None = None,
+    observed_at_ms: int | None = None,
+    instrument_identity_key: str | None = None,
+    liquidity_evidence: dict | None = None,
+    max_liquidity_age_ms: int = 5_000,
 ) -> dict:
-    """Describe observed volume and supplied liquidity evidence; do not infer fake flow."""
+    """Describe volume and use book liquidity only with fresh, matched provenance."""
     if (not isinstance(bars, (list, tuple)) or isinstance(baseline_window, bool)
             or not isinstance(baseline_window, int) or baseline_window < 2):
         return {"status": "invalid_request", "lesson": 4, "score": None}
@@ -303,6 +318,42 @@ def analyze_volume_quality(
     spread = nonnegative_optional(spread_bps, "spread_bps")
     bid_depth = nonnegative_optional(bid_depth_quote, "bid_depth_quote")
     ask_depth = nonnegative_optional(ask_depth_quote, "ask_depth_quote")
+    supplied_liquidity = any(x is not None for x in (spread_bps, bid_depth_quote, ask_depth_quote))
+    provenance_status = "not_supplied"
+    provenance_summary = None
+    if supplied_liquidity:
+        evidence = liquidity_evidence if isinstance(liquidity_evidence, dict) else {}
+        now = _integer(observed_at_ms)
+        evidence_ts = _integer(evidence.get("timestamp_ms"))
+        received_ts = _integer(evidence.get("received_at_ms"))
+        source = str(evidence.get("source") or "").strip()
+        evidence_identity = str(evidence.get("instrument_identity_key") or "").strip()
+        if not evidence:
+            provenance_status = "missing"
+        elif now is None or now <= 0 or not instrument_identity_key:
+            provenance_status = "missing_context"
+        elif not source or evidence_ts is None or received_ts is None or not evidence_identity:
+            provenance_status = "invalid_metadata"
+        elif evidence_identity != instrument_identity_key:
+            provenance_status = "instrument_mismatch"
+        elif evidence_ts > now:
+            provenance_status = "future"
+        elif received_ts > now:
+            provenance_status = "receive_time_future"
+        elif received_ts < evidence_ts:
+            provenance_status = "clock_inconsistent"
+        elif isinstance(max_liquidity_age_ms, bool) or not isinstance(max_liquidity_age_ms, int) or max_liquidity_age_ms < 0:
+            provenance_status = "invalid_age_limit"
+        elif now - evidence_ts > max_liquidity_age_ms:
+            provenance_status = "stale"
+        else:
+            provenance_status = "verified"
+            provenance_summary = {"source": source, "timestamp_ms": evidence_ts,
+                                   "received_at_ms": received_ts, "age_ms": now-evidence_ts,
+                                   "instrument_identity_key": evidence_identity}
+        if provenance_status != "verified":
+            spread = bid_depth = ask_depth = None
+    depth_imbalance = None
     depth_imbalance = None
     if bid_depth is not None and ask_depth is not None and bid_depth >= 0 and ask_depth >= 0 and bid_depth + ask_depth > 0:
         depth_imbalance = (bid_depth - ask_depth) / (bid_depth + ask_depth)
@@ -314,18 +365,24 @@ def analyze_volume_quality(
             "volume_change": volume_change, "price_volume_divergence": divergence,
             "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
             "depth_imbalance": depth_imbalance, "invalid_liquidity_fields": invalid_liquidity_fields,
+            "liquidity_provenance_status": provenance_status,
+            "liquidity_evidence": provenance_summary,
             "score": None,
             "limitations": ["Base volume is not comparable across different instruments without unit normalization.",
                             "Displayed depth is not guaranteed executable liquidity.",
                             "OHLCV cannot identify wash trading or the beneficial owner of trades."]}
 
 
-def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2) -> dict:
-    """Find unique swing highs/lows and timestamp them only when right-side confirmation exists."""
+def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2,
+                  expected_interval_ms: int | None = None) -> dict:
+    """Find confirmed pivots only after validating every candle's exact interval."""
     if (not isinstance(bars, (list, tuple))
             or isinstance(left_bars, bool) or not isinstance(left_bars, int) or left_bars < 1
-            or isinstance(right_bars, bool) or not isinstance(right_bars, int) or right_bars < 1):
-        return {"status": "invalid_request", "lesson": 5, "swings": [], "lookahead_safe": False}
+            or isinstance(right_bars, bool) or not isinstance(right_bars, int) or right_bars < 1
+            or isinstance(expected_interval_ms, bool) or not isinstance(expected_interval_ms, int)
+            or expected_interval_ms <= 0):
+        return {"status": "invalid_request", "lesson": 5, "swings": [],
+                "reason": "positive_expected_interval_required", "lookahead_safe": False}
     highs, lows = [], []
     previous_open_time = None
     previous_close_time = None
@@ -338,6 +395,14 @@ def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2) -> dict
         if (h is None or l is None or h <= 0 or l <= 0 or h < l
                 or stamp is None or stamp <= 0):
             return {"status": "invalid_data", "lesson": 5, "swings": [], "lookahead_safe": False}
+        if previous_open_time is not None and stamp - previous_open_time != expected_interval_ms:
+            return {"status": "invalid_data", "lesson": 5, "swings": [],
+                    "reason": "unexpected_bar_interval", "lookahead_safe": False,
+                    "interval_integrity": False}
+        if close_stamp is None or close_stamp - stamp != expected_interval_ms:
+            return {"status": "invalid_data", "lesson": 5, "swings": [],
+                    "reason": "bar_close_time_must_match_expected_interval", "lookahead_safe": False,
+                    "interval_integrity": False}
         if previous_open_time is not None and stamp <= previous_open_time:
             return {"status": "invalid_data", "lesson": 5, "swings": [],
                     "reason": "open_timestamps_must_be_strictly_increasing", "lookahead_safe": False}
@@ -384,7 +449,8 @@ def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2) -> dict
             "downtrend_structure" if lower_highs and lower_lows else "mixed_or_range")
     return {"version": VERSION, "lesson": 5, "status": "available" if swings else "insufficient_data",
             "swings": swings, "swing_high_count": len(high_swings), "swing_low_count": len(low_swings),
-            "structure": trend, "lookahead_safe": True,
+            "structure": trend, "interval_integrity": True, "expected_interval_ms": expected_interval_ms,
+            "lookahead_safe": True,
             "confirmation_rule": "pivot is emitted at the close of the final right-side confirmation bar",
             "score": None}
 
@@ -413,13 +479,33 @@ def run_foundation(payload: dict) -> dict:
                                  expected_interval_ms=interval, require_closed=True)
     candles = analyze_candles(normalized)
     closes = [x["close"] for x in normalized.get("bars", [])]
-    risk = analyze_return_risk(closes, confidence=float(payload.get("risk_confidence", 0.95)),
+    close_timestamps = [x["close_time_ms"] for x in normalized.get("bars", [])]
+    risk = analyze_return_risk(closes, timestamps_ms=close_timestamps,
+                               confidence=float(payload.get("risk_confidence", 0.95)),
                                min_returns=int(payload.get("minimum_returns", 100)))
-    volume = analyze_volume_quality(normalized.get("bars", []),
-                                    baseline_window=int(payload.get("volume_baseline_window", 20)))
+    instrument = payload.get("instrument") if isinstance(payload.get("instrument"), dict) else {}
+    identity_parts = [
+        str(instrument.get("venue") or "").strip().lower(),
+        str(instrument.get("symbol") or "").strip().upper(),
+        str(instrument.get("instrument_type") or "").strip().lower(),
+        str(instrument.get("base_asset") or "").strip().upper(),
+        str(instrument.get("quote_asset") or "").strip().upper(),
+        str(instrument.get("settlement_asset") or "").strip().upper(),
+        str(instrument.get("contract_id") or "").strip(),
+    ]
+    instrument_identity_key = "|".join(identity_parts) if all(identity_parts[:5]) else None
+    volume = analyze_volume_quality(
+        normalized.get("bars", []),
+        baseline_window=int(payload.get("volume_baseline_window", 20)),
+        spread_bps=payload.get("spread_bps"), bid_depth_quote=payload.get("bid_depth_quote"),
+        ask_depth_quote=payload.get("ask_depth_quote"), observed_at_ms=observed,
+        instrument_identity_key=instrument_identity_key,
+        liquidity_evidence=payload.get("liquidity_evidence"),
+        max_liquidity_age_ms=payload.get("max_liquidity_age_ms", 5_000))
     swings = detect_swings(normalized.get("bars", []),
                            left_bars=int(payload.get("swing_left_bars", 2)),
-                           right_bars=int(payload.get("swing_right_bars", 2)))
+                           right_bars=int(payload.get("swing_right_bars", 2)),
+                           expected_interval_ms=interval)
     resampled = None
     if payload.get("target_interval_ms") is not None and interval is not None:
         resampled = resample_ohlcv(normalized, base_interval_ms=interval,
