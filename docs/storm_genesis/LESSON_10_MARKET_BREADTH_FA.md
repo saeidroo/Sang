@@ -1,0 +1,203 @@
+# درس ۱۰ — پهنای بازار (Market Breadth)
+
+> وضعیت: مستند بر اساس کد واقعی شاخهٔ main.
+> کد مرجع: `backend/learning/storm_genesis_context.py`
+> تابع واقعی: `analyze_market_breadth(assets, observed_at_ms, btc_symbol="BTC")`
+> اتصال: `run_context(payload)` ← `lessons["10"]`
+> ماهیت: اندازه‌گیری مشارکت مقطعی دارایی‌ها؛ نه سیگنال مستقل و نه جایگزین رادار.
+
+## ۱. مفهوم و هدف
+
+قیمت یک شاخص یا یک دارایی بزرگ ممکن است رشد کند، در حالی که بیشتر دارایی‌های بازار افت کرده‌اند. Market Breadth بررسی می‌کند حرکت بازار تا چه اندازه میان اعضای یک universe پخش شده است.
+
+در نسخهٔ فعلی Genesis، breadth با بازده درصدی دارایی‌های فهرست‌شده در یک snapshot مشترک محاسبه می‌شود. این تابع از دادهٔ بازده آماده استفاده می‌کند؛ خودش OHLCV را به بازده تبدیل نمی‌کند و A/D Line تجمعی، breadth volume، new highs/lows یا TRIN نمی‌سازد.
+
+## ۲. ورودی و فیلترهای واقعی
+
+تابع `assets` را از طریق helper `_rows` می‌خواند؛ ورودی باید list یا tuple باشد و فقط ردیف‌های dict باقی می‌مانند.
+
+برای پذیرش هر دارایی:
+1. `timestamp_ms` یا در نبود آن `close_time_ms` باید معتبر باشد و از `observed_at_ms` جلوتر نباشد.
+2. `symbol` پس از تبدیل به حروف بزرگ نباید خالی باشد.
+3. `return_pct` باید عدد finite باشد.
+4. `is_listed` باید دقیقاً boolean True باشد؛ مقدارهای truthy دیگر پذیرفته نیستند.
+5. اگر `available_at_ms` وجود داشته باشد، باید عددی معتبر و <= observed_at_ms باشد.
+6. `market_cap` فقط در صورت مثبت بودن به‌عنوان مقدار معتبر نگه داشته می‌شود؛ نبودن آن مانع پذیرش خود دارایی نیست.
+
+### هم‌زمان‌سازی snapshot
+
+پس از فیلتر اولیه، جدیدترین timestamp موجود پیدا می‌شود و فقط ردیف‌های دقیقاً دارای همان timestamp باقی می‌مانند. بنابراین داده‌های قدیمی‌تر با snapshot تازه‌تر مخلوط نمی‌شوند.
+
+اگر کمتر از دو دارایی معتبر باقی بماند، خروجی `insufficient_universe` با `score=None` خواهد بود.
+
+نکته: این سازوکار یک timestamp مشترک در میان ردیف‌های باقی‌مانده ایجاد می‌کند، اما اثبات نمی‌کند universe کامل یا منبع عضویت تاریخی بدون survivorship bias بوده است.
+
+## ۳. شاخص‌های واقعی
+
+فرض کنیم بازده درصدی دارایی معتبر (i) برابر (r_i) باشد.
+
+### تعداد صعودی‌ها، نزولی‌ها و بدون تغییر
+
+\[
+Advancers = \sum_i \mathbf{1}(r_i>0)
+\]
+
+\[
+Decliners = \sum_i \mathbf{1}(r_i<0)
+\]
+
+\[
+Unchanged = \sum_i \mathbf{1}(r_i=0)
+\]
+
+این شمارش برابر وزن‌دهی به هر دارایی است؛ اندازهٔ بازار در شمارش وارد نمی‌شود.
+
+### Advance/Decline Ratio
+
+\[
+A/D\ Ratio = \frac{Advancers}{Decliners}
+\]
+
+اگر هیچ دارایی نزولی نباشد، مقدار ratio در کد `None` است، نه بی‌نهایت. این نسبت در حالت تعداد نزولی صفر باید به‌عنوان «مخرج صفر/قابل محاسبه نیست» تفسیر شود.
+
+### Median Return
+
+\[
+MedianReturn = median(r_1, r_2, \ldots, r_n)
+\]
+
+میانه نسبت به چند بازده بسیار بزرگ یا کوچک از میانگین مقاوم‌تر است، اما به‌تنهایی پراکندگی یا وزن اقتصادی دارایی‌ها را نشان نمی‌دهد.
+
+### مقایسه با بازده BTC
+
+اگر BTC در همان snapshot وجود داشته باشد:
+
+\[
+RelativeBreadthVsBTC = MedianReturn - BTC\ Return
+\]
+
+این اختلاف بر حسب واحد درصد است، چون هر دو ورودی return_pct هستند. اگر BTC در universe نباشد، خروجی null می‌شود.
+
+### BTC Dominance بر اساس Market Cap ورودی
+
+\[
+BTC\ Dominance\% = \frac{BTC\ MarketCap}{\sum_i MarketCap_i}\times 100
+\]
+
+کد فقط زمانی این مقدار را محاسبه می‌کند که برای تمام دارایی‌های معتبر market cap مثبت و قابل قبول موجود باشد و مجموع آن‌ها مثبت باشد. در غیر این صورت null است.
+
+این عدد فقط سهم BTC از مجموع market cap دارایی‌های موجود در همین ورودی است؛ لزوماً معادل BTC dominance کل بازار نیست. اگر universe ناقص باشد، مقدار می‌تواند گمراه‌کننده باشد.
+
+## ۴. خروجی واقعی تابع
+
+- `status`: `invalid_request`، `insufficient_universe` یا `available`.
+- `asset_count`: تعداد دارایی‌های معتبر در snapshot نهایی.
+- `advancers`، `decliners`، `unchanged`.
+- `advance_decline_ratio`: یا عدد، یا null در نبود decliner.
+- `median_return_pct`.
+- `btc_return_pct`: یا null اگر BTC در universe نباشد.
+- `relative_breadth_vs_btc_pct`: یا null.
+- `btc_dominance_pct`: یا null اگر market cap همهٔ اعضا موجود نباشد.
+- `universe_timestamp_ms`: timestamp مشترک snapshot.
+- `universe_is_point_in_time=True`.
+- `score=None`.
+
+اگر observed_at_ms نامعتبر یا btc_symbol رشتهٔ خالی/نامعتبر باشد، تابع `invalid_request` می‌دهد.
+
+## ۵. تفسیر درست و دام‌های رایج
+
+- تعداد advancers بیشتر از decliners یعنی در snapshot انتخاب‌شده دارایی‌های بیشتری بازده مثبت داشته‌اند؛ تضمین ادامهٔ رشد نیست.
+- median return مثبت یعنی میانهٔ بازده اعضای universe مثبت است؛ به معنی مثبت بودن همهٔ اعضا نیست.
+- A/D ratio بسیار بزرگ می‌تواند ناشی از صفر یا تعداد بسیار کم decliners باشد؛ اندازهٔ مطلق universe و سهم unchangedها باید همراه آن دیده شوند.
+- BTC-relative breadth منفی یعنی median return universe از بازده BTC پایین‌تر بوده است؛ به‌تنهایی نمی‌گوید آلت‌کوین‌ها در همهٔ افق‌ها ضعیف‌اند.
+- BTC dominance تابع کیفیت و پوشش market cap است؛ اگر دارایی‌ها یا market capها ناقص باشند نباید به‌عنوان سهم کل بازار نمایش داده شود.
+- تغییر universe بین snapshotها می‌تواند تغییر شاخص را ناشی از ورود/خروج نمادها کند، نه صرفاً تغییر قیمت.
+
+## ۶. Universe، survivorship bias و دادهٔ point-in-time
+
+برای بازسازی تاریخی معتبر باید بدانیم در زمان (t) دقیقاً چه دارایی‌هایی فهرست‌شده و قابل معامله بوده‌اند؛ از جمله دارایی‌هایی که بعداً delist، ورشکسته یا حذف شده‌اند. استفاده از فهرست امروز برای گذشته می‌تواند survivorship bias ایجاد کند.
+
+کد فعلی:
+- `is_listed is True` را الزام می‌کند؛
+- `available_at_ms` آینده را رد می‌کند؛
+- timestamp مشترک انتخاب می‌کند؛
+- اما تاریخچهٔ عضویت/لیست‌شدن را خودش نمی‌سازد و completeness universe را اثبات نمی‌کند.
+
+پس `universe_is_point_in_time=True` یک ویژگی خروجی پیاده‌سازی است، نه گواه مستقل اینکه ارائه‌دهندهٔ داده universe تاریخی کامل و بدون سوگیری داده است. برای backtest باید provenance و نسخهٔ universe از منبع معتبر حفظ شود.
+
+## ۷. شاخص‌هایی که در کد فعلی وجود ندارند
+
+- Advance-Decline Line تجمعی در طول روزها/جلسات
+- Advance-Decline Volume
+- درصد دارایی‌های بالای moving average
+- New Highs / New Lows
+- TRIN / Arms Index
+- breadth تفکیک‌شده بر اساس sector، market cap یا exchange
+- میانگین/میانهٔ متحرک breadth و واگرایی چندروزه
+- breadth بر اساس universe تاریخی نسخه‌بندی‌شده
+
+این‌ها نباید در رابط کاربری یا گزارش به‌عنوان خروجی موجود درس ۱۰ نمایش داده شوند مگر اینکه جداگانه پیاده‌سازی و تست شوند.
+
+## ۸. اتصال به کندل‌های روزهای قبل و Genesis
+
+بازده‌های ورودی باید از قیمت‌های قابل مشاهده در زمان ارزیابی و از کندل‌های بسته‌شده محاسبه شده باشند. دادهٔ کندل باز یا قیمت آینده مجاز نیست.
+
+برای مقایسهٔ بازار در روزهای مختلف:
+- از universe تاریخی همان تاریخ استفاده شود؛
+- زمان close و available_at مشخص باشد؛
+- تعریف return_pct و افق آن برای تمام دارایی‌ها یکسان باشد؛
+- نمادهای تکراری و داده‌های چند venue با سیاست صریح مدیریت شوند؛
+- breadth و کندل شاخص بازار شواهد جدا هستند و نباید یک حرکت قیمت دوباره‌شماری شود.
+
+در `run_context(payload)` درس ۱۰ از `payload.assets` فراخوانی می‌شود. runner خروجی را در sidecar با `status="shadow_only"`، `read_only=True`، `radar_mutation=False`، `real_orders_enabled=False`، `score_1_to_10=None` و `verdict="NOT_EVALUATED"` نگه می‌دارد. درس ۱۰ نباید universe یا رتبه‌بندی Radar را تغییر دهد.
+
+## ۹. تست‌های موجود در مخزن
+
+در `tests/test_storm_genesis_context.py`:
+- `test_breadth_requires_point_in_time_listed_universe`
+- `test_breadth_excludes_future_availability`
+- `test_breadth_does_not_mix_snapshot_timestamps`
+- `test_breadth_returns_none_for_dominance_without_all_market_caps`
+
+این نام‌ها و assertionها از فایل تست واقعی استخراج شدند؛ اجرای تست‌ها هنوز تأیید نشده است.
+
+### تست‌های تکمیلی ضروری
+- نبود decliner و تعریف صریح A/D ratio به‌صورت null.
+- نبود BTC و null بودن BTC return و relative breadth.
+- وجود دو BTC با symbol تکراری؛ رفتار انتخاب BTC باید مشخص شود.
+- symbolهای تکراری در کل universe و سیاست deduplication.
+- market cap صفر، منفی، NaN، Infinity و مقدارهای ناقص.
+- return_pct صفر، بسیار بزرگ، NaN و Infinity.
+- available_at_ms نامعتبر و دقیقاً برابر observed_at_ms.
+- snapshotهایی با timestampهای هم‌زمان ولی universeهای ناقص.
+- اثبات point-in-time membership با دادهٔ تاریخی شامل delistedها.
+- آزمون اینکه score همواره None باقی بماند.
+
+فرمان تست:
+
+\`\`\`bash
+python -m pytest -q tests/test_storm_genesis_context.py -k breadth
+\`\`\`
+
+## ۱۰. چک‌لیست پذیرش
+
+- [x] تابع واقعی و قرارداد ورودی استخراج شد.
+- [x] فیلتر listed و available_at_ms ثبت شد.
+- [x] انتخاب snapshot مشترک timestamp ثبت شد.
+- [x] Advancers/Decliners/Unchanged و A/D ratio مستند شد.
+- [x] Median return و مقایسه با BTC مستند شد.
+- [x] محدودیت محاسبه BTC dominance ثبت شد.
+- [x] چهار تست موجود شناسایی شدند.
+- [ ] اجرای تست‌ها و ثبت نتیجه.
+- [ ] تعریف و اعتبارسنجی completeness و provenance universe تاریخی.
+- [ ] تعریف سیاست deduplication برای symbolهای تکراری.
+- [ ] نگهداری تاریخچهٔ روزانه برای A/D Line و breadth trend.
+- [ ] افزودن شاخص‌های جدید فقط با قرارداد مستقل، تست و جلوگیری از look-ahead.
+
+## ۱۱. منابع
+
+- Fidelity, *Market Breadth*: تعریف advancers/decliners، A/D line، new highs/lows و TRIN؛ همچنین هشدار دربارهٔ ضرورت آزمون کاربرد هر شاخص.
+- AAII, *A Look at the Big Picture: Measures of Market Breadth*: محاسبهٔ advance/decline ratio و line و اهمیت universe.
+- AAII, *Gauging the Strength of Market Trends With the A/D Line*: محدودیت اختلاف تعداد issues، ratio-adjusted net advancers و اهمیت ثابت نگه‌داشتن universe.
+- John J. Murphy, *The Visual Investor*, Chapter 8: توضیح breadth در برابر شاخص‌های وزن‌دهی‌شده بر اساس ارزش بازار.
+- پژوهش point-in-time backtesting: ضرورت عضویت تاریخی universe برای جلوگیری از survivorship/universe-membership bias.
