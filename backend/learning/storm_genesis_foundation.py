@@ -254,12 +254,14 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
 
 def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
                         confidence: float = 0.95, min_returns: int = 100) -> dict:
-    """Compute historical risk only when every close has a strictly ordered timestamp."""
+    """Compute historical risk only when prices and their chronological timestamps are valid."""
     if not isinstance(closes, (list, tuple)):
         return {"status": "invalid_input", "reason": "closes_must_be_a_sequence", "score": None}
-    if (not 0.5 < confidence < 1.0 or isinstance(min_returns, bool)
-            or not isinstance(min_returns, int) or min_returns < 2):
+    if (isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+            or not math.isfinite(float(confidence)) or not 0.5 < float(confidence) < 1.0
+            or isinstance(min_returns, bool) or not isinstance(min_returns, int) or min_returns < 2):
         return {"status": "invalid_request", "reason": "invalid_confidence_or_minimum", "score": None}
+    confidence = float(confidence)
     if not isinstance(timestamps_ms, (list, tuple)) or len(timestamps_ms) != len(closes):
         return {"status": "invalid_request", "reason": "matching_timestamps_required", "score": None}
     stamps = [_integer(x) for x in timestamps_ms]
@@ -271,32 +273,81 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     if any(x is None or x <= 0 for x in values):
         return {"status": "invalid_data", "reason": "close_must_be_positive_finite", "score": None}
     returns = [values[i] / values[i - 1] - 1.0 for i in range(1, len(values))]
+    if any(not math.isfinite(value) for value in returns):
+        return {"status": "invalid_data", "reason": "return_ratio_overflow", "score": None}
     if not returns:
         return {"status": "insufficient_data", "sample_size": 0, "score": None}
-    equity, peak, max_dd = 1.0, 1.0, 0.0
+
+    log_equity = 0.0
+    peak_log_equity = 0.0
+    max_dd = 0.0
+    cumulative_logs = []
     for ret in returns:
-        equity *= 1.0 + ret
-        peak = max(peak, equity)
-        max_dd = max(max_dd, (peak - equity) / peak if peak else 0.0)
+        if ret <= -1.0:
+            log_equity = -math.inf
+            max_dd = 1.0
+            cumulative_logs.append(-math.inf)
+            continue
+        log_change = math.log1p(ret)
+        cumulative_logs.append(log_change)
+        if log_equity != -math.inf:
+            log_equity += log_change
+            peak_log_equity = max(peak_log_equity, log_equity)
+            log_gap = log_equity - peak_log_equity
+            drawdown = 1.0 if log_gap < -745.0 else 1.0 - math.exp(log_gap)
+            max_dd = max(max_dd, drawdown)
+
+    numeric_warnings = []
+    if any(value == -math.inf for value in cumulative_logs):
+        cumulative_return = -1.0
+    else:
+        total_log_return = math.fsum(cumulative_logs)
+        if total_log_return > math.log(sys.float_info.max):
+            cumulative_return = None
+            numeric_warnings.append("cumulative_return_out_of_float_range")
+        else:
+            cumulative_return = math.expm1(total_log_return)
+
+    def stable_mean(items: list[float]) -> float | None:
+        if not items:
+            return None
+        scale = max(abs(x) for x in items)
+        if scale == 0:
+            return 0.0
+        return scale * (math.fsum(x / scale for x in items) / len(items))
+
+    mean_return = stable_mean(returns)
+    if len(returns) > 1:
+        scale = max(abs(x) for x in returns)
+        volatility = (scale * statistics.stdev([x / scale for x in returns])) if scale else 0.0
+        if not math.isfinite(volatility):
+            volatility = None
+            numeric_warnings.append("volatility_out_of_float_range")
+    else:
+        volatility = None
+
     losses = [-x for x in returns]
     var = _quantile(losses, confidence)
     tail = [loss for loss in losses if var is not None and loss >= var]
     downside = [min(0.0, r) for r in returns]
-    downside_deviation = math.sqrt(sum(x * x for x in downside) / len(downside))
+    downside_scale = max((abs(x) for x in downside), default=0.0)
+    downside_deviation = (downside_scale * math.sqrt(
+        math.fsum((x / downside_scale) ** 2 for x in downside) / len(downside)
+    )) if downside_scale else 0.0
+    cvar = stable_mean(tail) if tail else None
     enough = len(returns) >= min_returns
     return {"version": VERSION, "lesson": 3, "status": "available" if enough else "insufficient_data",
             "sample_size": len(returns), "returns": returns,
-            "cumulative_return": math.prod(1.0 + x for x in returns) - 1.0,
-            "mean_return": statistics.fmean(returns),
-            "volatility_sample": statistics.stdev(returns) if len(returns) > 1 else None,
-            "downside_deviation": downside_deviation, "max_drawdown": max_dd,
-            "historical_var_loss": var, "historical_cvar_loss": statistics.fmean(tail) if tail else None,
+            "cumulative_return": cumulative_return, "mean_return": mean_return,
+            "volatility_sample": volatility, "downside_deviation": downside_deviation,
+            "max_drawdown": max_dd, "historical_var_loss": var, "historical_cvar_loss": cvar,
             "confidence": confidence, "minimum_returns_required": min_returns,
             "timestamp_order_verified": True, "first_timestamp_ms": stamps[0],
-            "last_timestamp_ms": stamps[-1],
+            "last_timestamp_ms": stamps[-1], "numeric_warnings": numeric_warnings,
             "score": None, "trade_instruction": None,
             "limitations": ["Historical VaR/CVaR are sample-dependent and do not bound future losses.",
                             "No costs, funding, slippage or execution model are included."]}
+
 
 
 def analyze_volume_quality(
