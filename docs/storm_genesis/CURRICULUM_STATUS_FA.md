@@ -58,7 +58,7 @@
 | ۱۲ | رژیم بازار و هم‌زمانی روندها | شواهد پایه در درس‌های ۵، ۶ و ۱۰؛ تابع تجمیع و کلید ۱۲ در `run_context` وجود ندارد | سند آموزشی/مشخصات طراحی ثبت شد؛ پیاده‌سازی و تست اختصاصی وجود ندارد
 | ۱۳ | فشار نقدشوندگی و جریان سرمایه | `analyze_volume_quality` و `analyze_market_structure`؛ بدون موتور جامع stress/capital flow | سند ممیزی ثبت شد؛ تست‌های مرتبط شناسایی شده‌اند ولی اجرا نشده‌اند؛ net exchange/on-chain flow پیاده‌سازی نشده |
 | ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `analyze_derivatives_context` و `run_context` فقط دادهٔ funding/OI/liquidation را محدود و توصیف می‌کنند؛ موتور cascade وجود ندارد | سند آموزشی/ممیزی ثبت شد؛ ۳ تست درس ۹ شناسایی شده‌اند ولی اجرا نشده‌اند؛ تشخیص cascade، OI delta و deduplication پیاده‌سازی نشده |
-| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `normalize_ohlcv`, `resample_ohlcv`, `run_foundation` در `storm_genesis_foundation.py` | کد و تست‌های اختصاصی موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: آخرین اجرا 61 passed در run 46196433713؛ محدودیت timestamp provenance، optional fields و کیفیت ورودی resample ثبت شد |
+| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `normalize_ohlcv`, `resample_ohlcv`, `run_foundation` در `storm_genesis_foundation.py` | کد و تست‌های اختصاصی موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: آخرین اجرا 65 passed در run 46196573243؛ محدودیت timestamp provenance، optional fields و کیفیت ورودی resample ثبت شد |
 | ۱۶–۶۴ | هنوز از روی سورس کامل و قابل اجرا ممیزی نشده | موضوع/تابع اجرایی تأیید نشده | موضوع و کد نباید حدس زده شود |
 
 ## ترتیب توسعه
@@ -85,8 +85,9 @@
 - درس ۳: min_returns اعشاری/boolean اکنون invalid_request می‌دهد.
 - درس ۴: baseline_window اعشاری/boolean رد می‌شود و quote volume منفی به None تبدیل می‌شود.
 - درس ۵: detector مستقیم، ترتیب صعودی و یکتایی timestampها و رابطهٔ open/close را کنترل می‌کند؛ دو باگ واقعی ابتدا با تست قرمز اثبات شدند و سپس اصلاح شدند.
-- تست‌های تازهٔ این دور: شش تست رگرسیون مرزی؛ fixture قدیمی فقط برای سازگاری با قرارداد timestamp مثبت تغییر کرد.
-- نتیجهٔ نهایی GitHub Actions: **61 passed in 0.13s**، Python 3.11.18، run 46196433713 روی commit 978f80b94a974dd83d35d5cdc83549efc3a3c220.
-- مسیر اجرا: https://github.com/saeidroo/Sang/actions/runs/46196433713
+- خط لولهٔ run_foundation اکنون پیش از هر تبدیل int()، نوع و حداقل مقادیر چهار پارامتر minimum_returns، volume_baseline_window، swing_left_bars و swing_right_bars را بررسی می‌کند؛ چهار حالت پارامتری برای جلوگیری از truncation بی‌صدا اضافه شد.
+- تست‌های تازهٔ این دور: هفت تابع تست جدید با ده حالت اجرایی (شامل چهار حالت پارامتری خط لوله)؛ fixture قدیمی فقط برای سازگاری با قرارداد timestamp مثبت تغییر کرد.
+- نتیجهٔ نهایی GitHub Actions: **65 passed in 0.13s**، Python 3.11.18، run 46196573243 روی commit e28544213111c2483d84fa241482e57904de29fb.
+- مسیر اجرا: https://github.com/saeidroo/Sang/actions/runs/46196573243
 
 این نتیجه فقط سه فایل تست مشخص‌شده در workflow را پوشش می‌دهد. هنوز اتصال end-to-end با Radar و UI، قرارداد واحد evidence، اعتبارسنجی دادهٔ زنده و آزمون خارج از نمونه اثبات نشده‌اند. هیچ score نهایی یا verdict معاملاتی فعال نشده و Radar دست‌نخورده باقی مانده است.
