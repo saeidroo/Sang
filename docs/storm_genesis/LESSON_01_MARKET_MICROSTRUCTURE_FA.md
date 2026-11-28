@@ -209,3 +209,12 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 - مرز اعتماد: این تطبیق، سازگاری metadata اعلام‌شده توسط caller را کنترل می‌کند؛ اصالت رمزنگاری‌شدهٔ provider یا اتصال زنده به exchange را اثبات نمی‌کند.
 
 آخرین اجرای GitHub Actions: **113 passed in 0.29s**، Python 3.11.18، run **46199772562**. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
+
+
+## ممیزی تکمیلی: نوع دادهٔ هویت ابزار
+
+فیلدهای هویت ابزار venue، symbol، instrument_type، base_asset، quote_asset و در صورت ارائه settlement_asset و contract_id باید رشته باشند. تبدیل خودکار boolean، عدد، فهرست یا شیء به متن ممنوع است؛ instrument با چنین فیلدهایی با instrument_identity_fields_must_be_strings رد می‌شود. خط لولهٔ اصلی نیز برای provenance نقدشوندگی از همان تابع canonical identity استفاده می‌کند؛ بنابراین یک هویت نامعتبر نمی‌تواند با string-casting به‌عنوان هویت تأییدشده وارد درس ۴ شود.
+
+## آخرین اجرای تأییدشده
+
+GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**، commit تست ca3606178a923d099371741edb25bdf13e4cd124. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
