@@ -300,9 +300,14 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     values = [_number(x) for x in closes]
     if any(x is None or x <= 0 for x in values):
         return {"status": "invalid_data", "reason": "close_must_be_positive_finite", "score": None}
-    returns = [values[i] / values[i - 1] - 1.0 for i in range(1, len(values))]
-    if any(not math.isfinite(value) for value in returns):
+    price_ratios = [values[i] / values[i - 1] for i in range(1, len(values))]
+    if any(not math.isfinite(value) for value in price_ratios):
         return {"status": "invalid_data", "reason": "return_ratio_overflow", "score": None}
+    if any(value <= 0 for value in price_ratios):
+        return {"status": "invalid_data", "reason": "return_ratio_underflow", "score": None}
+    returns = [value - 1.0 for value in price_ratios]
+    if any(value <= -1.0 for value in returns):
+        return {"status": "invalid_data", "reason": "return_ratio_precision_underflow", "score": None}
     if not returns:
         return {"status": "insufficient_data", "sample_size": 0, "score": None}
 
