@@ -520,9 +520,9 @@ def run_foundation(payload: dict) -> dict:
         lesson_1 = analyze_market_structure(
             payload["instrument"], payload["orderbook"], payload.get("trades"),
             observed_at_ms=payload["microstructure_observed_at_ms"],
-            max_book_age_ms=int(payload.get("max_book_age_ms", 5_000)),
-            max_trade_age_ms=int(payload.get("max_trade_age_ms", 180_000)),
-            depth_levels=int(payload.get("depth_levels", 20)),
+            max_book_age_ms=payload.get("max_book_age_ms", 5_000),
+            max_trade_age_ms=payload.get("max_trade_age_ms", 180_000),
+            depth_levels=payload.get("depth_levels", 20),
         )
     return {"version": VERSION, "status": normalized.get("status", "invalid_input"),
             "read_only": True, "shadow_only": True, "real_orders_enabled": False,
