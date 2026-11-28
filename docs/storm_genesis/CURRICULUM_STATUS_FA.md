@@ -58,7 +58,7 @@
 | ۱۲ | رژیم بازار و هم‌زمانی روندها | شواهد پایه در درس‌های ۵، ۶ و ۱۰؛ تابع تجمیع و کلید ۱۲ در `run_context` وجود ندارد | سند آموزشی/مشخصات طراحی ثبت شد؛ پیاده‌سازی و تست اختصاصی وجود ندارد
 | ۱۳ | فشار نقدشوندگی و جریان سرمایه | `analyze_volume_quality` و `analyze_market_structure`؛ بدون موتور جامع stress/capital flow | سند ممیزی ثبت شد؛ تست‌های مرتبط شناسایی شده‌اند ولی اجرا نشده‌اند؛ net exchange/on-chain flow پیاده‌سازی نشده |
 | ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `analyze_derivatives_context` و `run_context` فقط دادهٔ funding/OI/liquidation را محدود و توصیف می‌کنند؛ موتور cascade وجود ندارد | سند آموزشی/ممیزی ثبت شد؛ ۳ تست درس ۹ شناسایی شده‌اند ولی اجرا نشده‌اند؛ تشخیص cascade، OI delta و deduplication پیاده‌سازی نشده |
-| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `normalize_ohlcv`, `resample_ohlcv`, `run_foundation` در `storm_genesis_foundation.py` | کد و تست‌های اختصاصی موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: 55 passed؛ محدودیت timestamp provenance، optional fields و کیفیت ورودی resample ثبت شد |
+| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `normalize_ohlcv`, `resample_ohlcv`, `run_foundation` در `storm_genesis_foundation.py` | کد و تست‌های اختصاصی موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: آخرین اجرا 61 passed در run 46196433713؛ محدودیت timestamp provenance، optional fields و کیفیت ورودی resample ثبت شد |
 | ۱۶–۶۴ | هنوز از روی سورس کامل و قابل اجرا ممیزی نشده | موضوع/تابع اجرایی تأیید نشده | موضوع و کد نباید حدس زده شود |
 
 ## ترتیب توسعه
