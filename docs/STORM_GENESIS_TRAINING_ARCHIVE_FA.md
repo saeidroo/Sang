@@ -2033,3 +2033,75 @@ F) پذیرش: shadow replay، fault injection، audit manifest، rollback و ا
 - نوشتن schema machine-readable و تست‌های قرارداد.
 - ثبت dependency graph و مالکیت هر فیلد.
 تا پیش از این موارد، وضعیت این سند SPECIFICATION_DRAFT است و نباید به‌عنوان API آماده یا کد موجود معرفی شود.
+
+
+---
+
+# ۱۳) تطبیق قرارداد با سورس واقعی V23.0.334 — ممیزی فیلدها و مرز اتصال
+تاریخ: ۲۰۲۶-۱۱-۲۸
+فایل منبع بررسی‌شده: TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY (1)(2).zip
+File ID در Library: file_0000000048f88210b92d8d75c7735989
+SHA-256 تأییدشده: 889261c9f62f8e5e968ef56eede6d016dc2130c7e5e1a8c6187aa117fe67f1e3
+محدوده این مرحله: بازخوانی مستقیم backend/scout.py، backend/api.py، frontend/opportunity-radar.js و backend/learning/storm_genesis_model.py از ZIP؛ بدون تغییر سورس.
+
+## ۱۳.۱) قرارداد واقعی candidate در Scout
+در backend/scout.py داخل scan_once، candidate به‌صورت دیکشنری ساخته می‌شود. فیلدهای کلیدی مشاهده‌شده:
+- هویت/نمایش: symbol، base.
+- جهت و وضعیت Scout: direction، phase، verified، fresh.
+- امتیاز Scout: score.
+- داده بازار: price، change_24h، change_1h، volume_usd، rank.
+- شواهد: sources، reasons، features.
+- کنترل کیفیت/تعارض: identity_conflict، market_price_candle_conflict، market_price_candle_gap_pct، last_closed_price، last_closed_age_sec، price_dispersion_pct، price_quote_quality.
+- ساختار و زمینه: mtf، structure_1h، btc_regime_4h، breakout failure fields.
+- جریان: pre_pump_candidate، pre_pump_score، pre_dump_candidate، pre_dump_score، buy/sell pressure و flow persistence.
+- lineage تصمیم: decision_provenance.
+
+محدودیت مهم: در candidate فعلی فیلد پایدار و مستقل candidate_id مشاهده نشد؛ همچنین asset_identity کامل شامل canonical asset ID، chain/contract، venue instrument و lineage در خود candidate تضمین نشده است. symbol فعلی غالباً به شکل base + USDT ساخته می‌شود. بنابراین symbol یا base به‌تنهایی برای اتصال پایدار Reviewer کافی نیست. افزودن این شناسه‌ها باید در یک لایه adapter/read-only انجام شود و نباید رفتار انتخاب Scout را تغییر دهد.
+
+## ۱۳.۲) قرارداد واقعی state و API
+- scan_once یک state با generated_at (Unix timestamp)، sources، sources_ok، sources_total، online، alerts، watch، early، pre_pump، pre_dump، active_dump و diagnostics می‌سازد.
+- GET /api/scout در backend/api.py مستقیماً scout.get_state() را JSON می‌کند.
+- POST /api/scout/refresh اجرای refresh را trigger می‌کند و state فعلی را برمی‌گرداند.
+- get_state با lock، state فعلی را کپی می‌کند و running/fail_streak/interval_sec را اضافه می‌کند.
+- بنابراین Reviewer نباید داخل scan_once یا مسیر تولید candidate فراخوانی blocking داشته باشد. محل اتصال باید sidecar مستقل پس از snapshot باشد؛ اگر endpoint جدید لازم شد، مستقل از GET /api/scout باشد یا فقط پاسخ ترکیبیِ read-only بدهد، بدون mutation state.
+
+## ۱۳.۳) رفتار واقعی UI که باید ثابت بماند
+- frontend/opportunity-radar.js رویداد tekar:scout-state را مصرف می‌کند.
+- ردیف‌ها از دسته‌های موجود state ساخته و duplicateها با کلید symbol + direction + signalClass حذف می‌شوند.
+- sort فعلی از profit_focus_rank و سپس tier/score استفاده می‌کند.
+- UI ستون‌هایی برای score فعلی Scout، profit_focus، پوشش شواهد، سناریو، تاریخچه و دلایل دارد.
+- امتیاز فعلی item.score امتیاز Scout است و نباید با score_1_10 ارزیاب Genesis اشتباه شود.
+- نمایش آینده باید یک فیلد/ستون یا badge مستقل با برچسب Storm Genesis داشته باشد؛ مقدار آن هرگز در comparator، tier، filter، deduplication یا count وارد نمی‌شود.
+- invariant باید بر روی ترتیب نهایی rows بعد از منطق فعلی UI نیز بررسی شود؛ فقط مقایسه candidateهای خام کافی نیست.
+
+## ۱۳.۴) رفتار واقعی مدل تاریخی پایه
+- ماژول backend/learning/storm_genesis_model.py مدل storm-genesis-historical-v2 را تعریف می‌کند.
+- ۱۳ ویژگی پایه در FEATURE_NAMES ثابت‌اند و نباید تغییر کنند.
+- predict_shadow ابتدا نسخه artifact و shadow_only را بررسی می‌کند؛ در نبود ویژگی کافی، insufficient_features می‌دهد؛ در حالت موفق، status=shadow_prediction و probabilities کلاس‌های -1/0/1 را برمی‌گرداند.
+- خروجی فعلی شامل verdict APPROVE/REJECT، score_1_10 یا confidence کالیبره‌شده نیست.
+- مدل در این مرحله فقط یکی از evidence providerهای احتمالی Reviewer است؛ تبدیل احتمال خام به امتیاز ۱ تا ۱۰ ممنوع است.
+
+## ۱۳.۵) اصلاح قرارداد v0.1 بر اساس واقعیت سورس
+1. candidate_id باید توسط adapter از ترکیب نسخه‌دار snapshot و شناسه پایدار instrument ساخته شود؛ تا زمانی که asset identity قابل حل نیست، review معتبر انجام نشود.
+2. reviewer request باید state snapshot را به‌صورت immutable بگیرد؛ فیلدهای موجود Radar فقط read-only هستند.
+3. اگر identity/venue/quote از منابع معتبر قابل تکمیل نیست، decision=UNKNOWN و score_1_10=null.
+4. Sidecar output باید با candidate key دقیقاً join شود و نباید state اصلی Scout را بازنویسی کند.
+5. UI باید ارزیابی Genesis را از item.score و profit_focus جدا نشان دهد؛ نام ستون موجود امتیاز Scout تغییر معنایی نکند.
+6. هیچ endpoint فعلی /api/scout یا /api/scout/refresh نباید وابسته به سلامت Reviewer شود.
+7. آزمون regression باید هم candidate membership/order در state و هم rows/order در UI را قبل و بعد مقایسه کند.
+
+## ۱۳.۶) آزمون‌های سورس‌محور تکمیلی
+- Snapshot contract: fixture واقعی candidate با فیلدهای بالا parse شود و هیچ فیلد ناشناخته حذف نشود.
+- Missing candidate_id: adapter شناسه پایدار تولید نکند مگر asset identity و snapshot قابل اثبات باشند؛ در غیر این صورت review نامشخص.
+- Same symbol, different instrument: join اشتباه ممنوع.
+- Same candidate, refreshed snapshot: cache نتیجه snapshot قبلی را به snapshot جدید نسبت ندهد.
+- UI order: همان ورودی state با Reviewer خاموش/روشن باید دقیقاً همان ترتیب ردیف‌ها را تولید کند.
+- Radar API isolation: timeout/exception در Reviewer هیچ تفاوتی در پاسخ GET /api/scout یا زمان تکمیل آن ایجاد نکند.
+- Score namespace: item.score، profit_focus.score و storm_genesis_evaluation.score_1_10 در تست‌ها سه مقدار متمایز و بدون overwrite باقی بمانند.
+
+## ۱۳.۷) نتیجه این مرحله
+- قرارداد اولیه با سورس واقعی تطبیق داده شد و شکاف candidate_id/asset identity روشن شد.
+- مسیر مناسب اتصال، sidecar پس از snapshot است؛ نه درون scan_once.
+- API و UI فعلی باید از نظر رفتار و ترتیب کاملاً ثابت بمانند.
+- هیچ کد اجرایی تغییر نکرده و هیچ endpoint یا badge جدیدی ساخته نشده است.
+- گام بعد: نوشتن schema machine-readable و adapter read-only به‌صورت patch جدا، ابتدا با تست fixture و invariant؛ سپس بررسی و تست روی سورس کامل. 
