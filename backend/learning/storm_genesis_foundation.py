@@ -684,6 +684,8 @@ def run_foundation(payload: dict) -> dict:
     interval = payload.get("interval_ms")
     normalized = normalize_ohlcv(payload.get("bars"), observed_at_ms=observed,
                                  expected_interval_ms=interval, require_closed=True)
+    normalized_interval = (normalized.get("quality", {}).get("expected_interval_ms")
+                           if isinstance(normalized.get("quality"), dict) else None)
     candles = analyze_candles(normalized)
     closes = [x["close"] for x in normalized.get("bars", [])]
     close_timestamps = [x["close_time_ms"] for x in normalized.get("bars", [])]
@@ -699,16 +701,10 @@ def run_foundation(payload: dict) -> dict:
                                confidence=float(risk_confidence),
                                min_returns=int(payload.get("minimum_returns", 100)))
     instrument = payload.get("instrument") if isinstance(payload.get("instrument"), dict) else {}
-    identity_parts = [
-        str(instrument.get("venue") or "").strip().lower(),
-        str(instrument.get("symbol") or "").strip().upper(),
-        str(instrument.get("instrument_type") or "").strip().lower(),
-        str(instrument.get("base_asset") or "").strip().upper(),
-        str(instrument.get("quote_asset") or "").strip().upper(),
-        str(instrument.get("settlement_asset") or "").strip().upper(),
-        str(instrument.get("contract_id") or "").strip(),
-    ]
-    instrument_identity_key = "|".join(identity_parts) if all(identity_parts[:5]) else None
+    from .storm_genesis_market_structure import _identity
+    canonical_instrument, identity_error = _identity(instrument)
+    instrument_identity_key = (canonical_instrument.get("identity_key")
+                               if canonical_instrument is not None and identity_error is None else None)
     volume = analyze_volume_quality(
         normalized,
         baseline_window=int(payload.get("volume_baseline_window", 20)),
@@ -720,10 +716,10 @@ def run_foundation(payload: dict) -> dict:
     swings = detect_swings(normalized.get("bars", []),
                            left_bars=int(payload.get("swing_left_bars", 2)),
                            right_bars=int(payload.get("swing_right_bars", 2)),
-                           expected_interval_ms=interval)
+                           expected_interval_ms=normalized_interval)
     resampled = None
-    if payload.get("target_interval_ms") is not None and interval is not None:
-        resampled = resample_ohlcv(normalized, base_interval_ms=interval,
+    if payload.get("target_interval_ms") is not None and normalized_interval is not None:
+        resampled = resample_ohlcv(normalized, base_interval_ms=normalized_interval,
                                    target_interval_ms=payload["target_interval_ms"])
     lesson_1 = None
     if all(key in payload for key in ("instrument", "orderbook", "microstructure_observed_at_ms")):
