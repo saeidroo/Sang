@@ -1,6 +1,6 @@
 # درس ۴ — کیفیت حجم معاملات و شواهد نقدشوندگی
 
-> وضعیت: مستند درس بر اساس تابع واقعی مخزن نوشته و ثبت می‌شود. تست‌های مرجع موجودند، اما اجرای آن‌ها در این مرحله هنوز تأیید نشده است.
+> وضعیت: مستند درس بر اساس تابع واقعی مخزن نوشته و ثبت می‌شود. تست‌های مرجع موجودند و اجرای مجموعهٔ یکپارچه در GitHub Actions تأیید شده است.
 > کد مرجع: `backend/learning/storm_genesis_foundation.py`
 > تابع واقعی: `analyze_volume_quality(bars, baseline_window=20, spread_bps=None, bid_depth_quote=None, ask_depth_quote=None)`
 > تست مرجع: `tests/test_storm_genesis_foundation.py`
@@ -212,3 +212,8 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 وضعیت‌های رد شامل missing، missing_context، invalid_metadata، instrument_mismatch، future، receive_time_future، clock_inconsistent و stale هستند. در همهٔ این حالت‌ها مقادیر نقدشوندگی None می‌مانند و وارد محاسبات نمی‌شوند.
 
 مرز اعتماد: liquidity_provenance_status=validated فقط سازگاری ساختاری metadata خوداظهاری‌شده را تأیید می‌کند؛ امضای رمزنگاری‌شده یا اصالت واقعی provider را اثبات نمی‌کند. این اعتبارسنجی اکنون در run_foundation نیز با هویت instrument و زمان مشاهده اعمال می‌شود.
+
+
+## آخرین تأیید اجرایی
+
+مجموعهٔ تست‌های درس‌های ۱ تا ۵ و ماژول context در Python 3.11.18 با نتیجهٔ **79 passed in 0.21s** اجرا شد؛ run **46198687305**. وضعیت provenance برابر validated فقط سازگاری ساختاری metadata خوداظهاری را نشان می‌دهد، نه اصالت رمزنگاری‌شدهٔ منبع.
