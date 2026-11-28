@@ -347,11 +347,11 @@ def analyze_volume_quality(
         elif now - evidence_ts > max_liquidity_age_ms:
             provenance_status = "stale"
         else:
-            provenance_status = "verified"
+            provenance_status = "validated"
             provenance_summary = {"source": source, "timestamp_ms": evidence_ts,
                                    "received_at_ms": received_ts, "age_ms": now-evidence_ts,
                                    "instrument_identity_key": evidence_identity}
-        if provenance_status != "verified":
+        if provenance_status != "validated":
             spread = bid_depth = ask_depth = None
     depth_imbalance = None
     depth_imbalance = None
