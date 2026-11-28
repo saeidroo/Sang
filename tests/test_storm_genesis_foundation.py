@@ -853,7 +853,7 @@ def test_resample_rejects_duplicate_or_overlapping_source_candles():
         base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
     )
     assert out["status"] == "invalid_data"
-    assert out["reason"] == "source_open_timestamps_not_increasing"
+    assert out["reason"] == "overlapping_source_candles"
 
     overlapping = make_bars(5, start=NOW - 5 * MINUTE)
     overlapping[1]["open_time_ms"] -= 30_000
