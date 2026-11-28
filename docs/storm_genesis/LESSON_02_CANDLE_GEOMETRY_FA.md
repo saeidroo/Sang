@@ -121,3 +121,8 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 ## آخرین تأیید اجرایی
 
 مجموعهٔ تست‌های درس‌های ۱ تا ۵ و ماژول context در Python 3.11.18 با نتیجهٔ **79 passed in 0.21s** اجرا شد؛ run **46198687305**. پوشش هندسهٔ کندل هنوز تمام حالت‌های مرزی فهرست‌شده در بخش تست‌ها را به‌طور مستقل شامل نمی‌شود.
+
+
+## آخرین اجرای ممیزی
+
+اجرای مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **84 passed in 0.20s**، run **46198777136**، روی commit نهایی تست **3fed1830dee548dcf7d8654366de8fd411e7fe2c** و HEAD فعلی main **0b5e7af6284b3962f592ead8c5175fd718b73734**. لینک: https://github.com/saeidroo/Sang/actions/runs/46198777136
