@@ -168,20 +168,45 @@ def analyze_candles(normalized: dict) -> dict:
         return {**base, "status": "invalid_input", "reason": "normalized_bars_required",
                 "time_integrity": {}}
     source_status = normalized.get("status", "invalid_input")
+    quality = normalized.get("quality", {})
+    if not isinstance(quality, dict):
+        return {**base, "status": "invalid_data", "reason": "normalization_quality_must_be_object",
+                "time_integrity": {}}
     if source_status not in ("available", "partial", "insufficient_data"):
-        return {**base, "status": source_status, "time_integrity": normalized.get("quality", {})}
+        return {**base, "status": "invalid_input", "reason": "source_normalization_not_usable",
+                "time_integrity": quality}
+    expected_interval_raw = quality.get("expected_interval_ms")
+    expected_interval = _integer(expected_interval_raw) if expected_interval_raw is not None else None
+    if expected_interval_raw is not None and (expected_interval is None or expected_interval <= 0):
+        return {**base, "status": "invalid_data", "reason": "invalid_normalized_expected_interval",
+                "time_integrity": quality}
     output = []
+    previous_open_ts = None
+    previous_close_ts = None
     for index, bar in enumerate(normalized.get("bars", [])):
         if not isinstance(bar, dict):
             return {**base, "status": "invalid_data", "reason": f"bar_{index}_must_be_object",
-                    "time_integrity": normalized.get("quality", {})}
+                    "time_integrity": quality}
         op, hi, lo, cl = (_number(bar.get(k)) for k in ("open", "high", "low", "close"))
+        volume = _number(bar.get("volume"))
         open_ts, close_ts = _integer(bar.get("open_time_ms")), _integer(bar.get("close_time_ms"))
         if (any(v is None or v <= 0 for v in (op, hi, lo, cl))
                 or hi < max(op, cl, lo) or lo > min(op, cl, hi)
+                or volume is None or volume < 0
                 or open_ts is None or close_ts is None or open_ts <= 0 or close_ts <= open_ts):
             return {**base, "status": "invalid_data", "reason": f"bar_{index}_failed_candle_validation",
-                    "time_integrity": normalized.get("quality", {})}
+                    "time_integrity": quality}
+        if expected_interval is not None and close_ts - open_ts != expected_interval:
+            return {**base, "status": "invalid_data", "reason": f"bar_{index}_interval_mismatch",
+                    "time_integrity": quality}
+        if previous_open_ts is not None and open_ts <= previous_open_ts:
+            return {**base, "status": "invalid_data", "reason": "bar_open_timestamps_not_increasing",
+                    "time_integrity": quality}
+        if previous_close_ts is not None and open_ts < previous_close_ts:
+            return {**base, "status": "invalid_data", "reason": "overlapping_candle_windows",
+                    "time_integrity": quality}
+        previous_open_ts, previous_close_ts = open_ts, close_ts
+
         span = hi - lo
         body = cl - op
         invalid_numeric_fields = []
@@ -205,11 +230,11 @@ def analyze_candles(normalized: dict) -> dict:
             "upper_wick_pct_of_open": upper_wick_pct,
             "lower_wick_pct_of_open": lower_wick_pct,
             "close_location": (cl - lo) / span if span > 0 else None,
-            "volume": _number(bar.get("volume")),
+            "volume": volume,
             "invalid_numeric_fields": invalid_numeric_fields,
         })
     return {**base, "status": source_status, "candle_count": len(output), "candles": output,
-            "time_integrity": normalized.get("quality", {})}
+            "time_integrity": quality}
 
 
 
