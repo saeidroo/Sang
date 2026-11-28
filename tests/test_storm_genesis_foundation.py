@@ -717,3 +717,35 @@ def test_volume_quality_rejects_unknown_normalizer_status():
     out = analyze_volume_quality({"status": "mystery", "bars": make_bars(3), "quality": {}})
     assert out["status"] == "invalid_input"
     assert out["reason"] == "source_normalization_not_usable"
+
+
+
+@pytest.mark.parametrize("interval_value", [float(MINUTE), str(MINUTE)])
+def test_foundation_pipeline_uses_normalized_integer_interval_consistently(interval_value):
+    out = run_foundation({
+        "bars": make_bars(12), "observed_at_ms": NOW, "interval_ms": interval_value,
+        "minimum_returns": 2, "swing_left_bars": 1, "swing_right_bars": 1,
+        "target_interval_ms": 5 * MINUTE,
+    })
+    assert out["normalization"]["status"] == "available"
+    assert out["lesson_5_trend_structure"]["interval_integrity"] is True
+    assert out["lesson_5_trend_structure"]["expected_interval_ms"] == MINUTE
+    assert out["resampled"]["status"] == "partial" or out["resampled"]["status"] == "available"
+
+
+def test_foundation_pipeline_does_not_use_coerced_invalid_instrument_for_liquidity_provenance():
+    fake_identity = "true|BTCUSDT|spot|BTC|USDT||"
+    out = run_foundation({
+        "bars": make_bars(4), "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "minimum_returns": 2,
+        "instrument": {"venue": True, "symbol": "BTCUSDT", "instrument_type": "spot",
+                       "base_asset": "BTC", "quote_asset": "USDT"},
+        "spread_bps": 1.0, "bid_depth_quote": 100, "ask_depth_quote": 90,
+        "liquidity_evidence": {"source": "fake_adapter", "instrument_identity_key": fake_identity,
+                               "timestamp_ms": NOW - 1000, "received_at_ms": NOW - 500},
+    })
+    volume = out["lesson_4_volume_quality"]
+    assert volume["liquidity_provenance_status"] == "missing_context"
+    assert volume["spread_bps"] is None
+    assert volume["bid_depth_quote"] is None
+    assert volume["ask_depth_quote"] is None
