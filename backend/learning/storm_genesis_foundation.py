@@ -100,7 +100,7 @@ def normalize_ohlcv(
         if require_closed and close_time > now:
             rejected["unclosed"] += 1
             continue
-        if close_time is not None and close_time < stamp:
+        if close_time is not None and close_time <= stamp:
             rejected["malformed"] += 1
             continue
 
@@ -217,7 +217,8 @@ def analyze_return_risk(closes: Any, *, confidence: float = 0.95, min_returns: i
     """Compute realized return and historical loss statistics from chronological closes."""
     if not isinstance(closes, (list, tuple)):
         return {"status": "invalid_input", "reason": "closes_must_be_a_sequence", "score": None}
-    if not 0.5 < confidence < 1.0 or min_returns < 2:
+    if (not 0.5 < confidence < 1.0 or isinstance(min_returns, bool)
+            or not isinstance(min_returns, int) or min_returns < 2):
         return {"status": "invalid_request", "reason": "invalid_confidence_or_minimum", "score": None}
     values = [_number(x) for x in closes]
     if any(x is None or x <= 0 for x in values):
@@ -258,7 +259,8 @@ def analyze_volume_quality(
     ask_depth_quote: float | None = None,
 ) -> dict:
     """Describe observed volume and supplied liquidity evidence; do not infer fake flow."""
-    if not isinstance(bars, (list, tuple)) or baseline_window < 2:
+    if (not isinstance(bars, (list, tuple)) or isinstance(baseline_window, bool)
+            or not isinstance(baseline_window, int) or baseline_window < 2):
         return {"status": "invalid_request", "lesson": 4, "score": None}
     parsed = []
     for row in bars:
@@ -267,6 +269,8 @@ def analyze_volume_quality(
         price = _number(row.get("close"))
         volume = _number(row.get("volume"))
         quote = _number(row.get("quote_volume")) if row.get("quote_volume") is not None else None
+        if quote is not None and quote < 0:
+            quote = None
         if price is None or price <= 0 or volume is None or volume < 0:
             continue
         parsed.append({"close": price, "volume": volume, "quote_volume": quote})
