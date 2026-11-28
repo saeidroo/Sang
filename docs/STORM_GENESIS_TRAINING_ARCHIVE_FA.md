@@ -2323,3 +2323,42 @@ AR_t = R_actual,t - R_expected,t. این مقدار اختلاف بازده وا
 - Benigno & Rosa (2023), The Bitcoin–Macro Disconnect, Federal Reserve Bank of New York Staff Report 1052: https://www.newyorkfed.org/research/staff_reports/sr1052.html
 - Ben Omrane et al. (2025), Exploring volatility reactions in cryptocurrency markets using intraday macroeconomic news analysis: https://doi.org/10.1016/j.iref.2025.104509
 - Financial event-study abnormal-return methodology, Harvard Business School paper: https://www.hbs.edu/ris/Publication%20Files/16-021_9f43f33c-94bd-4107-b0e0-cf06b5e3c72a.pdf
+
+## درس ۶۴ — بخش چهارم: Cross-Asset Transmission و Lead-Lag
+
+### اصل
+Lead-Lag به‌تنهایی علیت نیست. تقدم زمانی ممکن است ناشی از عامل مشترک، تفاوت نقدشوندگی، ساعت معاملات، کیفیت timestamp یا نویز باشد. Storm باید فرضیهٔ پیشرو بودن را با چند روش مستقل و کنترل عوامل مشترک آزمایش کند.
+
+### شواهد پژوهشی
+1. Guo, Sang, Tu & Wang (2024), Cross-cryptocurrency return predictability, Journal of Economic Dynamics and Control 163, 104863, DOI: 10.1016/j.jedc.2024.104863. شواهدی از قدرت پیش‌بینی بازده گذشته سایر رمزارزها گزارش می‌کند؛ این نتیجه به‌تنهایی علیت یا ثبات دائمی رابطه را ثابت نمی‌کند.
+2. Price discovery in bitcoin spot and futures markets (2025), Journal of International Money and Finance 159, 103415. چارچوب Hayashi-Yoshida را برای داده‌های پرتراکنش و ناهم‌زمان به کار می‌گیرد و بر دشواری اندازه‌گیری رهبری بازار تأکید دارد.
+3. Kroner, Mohammed & Vega (draft, 20 March 2026), How Do Cryptocurrencies Price Economic News? گزارش می‌کند واکنش‌های زمانی رمزارزها به اخبار کلان آمریکا از نظر اندازه و جهت بیشتر به سهام آمریکا شباهت دارد تا ارزهای فیات یا کالاها؛ پیش‌نویس پژوهشی است و نباید حکم قطعی تلقی شود.
+4. Chernoff (2026), Bitcoin, Ethereum, and the Ambiguity of Price Discovery: A Multi-Measure High-Frequency Analysis. نتایج وابسته به معیارند: Granger و معیارهای spillover الزاماً یک جهت رهبری واحد نشان نمی‌دهند.
+5. New York Fed Staff Report 1052 (2023), The Bitcoin–Macro Disconnect، نتیجه‌ای محتاطانه درباره واکنش محدود BTC به خبرهای کلان در نمونه آن مطالعه گزارش کرده است. تفاوت نمونه‌ها و دوره‌ها باید حفظ شود.
+
+### چهار روش اندازه‌گیری
+1. Cross-correlation در lagهای از پیش تعریف‌شده: رابطه زمانی را توصیف می‌کند، اما به‌تنهایی پیش‌بینی یا علیت را ثابت نمی‌کند.
+2. Granger predictive content: می‌سنجد آیا گذشته A اطلاعات پیش‌بینی افزوده برای B دارد، مشروط به گذشته B؛ علیت ساختاری نیست.
+3. Information share / Hasbrouck و Gonzalo-Granger: برای بررسی سهم بازارهای مختلف در کشف قیمت؛ در حضور ناهم‌زمانی و sparsity از روش مناسب مانند Hayashi-Yoshida استفاده شود.
+4. Impulse response: مسیر واکنش چنددارایی به شوک‌های شناسایی‌شده را بررسی می‌کند؛ شناسایی شوک و فرض‌های مدل باید آشکار باشند.
+
+### کنترل‌های ضروری
+- مدل خام با مدل کنترل‌شده برای broad crypto ex-target مقایسه شود؛ هنگام بررسی ETH، شاخص کریپتو نباید ETH را در خود داشته باشد.
+- عوامل مشترک مانند دلار، نرخ‌ها، سهام، طلا، نقدینگی، funding و خبرهای هم‌زمان کنترل یا علامت‌گذاری شوند.
+- timestampها UTC، کیفیت و منبع داده مشخص، و قیمت‌ها از venueهای هم‌تراز باشند.
+- رژیم‌ها و افق‌ها جدا ارزیابی شوند؛ روابط ۱ ثانیه‌ای، ۱ دقیقه‌ای، ۵ دقیقه‌ای، ۱۵ دقیقه‌ای، ۱ ساعته و ۴ ساعته فقط با داده دارای دقت واقعی آزموده شوند.
+- آزمون‌های متعدد، پنجره‌های هم‌پوشان، autocorrelation و ناهمسانی واریانس کنترل شوند؛ از FDR یا روش تصحیح مناسب استفاده شود.
+- پایداری در walk-forward و رژیم‌های مختلف، confidence interval و حداقل sample size لازم است.
+
+### خروجی پیشنهادی
+source_asset, target_asset, lag_interval, cross_corr, granger_pvalue, information_share, common_factor_adjusted, regime, stability_score, sample_size, confidence, data_quality, evidence_refs, model_version.
+
+### گیت تصمیم
+اگر رابطه پس از کنترل عوامل مشترک از بین رفت، آن را common-factor association بدان؛ اگر فقط یک معیار آن را تأیید کرد، confidence پایین/نامطمئن بماند؛ اگر داده ناهم‌زمان یا ناکافی است UNKNOWN/INSUFFICIENT_DATA برگردان. این زیرسیستم فقط evidence جانبی برای ارزیابی Storm است و اجازه تغییر candidate membership، ترتیب یا امتیاز Radar را ندارد.
+
+### منابع
+- Guo et al. (2024), Cross-cryptocurrency return predictability: https://doi.org/10.1016/j.jedc.2024.104863
+- Price discovery in bitcoin spot and futures markets (2025): https://doi.org/10.1016/j.jimonfin.2025.103415
+- Kroner, Mohammed & Vega (2026), How Do Cryptocurrencies Price Economic News?: https://users.nber.org/~confer/conf_papers/2387/f238700/f238700.pdf
+- Chernoff (2026), Bitcoin, Ethereum, and the Ambiguity of Price Discovery: https://www.mdpi.com/1911-8074/19/9/678
+- New York Fed Staff Report 1052: https://www.newyorkfed.org/research/staff_reports/sr1052.html
