@@ -1,0 +1,194 @@
+"""Lesson 1 executable contract: market identity and exchange microstructure.
+
+Pure, read-only feature extraction from caller-supplied public market observations.
+No network access, order placement, candidate ranking, or model score is produced.
+Spot and derivative instruments are deliberately kept in separate identities.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+VERSION = "storm-genesis-market-structure-v1"
+INSTRUMENT_TYPES = {"spot", "linear_perpetual", "inverse_perpetual", "dated_future"}
+
+
+def _finite(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _identity(instrument: dict) -> tuple[dict | None, str | None]:
+    if not isinstance(instrument, dict):
+        return None, "instrument_missing"
+    venue = str(instrument.get("venue") or "").strip().lower()
+    symbol = str(instrument.get("symbol") or "").strip().upper()
+    instrument_type = str(instrument.get("instrument_type") or "").strip().lower()
+    base = str(instrument.get("base_asset") or "").strip().upper()
+    quote = str(instrument.get("quote_asset") or "").strip().upper()
+    if not venue or not symbol or not base or not quote:
+        return None, "instrument_identity_incomplete"
+    if instrument_type not in INSTRUMENT_TYPES:
+        return None, "instrument_type_unknown"
+    settlement = str(instrument.get("settlement_asset") or "").strip().upper()
+    if instrument_type != "spot" and not settlement:
+        return None, "derivative_settlement_asset_missing"
+    contract_id = str(instrument.get("contract_id") or "").strip()
+    if instrument_type == "dated_future" and not contract_id:
+        return None, "dated_future_contract_id_missing"
+    identity = {
+        "venue": venue, "symbol": symbol, "instrument_type": instrument_type,
+        "base_asset": base, "quote_asset": quote,
+        "settlement_asset": settlement or None, "contract_id": contract_id or None,
+    }
+    identity["identity_key"] = "|".join((venue, symbol, instrument_type, base, quote, settlement, contract_id))
+    return identity, None
+
+
+def _parse_levels(rows: Any, reverse: bool) -> tuple[list[tuple[float, float]], int]:
+    parsed: dict[float, float] = {}
+    rejected = 0
+    if not isinstance(rows, (list, tuple)):
+        return [], 1
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 2:
+            rejected += 1
+            continue
+        price, size = _finite(row[0]), _finite(row[1])
+        if price is None or size is None or price <= 0 or size <= 0:
+            rejected += 1
+            continue
+        parsed[price] = parsed.get(price, 0.0) + size
+    return sorted(parsed.items(), key=lambda item: item[0], reverse=reverse), rejected
+
+
+def analyze_market_structure(
+    instrument: dict,
+    orderbook: dict,
+    trades: list | None = None,
+    *,
+    observed_at_ms: int,
+    max_book_age_ms: int = 5_000,
+    max_trade_age_ms: int = 180_000,
+    depth_levels: int = 20,
+) -> dict:
+    """Validate and summarize one instrument's order book and public trades.
+
+    Required normalized orderbook keys: bids, asks, timestamp_ms.
+    Trade rows require price, size, side (aggressor buy/sell), timestamp_ms.
+    Invalid/missing evidence stays explicitly unavailable; it is never imputed.
+    """
+    base = {
+        "version": VERSION, "read_only": True, "paper_only": True,
+        "entry_ready": False, "real_orders_enabled": False,
+        "score": None, "score_contribution": 0.0,
+        "affects_candidate_membership": False, "affects_candidate_order": False,
+    }
+    identity, identity_error = _identity(instrument)
+    if identity_error:
+        return {**base, "status": "invalid_instrument", "reason": identity_error,
+                "instrument": None, "orderbook": {"status": "not_evaluated"},
+                "trade_flow": {"status": "not_evaluated"}}
+    base["instrument"] = identity
+    try:
+        now = int(observed_at_ms)
+        max_book_age_ms = int(max_book_age_ms)
+        max_trade_age_ms = int(max_trade_age_ms)
+        depth_levels = int(depth_levels)
+        if now <= 0 or max_book_age_ms < 0 or max_trade_age_ms < 0 or not 1 <= depth_levels <= 200:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        return {**base, "status": "invalid_request", "reason": "invalid_time_or_limits",
+                "orderbook": {"status": "not_evaluated"}, "trade_flow": {"status": "not_evaluated"}}
+
+    book = orderbook if isinstance(orderbook, dict) else {}
+    ts = _finite(book.get("timestamp_ms"))
+    bids, bad_bids = _parse_levels(book.get("bids"), True)
+    asks, bad_asks = _parse_levels(book.get("asks"), False)
+    book_status = "available"
+    age_ms = None
+    if ts is None or ts <= 0:
+        book_status = "timestamp_missing"
+    else:
+        age_ms = now - int(ts)
+        if age_ms < -5_000:
+            book_status = "future_timestamp"
+        elif age_ms > max_book_age_ms:
+            book_status = "stale"
+    if book_status == "available" and (not bids or not asks):
+        book_status = "empty_or_invalid_book"
+    if book_status == "available" and bids[0][0] >= asks[0][0]:
+        book_status = "locked_or_crossed_book"
+
+    book_out = {"status": book_status, "observed": book_status == "available",
+                "timestamp_ms": int(ts) if ts is not None else None,
+                "age_ms": age_ms, "max_age_ms": max_book_age_ms,
+                "rejected_bid_levels": bad_bids, "rejected_ask_levels": bad_asks}
+    if book_status == "available":
+        best_bid, bid_size = bids[0]
+        best_ask, ask_size = asks[0]
+        mid = (best_bid + best_ask) / 2.0
+        spread = (best_ask - best_bid) / mid * 10_000.0
+        top_bids, top_asks = bids[:depth_levels], asks[:depth_levels]
+        bid_quote = sum(price * size for price, size in top_bids)
+        ask_quote = sum(price * size for price, size in top_asks)
+        total_depth = bid_quote + ask_quote
+        microprice = ((best_ask * bid_size) + (best_bid * ask_size)) / (bid_size + ask_size)
+        book_out.update({
+            "best_bid": best_bid, "best_ask": best_ask, "mid_price": mid,
+            "spread_bps": round(spread, 6), "microprice": round(microprice, 12),
+            "microprice_edge_bps": round((microprice / mid - 1.0) * 10_000.0, 6),
+            "bid_depth_quote": round(bid_quote, 8), "ask_depth_quote": round(ask_quote, 8),
+            "depth_imbalance": round((bid_quote - ask_quote) / total_depth, 8) if total_depth else None,
+            "depth_levels_used": min(len(top_bids), len(top_asks)),
+            "bid_levels_available": len(bids), "ask_levels_available": len(asks),
+            "single_side_depth": bool(bid_quote <= 0 or ask_quote <= 0),
+        })
+
+    parsed_trades, ignored = [], {"invalid": 0, "stale": 0, "future": 0}
+    for row in trades if isinstance(trades, list) else []:
+        if not isinstance(row, dict):
+            ignored["invalid"] += 1
+            continue
+        price, size = _finite(row.get("price")), _finite(row.get("size"))
+        stamp = _finite(row.get("timestamp_ms"))
+        side = str(row.get("side") or "").strip().lower()
+        if price is None or size is None or stamp is None or price <= 0 or size <= 0 or side not in ("buy", "sell"):
+            ignored["invalid"] += 1
+            continue
+        age = now - int(stamp)
+        if age < -5_000:
+            ignored["future"] += 1
+            continue
+        if age > max_trade_age_ms:
+            ignored["stale"] += 1
+            continue
+        parsed_trades.append((side, price * size, int(stamp)))
+
+    buy_quote = sum(value for side, value, _ in parsed_trades if side == "buy")
+    sell_quote = sum(value for side, value, _ in parsed_trades if side == "sell")
+    total_traded = buy_quote + sell_quote
+    trade_flow = {
+        "status": "available" if parsed_trades else "insufficient_data",
+        "valid_trade_count": len(parsed_trades),
+        "buy_quote_notional": round(buy_quote, 8), "sell_quote_notional": round(sell_quote, 8),
+        "total_quote_notional": round(total_traded, 8),
+        "taker_imbalance": round((buy_quote - sell_quote) / total_traded, 8) if total_traded else None,
+        "buy_share": round(buy_quote / total_traded, 8) if total_traded else None,
+        "first_trade_timestamp_ms": min((x[2] for x in parsed_trades), default=None),
+        "last_trade_timestamp_ms": max((x[2] for x in parsed_trades), default=None),
+        "ignored": ignored, "max_age_ms": max_trade_age_ms,
+        "side_semantics": "exchange_reported_aggressor_side",
+    }
+    status = "ok" if book_status == "available" else ("partial" if parsed_trades else book_status)
+    return {**base, "status": status, "orderbook": book_out, "trade_flow": trade_flow,
+            "limitations": [
+                "Order-book depth is displayed liquidity, not guaranteed executable liquidity.",
+                "A level reduction or disappearance cannot distinguish execution from cancellation.",
+                "Aggressor-side trade labels are venue-reported and are not proof of investor intent.",
+                "Spot, linear perpetual, inverse perpetual, and dated futures remain separate instruments.",
+                "This observation is descriptive evidence, not a directional forecast or causal claim.",
+            ]}
