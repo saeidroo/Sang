@@ -173,3 +173,8 @@ python -m pytest -q tests/test_storm_genesis_market_structure.py
 در ممیزی ورودی‌های ریزساختار مشخص شد تبدیل مستقیم int() می‌توانست timestamp اعشاری یا محدودیت اعشاری را بی‌صدا truncate کند؛ timestamp بولی نیز به‌علت رفتار عددی Python قابل تبدیل بود. اکنون تابع عمومی با اعتبارسنجی صحیح‌بودن عدد، timestampهای دفتر سفارش و معاملات و پارامترهای observed_at_ms، max_book_age_ms، max_trade_age_ms و depth_levels را بررسی می‌کند. مقادیر غیرصحیح/بولی به‌جای تبدیل خاموش رد می‌شوند. خط لولهٔ run_foundation نیز دیگر این محدودیت‌ها را پیش از اعتبارسنجی به int تبدیل نمی‌کند.
 
 تست‌های رگرسیون مستقل و خط لوله‌ای این رفتار را پوشش می‌دهند. اجرای نهایی مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **79 passed in 0.21s**، run **46198687305** روی commit تست **38c0eab52b619922f6236b26d639ed073a7c99dd**. این نتیجه اتصال واقعی Radar/UI یا اصالت provider را اثبات نمی‌کند.
+
+
+## آخرین اجرای ممیزی
+
+اجرای مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **84 passed in 0.20s**، run **46198777136**، روی commit نهایی تست **3fed1830dee548dcf7d8654366de8fd411e7fe2c** و HEAD فعلی main **0b5e7af6284b3962f592ead8c5175fd718b73734**. لینک: https://github.com/saeidroo/Sang/actions/runs/46198777136
