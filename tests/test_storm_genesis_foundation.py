@@ -635,3 +635,20 @@ def test_return_risk_cvar_uses_fractional_tail_mass_at_quantile_boundary():
     assert out["status"] == "available"
     assert out["historical_var_loss"] == pytest.approx(0.2)
     assert out["historical_cvar_loss"] == pytest.approx((0.4 + 0.5 * 0.2) / 1.5)
+
+
+
+def test_return_risk_does_not_round_tiny_positive_price_ratio_to_total_loss():
+    out = analyze_return_risk(
+        [100.0, 1e-300], timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_ratio_precision_underflow"
+
+
+def test_return_risk_rejects_price_ratio_that_underflows_to_zero():
+    out = analyze_return_risk(
+        [1e308, 1e-308], timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_ratio_underflow"
