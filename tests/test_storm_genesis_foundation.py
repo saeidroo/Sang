@@ -108,7 +108,7 @@ def test_resample_rejects_non_multiple_interval():
 
 
 def test_return_risk_metrics_and_drawdown():
-    out = analyze_return_risk([100, 110, 99, 108.9], min_returns=2)
+    out = analyze_return_risk([100, 110, 99, 108.9], timestamps_ms=[NOW-3*MINUTE, NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
     assert out["status"] == "available"
     assert out["max_drawdown"] == pytest.approx(0.1)
     assert out["cumulative_return"] == pytest.approx(0.089)
@@ -117,12 +117,12 @@ def test_return_risk_metrics_and_drawdown():
 
 
 def test_return_risk_requires_positive_finite_closes():
-    assert analyze_return_risk([100, 0, 105])["status"] == "invalid_data"
-    assert analyze_return_risk([100, float("nan")])["status"] == "invalid_data"
+    assert analyze_return_risk([100, 0, 105], timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW])["status"] == "invalid_data"
+    assert analyze_return_risk([100, float("nan")], timestamps_ms=[NOW-MINUTE, NOW])["status"] == "invalid_data"
 
 
 def test_return_risk_marks_small_sample_insufficient_not_failed():
-    out = analyze_return_risk([100, 101, 102], min_returns=20)
+    out = analyze_return_risk([100, 101, 102], timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=20)
     assert out["status"] == "insufficient_data"
     assert out["score"] is None
 
@@ -269,7 +269,7 @@ def test_normalizer_rejects_zero_duration_candles():
 
 
 def test_return_risk_rejects_non_integer_minimum_sample_size():
-    out = analyze_return_risk([100, 101, 102], min_returns=2.5)
+    out = analyze_return_risk([100, 101, 102], timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2.5)
     assert out["status"] == "invalid_request"
     assert out["score"] is None
 
@@ -305,3 +305,83 @@ def test_foundation_pipeline_rejects_non_integer_learning_windows(field, value):
     out = run_foundation(payload)
     assert out["status"] == "invalid_request"
     assert out["real_orders_enabled"] is False
+
+
+def test_swing_detection_requires_expected_interval():
+    rows = make_bars(6)
+    missing_interval = detect_swings(rows, left_bars=1, right_bars=1)
+    assert missing_interval["status"] == "invalid_request"
+    assert missing_interval["lookahead_safe"] is False
+    checked = detect_swings(rows, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
+    assert checked["status"] in ("available", "insufficient_data")
+    assert checked["interval_integrity"] is True
+
+
+def test_swing_detection_rejects_internal_interval_gap():
+    rows = make_bars(6)
+    rows[4]["open_time_ms"] += MINUTE
+    rows[4]["close_time_ms"] += MINUTE
+    out = detect_swings(rows, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "unexpected_bar_interval"
+    assert out["lookahead_safe"] is False
+
+
+def test_normalizer_rejects_close_time_not_matching_expected_interval():
+    row = make_bars(1)[0]
+    row["close_time_ms"] -= 1
+    out = normalized([row])
+    assert out["bars"] == []
+    assert out["quality"]["rejected"]["malformed"] == 1
+
+
+def test_return_risk_requires_explicit_chronological_timestamps():
+    assert analyze_return_risk([100, 101, 102])["status"] == "invalid_request"
+    assert analyze_return_risk([100, 101, 102], timestamps_ms=[NOW, NOW-MINUTE, NOW+MINUTE])["status"] == "invalid_data"
+    assert analyze_return_risk([100, 101, 102], timestamps_ms=[NOW-MINUTE, NOW-MINUTE, NOW])["status"] == "invalid_data"
+
+
+def test_return_risk_accepts_strictly_increasing_close_timestamps():
+    out = analyze_return_risk([100, 101, 102],
+                              timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
+    assert out["status"] == "available"
+    assert out["timestamp_order_verified"] is True
+
+
+def test_liquidity_values_require_fresh_instrument_matched_provenance():
+    rows = [{"close": 100, "volume": 10}, {"close": 101, "volume": 12}]
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    evidence = {"source": "binance_ws", "instrument_identity_key": identity,
+                "timestamp_ms": NOW-1000, "received_at_ms": NOW-500}
+    out = analyze_volume_quality(rows, spread_bps=2, bid_depth_quote=1000,
+                                 ask_depth_quote=800, observed_at_ms=NOW,
+                                 instrument_identity_key=identity, liquidity_evidence=evidence)
+    assert out["liquidity_provenance_status"] == "verified"
+    assert out["spread_bps"] == 2
+    assert out["bid_depth_quote"] == 1000
+
+
+def test_liquidity_values_are_unavailable_without_provenance():
+    rows = [{"close": 100, "volume": 10}, {"close": 101, "volume": 12}]
+    out = analyze_volume_quality(rows, spread_bps=2, bid_depth_quote=1000,
+                                 ask_depth_quote=800, observed_at_ms=NOW,
+                                 instrument_identity_key="binance|BTCUSDT|spot|BTC|USDT||")
+    assert out["liquidity_provenance_status"] == "missing"
+    assert out["spread_bps"] is None and out["bid_depth_quote"] is None
+
+
+def test_liquidity_values_reject_stale_future_or_mismatched_provenance():
+    rows = [{"close": 100, "volume": 10}, {"close": 101, "volume": 12}]
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    base = {"source": "binance_ws", "instrument_identity_key": identity,
+            "timestamp_ms": NOW-1000, "received_at_ms": NOW-500}
+    stale = analyze_volume_quality(rows, spread_bps=2, observed_at_ms=NOW,
+        instrument_identity_key=identity, liquidity_evidence={**base, "timestamp_ms": NOW-10000},
+        max_liquidity_age_ms=5000)
+    future = analyze_volume_quality(rows, spread_bps=2, observed_at_ms=NOW,
+        instrument_identity_key=identity, liquidity_evidence={**base, "timestamp_ms": NOW+1})
+    mismatch = analyze_volume_quality(rows, spread_bps=2, observed_at_ms=NOW,
+        instrument_identity_key=identity, liquidity_evidence={**base, "instrument_identity_key": "other|ETHUSDT|spot|ETH|USDT||"})
+    assert stale["spread_bps"] is None and stale["liquidity_provenance_status"] == "stale"
+    assert future["spread_bps"] is None and future["liquidity_provenance_status"] == "future"
+    assert mismatch["spread_bps"] is None and mismatch["liquidity_provenance_status"] == "instrument_mismatch"
