@@ -43,3 +43,10 @@ python -m backend.learning.storm_genesis_foundation < request.json > result.json
 python -m pytest -q tests/test_storm_genesis_foundation.py
 
 توجه: README همچنان درست می‌گوید سورس کامل برنامه در این مخزن موجود نیست. foundation فعلی مستقل و read-only است؛ اجرای کل برنامه V23.0.334، اتصال به Radar و آموزش ML از این ثبت نتیجه نمی‌شود. SHADOW_ONLY و عدم سفارش واقعی حفظ شده‌اند.
+
+
+## Storm Genesis — درس‌های ۶ تا ۱۰ (کد اولیه)
+- `backend/learning/storm_genesis_context.py`
+- `tests/test_storm_genesis_context.py` — ۲۲ تابع تست نوشته شده؛ اجرای آن‌ها هنوز تأیید نشده است.
+- اجرا: `python -m pytest -q tests/test_storm_genesis_context.py`
+- این بخش فقط ویژگی‌های توصیفی SHADOW_ONLY تولید می‌کند؛ score/verdict معاملاتی و اتصال به Radar ندارد.
