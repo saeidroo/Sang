@@ -151,7 +151,7 @@ def test_volume_quality_detects_descriptive_price_volume_divergence():
 
 def test_swing_detection_only_emits_confirmed_pivots():
     bars = [
-        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE,
+        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE + 1,
          "high": h, "low": l}
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1), (4, 2)])
     ]
@@ -163,8 +163,9 @@ def test_swing_detection_only_emits_confirmed_pivots():
 
 
 def test_swing_detection_returns_insufficient_for_too_few_bars():
-    out = detect_swings([{"open_time_ms": i * MINUTE + 1, "high": 3, "low": 1} for i in range(3)],
-                        left_bars=2, right_bars=2)
+    out = detect_swings([{"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE + 1,
+                          "high": 3, "low": 1} for i in range(3)],
+                        left_bars=2, right_bars=2, expected_interval_ms=MINUTE)
     assert out["status"] == "insufficient_data"
     assert out["structure"] == "insufficient_structure"
 
@@ -227,7 +228,10 @@ def test_volume_quality_rejects_negative_liquidity_observations():
         {"close": 101, "volume": 12, "quote_volume": 1212},
     ]
     out = analyze_volume_quality(
-        rows, spread_bps=-2, bid_depth_quote=-100, ask_depth_quote=50
+        rows, spread_bps=-2, bid_depth_quote=-100, ask_depth_quote=50,
+        observed_at_ms=NOW, instrument_identity_key="binance|BTCUSDT|spot|BTC|USDT||",
+        liquidity_evidence={"source":"binance_ws", "instrument_identity_key":"binance|BTCUSDT|spot|BTC|USDT||",
+                            "timestamp_ms":NOW-1000, "received_at_ms":NOW-500}
     )
     assert out["spread_bps"] is None
     assert out["bid_depth_quote"] is None
@@ -238,7 +242,7 @@ def test_volume_quality_rejects_negative_liquidity_observations():
 
 def test_swing_detection_rejects_non_monotonic_or_duplicate_open_times():
     bars = [
-        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE,
+        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE + 1,
          "high": h, "low": l}
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
     ]
@@ -250,7 +254,7 @@ def test_swing_detection_rejects_non_monotonic_or_duplicate_open_times():
 
 def test_swing_detection_rejects_close_time_not_after_open_time():
     bars = [
-        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE,
+        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE + 1,
          "high": h, "low": l}
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
     ]
