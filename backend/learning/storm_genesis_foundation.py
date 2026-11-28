@@ -496,7 +496,8 @@ def analyze_volume_quality(
     volume_ratio = safe_ratio(last["volume"], parsed[-2]["volume"], "volume_change") if parsed[-2]["volume"] > 0 else None
     volume_change = volume_ratio - 1.0 if volume_ratio is not None else None
     divergence = None
-    if volume_change is not None and price_return != 0 and volume_change != 0:
+    if (price_return is not None and volume_change is not None
+            and price_return != 0 and volume_change != 0):
         divergence = "price_up_volume_down" if price_return > 0 and volume_change < 0 else (
             "price_down_volume_up" if price_return < 0 and volume_change > 0 else None)
     invalid_liquidity_fields = []
