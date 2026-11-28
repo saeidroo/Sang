@@ -175,3 +175,10 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 
 
 در مسیر run_foundation نیز left/right bars پیش از هر تبدیل عددی اعتبارسنجی می‌شوند؛ مقادیر اعشاری و boolean در سطح درخواست رد می‌شوند و به تعداد کندل صحیح تبدیل نمی‌شوند.
+
+
+## ممیزی تکمیلی: جلوگیری از عبور سوئینگ از شکاف زمانی
+
+detect_swings اکنون expected_interval_ms مثبت و صحیح را اجباری می‌کند. برای تمام کندل‌ها، زمان بسته‌شدن باید دقیقاً یک interval پس از زمان بازشدن باشد و فاصلهٔ open دو کندل متوالی باید دقیقاً همان interval باشد. هر gap، overlap یا interval نامنظم، خروجی invalid_data با lookahead_safe=false می‌دهد؛ زمان بسته‌شدن ناموجود insufficient_data می‌دهد.
+
+run_foundation interval درخواستی را به detector منتقل می‌کند. بنابراین detector دیگر pivot را با عبور از شکاف زمانی تأیید نمی‌کند.
