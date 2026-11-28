@@ -142,3 +142,29 @@
 GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533**، لینک: https://github.com/saeidroo/Sang/actions/runs/46199559533
 
 این اجرا سه فایل تست مشخص workflow را اجرا کرده است؛ به معنی تست کامل برنامه، اتصال Radar/UI، یا اصالت provider نیست.
+
+
+## ثبت ممیزی نهایی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
+
+### اصلاحات و کنترل‌های تأییدشده
+
+- درس ۱: هویت دفتر سفارش و batch معاملات باید با instrument canonical منطبق باشد؛ missing/mismatch موجب رد evidence می‌شود. محاسبات عمق/notional در برابر overflow محافظت شده‌اند.
+- درس ۲: ورودی normalized و barها دفاعی اعتبارسنجی می‌شوند؛ نسبت درصدی خارج از محدودهٔ float به null تبدیل و در `invalid_numeric_fields` ثبت می‌شود.
+- درس ۳: overflow/underflow و precision loss در نسبت بازده رد می‌شود؛ drawdown با log-return محاسبه می‌شود؛ cumulative return غیرقابل نمایش null و هشدار می‌گیرد؛ CVaR از tail mass با وزن‌دهی کسری استفاده می‌کند.
+- درس ۴: timestampها و semantics زمانی یکدست و صعودی می‌مانند؛ normalized quality به volume lesson منتقل می‌شود؛ gap موجب `invalid_data/upstream_candle_gap` و partial بدون gap موجب حفظ وضعیت partial می‌شود.
+- درس ۵: اعتبار interval و زمان تأیید pivot حفظ شده؛ طبقه‌بندی trend محدودیت‌های سادهٔ قبلی را دارد و BOS/CHoCH/MTF نیست.
+- اتصال هویت به معنی تطبیق metadata caller است، نه امضای رمزنگاری‌شده یا اثبات اصالت provider.
+- این اصلاحات هیچ تغییری در عضویت/ترتیب/رتبهٔ Radar، مدل ۱۳ ویژگی، سفارش واقعی یا امتیازدهی نهایی ایجاد نمی‌کنند.
+
+### اجرای تأییدشده
+
+GitHub Actions با Python 3.11.18: **113 passed in 0.29s**، run **46199772562**، commit تست `8f3dee254154393a15938f2822072c018fa254f0`. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
+
+این workflow سه فایل تست Genesis مشخص‌شده را اجرا می‌کند؛ این نتیجه، تست کامل تمام برنامه، دادهٔ زنده، اتصال Radar/UI یا اصالت provider را اثبات نمی‌کند.
+
+### SHAهای سورس و تست تأییدشده در main
+
+- `backend/learning/storm_genesis_market_structure.py`: `21aa801592adb137f5df4d9d7fbe08348de1a3c9`
+- `backend/learning/storm_genesis_foundation.py`: `e6f53becfb5760bc3d478b84deb5aeb951aaa3c8`
+- `tests/test_storm_genesis_market_structure.py`: `0d1c9fd203ff80a67a7e5f457c2d53dae7b0ecdb`
+- `tests/test_storm_genesis_foundation.py`: `768dde2f19a7eba1dc69795eab5b69ae8a58035c`
