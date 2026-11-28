@@ -119,3 +119,8 @@
 - آخرین اجرای واقعی GitHub Actions: **79 passed in 0.21s**، Python 3.11.18، run **46198687305**؛ لینک: https://github.com/saeidroo/Sang/actions/runs/46198687305
 - commit تست اجراشده: 38c0eab52b619922f6236b26d639ed073a7c99dd؛ commit source pipeline: de0070400dd5da5f0765dee139a76c14ef8d518c.
 - تست‌ها فقط سه فایل مشخص‌شده در workflow را اجرا می‌کنند؛ این عدد پوشش کامل برنامه، اتصال Radar/UI یا اعتبار دادهٔ زنده را اثبات نمی‌کند.
+
+
+## آخرین اجرای ممیزی
+
+اجرای مجموعهٔ سه‌فایلی GitHub Actions با Python 3.11.18: **84 passed in 0.20s**، run **46198777136**، روی commit نهایی تست **3fed1830dee548dcf7d8654366de8fd411e7fe2c** و HEAD فعلی main **0b5e7af6284b3962f592ead8c5175fd718b73734**. لینک: https://github.com/saeidroo/Sang/actions/runs/46198777136
