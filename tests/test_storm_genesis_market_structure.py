@@ -202,7 +202,7 @@ def test_market_structure_rejects_missing_or_mismatched_orderbook_identity():
     mismatched["instrument_identity_key"] = "coinbase|BTCUSDT|spot|BTC|USDT||"
     out = analyze_market_structure(INSTRUMENT, mismatched, [], observed_at_ms=NOW)
     assert out["orderbook"]["status"] == "instrument_identity_mismatch"
-    assert out["orderbook"]["spread_bps"] if "spread_bps" in out["orderbook"] else True
+    assert "spread_bps" not in out["orderbook"]
     assert out["orderbook"]["observed"] is False
 
 
