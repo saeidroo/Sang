@@ -183,6 +183,8 @@ def test_pipeline_is_shadow_only_and_never_scores():
     assert out["lesson_2_candles"]["candle_count"] == 30
     assert out["lesson_3_returns_risk"]["status"] == "available"
     assert out["resampled"]["status"] == "available"
+    assert out["lesson_3_returns_risk"]["timestamp_order_verified"] is True
+    assert out["lesson_5_trend_structure"]["interval_integrity"] is True
 
 
 def test_cli_accepts_json_and_outputs_json():
@@ -360,7 +362,7 @@ def test_liquidity_values_require_fresh_instrument_matched_provenance():
     out = analyze_volume_quality(rows, spread_bps=2, bid_depth_quote=1000,
                                  ask_depth_quote=800, observed_at_ms=NOW,
                                  instrument_identity_key=identity, liquidity_evidence=evidence)
-    assert out["liquidity_provenance_status"] == "verified"
+    assert out["liquidity_provenance_status"] == "validated"
     assert out["spread_bps"] == 2
     assert out["bid_depth_quote"] == 1000
 
@@ -389,3 +391,38 @@ def test_liquidity_values_reject_stale_future_or_mismatched_provenance():
     assert stale["spread_bps"] is None and stale["liquidity_provenance_status"] == "stale"
     assert future["spread_bps"] is None and future["liquidity_provenance_status"] == "future"
     assert mismatch["spread_bps"] is None and mismatch["liquidity_provenance_status"] == "instrument_mismatch"
+
+
+def test_foundation_pipeline_preserves_timestamp_and_interval_integrity_contracts():
+    rows = make_bars(12)
+    out = run_foundation({"bars": rows, "observed_at_ms": NOW, "interval_ms": MINUTE,
+                          "minimum_returns": 2, "swing_left_bars": 1, "swing_right_bars": 1})
+    assert out["lesson_3_returns_risk"]["timestamp_order_verified"] is True
+    assert out["lesson_5_trend_structure"]["interval_integrity"] is True
+    assert out["lesson_5_trend_structure"]["expected_interval_ms"] == MINUTE
+
+
+def test_foundation_pipeline_does_not_bridge_candle_gaps_for_swings():
+    rows = make_bars(12)
+    rows[6]["open_time_ms"] += MINUTE
+    rows[6]["close_time_ms"] += MINUTE
+    out = run_foundation({"bars": rows, "observed_at_ms": NOW, "interval_ms": MINUTE,
+                          "minimum_returns": 2, "swing_left_bars": 1, "swing_right_bars": 1})
+    assert out["normalization"]["quality"]["gap_count"] == 1
+    assert out["lesson_5_trend_structure"]["status"] == "invalid_data"
+    assert out["lesson_5_trend_structure"]["lookahead_safe"] is False
+
+
+def test_foundation_pipeline_validates_liquidity_provenance_against_instrument():
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    out = run_foundation({
+        "bars": make_bars(4), "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "minimum_returns": 2,
+        "instrument": {"venue":"binance","symbol":"BTCUSDT","instrument_type":"spot",
+                       "base_asset":"BTC","quote_asset":"USDT"},
+        "spread_bps": 1.5, "bid_depth_quote": 1000, "ask_depth_quote": 900,
+        "liquidity_evidence": {"source":"binance_ws","instrument_identity_key":identity,
+                               "timestamp_ms":NOW-1000,"received_at_ms":NOW-500},
+    })
+    assert out["lesson_4_volume_quality"]["liquidity_provenance_status"] == "validated"
+    assert out["lesson_4_volume_quality"]["spread_bps"] == 1.5
