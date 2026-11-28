@@ -16,6 +16,8 @@ VERSION = "storm-genesis-foundation-v1"
 
 
 def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
     try:
         value = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -484,8 +486,16 @@ def run_foundation(payload: dict) -> dict:
     candles = analyze_candles(normalized)
     closes = [x["close"] for x in normalized.get("bars", [])]
     close_timestamps = [x["close_time_ms"] for x in normalized.get("bars", [])]
+    risk_confidence = payload.get("risk_confidence", 0.95)
+    if (isinstance(risk_confidence, bool) or not isinstance(risk_confidence, (int, float))
+            or not math.isfinite(float(risk_confidence)) or not 0.5 < float(risk_confidence) < 1.0):
+        return { "version": VERSION, "status": "invalid_request",
+                 "error": "risk_confidence_must_be_between_0_5_and_1",
+                 "read_only": True, "shadow_only": True, "real_orders_enabled": False,
+                 "candidate_membership_changed": False, "candidate_order_changed": False,
+                 "candidate_score_changed": False, "score_1_to_10": None }
     risk = analyze_return_risk(closes, timestamps_ms=close_timestamps,
-                               confidence=float(payload.get("risk_confidence", 0.95)),
+                               confidence=float(risk_confidence),
                                min_returns=int(payload.get("minimum_returns", 100)))
     instrument = payload.get("instrument") if isinstance(payload.get("instrument"), dict) else {}
     identity_parts = [
