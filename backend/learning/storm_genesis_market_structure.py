@@ -89,12 +89,14 @@ def analyze_market_structure(
     max_book_age_ms: int = 5_000,
     max_trade_age_ms: int = 180_000,
     depth_levels: int = 20,
+    trade_instrument_identity_key: str | None = None,
 ) -> dict:
     """Validate and summarize one instrument's order book and public trades.
 
-    Required normalized orderbook keys: bids, asks, timestamp_ms.
-    Trade rows require price, size, side (aggressor buy/sell), timestamp_ms.
-    Invalid/missing evidence stays explicitly unavailable; it is never imputed.
+    Required normalized orderbook keys: bids, asks, timestamp_ms, instrument_identity_key.
+    The order-book identity key must match the canonical instrument identity.
+    A trade batch requires trade_instrument_identity_key matching that same identity.
+    Invalid/missing/mismatched evidence stays explicitly unavailable; it is never imputed.
     """
     base = {
         "version": VERSION, "read_only": True, "paper_only": True,
@@ -123,12 +125,17 @@ def analyze_market_structure(
                 "orderbook": {"status": "not_evaluated"}, "trade_flow": {"status": "not_evaluated"}}
 
     book = orderbook if isinstance(orderbook, dict) else {}
+    book_identity_key = str(book.get("instrument_identity_key") or "").strip()
     ts = _strict_int(book.get("timestamp_ms"))
     bids, bad_bids = _parse_levels(book.get("bids"), True)
     asks, bad_asks = _parse_levels(book.get("asks"), False)
     book_status = "available"
     age_ms = None
-    if ts is None or ts <= 0:
+    if not book_identity_key:
+        book_status = "instrument_identity_missing"
+    elif book_identity_key != identity["identity_key"]:
+        book_status = "instrument_identity_mismatch"
+    elif ts is None or ts <= 0:
         book_status = "timestamp_missing_or_invalid"
     else:
         age_ms = now - ts
@@ -142,6 +149,7 @@ def analyze_market_structure(
         book_status = "locked_or_crossed_book"
 
     book_out = {"status": book_status, "observed": book_status == "available",
+                "instrument_identity_key": book_identity_key or None,
                 "timestamp_ms": int(ts) if ts is not None else None,
                 "age_ms": age_ms, "max_age_ms": max_book_age_ms,
                 "rejected_bid_levels": bad_bids, "rejected_ask_levels": bad_asks}
@@ -181,8 +189,18 @@ def analyze_market_structure(
             "single_side_depth": bool(bid_quote is None or ask_quote is None or bid_quote <= 0 or ask_quote <= 0),
         })
 
-    parsed_trades, ignored = [], {"invalid": 0, "stale": 0, "future": 0, "numeric_overflow": 0}
-    for row in trades if isinstance(trades, list) else []:
+    parsed_trades, ignored = [], {"invalid": 0, "stale": 0, "future": 0,
+                                  "numeric_overflow": 0, "identity_missing": 0,
+                                  "instrument_mismatch": 0}
+    trade_rows = trades if isinstance(trades, list) else []
+    batch_identity = str(trade_instrument_identity_key or "").strip()
+    if trade_rows and not batch_identity:
+        ignored["identity_missing"] += len(trade_rows)
+        trade_rows = []
+    elif trade_rows and batch_identity != identity["identity_key"]:
+        ignored["instrument_mismatch"] += len(trade_rows)
+        trade_rows = []
+    for row in trade_rows:
         if not isinstance(row, dict):
             ignored["invalid"] += 1
             continue
