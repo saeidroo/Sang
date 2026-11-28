@@ -1621,3 +1621,120 @@ R8: SHADOW_ONLY و no-order enforcement در کل مسیر.
 ## ترتیب اجرای به‌روزشده
 اول ممیزی واقعی سورس V23.0.334 و Radar/Storm interfaces؛ بعد طراحی contract و failure isolation؛ سپس ساخت evaluation pipeline و data readiness؛ سپس کالیبراسیون score روی داده تاریخی point-in-time؛ بعد integration فقط برای نمایش جانبی؛ در پایان shadow replay و acceptance tests.
 این تصمیم، معماری پس از درس ۶۳ را به‌روزرسانی می‌کند و هر اشاره قبلی به وزن‌دهی Storm Genesis در Radar را از این تاریخ منسوخ می‌سازد.
+
+
+---
+
+# ممیزی عملی اولیه V23.0.334 و طراحی STORM GENESIS INDEPENDENT REVIEWER SIDECAR
+تاریخ ممیزی: ۲۰۲۶-۱۱-۲۸
+نوع کار: خواندن سورس بسته‌های موجود، تحلیل مسیر Radar/UI، اجرای تست‌های محدود و ثبت شکاف‌ها
+وضعیت: ممیزی پایه تکمیل شد؛ هیچ سورس اصلی یا رفتار Radar در این مرحله تغییر نکرده است.
+
+## ۱. هویت و صحت بسته‌های ممیزی‌شده
+- بسته سورس V23.0.334: `TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY (1)(2).zip`
+  - SHA-256: `889261c9f62f8e5e968ef56eede6d016dc2130c7e5e1a8c6187aa117fe67f1e3`
+  - ۱٬۴۹۹ ورودی ZIP؛ آزمون CRC با zipfile.testzip بدون خطا؛ مقدار VERSION داخل سورس: `23.0.334`.
+- الحاقیه Event Engine و Candle Bridge:
+  - ZIP: `StormGenesis_Full_Engine_V23.0.334_PATCH_v2(1).zip`
+  - SHA-256: `e5c07effec4e662ac737858ff21e06caea11351114c82a78a1af724a969a55d0`
+  - این ZIP یک overlay جداست و داخل ZIP سورس اصلی وجود ندارد؛ نصب‌شده فرض نمی‌شود.
+- بسته داده/آرتیفکت‌های آموزش کندل:
+  - ZIP: `StormGenesis_Candles_Training_2026-11-27.zip`
+  - SHA-256: `a5a7000697a8fba97745fb897e73a91aefa85b61d01b0d57ec19468aa221b4ed`
+  - شامل گزارش‌ها، manifest، اسکریپت آموزش و joblibهاست؛ دیتابیس خام SQLite داخل آن نیست.
+- بسته آرتیفکت سازگار با API تاریخی V23.0.334:
+  - ZIP: `StormGenesis_V23.0.334_COMPATIBLE_SHADOW_PACKAGE.zip`
+  - SHA-256: `0b3a72b5e0ca5ca7edb28dcce92e1f40b977159c03db5114b27f222b924fbb15`
+  - فقط دو آرتیفکت ۵m/۱h و ۱d/۳۰d و metadata آن‌ها را دارد.
+
+## ۲. یافته‌های واقعی درباره Radar
+- API فعلی `GET /api/scout` در `backend/api.py` مستقیماً `scout.get_state()` را برمی‌گرداند.
+- `backend/scout.py::scan_once` کاندیدها را جمع‌آوری، اعتبارسنجی و امتیازدهی می‌کند و دسته‌های رادار را می‌سازد.
+- آیتم کاندید شامل symbol/base، جهت، قیمت، score رادار، منابع، ویژگی‌های Scout و پرچم‌های داده/ریسک است؛ اما قرارداد کامل هویت دارایی و سری خام OHLCV نقطه‌زمانی در خود آیتم کاندید وجود ندارد.
+- ویژگی‌های `item.features` ویژگی‌های عمومی Scout هستند و معادل قرارداد ۱۳ ویژگی مدل تاریخی یا ۲۵ ویژگی Event Engine نیستند.
+- `frontend/app.js::renderStorm` رویداد `tekar:scout-state` را dispatch می‌کند.
+- `frontend/opportunity-radar.js` ردیف‌ها را از دسته‌های Radar می‌سازد، تکراری‌ها را حذف و با `profit_focus_rank` یا منطق tier/score خود Radar مرتب می‌کند.
+- محل مناسب برای نمایش جانبی Genesis کنار نام ارز در سلول ارز است؛ اما خروجی Genesis نباید وارد sort، filter، membership، count، Radar score یا profit_focus_rank شود.
+- نکته UI: عنوان فعلی ستون «امتیاز Storm» در `frontend/index.html` با مقدار `item.score` در کد رندر پر می‌شود؛ این مقدار امتیاز موجود Scout/Radar است، نه ارزیابی مستقل Genesis. هنگام پیاده‌سازی باید عنوان/معنای آن تفکیک شود و امتیاز جدید با نام صریح «Storm Genesis» نمایش داده شود.
+
+## ۳. یافته‌های واقعی درباره Storm Genesis پایه
+- ماژول اصلی: `backend/learning/storm_genesis_model.py`.
+- نسخه مدل: `storm-genesis-historical-v2`.
+- قرارداد ویژگی پایه دقیقاً ۱۳ ویژگی است و نباید تغییر کند:
+  `ret_1, ret_3, ret_6, ret_12, ret_24, range_pct, body_pct, upper_wick_pct, lower_wick_pct, volatility_12, volatility_24, trend_efficiency_12, close_location`.
+- `predict_shadow(features, artifact_path)` فقط احتمال خام سه کلاس را برمی‌گرداند و آن را صریحاً Shadow-only و بدون اثر بر رتبه/اجرا علامت می‌زند.
+- این API verdict از نوع APPROVE/REJECT، امتیاز ۱ تا ۱۰، confidence کالیبره‌شده یا قرارداد مستقل reviewer تولید نمی‌کند.
+- Loader تاریخی فعلی membership تاریخی Top100 را از `genesis_universe_snapshots` در زمان ساخت نمونه اعمال نمی‌کند؛ این شکاف همچنان باز است.
+
+## ۴. یافته‌های واقعی درباره الحاقیه Event Engine
+- الحاقیه فایل‌های جدید `storm_genesis_event_engine.py` و `storm_genesis_candles_bridge.py` را اضافه می‌کند؛ این‌ها داخل سورس اصلی V23.0.334 نیستند.
+- قرارداد Event Engine شامل ۲۵ ویژگی است: ۱۳ ویژگی ساختار قیمت پایه به‌علاوه ویژگی‌های حجم، فشردگی، شکست و زمینه BTC.
+- `live_feature_dict` حداقل ۲۵ کندل پیوسته و بسته‌شده را لازم می‌داند و وضعیت عدم کفایت را بازمی‌گرداند.
+- `radar_evidence` احتمال‌های جهت و مرحله را با برچسب صریح uncalibrated گزارش می‌کند؛ این خروجی score معتبر ۱ تا ۱۰ یا تأیید/رد کالیبره‌شده نیست.
+- activation gate مدل رویدادمحور، شرط‌های جداگانه برای balanced accuracy، early-warning precision/lift، support، تعداد رویدادها و تعداد دارایی‌ها دارد.
+- README و MANIFEST الحاقیه گزارش می‌کنند fixture انتهابه‌انتها با داده مصنوعی صرفاً برای smoke test اجرا شده و gate مربوط به pre_pump/pre_dump به علت precision/lift ناکافی رد شده است. این fixture آموزش واقعی بازار محسوب نمی‌شود.
+- الحاقیهٔ فعلی هنوز متن legacy مربوط به `target_radar_weight=0.35` و `effective_radar_weight=0.0` دارد. با تصمیم معماری جدید کاربر، هدف ۳۵٪ لغو شده است؛ این فیلد legacy نباید در کد/پیکربندی آینده استفاده شود و باید حذف یا به مفهوم reviewer مستقل با صفر اثر بر Radar تغییر یابد.
+
+## ۵. آرتیفکت‌های تاریخی سازگار و محدودیت آموزش
+- بسته سازگار فقط آرتیفکت ۵m/۱h و ۱d/۳۰d دارد؛ ۴h به علت نبودن در TIMEFRAMES نسخه پایه در بسته نصب‌پذیر قرار نگرفته است.
+- مدل‌های سازگار از همان قرارداد ۱۳ ویژگی پایه هستند، نه مدل ۲۵ ویژگی Event Engine.
+- گزارش‌های همراه: Balanced Accuracy آزمون ۵m/۱h حدود 0.3642 و ۱d/۳۰d حدود 0.3735؛ validation به‌ترتیب حدود 0.3737 و 0.3902. این نتایج محدود و صرفاً shadow candidate هستند و اثبات‌کننده سودآوری یا قابلیت تأیید/رد نیستند.
+- metadata موجود فاقد score calibration مستقل و reviewer thresholds تأییدشده است؛ بعضی اطلاعات metadata مانند train_samples و split_ts نیز null هستند.
+- گزارش آموزش همراه بسته، داده منبع را ۳۹۰٬۵۴۶ کندل و ۱۹ نماد از ۲۰۲۲-۰۴-۲۹ تا ۲۰۲۶-۱۱-۲۷ توصیف می‌کند؛ تایم‌فریم‌های موجود ۵m، ۱۵m، ۱h و ۴h هستند.
+- گزارش همان داده، نبود Top100 تاریخی، نبود historical delisted universe، نبود rank/market-cap snapshots و منبع `legacy_unknown` با provenance تأییدنشده را ثبت می‌کند. این داده برای ادعای پوشش جامع بازار یا بازسازی بدون survivorship bias کافی نیست.
+- در فهرست کامل ۳۷۸ فایل قابل‌دسترسی Library در این ممیزی، فایل خام `candles.sqlite3` پیدا نشد. ZIP آموزش شامل خود SQLite نیست. بنابراین import و آموزش واقعی Event Engine روی دیتابیس خام در این ممیزی اجرا نشد؛ وجود گزارش قبلی دیتابیس به‌تنهایی جای فایل خام را برای بازتولید آزمون نمی‌گیرد.
+
+## ۶. تست‌های اجراشده در این ممیزی
+- سورس پایه:
+  `python -m pytest -q tests/test_v23_0_332_storm_genesis_model.py tests/test_v23_0_333_storm_genesis_2015_archive.py tests/test_v23_0_334_storm_genesis_archive_audit.py`
+  نتیجه: **۱۳ passed**.
+- الحاقیه Event Engine/Bridge:
+  `python -m pytest -q tests/test_storm_genesis_event_engine.py tests/test_storm_genesis_candles_bridge.py`
+  نتیجه: **۱۷ passed**.
+- جمع تست‌های محدود اجراشده در این ممیزی: **۳۰ passed**.
+- گزارش README/MANIFEST الحاقیه از ۲۱۸ تست روی ۴۰ فایل تست خبر می‌دهد؛ آن مجموعه کامل در این ممیزی دوباره اجرا نشده و نباید به‌عنوان نتیجه اجرای مستقل فعلی تلقی شود.
+- کل suite پروژه اجرا نشده است؛ نتیجه ۳۰ تست فقط به دو گروه اختصاصی بالا مربوط است.
+
+## ۷. معماری اجرایی جدید Reviewer Sidecar
+رابط مستقل پیشنهادی:
+Radar Candidate → Read-only Review Request → Identity/PIT/Data Gate → Specialist Evidence → Dependency-aware Evaluation → Calibrated Reviewer Policy → Review Response → UI-only Sidecar.
+Radar هیچ ورودی یا خروجی محاسباتی خود را از Storm دریافت نمی‌کند؛ Storm فقط یک پاسخ الحاقی برای همان candidate ارائه می‌دهد.
+
+### قرارداد درخواست
+- candidate_id و شناسه پایدار asset/instrument؛ symbol صرفاً شناسه نمایشی است.
+- market_type، quote، venue، source و asset identity lineage.
+- radar_observed_at، decision_time، requested_at.
+- timeframe/horizon.
+- closed candle timestamp، available_at و data snapshot/provenance.
+- ویژگی‌ها باید دقیقاً از contract نسخه‌دار همان مدل ساخته شوند؛ ویژگی‌های عمومی Scout جایگزین آن‌ها نیستند.
+
+### قرارداد پاسخ
+- verdict: APPROVE / REJECT / INSUFFICIENT_DATA / UNKNOWN.
+- score_1_to_10: فقط پس از کالیبراسیون OOS معتبر؛ در وضعیت نامشخص null.
+- confidence، evidence_coverage و data_quality جداگانه.
+- horizon، reviewed_at، expires_at، reason_codes، blockers، evidence references، model/calibration/data versions.
+- عدم پاسخ، timeout یا exception Storm به «نامشخص/در انتظار بررسی» تبدیل می‌شود و Radar باید دقیقاً با همان candidateها، ترتیب و امتیاز قبلی باقی بماند.
+
+### قفل امتیازدهی
+- هیچ نگاشت سلیقه‌ای از احتمال خام به ۱ تا ۱۰ مجاز نیست.
+- نمره، confidence، coverage و data_quality متغیرهای جدا هستند.
+- آستانه APPROVE/REJECT و score map باید روی برچسب‌های زمانی معتبر، walk-forward، purging/embargo و holdout مستقل کالیبره و نسخه‌بندی شوند.
+- تا فراهم شدن artifact کالیبراسیون و identity/PIT/data gates، خروجی مجاز فقط INSUFFICIENT_DATA/UNKNOWN است؛ نمره با مقدار null نمایش داده می‌شود.
+- جهت کاندید (up/down) و افق باید در ارزیابی لحاظ شوند؛ نمی‌توان احتمال پامپ را برای candidate نزولی یا بالعکس به‌عنوان تأیید استفاده کرد.
+
+## ۸. ترتیب کار عملی
+1. ساخت Reviewer Contract و تست fail-closed، بدون تغییر Radar.
+2. آماده‌سازی داده واقعی و provenance/identity؛ بازیابی فایل خام SQLite از محیط اصلی برای bridge و آموزش واقعی، و رفع شکاف Top100 تاریخی/delisted.
+3. آموزش/اعتبارسنجی Event Engine با داده واقعی و عبور از activation gate؛ سپس کالیبراسیون خروجی و طراحی score map مستقل.
+4. ایجاد endpoint مستقل و ایزوله؛ timeout/خطا هرگز به `/api/scout` و `scan_once` سرایت نکند.
+5. نمایش verdict و score Genesis کنار symbol بدون تغییر ترتیب/عضویت/score رادار.
+6. integration tests که قبل/بعد اتصال، candidate IDs، ترتیب، count، Radar score و profit_focus_rank را دقیقاً یکسان اثبات کنند.
+7. shadow replay، audit و پذیرش مستقل.
+
+## ۹. وضعیت پایان این مرحله
+- ممیزی پایه کد و مسیرهای Radar/UI تکمیل شد.
+- ۳۰ تست اختصاصی در دو گروه بالا اجرا و موفق شدند.
+- **هیچ کدی در سورس اصلی تغییر نکرده و هیچ endpoint یا UI اتصال جدیدی ساخته/فعال نشده است.**
+- Event Engine الحاقیه هنوز مدل تأییدشده واقعی برای reviewer نیست.
+- score ۱ تا ۱۰ و verdict قطعی فعلاً قابل فعال‌سازی نیستند؛ نبود calibration و محدودیت داده مانع علمی است.
+- وزن ۳۵٪ Radar لغو شده و هیچ وزن، sort یا اثر امتیازی برای Storm Genesis نباید تعریف شود.
