@@ -230,3 +230,14 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 - مسیر محاسبهٔ drawdown از log-return استفاده می‌کند. اگر بازده مرکب خارج از محدودهٔ نمایش باشد، `cumulative_return=null` همراه هشدار عددی ثبت می‌شود.
 
 آخرین اجرای GitHub Actions: **113 passed in 0.29s**، Python 3.11.18، run **46199772562**. لینک: https://github.com/saeidroo/Sang/actions/runs/46199772562
+
+
+## ممیزی تکمیلی: الزام interval ثابت برای بازده تاریخی
+
+تابع analyze_return_risk اکنون علاوه بر timestampهای مثبت و اکیداً صعودی، به expected_interval_ms مثبت و صحیح نیز نیاز دارد. فاصلهٔ هر دو timestamp متوالی باید دقیقاً برابر interval مورد انتظار باشد؛ در غیر این صورت نتیجه با invalid_data / timestamps_must_match_expected_interval متوقف می‌شود. run_foundation مقدار interval را از metadata خروجی normalizer می‌گیرد و به درس ۳ می‌دهد. بنابراین یک gap دیگر به‌عنوان یک بازده عادیِ هم‌فرکانس وارد VaR، CVaR یا نوسان نمی‌شود.
+
+خروجی موفق اکنون timestamp_spacing_verified=true و expected_interval_ms را نیز گزارش می‌کند. CVaR هم cvar_tail_mass را آشکار می‌کند؛ وزن نزدیک عدد صحیح که صرفاً از خطای نمایش float ناشی شود به همان عدد صحیح snap می‌شود تا مشاهدهٔ ناخواسته‌ای از tail وارد میانگین نشود.
+
+## آخرین اجرای تأییدشده
+
+GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
