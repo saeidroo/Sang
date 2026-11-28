@@ -1531,3 +1531,93 @@ Data coverage/quality، PIT violations، provenance completeness، historical-un
 
 ### پایان دوره آموزشی
 درس ۶۳ آخرین درس برنامه ۶۳ درسی است. آموزش مفهومی Storm Genesis پایان یافت؛ مرحله بعدی، ممیزی و تکمیل عملی پروژه با اولویت کیفیت داده، قراردادها، تست‌ها و پذیرش مستقل است. پایان دوره به معنی پایان توسعه یا آماده‌بودن برای Radar نیست.
+
+
+---
+
+# تصمیم معماری پس از درس ۶۳ — STORM GENESIS AS AN INDEPENDENT RADAR CANDIDATE REVIEWER
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: تصمیم جدید کاربر؛ جایگزین هدف قبلیِ ورود Storm Genesis به موتور/وزن‌دهی Radar
+
+## تصمیم اصلی
+Storm Genesis نباید بخشی از موتور کشف، تولید فهرست، فیلتر، رتبه‌بندی یا انتخاب Radar باشد. Radar مستقل باقی می‌ماند و دارایی‌ها/فرصت‌های کاندید خود را با منطق خودش کشف و معرفی می‌کند.
+Storm Genesis یک مغز مستقلِ ارزیاب/بازبین (Independent Candidate Reviewer / Sidecar) است که کاندید معرفی‌شده توسط Radar را دریافت می‌کند، بر اساس دانش و چارچوب‌های ۶۳ درس و شواهد داده‌ای موجود ارزیابی می‌کند و فقط نتیجه ارزیابی را به‌عنوان اطلاعات جانبی کنار همان ارز نمایش می‌دهد.
+این اتصال صرفاً رابط درخواست/پاسخ و نمایش نتیجه است؛ Storm اجازه ندارد فهرست، کشف، ترتیب، امتیاز داخلی، threshold یا تصمیم اصلی Radar را تغییر دهد. هدف قبلیِ وزن ۳۵٪ در Radar لغو شده و دیگر معیار طراحی نیست.
+
+## گردش کار جدید
+1. Radar طبق منطق فعلی خودش یک candidate معرفی می‌کند.
+2. یک درخواست ارزیابی read-only به Storm Genesis فرستاده می‌شود؛ شناسه دارایی/ابزار، venue، market_type، quote، زمان تصمیم، افق و شواهد/دلیل معرفی Radar همراه آن است.
+3. Storm هویت دارایی و کیفیت/زمان دسترسی داده را مستقل بررسی می‌کند.
+4. مغزهای تخصصی مرتبط با دارایی و افق زمانی، شواهد مستقل و محدودیت‌های خود را گزارش می‌کنند.
+5. Evidence Registry و dependency graph وابستگی و دوباره‌شماری شواهد را کنترل می‌کنند؛ تعارض‌ها و داده‌های مفقود آشکار می‌مانند.
+6. Storm verdict، امتیاز معتبر در بازه ۱ تا ۱۰ (در صورت امکان)، confidence، coverage، دلایل، هشدارها، افق زمانی، زمان انقضا/بازبینی و نسخه ارزیاب را برمی‌گرداند.
+7. Radar فقط این نتیجه را کنار candidate نمایش می‌دهد. عدم پاسخ Storm یا شکست سرویس نباید رفتار اصلی Radar را تغییر دهد؛ وضعیت ارزیابی «در انتظار/نامشخص» نمایش داده می‌شود.
+
+## خروجی پیشنهادی برای هر candidate
+- asset_id / instrument_id و symbol نمایشی
+- review_id و candidate_id مرجع از Radar
+- reviewed_at و decision_time
+- horizon و اعتبار زمانی نتیجه
+- verdict: APPROVE، REJECT، یا INSUFFICIENT_DATA / UNKNOWN
+- score_1_to_10: عدد صحیح ۱ تا ۱۰ فقط وقتی ارزیابی از حداقل کفایت داده و اعتبار عبور کرده؛ در غیر این صورت null و نمایش «—»
+- confidence: جدا از score؛ نشانگر اطمینان/کالیبراسیون ارزیابی
+- evidence_coverage و data_quality: جداگانه، نه ادغام پنهان در یک عدد
+- domain_evidence: خروجی هر مغز تخصصی، منبع، timestamp، محدودیت و وضعیت
+- positive_factors، negative_factors، blockers و conflict_summary
+- reason_codes و توضیح قابل ممیزی برای verdict
+- expires_at / recheck_conditions / invalidation_conditions
+- reviewer_version، model_version و data_snapshot/provenance references
+
+## معنای دقیق verdict
+- APPROVE / ✓ تأیید: شواهد موجود برای عبور candidate از معیارهای ارزیابی در افق مشخص کافی و قابل دفاع‌اند؛ این به معنی توصیه خرید، تضمین رشد یا اجازه اجرای معامله نیست.
+- REJECT / ✕ رد: یک blocker معتبر یا شواهد منفی مستقل و کافی با معیارهای از پیش تعیین‌شده وجود دارد؛ علت رد باید قابل توضیح و بازبینی باشد.
+- INSUFFICIENT_DATA / UNKNOWN / ⏸ نامشخص: داده ناکافی، هویت نامطمئن، خارج از دامنه، تضاد حل‌نشده یا confidence/coverage نامعتبر؛ مجبور به تأیید یا رد نمی‌شویم.
+نبود اطلاعات به معنی رد دارایی نیست. وضعیت نامشخص نباید با score مصنوعی یا صفر پنهان شود.
+
+## سیاست امتیاز ۱ تا ۱۰
+Score رتبه‌بندی مستقل Radar یا احتمال سود نیست؛ خلاصه‌ای قابل فهم از کیفیت شواهد و اعتبار candidate در افق و زمان ارزیابی است.
+- امتیاز نباید میانگین ساده یا جمع وزن‌های سلیقه‌ای مغزها باشد.
+- ابتدا بردار شواهد مستقل، وابستگی‌ها، hard blockers، پوشش داده و عدم‌قطعیت محاسبه و ثبت می‌شود.
+- نگاشت به مقیاس ۱ تا ۱۰ باید روی candidateهای تاریخی با برچسب‌های مشخص و نقطه‌زمانی معتبر، با walk-forward، purging/embargo و holdout زمانی کالیبره و اعتبارسنجی شود.
+- برچسب تاریخی باید outcome و افق را صریح کند و هزینه‌ها، liquidity و امکان‌پذیری را در صورت مرتبط بودن لحاظ کند؛ نتیجه‌های آینده در زمان تصمیم قابل مشاهده فرض نشوند.
+- آستانه‌های APPROVE/REJECT و نگاشت score باید پیش از ارزیابی نسخه‌بندی شوند و فقط از validation زمانی استخراج شوند؛ اگر داده برای کالیبراسیون کافی نیست، score کالیبره‌شده ادعا نشود.
+- score و confidence دو مفهوم متفاوت‌اند: score کیفیت/ارزیابی candidate را خلاصه می‌کند؛ confidence نشان می‌دهد این ارزیابی با چه میزان پوشش و قابلیت اتکا تولید شده است.
+- ارزیابی به افق وابسته است؛ یک ارز ممکن است در افق کوتاه رد و در افق بلند نامشخص یا تأیید شود. افق باید همراه score نمایش داده شود.
+
+## حوزه‌های شواهد مورد استفاده
+بسته به قابلیت داده و تناسب، شامل market regime، ساختار و رفتار قیمت، relative strength و breadth، liquidity و flow، derivatives/funding/open interest/liquidations، order-book و trades، on-chain، news/events، macro/geopolitical، asset lifecycle و historical analogues، manipulation/systemic risk، opportunity lifecycle، portfolio/risk و execution-cost feasibility است.
+همه حوزه‌ها برای همه دارایی‌ها الزاماً در دسترس نیستند؛ نبود داده باید صریحاً گزارش شود، نه اینکه از سایر حوزه‌ها جعل یا استنتاج قطعی شود.
+
+## مرزهای ایمنی و حاکمیتی
+- نسخه پروژه V23.0.334 ثابت بماند.
+- تمام ارزیابی‌ها SHADOW_ONLY هستند؛ هیچ order واقعی یا آزمایشی ارسال نمی‌شود.
+- مدل پایه ۱۳ ویژگی دست‌نخورده می‌ماند؛ Extended Models مستقل باقی می‌مانند.
+- Radar مستقل می‌ماند؛ Storm خروجی اصلی Radar را mutate، حذف، مرتب یا وزن‌دهی نمی‌کند.
+- هدف وزن ۳۵٪ Radar لغو شد؛ به هیچ کد، config یا وزن جدیدی تبدیل نشود.
+- failure/timeout سرویس Storm نباید موجب حذف candidate یا توقف Radar شود؛ fallback صرفاً وضعیت reviewer unavailable/pending را نمایش دهد.
+- داده point-in-time، source provenance، identity lineage، UNKNOWN/OOD و audit log الزامی‌اند.
+- candidate review تکرارشونده باید idempotent/deduplicated باشد و تاریخچه append-only حفظ شود.
+- هر تغییر verdict باید timestamp، evidence delta، model/data version و reason codes داشته باشد.
+- امتیاز بالا به معنی پیشنهاد معامله نیست؛ UI باید این تفاوت را روشن کند.
+
+## نمونه نمایش مفهومی در Radar
+BTC  | Storm: ✓ تأیید | 8/10 | افق: 4h | اطمینان: بالا
+XYZ  | Storm: ✕ رد | 2/10 | افق: 4h | دلیل: blocker نقدشوندگی/کیفیت داده
+ABC  | Storm: ⏸ نامشخص | — | افق: 4h | دلیل: داده مشتقات/هویت ناکافی
+این‌ها مثال قالب UI هستند، نه ارزیابی یا امتیاز واقعی هیچ دارایی.
+
+## Gateهای پذیرش معماری جدید
+R0: اثبات استقلال Radar از Storm در کشف/ترتیب/فیلتر.
+R1: Candidate Review API/contract read-only و versioned.
+R2: identity، point-in-time و provenance کامل برای هر review.
+R3: تعریف و آزمون verdict سه‌حالته و abstention.
+R4: score calibration با historical point-in-time labels و walk-forward.
+R5: explainability، reason codes، evidence trace و audit log.
+R6: timeout/failure isolation؛ Radar مستقل و پایدار بماند.
+R7: UI badge/score کنار candidate بدون تغییر منطق Radar.
+R8: SHADOW_ONLY و no-order enforcement در کل مسیر.
+تا عبور از Gateها هیچ ادعایی درباره آماده‌بودن اتصال یا اعتبار score نکنیم.
+
+## ترتیب اجرای به‌روزشده
+اول ممیزی واقعی سورس V23.0.334 و Radar/Storm interfaces؛ بعد طراحی contract و failure isolation؛ سپس ساخت evaluation pipeline و data readiness؛ سپس کالیبراسیون score روی داده تاریخی point-in-time؛ بعد integration فقط برای نمایش جانبی؛ در پایان shadow replay و acceptance tests.
+این تصمیم، معماری پس از درس ۶۳ را به‌روزرسانی می‌کند و هر اشاره قبلی به وزن‌دهی Storm Genesis در Radar را از این تاریخ منسوخ می‌سازد.
