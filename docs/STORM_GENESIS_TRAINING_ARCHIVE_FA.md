@@ -1777,3 +1777,111 @@ Radar هیچ ورودی یا خروجی محاسباتی خود را از Storm 
 - معماری و مرز اتصال روشن شد.
 - هنوز evaluator، calibration، endpoint جانبی، نمایش ۱ تا ۱۰ و integration tests مخصوص عدم‌تغییر رادار ساخته نشده‌اند.
 - گام بعد: پیاده‌سازی evaluator fail-closed و تست قراردادی آن در یک patch مستقل سازگار با `V23.0.334`؛ سپس replay تاریخی و calibration پیش از فعال‌کردن نمره.
+
+
+---
+
+# ۱۱) ماتریس تبدیل دانش به قابلیت اجرایی — Knowledge-to-Code Matrix
+تاریخ: ۲۰۲۶-۱۱-۲۸ | نسخه هدف: V23.0.334
+وضعیت: طراحی اولیه؛ نه پیاده‌سازی و نه اعتبارسنجی مدل.
+مرز ثابت: Radar مستقل candidateها را کشف و مرتب می‌کند. Storm فقط روی candidate ورودی، ارزیابی جانبی انجام می‌دهد. هیچ قابلیت این ماتریس اجازه تغییر عضویت، ترتیب، تعداد، امتیاز یا profit_focus_rank رادار را ندارد.
+
+## ۱۱.۱) قاعده تبدیل درس به کد
+هر درس باید به این زنجیره تبدیل شود: هدف قابل‌اندازه‌گیری ← ورودی و provenance ← ویژگی/قانون/مدل نسخه‌دار ← برچسب outcome و افق ← آزمون زمانی و خارج‌ازنمونه ← خروجی قابل‌ممیزی.
+برای هر قابلیت، چهار وضعیت جدا ثبت می‌شود: LEARNED (آموزش)، SPECIFIED (مشخصات)، IMPLEMENTED (کد commitشده)، VALIDATED (تست و گزارش OOS). ساخت کلاس یا فایل به‌تنهایی پذیرش نیست.
+
+## ۱۱.۲) درس‌های ۱ تا ۲۰ — شکاف بازیابی
+جزئیات کامل و مستقل این درس‌ها در نسخه فعلی آرشیو قابل بازیابی نیست. عنوان یا محتوای آن‌ها را حدس نمی‌زنیم. وضعیت: HISTORY_RECOVERY_REQUIRED؛ تا بازیابی تاریخچه اصلی، طراحی ماژول و آزمون برای این درس‌ها مسدود است. این شکاف باید پیش از اعلام تکمیل نهایی ماتریس ۶۳ درس رفع شود.
+
+## ۱۱.۳) درس‌های ۲۱ تا ۳۸ — رفتار بازار و پیش‌بینی
+
+| درس | قابلیت اجرایی و ورودی ضروری | آزمون پذیرش |
+|---|---|---|
+| ۲۱ پامپ، دامپ و چرخه | برچسب‌گذاری فاز حرکت با کندل بسته، حجم، نقدشوندگی و هزینه | event precision/recall، تأخیر تشخیص، false alarm |
+| ۲۲ حافظه تاریخی | بازیابی رخداد مشابه از تاریخچه point-in-time و هویت پایدار دارایی | جلوگیری از نشت آینده؛ مقایسه با baseline در holdout زمانی |
+| ۲۳ روابط پیشرو/پیرو | تحلیل lead-lag بین سری‌های هم‌زمان و بازارهای هم‌هویت | پایداری رژیمی، OOS و کنترل همبستگی کاذب |
+| ۲۴ SMART_MONEY_FLOW_BRAIN | استخراج جریان سرمایه از معاملات/دفتر سفارش/on-chain دارای provenance | دقت، پوشش، خطای انتساب و حساسیت منبع |
+| ۲۵ انباشت و توزیع | شناسایی فرضیه انباشت/توزیع از قیمت، حجم و جریان معاملات | event evaluation و تفکیک از بازار خنثی |
+| ۲۶ رفتار سفارش‌های بزرگ | تشخیص اثر معاملات/سفارش‌های بزرگ با داده venue-specific | replay، precision و عدم تعمیم بین صرافی‌ها |
+| ۲۷ شکار نقدینگی و تله‌ها | شناسایی sweep و شکست ناموفق با OHLCV و در صورت وجود order book | نرخ false positive و حساسیت به تعریف سطح |
+| ۲۸ MARKET_EVENT_CAUSALITY_BRAIN | ثبت زنجیره رویداد و جداسازی هم‌زمانی از علیت | ترتیب زمانی، confounder و منع ادعای علیت بی‌پشتوانه |
+| ۲۹ انتقال رژیم و چرخه | تخمین رژیم/گذار از بازده، نوسان، همبستگی و نقدشوندگی | ماتریس گذار، تأخیر و walk-forward |
+| ۳۰ MODEL_CONCEPT_DRIFT_AND_ADAPTATION_BRAIN | پایش drift داده، ویژگی و عملکرد؛ توقف/بازآموزی کنترل‌شده | هشدار کاذب، زمان کشف، rollback و بدون برچسب آینده |
+| ۳۱ PREDICTION_RELIABILITY_AND_CONFIDENCE_BRAIN | کالیبراسیون احتمال و confidence مستقل از score ۱ تا ۱۰ | Brier/log-loss، reliability curve، ECE و holdout |
+| ۳۲ PRE-MOVE_OPPORTUNITY_DISCOVERY_BRAIN | ارزیابی نشانه پیش‌حرکت فقط روی candidate ورودی Radar | precision در نرخ هشدار ثابت، lead time و false positives |
+| ۳۳ MARKET_MOVE_ONSET_PREDICTION_BRAIN | تخمین شروع حرکت در افق مشخص از داده زمان تصمیم | event precision/recall و lead-time distribution |
+| ۳۴ BREAKOUT_CONFIRMATION_AND_MOVE_VALIDATION_BRAIN | اعتبارسنجی شکست و تشخیص fakeout؛ داده آینده فقط برای label | جلوگیری از leakage، fakeout rate و هزینه |
+| ۳۵ TREND_CONTINUATION_AND_MOVE_EXHAUSTION_BRAIN | تفکیک ادامه روند از فرسودگی با ساختار، حجم و رژیم | تفکیک outcome و calibration خارج نمونه |
+| ۳۶ CORRECTION_VS_REVERSAL_INTELLIGENCE | طبقه‌بندی اصلاح درون‌روندی در برابر برگشت روند | برچسب‌گذاری زمان تصمیم، confusion matrix و OOS |
+| ۳۷ RECOVERY_AUTHENTICITY_AND_DEAD_CAT_BOUNCE_BRAIN | ارزیابی بازیابی واقعی پس از افت با ساختار/حجم/نقدشوندگی | precision بازیابی پایدار و false recovery |
+| ۳۸ EARLY_BULL_CYCLE_DETECTION_BRAIN | تشخیص شواهد اولیه چرخه صعودی با breadth، روند و نقدشوندگی | lead time، false-cycle rate و robustness |
+
+## ۱۱.۴) درس‌های ۳۹ تا ۴۶ — چرخه، عمر دارایی و ریسک بیرونی
+
+| درس | قابلیت اجرایی و ورودی ضروری | آزمون پذیرش |
+|---|---|---|
+| ۳۹ MULTI_SECTOR_CYCLE_INTELLIGENCE | تخمین فاز چرخه بخش‌ها با taxonomy و universe تاریخی point-in-time | پوشش universe، پایداری و OOS |
+| ۴۰ CROSS_SECTOR_CAPITAL_ROTATION_PREDICTOR | برآورد چرخش نسبی سرمایه با بازده، حجم و breadth | lead-lag OOS و baseline |
+| ۴۱ FUTURE_MARKET_LEADER_DISCOVERY_BRAIN | ارزیابی ویژگی رهبرشدن فقط برای دارایی معرفی‌شده توسط Radar؛ بدون کشف مستقل | تعریف leader label، universe تاریخی و survivorship audit |
+| ۴۲ ASSET_LIFECYCLE_INTELLIGENCE_BRAIN | طبقه‌بندی مرحله عمر و lineage دارایی با migrations/delistings | آزمون symbol reuse، دارایی حذف‌شده و شناسه پایدار |
+| ۴۳ MARKET_MANIPULATION_AND_DECEPTION_INTELLIGENCE_BRAIN | هشدار شواهد دست‌کاری از trades، order book، spread و volume | precision معتبر، false alarm و venue-specific validation |
+| ۴۴ SYSTEMIC_MARKET_COLLAPSE_AND_EARLY_WARNING_BRAIN | تشخیص تنش سیستمی از correlation، liquidity، spread و volatility | بحران‌های تاریخی، false alarm و lead time |
+| ۴۵ GLOBAL_MACRO_LIQUIDITY_AND_MONETARY_POLICY_TRANSMISSION_BRAIN | context کلان با نرخ‌ها، سیاست پولی و زمان واقعی انتشار/اصلاح | point-in-time replay و آزمون تاخیر انتشار |
+| ۴۶ GLOBAL_GEOPOLITICAL_RISK_AND_SUPPLY_CHAIN_TRANSMISSION_BRAIN | context رویداد ژئوپلیتیک با منبع، زمان انتشار و exposure mapping | ممیزی منبع و timestamp؛ UNKNOWN در نبود شواهد |
+
+## ۱۱.۵) درس‌های ۴۷ تا ۵۴ — ادغام شواهد و ریسک
+
+| درس | قابلیت اجرایی و ورودی ضروری | آزمون پذیرش |
+|---|---|---|
+| ۴۷ MULTI_BRAIN_CONFLICT_RESOLUTION_AND_EVIDENCE_FUSION_ENGINE | حل تعارض زیرمدل‌ها با calibration، کیفیت داده و جلوگیری از دوباره‌شماری evidence | conflict tests، missing brain، dependency و abstention |
+| ۴۸ MARKET_OPPORTUNITY_DISCOVERY_AND_PRIORITY_ENGINE | بازتعریف اجباری به ارزیابی candidate ورودی؛ هیچ discovery، filter، ranking یا priority برای Radar ندارد | invariant test برابری کامل IDs/order/count/score/profit_focus_rank |
+| ۴۹ OPPORTUNITY_LIFECYCLE_AND_MONITORING_ENGINE | پایش انقضای review و stale شدن evidence با reviewed_at/expires_at | expiry، idempotency و عدم تغییر candidate Radar |
+| ۵۰ RISK_ADJUSTED_OPPORTUNITY_PORTFOLIO_ENGINE | گزارش context ریسک/هزینه؛ نه ساخت سبد و نه دستور معامله | scenario، sensitivity و برچسب‌گذاری فرض‌ها |
+| ۵۱ PORTFOLIO_RISK_GOVERNANCE_AND_CAPITAL_PRESERVATION_BRAIN | هشدار تمرکز/ریسک هم‌بسته؛ بدون تخصیص سرمایه یا سفارش | breach tests و اثبات نبود side effect معاملاتی |
+| ۵۲ MARKET_REGIME_ADAPTIVE_RISK_ENGINE | تعدیل شدت هشدار بر اساس رژیم معتبر با hysteresis | stability، false regime switch و walk-forward |
+| ۵۳ PORTFOLIO_MONITORING_AND_PERFORMANCE_ATTRIBUTION_ENGINE | attribution آفلاین سهم شواهد/رژیم‌ها در نتیجه review | reconciliation، عدم دوباره‌شماری و subgroup OOS |
+| ۵۴ EXECUTION_SIMULATION_AND_REALISTIC_MARKET_IMPACT | شبیه‌سازی لغزش/هزینه با spread، depth، latency و fee تاریخی | replay واقع‌گرایانه و sensitivity؛ بدون ارسال سفارش |
+
+## ۱۱.۶) درس‌های ۵۵ تا ۶۳ — حاکمیت داده و پذیرش
+
+| درس | قابلیت اجرایی و ورودی ضروری | آزمون پذیرش |
+|---|---|---|
+| ۵۵ DATA_ACQUISITION, POINT_IN_TIME_GOVERNANCE_AND_HISTORICAL_UNIVERSE_RECONSTRUCTION | دریافت داده و بازسازی universe شامل delisted با snapshot تاریخی | بازسازی snapshot گذشته و survivorship audit |
+| ۵۶ CROSS_EXCHANGE_IDENTITY_VENUE_MAPPING_AND_ASSET_LINEAGE | هویت پایدار asset/instrument، venue، pair، quote و migrations | collision، symbol reuse و venue mismatch |
+| ۵۷ NEWS_AND_EVENT_DATA_POINT_IN_TIME_INTEGRITY | news/event با published_at، ingested_at، available_at و revisions | leakage tests و replay در زمان تصمیم |
+| ۵۸ ON_CHAIN_DATA_PROVENANCE_AND_POINT_IN_TIME_METRICS | on-chain با chain، block height، provider و زمان دسترسی | بازسازی تاریخی و اختلاف provider |
+| ۵۹ DERIVATIVES_MARKET_DATA_PROVENANCE_AND_FUNDING_OPEN_INTEREST_LIQUIDATIONS | funding/OI/liquidations با تفکیک venue و contract | واحد/قرارداد، هم‌زمانی و missingness |
+| ۶۰ ORDER_BOOK_AND_TRADE_MICROSTRUCTURE_DATA_PROVENANCE | L2/L3 و trades با sequence، venue و timestamp | gap/sequence integrity و replay |
+| ۶۱ EXECUTION_COST_AND_MARKET_IMPACT_MODEL_VALIDATION | اعتبارسنجی fee/spread/depth/impact در outcome خالص | خطای هزینه، stress test و مقایسه با fills مجاز |
+| ۶۲ DATA_QUALITY_GOVERNANCE_AND_CROSS_BRAIN_ACCEPTANCE_TESTING | schema، freshness، coverage، lineage و dependency gates | fail-closed، compatibility و fault injection |
+| ۶۳ STORM_GENESIS_FINAL_SYSTEM_BLUEPRINT_AND_COMPLETION_GATES | orchestrator ارزیابی مستقل، audit و انتشار کنترل‌شده | Gateهای R0–R8، reproducibility و rollback |
+
+## ۱۱.۷) معماری اجرایی به‌جای ۶۳ مدل پراکنده
+- خانواده A: Historical memory و market structure — درس‌های ۲۱ تا ۲۹.
+- خانواده B: Prediction، reliability و drift — درس‌های ۳۰ تا ۳۸.
+- خانواده C: Cycle، asset lifecycle و external context — درس‌های ۳۹ تا ۴۶.
+- خانواده D: Evidence fusion و candidate review — درس‌های ۴۷ تا ۴۹.
+- خانواده E: Risk context و simulation — درس‌های ۵۰ تا ۵۴.
+- خانواده F: Point-in-time data و identity — درس‌های ۵۵ تا ۶۰.
+- خانواده G: Cost، quality و acceptance governance — درس‌های ۶۱ تا ۶۳.
+- خانواده H: بازیابی درس‌های ۱ تا ۲۰؛ فعلاً مسدود.
+
+این‌ها هفت خانواده قابلیت به‌علاوه مسیر بازیابی هستند، نه هشت مدل مجزا. برخی خروجی‌ها قانون قطعی، برخی pipeline داده، برخی مدل آماری و برخی ابزار ممیزی‌اند. ۱۳ ویژگی پایه بدون تغییر می‌ماند؛ ویژگی‌های توسعه‌یافته باید contract و نسخه مستقل داشته باشند.
+
+## ۱۱.۸) ترتیب ساخت مبتنی بر وابستگی
+A) قرارداد request/response نسخه‌دار، snapshot تغییرناپذیر Radar، identity، fail-closed، timeout isolation و SHADOW_ONLY.
+B) آمادگی داده: provenance، point-in-time، asset lineage، historical universe، freshness و quality gates.
+C) قابلیت‌های پایه: بازتولید ۱۳ ویژگی، event labels، حافظه تاریخی، ساختار و رژیم؛ هر توسعه در schema جدا.
+D) اعتبارسنجی: baseline، walk-forward، purge/embargo، drift، calibration و subgroup OOS.
+E) reviewer sidecar: fusion، verdict سه‌حالته، API مستقل و نمایش UI جانبی.
+F) پذیرش: shadow replay، fault injection، audit manifest، rollback و اثبات عدم‌تغییر Radar.
+
+## ۱۱.۹) وضعیت واقعی هنگام ثبت
+- درس‌های ۲۱ تا ۶۳: LEARNED؛ نگاشت این سند SPECIFIED_DRAFT است، نه مشخصات نهایی.
+- درس‌های ۱ تا ۲۰: HISTORY_RECOVERY_REQUIRED.
+- پیاده‌سازی و اعتبارسنجی هر قابلیت فقط با commit کد، تست و گزارش OOS قابل اعلام است.
+- ۳۰ تست محدود ممیزی قبلی، پذیرش این ماتریس یا آموزش روی دیتابیس واقعی را ثابت نمی‌کند.
+- score_1_10 تا تعریف outcome خالص، calibration و OOS مستقل باید null بماند؛ verdict نامطمئن باید UNKNOWN/INSUFFICIENT_DATA باشد.
+
+## ۱۱.۱۰) گام بعد
+۱) بازیابی متن دقیق درس‌های ۱ تا ۲۰ از تاریخچه؛ ۲) تبدیل SPECIFIED_DRAFT به قراردادهای schema و dependency graph؛ ۳) انتخاب اولین patch بر اساس وابستگی؛ ۴) پیاده‌سازی کوچک و مستقل؛ ۵) تست و regression؛ ۶) ثبت commit و verification. هیچ patchی نباید وارد منطق کشف یا رتبه‌بندی Radar شود.
