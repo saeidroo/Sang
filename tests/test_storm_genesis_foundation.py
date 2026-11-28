@@ -1,0 +1,214 @@
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from backend.learning.storm_genesis_foundation import (
+    analyze_candles, analyze_return_risk, analyze_volume_quality, detect_swings,
+    normalize_ohlcv, resample_ohlcv, run_foundation,
+)
+
+NOW = 1_800_000_000_000
+MINUTE = 60_000
+
+
+def make_bars(count=30, start=NOW - 30 * MINUTE):
+    rows = []
+    price = 100.0
+    for i in range(count):
+        op = price
+        cl = op + (0.4 if i % 3 else -0.2)
+        hi = max(op, cl) + 0.3
+        lo = min(op, cl) - 0.25
+        rows.append({"open_time_ms": start + i * MINUTE, "close_time_ms": start + (i + 1) * MINUTE,
+                     "open": op, "high": hi, "low": lo, "close": cl,
+                     "volume": 10 + i, "quote_volume": (10 + i) * cl,
+                     "trade_count": 5 + i, "taker_buy_base_volume": (10 + i) * 0.55})
+        price = cl
+    return rows
+
+
+def normalized(rows=None, **kwargs):
+    return normalize_ohlcv(rows or make_bars(), observed_at_ms=NOW,
+                           expected_interval_ms=MINUTE, **kwargs)
+
+
+def test_normalizer_sorts_and_excludes_unclosed_and_future_bars():
+    rows = make_bars(3)
+    rows.reverse()
+    rows.append({**make_bars(1)[0], "open_time_ms": NOW, "close_time_ms": NOW + MINUTE})
+    out = normalized(rows)
+    assert [b["open_time_ms"] for b in out["bars"]] == sorted(b["open_time_ms"] for b in out["bars"])
+    assert out["quality"]["rejected"]["unclosed"] == 1
+    assert out["status"] == "partial"
+
+
+def test_normalizer_rejects_conflicting_duplicate_timestamp():
+    a = make_bars(1)[0]
+    b = {**a, "close": a["close"] + 0.1, "high": a["high"] + 0.2}
+    out = normalized([a, b])
+    assert out["bars"] == []
+    assert out["quality"]["rejected"]["conflicting_duplicate"] == 1
+
+
+def test_normalizer_keeps_exact_duplicate_only_once():
+    a = make_bars(1)[0]
+    out = normalized([a, a])
+    assert len(out["bars"]) == 1
+    assert out["quality"]["rejected"]["exact_duplicate"] == 1
+
+
+def test_invalid_ohlc_rejected():
+    a = make_bars(1)[0]
+    a["high"] = a["low"] - 1
+    out = normalized([a])
+    assert not out["bars"]
+    assert out["quality"]["rejected"]["invalid_ohlc"] == 1
+
+
+def test_gap_is_reported_and_not_filled():
+    rows = make_bars(4)
+    rows.pop(2)
+    out = normalized(rows)
+    assert len(out["bars"]) == 3
+    assert out["quality"]["gap_count"] == 1
+    assert out["status"] == "partial"
+
+
+def test_candle_geometry_fields_are_bounded():
+    out = analyze_candles(normalized())
+    c = out["candles"][0]
+    assert 0 <= c["close_location"] <= 1
+    assert c["range_pct_of_open"] >= 0
+    assert c["body_to_range"] <= 1
+
+
+def test_resample_requires_complete_aligned_groups():
+    rows = make_bars(6, start=NOW - 6 * MINUTE)
+    norm = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    out = resample_ohlcv(norm, base_interval_ms=MINUTE, target_interval_ms=3 * MINUTE)
+    assert len(out["bars"]) == 2
+    assert out["bars"][0]["volume"] == sum(x["volume"] for x in rows[:3])
+    assert out["quality"]["no_synthetic_fill"] is True
+
+
+def test_resample_drops_incomplete_group():
+    rows = make_bars(5, start=NOW - 5 * MINUTE)
+    norm = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    out = resample_ohlcv(norm, base_interval_ms=MINUTE, target_interval_ms=3 * MINUTE)
+    assert len(out["bars"]) == 1
+    assert out["quality"]["incomplete_buckets_dropped"] == 1
+
+
+def test_resample_rejects_non_multiple_interval():
+    out = resample_ohlcv(normalized(), base_interval_ms=MINUTE, target_interval_ms=90_000)
+    assert out["status"] == "invalid_request"
+
+
+def test_return_risk_metrics_and_drawdown():
+    out = analyze_return_risk([100, 110, 99, 108.9], min_returns=2)
+    assert out["status"] == "available"
+    assert out["max_drawdown"] == pytest.approx(0.1)
+    assert out["cumulative_return"] == pytest.approx(0.089)
+    assert out["historical_var_loss"] is not None
+    assert out["historical_cvar_loss"] is not None
+
+
+def test_return_risk_requires_positive_finite_closes():
+    assert analyze_return_risk([100, 0, 105])["status"] == "invalid_data"
+    assert analyze_return_risk([100, float("nan")])["status"] == "invalid_data"
+
+
+def test_return_risk_marks_small_sample_insufficient_not_failed():
+    out = analyze_return_risk([100, 101, 102], min_returns=20)
+    assert out["status"] == "insufficient_data"
+    assert out["score"] is None
+
+
+def test_volume_quality_uses_prior_only_baseline():
+    rows = make_bars(5)
+    rows[-1]["volume"] = 1000
+    out = analyze_volume_quality(rows, baseline_window=3)
+    assert out["relative_volume"] > 1
+    assert out["score"] is None
+
+
+def test_volume_quality_does_not_invent_quote_volume_or_depth():
+    rows = [{"close": 100, "volume": 10}, {"close": 102, "volume": 12}]
+    out = analyze_volume_quality(rows)
+    assert out["relative_quote_volume"] is None
+    assert out["spread_bps"] is None
+    assert out["depth_imbalance"] is None
+
+
+def test_volume_quality_detects_descriptive_price_volume_divergence():
+    rows = [{"close": 100, "volume": 20}, {"close": 102, "volume": 10}]
+    out = analyze_volume_quality(rows, baseline_window=2)
+    assert out["price_volume_divergence"] == "price_up_volume_down"
+
+
+def test_swing_detection_only_emits_confirmed_pivots():
+    bars = [
+        {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE,
+         "high": h, "low": l}
+        for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1), (4, 2)])
+    ]
+    out = detect_swings(bars, left_bars=1, right_bars=1)
+    high = next(x for x in out["swings"] if x["type"] == "swing_high")
+    assert high["index"] == 2
+    assert high["confirmed_at_ms"] == bars[3]["close_time_ms"]
+    assert out["lookahead_safe"] is True
+
+
+def test_swing_detection_returns_insufficient_for_too_few_bars():
+    out = detect_swings([{"open_time_ms": i * MINUTE, "high": 3, "low": 1} for i in range(3)],
+                        left_bars=2, right_bars=2)
+    assert out["status"] == "insufficient_data"
+    assert out["structure"] == "insufficient_structure"
+
+
+def test_pipeline_is_shadow_only_and_never_scores():
+    payload = {"bars": make_bars(30), "observed_at_ms": NOW, "interval_ms": MINUTE,
+               "minimum_returns": 10, "target_interval_ms": 5 * MINUTE}
+    out = run_foundation(payload)
+    assert out["status"] == "ok"
+    assert out["read_only"] and out["shadow_only"]
+    assert not out["real_orders_enabled"]
+    assert not out["candidate_membership_changed"]
+    assert out["score_1_to_10"] is None
+    assert out["lesson_1_market_structure"] is None
+    assert out["lesson_2_candles"]["candle_count"] == 30
+    assert out["lesson_3_returns_risk"]["status"] == "available"
+    assert out["resampled"]["status"] == "available"
+
+
+def test_cli_accepts_json_and_outputs_json():
+    payload = {"bars": make_bars(4), "observed_at_ms": NOW, "interval_ms": MINUTE,
+               "minimum_returns": 2}
+    proc = subprocess.run([sys.executable, "-m", "backend.learning.storm_genesis_foundation"],
+                          cwd=Path(__file__).parents[1], input=json.dumps(payload), text=True,
+                          capture_output=True, check=False)
+    assert proc.returncode == 0
+    result = json.loads(proc.stdout)
+    assert result["status"] == "ok"
+    assert result["real_orders_enabled"] is False
+
+
+def test_normalizer_requires_known_close_time_for_point_in_time_safety():
+    row = make_bars(1)[0]
+    row.pop("close_time_ms")
+    out = normalize_ohlcv([row], observed_at_ms=NOW, require_closed=True)
+    assert out["bars"] == []
+    assert out["quality"]["rejected"]["close_time_unknown"] == 1
+
+
+def test_swing_detection_refuses_unknown_confirmation_close_time():
+    bars = [
+        {"open_time_ms": i * MINUTE + 1, "high": h, "low": l}
+        for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
+    ]
+    out = detect_swings(bars, left_bars=1, right_bars=1)
+    assert out["status"] == "insufficient_data"
+    assert out["lookahead_safe"] is False
