@@ -155,7 +155,7 @@ def test_swing_detection_only_emits_confirmed_pivots():
          "high": h, "low": l}
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1), (4, 2)])
     ]
-    out = detect_swings(bars, left_bars=1, right_bars=1)
+    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
     high = next(x for x in out["swings"] if x["type"] == "swing_high")
     assert high["index"] == 2
     assert high["confirmed_at_ms"] == bars[3]["close_time_ms"]
@@ -209,7 +209,7 @@ def test_swing_detection_refuses_unknown_confirmation_close_time():
         {"open_time_ms": i * MINUTE + 1, "high": h, "low": l}
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
     ]
-    out = detect_swings(bars, left_bars=1, right_bars=1)
+    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
     assert out["status"] == "insufficient_data"
     assert out["lookahead_safe"] is False
 
@@ -244,8 +244,8 @@ def test_swing_detection_rejects_non_monotonic_or_duplicate_open_times():
     ]
     out_of_order = [bars[0], bars[2], bars[1], bars[3], bars[4]]
     duplicate_time = [bars[0], bars[1], {**bars[2], "open_time_ms": bars[1]["open_time_ms"]}, bars[3], bars[4]]
-    assert detect_swings(out_of_order, left_bars=1, right_bars=1)["status"] == "invalid_data"
-    assert detect_swings(duplicate_time, left_bars=1, right_bars=1)["status"] == "invalid_data"
+    assert detect_swings(out_of_order, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)["status"] == "invalid_data"
+    assert detect_swings(duplicate_time, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)["status"] == "invalid_data"
 
 
 def test_swing_detection_rejects_close_time_not_after_open_time():
@@ -255,7 +255,7 @@ def test_swing_detection_rejects_close_time_not_after_open_time():
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
     ]
     bars[3]["close_time_ms"] = bars[3]["open_time_ms"]
-    out = detect_swings(bars, left_bars=1, right_bars=1)
+    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
     assert out["status"] == "invalid_data"
     assert out["lookahead_safe"] is False
 
