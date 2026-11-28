@@ -281,14 +281,14 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
                 or vol is None or vol < 0):
             return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_failed_validation",
                     "quality": {"source_status": source_status, "source_quality": source_quality}}
-        if stamp % base:
-            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_not_base_aligned",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
         if previous_open_ts is not None and stamp <= previous_open_ts:
             return {"status": "invalid_data", "bars": [], "reason": "source_open_timestamps_not_increasing",
                     "quality": {"source_status": source_status, "source_quality": source_quality}}
         if previous_close_ts is not None and stamp < previous_close_ts:
             return {"status": "invalid_data", "bars": [], "reason": "overlapping_source_candles",
+                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+        if stamp % base:
+            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_not_base_aligned",
                     "quality": {"source_status": source_status, "source_quality": source_quality}}
         quote_raw = bar.get("quote_volume")
         quote = _number(quote_raw) if quote_raw is not None else None
