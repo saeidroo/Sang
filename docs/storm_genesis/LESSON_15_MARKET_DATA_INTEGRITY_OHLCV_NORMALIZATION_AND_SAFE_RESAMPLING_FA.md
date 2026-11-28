@@ -282,3 +282,8 @@ ExpectedBars=\frac{TargetInterval}{BaseInterval}
 4. Coin Metrics, *Market Trades — Methodology*؛ نمونهٔ ثبت timestamp اصلی، حفظ دقت عددی، معنای taker side و deduplication با exchange/market/trade ID: https://github.com/coinmetrics/product-docs/blob/master/docs/market-data/market-data-overview/market-trades.md
 
 این منابع برای اصول کیفیت داده‌اند؛ هیچ threshold یا قاعدهٔ خاص یک provider نباید بدون ممیزی به همهٔ صرافی‌ها تعمیم داده شود.
+
+
+## ممیزی تکمیلی: طول واقعی کندل در برابر interval مورد انتظار
+
+اگر expected_interval_ms به normalizer داده شود، مدت هر کندل باید دقیقاً برابر آن باشد. close_time_ms صرفاً به این دلیل که از open بزرگ‌تر است پذیرفته نمی‌شود؛ اختلاف زمانی ناهماهنگ در شمار malformed قرار می‌گیرد. این قاعده پیش از resampling و محاسبهٔ سوئینگ اعمال می‌شود.
