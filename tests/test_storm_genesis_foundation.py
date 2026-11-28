@@ -467,3 +467,58 @@ def test_normalizer_rejects_boolean_numeric_ohlcv_fields_and_timestamps():
     assert out["status"] == "invalid_request"
     out = normalize_ohlcv(make_bars(1), observed_at_ms=NOW, expected_interval_ms=True)
     assert out["status"] == "invalid_request"
+
+
+
+def test_normalizer_does_not_replace_invalid_supplied_close_time_with_derived_time():
+    row = make_bars(1)[0]
+    row["close_time_ms"] = True
+    out = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert out["bars"] == []
+    assert out["quality"]["rejected"]["malformed"] == 1
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "quality_key"),
+    [
+        ("quote_volume", True, "invalid_quote_volume"),
+        ("quote_volume", float("inf"), "invalid_quote_volume"),
+        ("trade_count", 2.5, "invalid_trade_count"),
+        ("trade_count", True, "invalid_trade_count"),
+        ("taker_buy_base_volume", float("nan"), "invalid_taker_buy_volume"),
+        ("taker_buy_base_volume", 1000, "invalid_taker_buy_volume"),
+    ],
+)
+def test_normalizer_preserves_core_bar_but_counts_invalid_optional_fields(field, value, quality_key):
+    row = make_bars(1)[0]
+    row[field] = value
+    out = normalized([row])
+    assert len(out["bars"]) == 1
+    assert out["bars"][0][field] is None
+    assert out["quality"]["rejected"][quality_key] == 1
+    assert out["status"] == "partial"
+
+
+def test_resample_preserves_partial_source_quality_even_when_buckets_are_complete():
+    rows = make_bars(6, start=NOW - 6 * MINUTE)
+    norm = normalize_ohlcv(rows + [rows[0]], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert norm["status"] == "partial"
+    out = resample_ohlcv(norm, base_interval_ms=MINUTE, target_interval_ms=3 * MINUTE)
+    assert len(out["bars"]) == 2
+    assert out["status"] == "partial"
+    assert out["quality"]["source_status"] == "partial"
+    assert out["quality"]["source_quality"]["rejected"]["exact_duplicate"] == 1
+
+
+def test_volume_quality_rejects_out_of_order_timestamped_bars():
+    rows = make_bars(3)
+    rows.reverse()
+    out = analyze_volume_quality(rows)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "bar_timestamps_must_be_strictly_increasing"
+
+
+def test_volume_quality_marks_untimestamped_legacy_input_unverified():
+    out = analyze_volume_quality([{"close": 100, "volume": 10}, {"close": 101, "volume": 12}])
+    assert out["status"] == "available"
+    assert out["time_order_verified"] is False
