@@ -1438,3 +1438,96 @@ Brain Contract نهایی در کد، جامعیت data quality tests، integrat
 - مدل پایه ۱۳ ویژگی دست‌نخورده؛ Extended مستقل.
 - اتصال Radar و وزن ۳۵٪ تا عبور از همه Gateها ممنوع.
 - درس بعدی: STORM_GENESIS_FINAL_SYSTEM_BLUEPRINT_AND_COMPLETION_GATES.
+
+
+## ۲۹) درس ۶۳ — STORM_GENESIS_FINAL_SYSTEM_BLUEPRINT_AND_COMPLETION_GATES
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی دوره تکمیل شد؛ معماری هدف، نه ادعای وجود همه اجزا در V23.0.334. ممیزی، پیاده‌سازی، آزمون و پذیرش واقعی پس از دوره باید انجام شود.
+
+### هدف و مرزبندی
+جمع‌بندی معماری کلان، جریان داده، مغزهای تخصصی، Evidence Registry، conflict resolution، risk governance، shadow output و معیارهای پذیرش نهایی. پایان دوره آموزشی به معنی تکمیل نرم‌افزار، آموزش واقعی مدل‌ها، اثبات سودآوری یا مجوز اتصال Radar نیست.
+نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ Extended Models مستقل؛ سفارش واقعی و آزمایشی ممنوع؛ اتصال Radar و وزن هدف ۳۵٪ تا پذیرش همه Gateها ممنوع.
+
+### معماری هدف
+1. Data Acquisition: exchange market data، macro، news/events، on-chain، derivatives، trades/order book؛ با rate-limit، retry، schema version و source-specific adapters.
+2. Identity & Provenance: asset/token/instrument/venue identity، lineage، contract specifications، license، raw immutable archive، timestamps و data-quality dimensions.
+3. Point-in-Time Governance: event_time، publication_time، ingestion_time، available_at و revision lineage؛ replay فقط با داده‌ای که تا decision_time واقعاً available بوده.
+4. Specialist Brains: Market/Regime، Smart Money/Flow، On-chain، Derivatives/Liquidations، Order Book/Microstructure، News/Geopolitical، Asset Lifecycle/Historical Memory، Manipulation/Systemic Risk و سایر مغزهای تخصصی تعریف‌شده در درس‌های قبلی.
+5. Evidence Registry & Dependency Graph: provenance، source lineage، dependency، uncertainty، coverage، limitations، model/version references؛ جلوگیری از double counting شواهد وابسته.
+6. Decision-support layer: Opportunity Discovery، Conflict Resolution، Portfolio Risk Governance، Execution Cost Simulator و lifecycle monitoring.
+7. Shadow Output & Audit: candidate/evidence/risk/cost/uncertainty/abstention/reason؛ ثبت append-only و بدون ارسال سفارش.
+8. Radar Integration Gate: فقط پس از پذیرش مستقل و مستند؛ وزن هدف ۳۵٪ هدف معماری است، نه مقدار قابل اعمال پیش از قبولی.
+
+### جریان داده end-to-end
+Acquire → Immutable Raw Archive → Identity/Schema/Provenance → Point-in-Time Validation → Specialist Feature/Brain Processing → Evidence Registry → Dependency-aware Conflict Resolution → Opportunity/Risk/Execution-Cost Assessment → Shadow Decision & Audit → Acceptance Gate → (در آینده و فقط پس از مجوز مستقل) Radar.
+هر مرحله باید input/output contract، version، timestamp، failure semantics و audit reference داشته باشد. داده ناقص، stale، خارج از دامنه یا غیرقابل‌ردیابی نباید بی‌صدا به مرحله بعد عبور کند.
+
+### الزامات طراحی کلان
+- Governance مستمر در کل چرخه عمر؛ NIST AI RMF چهار عملکرد GOVERN، MAP، MEASURE و MANAGE را تعریف می‌کند و governance را cross-cutting می‌داند.
+- Training/Serving parity: ویژگی‌های واقعاً استفاده‌شده در serving ثبت و با training مقایسه شوند؛ آزمون روی داده‌های زمانی بعد از دوره آموزش لازم است.
+- Data collection: rate limits و exchange-specific endpoint constraints رعایت شوند؛ OHLCV داده مشتق‌شده و عموماً کندتر از trades/order books است.
+- Order book: snapshot و incremental events با sequence/update IDs همگام شوند؛ gap باعث invalidation و resync شود.
+- Testing: داده، مدل، زیرساخت، integration، monitoring، rollback و رفتار failure آزموده شوند؛ صرف accuracy مدل کافی نیست.
+
+### قوانین غیرقابل تغییر
+1. نسخه V23.0.334 ارتقا داده نشود.
+2. تمام مسیرها SHADOW_ONLY باشند؛ هیچ order submission واقعی یا آزمایشی مجاز نیست.
+3. مدل پایه با همان ۱۳ ویژگی موجود حفظ شود؛ هیچ بازنویسی یا افزودن ویژگی به مدل پایه بدون تصمیم و تست جداگانه.
+4. Extended Models مستقل باشند و مدل پایه را جایگزین نکنند.
+5. هیچ خروجی بدون point-in-time validity به تصمیم تاریخی راه پیدا نکند.
+6. asset identity، venue، market_type، quote، source و lineage مخلوط نشوند.
+7. Top100 تاریخی باید شامل delisted/failed/migrated assets باشد؛ survivorship bias پذیرفته نیست.
+8. UNKNOWN، INSUFFICIENT_DATA، OUT_OF_DOMAIN و NO_CLEAR_SIGNAL حفظ شوند.
+9. شواهد وابسته دوبار شمرده نشوند؛ تعارض‌ها پنهان یا با میانگین‌گیری دلخواه حذف نشوند.
+10. داده مصنوعی صرفاً برای unit test مجاز است، نه به‌عنوان شاهد بازار یا داده تاریخی واقعی.
+11. هر ادعای عملکرد با benchmark، temporal holdout، walk-forward و uncertainty همراه باشد.
+12. Radar و وزن هدف ۳۵٪ تا پذیرش مستقل تمام Gateهای حیاتی ممنوع بماند.
+
+### مراحل تکمیل واقعی پس از آموزش
+A. Source/Version Audit: دریافت و تثبیت دقیق سورس V23.0.334، manifest، hashes، config و inventory کد/مدل/داده.
+B. Data Audit: بررسی provenance، licenses، historical universe، delisted assets، coverage، timestamp، quality و gaps.
+C. Contract Layer: تعریف و نسخه‌بندی Brain Contracts، schema registry، error/abstention semantics و audit format.
+D. Data Pipelines: تکمیل ingestion، raw archive، identity resolution، point-in-time joins، replay و quality monitors.
+E. Specialist Brains: ممیزی وجود واقعی هر مغز؛ تکمیل فقط موارد غایب یا ناقص؛ unit/component tests.
+F. Integration: dependency graph، temporal alignment، conflict tests، UNKNOWN propagation، duplicate evidence و fail-closed.
+G. Historical Validation: walk-forward، purging، embargo، point-in-time replay، survivorship controls، calibration و OOS baselines.
+H. Shadow Validation: بدون سفارش؛ stability، drift، latency، coverage، error/abstention rates، outage/recovery و auditability.
+I. Independent Acceptance: تمام Gateها، critical issues، limitations، rollback، hashes و sign-off مستند شوند.
+
+### Acceptance Gates نهایی
+G0 Identity/Version/Scope: نسخه، artifact hashes، config و هدف سیستم تثبیت شده.
+G1 Data Governance: provenance، license، identity، point-in-time و coverage قابل‌قبول.
+G2 Contract/Component: schema، unit، boundary، determinism، error و abstention tests.
+G3 Model/Historical: temporal holdout، walk-forward، leakage، survivorship، calibration و benchmark tests.
+G4 Cross-Brain: dependency، temporal alignment، evidence independence، conflict و UNKNOWN propagation.
+G5 System Safety: SHADOW_ONLY enforcement، no-order path، kill switch، fail-closed، recovery و rollback.
+G6 Shadow Stability: دوره کافی و از پیش تعریف‌شده، پایش و گزارش همه خطاها و drift.
+G7 Independent Sign-off: هیچ critical blocker باز نباشد؛ تمام نتایج بازتولیدپذیر و مستند باشند.
+PENDING مساوی PASS نیست؛ عدم اجرای آزمون، قبولی محسوب نمی‌شود؛ شکست Gate حیاتی با عملکرد خوب در Gate دیگر جبران نمی‌شود.
+
+### معیارهای گزارش نهایی
+Data coverage/quality، PIT violations، provenance completeness، historical-universe coverage، training-serving parity، model calibration و OOS performance، opportunity precision/recall/lead time، net-cost estimation error، fill/impact uncertainty، cross-brain dependency errors، UNKNOWN/abstention rates، system uptime/latency، fail-closed/rollback tests، shadow stability و تعداد critical open issues جداگانه گزارش شوند. آستانه‌ها باید متناسب با ریسک و نوع داده، پیش از ارزیابی تعریف و نسخه‌بندی شوند؛ امتیاز یا وزن ترکیبی دلخواه ساخته نشود.
+
+### منابع معتبر
+- NIST AI Risk Management Framework 1.0 و وضعیت بازنگری Framework: GOVERN/MAP/MEASURE/MANAGE، مدیریت ریسک در سراسر چرخه عمر. https://www.nist.gov/itl/ai-risk-management-framework ؛ https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.100-1.pdf
+- Google Rules of Machine Learning: ثبت featureهای serving، training-serving skew و آزمون روی داده پس از دوره آموزش. https://developers.google.com/machine-learning/guides/rules-of-ml
+- Breck et al., The ML Test Score (IEEE Big Data 2017): ۲۸ تست و نیاز پایش برای آمادگی تولید ML. https://research.google/pubs/the-ml-test-score-a-rubric-for-ml-production-readiness-and-technical-debt-reduction/ ؛ https://doi.org/10.1109/BigData.2017.8258038
+- CCXT Manual: exchange-specific rate limits، throttling، تفاوت first-order trades/order books و second-order OHLCV و latency داده مشتق‌شده. https://docs.ccxt.com/docs/manual
+- Binance Spot WebSocket Streams: snapshot/incremental synchronization، update IDs، sequence gaps و محدودیت depth snapshot. https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md
+- Google ML Productionization: logging، monitoring، alerting، drift، latency و outage monitoring. https://developers.google.com/machine-learning/managing-ml-projects/production
+این منابع چارچوب‌های عمومی‌اند؛ پیاده‌سازی باید با schema و مقررات هر provider/venue و نسخه زمان استفاده تطبیق داده شود.
+
+### وضعیت واقعی پروژه در پایان آموزش
+- آموزش مفهومی درس‌های ۲۱ تا ۶۳ در آرشیو ثبت شده؛ درس‌های ۱ تا ۲۰ در آرشیو فعلی جزئیات مستقل و قابل‌تأیید ندارند و باید در صورت نیاز از تاریخچه بازیابی شوند.
+- وجود و تکمیل تمام مغزهای معماری هدف در کد V23.0.334 تأیید نشده است.
+- داده فعلی گزارش‌شده: ۱۹ دارایی و ۳۹۰٬۵۴۶ کندل؛ برای هدف جامع بازار و Top100 تاریخی کافی نیست.
+- Top100 historical membership در load_examples اعمال نشده؛ historical delisted universe و پوشش ۲۰۱۵–۲۰۲۱ ناکافی است.
+- pipeline کامل L1/L2/L3، مشتقات، news/event و on-chain point-in-time در پروژه تأیید نشده است.
+- execution replay، fill model و market-impact calibration تأیید نشده‌اند.
+- Brain Contract نهایی، cross-brain integration suite و system acceptance suite تأیید نشده‌اند.
+- مدل‌های shadow candidate قبلی به‌تنهایی پذیرش یا سودآوری را اثبات نمی‌کنند.
+- هیچ اتصال جدیدی به Radar یا وزن ۳۵٪ انجام نشده و نباید پیش از عبور از Gateها انجام شود.
+- هیچ کدی در این درس تغییر نکرده است؛ این درس معماری و برنامه تکمیل را ثبت می‌کند.
+
+### پایان دوره آموزشی
+درس ۶۳ آخرین درس برنامه ۶۳ درسی است. آموزش مفهومی Storm Genesis پایان یافت؛ مرحله بعدی، ممیزی و تکمیل عملی پروژه با اولویت کیفیت داده، قراردادها، تست‌ها و پذیرش مستقل است. پایان دوره به معنی پایان توسعه یا آماده‌بودن برای Radar نیست.
