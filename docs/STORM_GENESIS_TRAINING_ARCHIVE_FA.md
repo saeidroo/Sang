@@ -870,3 +870,96 @@ IDENTITY_CONFIRMED، IDENTITY_PROBABLE، IDENTITY_CONFLICT، IDENTITY_UNKNOWN، 
 - نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
 - اتصال Radar و وزن ۳۵٪: تا عبور از تمام gateهای داده، آموزش و اعتبارسنجی ممنوع.
 - درس بعدی: NEWS_AND_EVENT_DATA_POINT_IN_TIME_INTEGRITY.
+
+
+## ۲۳) درس ۵۷ — NEWS_AND_EVENT_DATA_POINT_IN_TIME_INTEGRITY
+تاریخ ثبت: ۲۰۲۶-۱۱-۲۸
+وضعیت: آموزش مفهومی تکمیل شد؛ اتصال منابع خبری، ساخت Event Resolver، ذخیره‌سازی نسخه‌ها و آزمون point-in-time در پروژه انجام/تأیید نشده است.
+
+### هدف و مرزبندی
+ساخت خط لوله خبری/رویدادی که در بازپخش تاریخی فقط اطلاعاتی را ارائه کند که در زمان تصمیم واقعاً در دسترس بوده‌اند. تفکیک خبر، سند، اشاره به رویداد و خود رویداد؛ حفظ نسخه‌های اولیه و اصلاحی؛ جلوگیری از look-ahead، duplicate inflation و false confirmation. نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ مدل پایه ۱۳ ویژگی دست‌نخورده؛ مدل‌های Extended مستقل؛ سفارش واقعی ممنوع.
+
+### زمان‌های مستقل
+- event_time: زمان وقوع ادعایی یا اثبات‌شده رویداد.
+- published_at: زمان انتشار ادعایی ناشر.
+- first_seen_at: نخستین مشاهده قابل اثبات توسط منبع/سامانه.
+- ingested_at: زمان دریافت خام توسط pipeline.
+- available_at: اولین زمان قابل استفاده بودن رکورد پس از پردازش و کنترل.
+- revised_at: زمان مشاهده نسخه اصلاحی.
+- retracted_at: زمان مشاهده تکذیب/پس‌گرفتن خبر.
+- effective_time/valid_time: بازه‌ای که واقعیت/اطلاعات از نظر دامنه معتبر است.
+قانون: رکورد فقط وقتی برای decision_time مجاز است که available_at <= decision_time باشد. زمان ادعایی ناشر را به‌جای first_seen_at یا available_at قرار نده. timezone، daylight-saving، clock skew و دقت timestamp ثبت و کنترل شوند.
+
+### سند، خبر و رویداد
+یک اتفاق می‌تواند چندین سند و یک سند می‌تواند چند رویداد را پوشش دهد. موجودیت‌های منطقی:
+- story_id: سند یا نسخه مشخص خبر.
+- event_id: رویداد واقعی/ادعایی.
+- event_mention_id: رابطه سند و رویداد.
+- source_id: ناشر یا منبع اولیه.
+- entity_id: دارایی، venue، سازمان یا شخص مرتبط.
+بازنشر یک خبر سند جدید است اما لزوماً منبع مستقل یا رویداد جدید نیست. خبر تازه درباره همان اتفاق ممکن است اطلاعات جدیدی داشته باشد؛ دو رویداد مرتبط نیز نباید بی‌دلیل یکی شوند.
+
+### نسخه‌ها، اصلاح و تکذیب
+هر نسخه سند immutable نگهداری شود؛ نسخه جدید با parent_story_id یا revision chain به قبلی وصل شود. متن اولیه overwrite نشود. اختلاف نسخه‌ها، زمان دریافت، نوع تغییر و منبع حفظ شود. نسخه اصلاحی آینده در بازپخش گذشته قابل مشاهده نیست. تکذیب، وضعیت سند/رویداد را به‌روزرسانی می‌کند اما شواهد قبلی را حذف نمی‌کند. مدل event-based revision لازم است تا واکنش بازار به نسخه اولیه و اصلاح بعدی جداگانه قابل مطالعه باشد.
+
+### Deduplication و استقلال منبع
+چهار وضعیت باید از هم جدا شوند:
+1. DUPLICATE_DOCUMENT: دریافت دوباره همان سند.
+2. SYNDICATED_OR_REPUBLISHED: بازنشر یا انتشار هم‌محتوا توسط چند ناشر.
+3. SAME_EVENT_NEW_INFORMATION: خبر جدید درباره همان رویداد.
+4. RELATED_DISTINCT_EVENT: رویداد مرتبط اما مستقل.
+شباهت متن به‌تنهایی کافی نیست. canonical URL، publisher, wire/source attribution، story identifiers، timestamp، entity links و تفاوت محتوایی به‌کار روند. چند ناشر که همگی یک خبرگزاری را نقل می‌کنند تأیید مستقل محسوب نمی‌شوند.
+
+### وضعیت شواهد
+UNVERIFIED، REPORTED، CORROBORATED، OFFICIALLY_CONFIRMED، DISPUTED، RETRACTED. وضعیت خبر از وضعیت حقیقت رویداد جدا باشد. تعداد منابع مستقل، نوع منبع، سابقه اصلاح، زمان مشاهده، ارتباط مستقیم/غیرمستقیم و تعارض روایت‌ها به‌صورت evidence vector نگهداری شود. خبر رسمی هم مصون از اصلاح نیست؛ تأیید رسمی باید به سند و زمان مشخص متصل باشد.
+
+### معماری pipeline پیشنهادی
+1. Raw immutable news archive.
+2. Source registry و source policy/version.
+3. Timestamp normalization و clock-quality checks.
+4. Story/version resolver.
+5. Entity resolver و point-in-time identity mapping.
+6. Event extraction و event registry.
+7. Duplicate/syndication detection.
+8. Evidence/revision/dispute tracking.
+9. Availability gate بر اساس decision_time.
+10. Point-in-time feature snapshots و audit.
+این معماری پیشنهادی است؛ وجود اجزای آن در V23.0.334 تأیید نشده است.
+
+### منابع و محدودیت‌ها
+- GDELT 2.0 Event Database و GKG داده‌های گسترده و چندزبانه دارند؛ مستندات پروژه به‌روزرسانی‌های ۱۵ دقیقه‌ای را توصیف می‌کند. تناوب feed به معنی پوشش کامل یا دسترسی فوری همه رویدادها نیست. https://gdeltproject.org/data.html
+- GDELT توضیح می‌دهد که برای محتوای ingestشده، زمان شروع و پایان retrieval را نگه می‌دارد و برای منابع بیرونی می‌تواند زمان ایجاد ادعایی و زمان دریافت را جدا کند؛ برای برخی منابع وب، زمان retrieval ممکن است timestamp قابل اتکاتری از زمان ادعایی ناشر باشد. https://blog.gdeltproject.org/a-behind-the-scenes-look-at-how-we-think-about-master-file-formats-and-timestamping/
+- SEC می‌گوید بسیاری از filingها ۱ تا ۳ دقیقه پس از EDGAR acceptance روی sec.gov در دسترس می‌شوند و timestamp مستقلی برای اولین لحظه availability محتوای هر filing ارائه نمی‌شود؛ پس acceptance_time را بدون بررسی availability به‌جای available_at نگذار. https://www.sec.gov/about/webmaster-frequently-asked-questions
+- RavenPack توضیح می‌دهد که اصلاح خبر می‌تواند به‌صورت رویداد اطلاعاتی جداگانه مدل شود و timestamp آن می‌تواند زمان دریافت سند توسط سرور باشد؛ داده‌های provider و commercial licensing باید مستقل بررسی شوند. https://www.ravenpack.com/technology/news-aggregation
+- نمونه مستندات داده RavenPack در پرونده SEC شامل timestamp دریافت UTC، شناسه story و شناسه پایدار entity است؛ این نمونه مشخصات provider را نشان می‌دهد، نه دسترسی رایگان به داده را. https://www.sec.gov/Archives/edgar/data/19617/000121390023029575/ea152745_424b2.htm
+
+### خروجی پیشنهادی برای مغزهای دیگر
+event_type، affected_entities، event_status، first_public_time، first_seen_at، available_at، source_independence، novelty، revision_status، evidence_refs و uncertainty_state. خروجی صرفاً شواهد است؛ sentiment مثبت/منفی مستقیماً دستور خرید/فروش نیست. در فقدان زمان معتبر یا شواهد کافی UNKNOWN/INSUFFICIENT_DATA حفظ شود.
+
+### آزمون‌های پذیرش
+1. خبر با available_at بعد از decision_time در replay دیده نشود.
+2. نسخه اصلاحی آینده به گذشته نشت نکند.
+3. بازنشرها منبع مستقل شمرده نشوند.
+4. تکذیب، نسخه اولیه را حذف نکند.
+5. event_time و published_at و first_seen_at و ingested_at تفکیک شوند.
+6. timezone، DST و clock skew آزمون شوند.
+7. سند چندرویدادی به همه event_idهای معتبر وصل شود.
+8. خبر فاقد timestamp قابل اتکا UNKNOWN بماند.
+9. تأخیر دریافت و پردازش برای هر source جداگانه اندازه‌گیری شود.
+10. سوگیری زبانی/جغرافیایی و پوشش منبع گزارش شود.
+11. missing data با neutral یا negative جایگزین نشود.
+12. replay با raw records و revision chain قابل بازتولید باشد.
+معیارهای ارزیابی مستقل: event precision/recall، entity-linking precision/recall، duplicate-resolution error، source-independence error، availability-lag distribution، timestamp validity و leakage rate. امتیاز ترکیبی دلخواه ساخته نشود.
+
+### محدودیت فعلی پروژه
+در این درس منبع خبری به پروژه متصل نشده، داده‌ای دانلود نشده، آرشیو خبر ساخته نشده و کدی تغییر نکرده است. پیاده‌سازی Event Resolver، Entity Resolver و point-in-time replay انجام/تأیید نشده است. نسخه V23.0.334 ثابت و SHADOW_ONLY باقی می‌ماند.
+
+### وضعیت پس از درس ۵۷
+- آموزش مفهومی: تکمیل شد.
+- اتصال GDELT/SEC/ناشران به pipeline: انجام/تأیید نشده.
+- raw news archive و revision history: انجام/تأیید نشده.
+- Event Resolver و Entity Resolver: انجام/تأیید نشده.
+- point-in-time replay و leakage tests: انجام/تأیید نشده.
+- نسخه V23.0.334 ثابت؛ SHADOW_ONLY؛ سفارش واقعی ممنوع.
+- اتصال Radar و وزن ۳۵٪: تا عبور از تمام gateهای داده، آموزش و اعتبارسنجی ممنوع.
+- درس بعدی: ON_CHAIN_DATA_PROVENANCE_AND_POINT_IN_TIME_METRICS.
