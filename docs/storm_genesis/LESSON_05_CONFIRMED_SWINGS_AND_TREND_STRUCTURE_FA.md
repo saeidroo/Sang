@@ -169,6 +169,9 @@ python -m pytest -q tests/test_storm_genesis_foundation.py
 - هر close_time_ms ارائه‌شده باید بعد از open همان کندل باشد و زمان‌های بسته‌شدن موجود نیز باید اکیداً صعودی باشند.
 - زمان بسته‌شدن کندل تأیید باید بعد از زمان بازشدن pivot باشد؛ نبود close time کندل تأیید همچنان insufficient_data است.
 
-تست‌های رگرسیون test_swing_detection_rejects_non_monotonic_or_duplicate_open_times و test_swing_detection_rejects_close_time_not_after_open_time اضافه شدند. اجرای اول با این تست‌ها 2 شکست واقعی نشان داد؛ پس از اصلاح، یک ناسازگاری fixture قدیمی (timestamp صفر) اصلاح شد. اجرای یکپارچهٔ نهایی با Python 3.11.18: **61 passed** در 0.13 ثانیه، run 46196433713.
+تست‌های رگرسیون test_swing_detection_rejects_non_monotonic_or_duplicate_open_times و test_swing_detection_rejects_close_time_not_after_open_time اضافه شدند. اجرای اول با این تست‌ها 2 شکست واقعی نشان داد؛ پس از اصلاح، یک ناسازگاری fixture قدیمی (timestamp صفر) اصلاح شد. اجرای یکپارچهٔ نهایی با Python 3.11.18: **65 passed** در 0.13 ثانیه، run 46196573243.
 
 محدودیت باقیمانده: خود detector فاصلهٔ مورد انتظار بین کندل‌ها را نمی‌داند؛ تشخیص gap و interval همچنان باید از normalize_ohlcv با expected_interval_ms انجام شود. همچنین طبقه‌بندی روند فعلی فقط بر دو swing high و دو swing low آخر متکی است و BOS/CHoCH یا ساختار چندتایم‌فریمی نمی‌سازد.
+
+
+در مسیر run_foundation نیز left/right bars پیش از هر تبدیل عددی اعتبارسنجی می‌شوند؛ مقادیر اعشاری و boolean در سطح درخواست رد می‌شوند و به تعداد کندل صحیح تبدیل نمی‌شوند.
