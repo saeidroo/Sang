@@ -14,6 +14,8 @@ INSTRUMENT_TYPES = {"spot", "linear_perpetual", "inverse_perpetual", "dated_futu
 
 
 def _finite(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value)
     except (TypeError, ValueError, OverflowError):
