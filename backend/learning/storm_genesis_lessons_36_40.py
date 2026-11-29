@@ -336,6 +336,8 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     if len(support)+len(oppose) < min_directional_domains: reasons.append("INSUFFICIENT_DIRECTIONAL_DOMAINS")
     return {
         **_base(40, "available" if complete else "partial", now),
+        # Timestamp of coordinator output, not a claim about upstream source freshness.
+        "available_at_ms": now,
         "role": "non_voting_final_audit_and_coordinator",
         "independent_vote": False, "required_lessons": 39,
         "missing_lessons": missing, "partial_lessons": partial,
