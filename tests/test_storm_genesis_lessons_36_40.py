@@ -86,9 +86,9 @@ def _all_39():
             result["vote_ready"] = True
             result["role"] = "non_voting_final_domain_consensus_coordinator"
         data[str(lesson)] = {"result":result, "status":"available",
-            "stance":"neutral", "observed_at_ms":NOW-100,
-            "available_at_ms":NOW-50, "evidence_ids":[f"wrapper-{lesson}"],
-            "event_ids":[]}
+            "stance":"neutral", "source_id":f"source-{lesson}",
+            "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+            "evidence_ids":[f"wrapper-{lesson}"], "event_ids":[]}
     for lesson in (1, 2, 3):
         data[str(lesson)]["stance"] = "supports"
     return data
