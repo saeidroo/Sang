@@ -319,7 +319,7 @@ def test_full_pipeline_wires_lessons_21_to_24_into_lesson25_coordinator():
     assert statuses["24"]["status"] == "available"
     assert out["lesson_20_coordination_checkpoint"]["independent_vote"] is False
     assert out["lesson_25_final_coordination"] == out["consensus"]
-    assert out["consensus"]["coverage"]["required_lessons"] == 24
+    assert out["consensus"]["coverage"]["required_lessons"] == 28
     assert out["consensus"]["walk_forward_validation_gate"]["lesson_24_passed"] is True
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
