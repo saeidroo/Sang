@@ -152,3 +152,18 @@ def test_full_genesis_pipeline_exposes_lessons_51_to_55_without_live_side_effect
     assert full["verdict"] == "UNKNOWN"
     assert full["real_orders_enabled"] is False
     assert full["affects_radar_membership"] is False
+
+def test_lesson52_rejects_overflowed_reported_volume_total():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC",
+         "window_start_ms":NOW-10_000, "window_end_ms":NOW-1_000,
+         "available_at_ms":NOW-500, "base_volume":1e308,
+         "evidence_id":f"volume-extreme-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"BTC", "window_start_ms":NOW-10_000,
+              "window_end_ms":NOW-1_000, "max_age_ms":5_000,
+              "min_venues":2, "high_concentration_hhi":0.5}
+    out = analyze_spot_volume_concentration(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
