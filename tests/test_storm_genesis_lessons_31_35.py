@@ -92,6 +92,12 @@ def _all_34():
                 "all_domains_covered": True, "missing_lessons": [],
                 "partial_lessons": [], "time_unverified_lessons": [],
             }
+            result["data_quality_gate"] = {"lesson_15_passed": True}
+            result["walk_forward_validation_gate"] = {"lesson_24_passed": True}
+            result["previous_day_candle_evidence"] = {"both_components_usable": True}
+            result["previous_day_learning_gate"] = {"lesson_26_passed": True}
+            result["cross_lesson_overlap"] = {"deduplication_required": False}
+            result["conflicts"] = {"domains_with_internal_conflict": []}
         if lesson == 30:
             result["integration_gate"] = "pass"
         stance = "supports" if lesson in {1, 2, 3} else "neutral"
