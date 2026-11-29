@@ -1,0 +1,145 @@
+from backend.learning.storm_genesis_consensus import aggregate_genesis_evidence
+
+NOW = 1_800_000_000_000
+
+
+def _lessons():
+    return {
+        str(i): {
+            "result": {"lesson": i, "status": "available", "score": None},
+            "stance": "neutral",
+            "source_id": f"provider-{i}",
+            "observed_at_ms": NOW-1000,
+            "available_at_ms": NOW-900,
+            "evidence_ids": [f"evidence-{i}"],
+            "event_ids": [f"event-{i}"],
+        }
+        for i in range(1, 16)
+    }
+
+
+def _training():
+    return {
+        "status": "available", "source_id": "daily-candle-training-v1",
+        "available_at_ms": NOW-1000,
+        "trained_rule_ids": ["doji", "engulfing", "hammer"],
+    }
+
+
+def _daily_observations():
+    return {
+        "status": "available", "source_id": "daily-ohlcv-provider",
+        "available_at_ms": NOW-500, "as_of_ms": NOW-500,
+        "timezone": "UTC", "fully_closed": True,
+        "bars": [
+            {"open_time_ms": NOW-172_800_000, "close_time_ms": NOW-86_400_000,
+             "available_at_ms": NOW-86_400_000},
+            {"open_time_ms": NOW-86_400_000, "close_time_ms": NOW-5000,
+             "available_at_ms": NOW-5000},
+        ],
+    }
+
+
+def _aggregate(lessons=None, training=None, daily=None, **kwargs):
+    return aggregate_genesis_evidence(
+        lessons if lessons is not None else _lessons(),
+        observed_at_ms=NOW,
+        previous_day_candle_training=training if training is not None else _training(),
+        previous_day_candle_observations=daily if daily is not None else _daily_observations(),
+        **kwargs,
+    )
+
+
+def test_consensus_covers_all_15_lessons_and_mandatory_previous_day_candles():
+    out = _aggregate(candidate_id="radar-123")
+    assert out["status"] == "evidence_assembled_not_decision_ready"
+    assert out["coverage"]["available_lessons"] == 15
+    assert out["coverage"]["ratio"] == 1.0
+    assert out["previous_day_candle_evidence"]["both_components_usable"] is True
+    assert out["data_quality_gate"]["lesson_15_passed"] is True
+    assert out["candidate_id"] == "radar-123"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["badge"] == "neutral"
+
+
+def test_consensus_never_activates_score_from_caller_supplied_calibration_flag():
+    out = _aggregate(calibration_registry={
+        "validated": True, "oos_passed": True, "weights": {"lesson_1": 1}
+    })
+    assert out["calibration"]["registry_supplied"] is True
+    assert out["calibration"]["calibration_activated"] is False
+    assert out["decision_readiness"] == "BLOCKED_SCORING_NOT_CALIBRATED"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_consensus_marks_missing_lessons_and_does_not_infer_approval():
+    lessons = _lessons()
+    del lessons["11"]
+    out = _aggregate(lessons=lessons)
+    assert out["coverage"]["missing_lessons"] == [11]
+    assert "LESSON_COVERAGE_INCOMPLETE" in out["reason_codes"]
+    assert out["verdict"] == "UNKNOWN"
+    assert out["genesis_score"] is None
+
+
+def test_consensus_requires_both_daily_training_and_closed_market_observations():
+    out = _aggregate(daily={"status": "not_integrated"})
+    assert out["previous_day_candle_evidence"]["both_components_usable"] is False
+    assert "PREVIOUS_DAY_CANDLE_TRAINING_AND_OBSERVATIONS_REQUIRED" in out["reason_codes"]
+
+
+def test_consensus_rejects_open_or_future_daily_candles():
+    daily = _daily_observations()
+    daily["bars"].append({
+        "open_time_ms": NOW-1000, "close_time_ms": NOW+1000,
+        "available_at_ms": NOW+1000,
+    })
+    out = _aggregate(daily=daily)
+    assert out["previous_day_candle_evidence"]["observations"]["usable"] is False
+
+
+def test_consensus_requires_lesson_15_quality_gate():
+    lessons = _lessons()
+    lessons["15"]["result"]["status"] = "partial"
+    out = _aggregate(lessons=lessons)
+    assert out["data_quality_gate"]["lesson_15_passed"] is False
+    assert "LESSON_15_DATA_QUALITY_GATE_NOT_PASSED" in out["reason_codes"]
+
+
+def test_consensus_detects_cross_lesson_event_overlap_to_prevent_double_count():
+    lessons = _lessons()
+    lessons["2"]["event_ids"] = ["same-candle-event"]
+    lessons["6"]["event_ids"] = ["same-candle-event"]
+    out = _aggregate(lessons=lessons)
+    overlap = out["cross_lesson_overlap"]["event_overlaps"]
+    assert overlap == [{"event_id": "same-candle-event", "lesson_ids": [2, 6]}]
+    assert out["cross_lesson_overlap"]["deduplication_required"] is True
+    assert "CROSS_LESSON_EVIDENCE_OVERLAP_DEDUPLICATION_REQUIRED" in out["reason_codes"]
+
+
+def test_consensus_detects_conflicting_stances_inside_same_evidence_domain():
+    lessons = _lessons()
+    lessons["2"]["stance"] = "supports"
+    lessons["5"]["stance"] = "contradicts"
+    out = _aggregate(lessons=lessons)
+    assert out["conflicts"]["domains_with_internal_conflict"] == ["price_action"]
+    assert "WITHIN_DOMAIN_EVIDENCE_CONFLICT" in out["reason_codes"]
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_consensus_rejects_future_lesson_availability_metadata():
+    lessons = _lessons()
+    lessons["8"]["available_at_ms"] = NOW+1
+    out = _aggregate(lessons=lessons)
+    assert out["coverage"]["time_unverified_lessons"] == [8]
+    assert "LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED" in out["reason_codes"]
+
+
+def test_consensus_keeps_every_radar_mutation_flag_false():
+    out = _aggregate()
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
+    assert out["real_orders_enabled"] is False
