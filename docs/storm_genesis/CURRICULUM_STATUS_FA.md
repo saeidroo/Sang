@@ -463,3 +463,44 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - run_full_genesis_evidence اکنون نتایج واقعی درس‌های ۱ تا ۳۵ را به درس ۴۰ می‌دهد و خروجی درس‌های ۳۶ تا ۴۰ را جداگانه برمی‌گرداند.
 - نبود ورودی واقعی باعث invalid_request یا partial می‌شود؛ هیچ feed یا timestamp ساختگی تولید نمی‌شود.
 - تست مستقل جدید: tests/test_storm_genesis_lessons_36_40.py. نتیجهٔ CI پس از اجرای workflow باید ثبت شود؛ تا قبل از آن این تغییرات «کد ثبت‌شده، تست نهایی در انتظار» محسوب می‌شوند.
+
+## ممیزی قرارداد provenance درس‌های ۱ تا ۴۰ — ۲۹ نوامبر ۲۰۲۶
+
+### اصلاحات کد و رفتار fail-closed
+
+- هر wrapper که هم‌زمان `status` بیرونی و `result.status` داخلی دارد، در صورت اختلاف به `invalid_data` تبدیل می‌شود؛ هیچ‌کدام بی‌صدا بر دیگری اولویت نمی‌گیرد.
+- اگر wrapper و نتیجهٔ داخلی هر دو `observed_at_ms` یا `available_at_ms` داشته باشند و مقدارها متفاوت باشند، timestamp آن درس نامعتبر است و هماهنگ‌کننده abstain می‌کند.
+- شناسه‌های `source_id/source_ids`، `evidence_ids` و `event_ids` از wrapper و نتیجهٔ داخلی با هم ادغام می‌شوند؛ آرایهٔ خالی بیرونی دیگر شناسه‌های واقعی موجود در نتیجهٔ داخلی را پنهان نمی‌کند.
+- درس‌های ۳۵ و ۴۰ اکنون `provenance_by_lesson` را برای هر درس شامل source IDs، زمان مشاهده، زمان دسترس‌پذیری، evidence IDs و event IDs منتشر می‌کنند.
+- نبود source identity برای حتی یک درس، کامل بودن هماهنگ‌کنندهٔ ۳۵/۴۰ را رد می‌کند؛ خروجی `lessons_without_source_identity` دقیقاً شمارهٔ درس‌های فاقد منشأ را نشان می‌دهد.
+- برای درس ۳۵ فقط شناسهٔ داخلی صریح `storm_genesis_lesson_35_coordinator` به‌عنوان منشأ خود هماهنگ‌کننده ثبت می‌شود؛ این شناسه جای source ID داده‌های بازار درس‌های ۳۱ تا ۳۴ را نمی‌گیرد.
+- برای درس‌های ۱ تا ۵ و ۶ تا ۱۰ که خروجی فعلی‌شان source ID مستقل تولید نمی‌کند، caller باید metadata واقعی را از طریق `lesson_evidence_metadata` تأمین کند. این metadata نباید حدس زده یا با نام درس جایگزین شود.
+- این کنترل‌ها فقط کیفیت و قابلیت ممیزی provenance را می‌سنجند؛ اصالت رمزنگاری‌شدهٔ provider را اثبات نمی‌کنند.
+
+### کد کلیدی اعتبارسنجی
+
+```python
+status_conflict = (
+    result is not raw
+    and outer_status is not None
+    and inner_status is not None
+    and outer_status != inner_status
+)
+time_conflict = (
+    (raw_observed is not None and result_observed is not None
+     and raw_observed != result_observed)
+    or (raw_available is not None and result_available is not None
+        and raw_available != result_available)
+)
+time_ok = (
+    not status_conflict and not time_conflict
+    and observed is not None and available is not None
+    and observed <= now and available <= now
+)
+```
+
+### محدودیت اثبات
+
+- تست‌های واحد و تست pipeline ساختگی، عبور metadata از wrapperهای داخلی تا Lesson40 را کنترل می‌کنند؛ هنوز دادهٔ واقعی V23.0.334، feed زنده و end-to-end عملیاتی وارد این اجرا نشده است.
+- source identity یک metadata قابل ممیزی است، نه امضای رمزنگاری‌شده یا گواهی اصالت provider.
+- Genesis همچنان `SHADOW_ONLY` است؛ `genesis_score=null`، `verdict=UNKNOWN`، بدون تأیید/رد معامله، بدون سفارش واقعی و بدون تغییر Radar.
