@@ -180,3 +180,11 @@ def test_consensus_does_not_pass_lesson15_on_status_alone():
     assert out["data_quality_gate"]["evidence_gate_passed"] is False
     assert out["data_quality_gate"]["interval_spacing_verified"] is False
     assert "LESSON_15_DATA_QUALITY_GATE_NOT_PASSED" in out["reason_codes"]
+
+
+def test_consensus_rejects_daily_candle_available_before_its_close():
+    daily = _daily_observations()
+    daily["bars"][0]["available_at_ms"] = daily["bars"][0]["close_time_ms"]-1
+    out = _aggregate(daily=daily)
+    assert out["previous_day_candle_evidence"]["observations"]["usable"] is False
+    assert "PREVIOUS_DAY_CANDLE_TRAINING_AND_OBSERVATIONS_REQUIRED" in out["reason_codes"]
