@@ -519,3 +519,11 @@ time_ok = (
 - source identity یک metadata قابل ممیزی است، نه امضای رمزنگاری‌شده یا گواهی اصالت provider.
 - Genesis همچنان `SHADOW_ONLY` است؛ `genesis_score=null`، `verdict=UNKNOWN`، بدون تأیید/رد معامله، بدون سفارش واقعی و بدون تغییر Radar.
 - خروجی خود هماهنگ‌کنندهٔ درس ۴۰ نیز با شناسهٔ داخلی صریح `storm_genesis_lesson_40_coordinator` ثبت می‌شود؛ این شناسه فقط هویت artifact هماهنگ‌کننده است و منبع دادهٔ بازار محسوب نمی‌شود.
+
+### نتیجهٔ اجرای این ممیزی
+
+- GitHub Actions workflow: `Storm Genesis Tests`
+- نتیجه: **303 passed in 0.52s**
+- Run: `46262850295`
+- Commit تأییدشدهٔ کد و تست: `c1b88993d208d8f22bc737169d188d0c2adba29a`
+- این تست‌ها صحت منطق fail-closed و انتقال metadata در pipeline شبیه‌سازی‌شده را تأیید می‌کنند؛ دادهٔ واقعی V23.0.334 یا feed زنده در آن‌ها استفاده نشده است.
