@@ -104,6 +104,9 @@ def _identity(instrument: dict) -> tuple[dict | None, str | None]:
             return None, "spot_contract_multiplier_not_applicable"
     elif quantity_unit not in (None, "base", "contracts"):
         return None, "unsupported_derivative_quantity_unit"
+    elif quantity_unit == "base" and (
+            contract_multiplier_base is not None or contract_value_quote is not None):
+        return None, "contract_multiplier_conflicts_with_base_quantity"
 
     if quantity_unit == "contracts" and (
             contract_multiplier_base is None and contract_value_quote is None):
@@ -346,8 +349,13 @@ def analyze_market_structure(
             "depth_status": depth_status,
             "depth_levels_used": min(len(top_bids), len(top_asks)),
             "bid_levels_available": len(bids), "ask_levels_available": len(asks),
-            "single_side_depth": bool(bid_quote is None or ask_quote is None
-                                      or bid_quote <= 0 or ask_quote <= 0),
+            "single_side_depth": (
+                bool(bid_quote <= 0 or ask_quote <= 0)
+                if bid_quote is not None and ask_quote is not None else None
+            ),
+            "depth_levels_requested": levels_limit,
+            "bid_depth_levels_used": len(top_bids),
+            "ask_depth_levels_used": len(top_asks),
         })
 
     trade_rows_requested = trades is not None
