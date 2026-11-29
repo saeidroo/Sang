@@ -235,3 +235,119 @@ def test_market_structure_rejects_non_string_instrument_identity_fields():
         out = analyze_market_structure(candidate, book(), [], observed_at_ms=NOW)
         assert out["status"] == "invalid_instrument"
         assert out["reason"] == "instrument_identity_fields_must_be_valid_strings"
+
+
+
+def test_linear_perpetual_quote_notional_uses_explicit_base_multiplier():
+    linear = {
+        **INSTRUMENT, "instrument_type": "linear_perpetual",
+        "settlement_asset": "USDT", "quantity_unit": "contracts",
+        "contract_multiplier_base": 1e-200,
+    }
+    identity = identity_key(linear)
+    raw_book = {
+        "timestamp_ms": NOW - 100, "instrument_identity_key": identity,
+        "bids": [[1e200, 1e200]], "asks": [[1.1e200, 1e200]],
+    }
+    trades = [{"trade_id": "l1", "price": 1e200, "size": 1e200,
+               "side": "buy", "timestamp_ms": NOW - 1}]
+    out = analyze_market_structure(
+        linear, raw_book, trades, trade_instrument_identity_key=identity,
+        observed_at_ms=NOW,
+    )
+    assert out["orderbook"]["depth_status"] == "available"
+    assert out["orderbook"]["bid_depth_quote"] == 1e200
+    assert out["trade_flow"]["status"] == "available"
+    assert out["trade_flow"]["total_quote_notional"] == 1e200
+
+
+def test_inverse_contract_quote_notional_uses_fixed_quote_contract_value():
+    inverse = {
+        **INSTRUMENT, "instrument_type": "inverse_perpetual",
+        "settlement_asset": "BTC", "quantity_unit": "contracts",
+        "contract_value_quote": 100.0,
+    }
+    identity = identity_key(inverse)
+    raw_book = {
+        "timestamp_ms": NOW - 100, "instrument_identity_key": identity,
+        "bids": [[100, 2]], "asks": [[101, 3]],
+    }
+    trades = [{"trade_id": "i1", "price": 100, "size": 4,
+               "side": "sell", "timestamp_ms": NOW - 1}]
+    out = analyze_market_structure(
+        inverse, raw_book, trades, trade_instrument_identity_key=identity,
+        observed_at_ms=NOW,
+    )
+    assert out["orderbook"]["bid_depth_quote"] == 200.0
+    assert out["trade_flow"]["total_quote_notional"] == 400.0
+
+
+def test_derivative_without_quantity_contract_spec_withholds_quote_notional():
+    derivative = {
+        **INSTRUMENT, "instrument_type": "linear_perpetual",
+        "settlement_asset": "USDT", "quantity_unit": "contracts",
+    }
+    identity = identity_key(derivative)
+    raw_book = {
+        "timestamp_ms": NOW - 100, "instrument_identity_key": identity,
+        "bids": [[99, 2]], "asks": [[101, 3]],
+    }
+    trades = [{"price": 100, "size": 2, "side": "buy", "timestamp_ms": NOW - 1}]
+    out = analyze_market_structure(
+        derivative, raw_book, trades, trade_instrument_identity_key=identity,
+        observed_at_ms=NOW,
+    )
+    assert out["orderbook"]["status"] == "available"
+    assert out["orderbook"]["depth_status"] == "contract_multiplier_missing"
+    assert out["orderbook"]["bid_depth_quote"] is None
+    assert out["trade_flow"]["status"] == "contract_multiplier_missing"
+    assert out["trade_flow"]["valid_trade_count"] == 1
+    assert out["trade_flow"]["total_quote_notional"] is None
+    assert out["score"] is None
+
+
+def test_market_structure_deduplicates_identical_trade_ids_and_rejects_conflicts():
+    trades = [
+        {"trade_id": "same-1", "price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 2},
+        {"trade_id": "same-1", "price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 2},
+    ]
+    accepted = analyze_market_structure(
+        INSTRUMENT, book(), trades, trade_instrument_identity_key=IDENTITY_KEY,
+        observed_at_ms=NOW,
+    )
+    assert accepted["trade_flow"]["valid_trade_count"] == 1
+    assert accepted["trade_flow"]["ignored"]["duplicate_trade_id"] == 1
+    assert accepted["trade_flow"]["buy_quote_notional"] == 100
+
+    conflicting = [trades[0], {**trades[1], "price": 101}]
+    rejected = analyze_market_structure(
+        INSTRUMENT, book(), conflicting, trade_instrument_identity_key=IDENTITY_KEY,
+        observed_at_ms=NOW,
+    )
+    assert rejected["trade_flow"]["valid_trade_count"] == 0
+    assert rejected["trade_flow"]["status"] == "invalid_data"
+    assert rejected["trade_flow"]["ignored"]["conflicting_duplicate_trade_id"] == 2
+
+
+def test_market_structure_distinguishes_empty_trade_batch_from_unsupplied():
+    absent = analyze_market_structure(INSTRUMENT, book(), None, observed_at_ms=NOW)
+    empty = analyze_market_structure(INSTRUMENT, book(), [], observed_at_ms=NOW)
+    assert absent["trade_flow"]["status"] == "not_supplied"
+    assert empty["trade_flow"]["status"] == "insufficient_data"
+    assert absent["status"] == "ok"
+    assert empty["status"] == "partial"
+
+
+def test_market_structure_classifies_all_stale_or_future_trade_batches():
+    stale = analyze_market_structure(
+        INSTRUMENT, book(), [{"price": 100, "size": 1, "side": "buy",
+                              "timestamp_ms": NOW - 500_000}],
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    future = analyze_market_structure(
+        INSTRUMENT, book(), [{"price": 100, "size": 1, "side": "buy",
+                              "timestamp_ms": NOW + 1}],
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    assert stale["trade_flow"]["status"] == "stale"
+    assert future["trade_flow"]["status"] == "future_timestamp"
