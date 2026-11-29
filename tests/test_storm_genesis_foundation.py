@@ -702,7 +702,9 @@ def test_volume_quality_does_not_compare_missing_price_return_after_numeric_over
          "close": 1e308, "volume": 50},
     ]
     out = analyze_volume_quality(rows, baseline_window=2)
-    assert out["status"] == "available"
+    assert out["status"] == "partial"
+    assert out["time_order_verified"] is True
+    assert out["time_spacing_verified"] is False
     assert out["latest_price_return"] is None
     assert out["price_volume_divergence"] is None
     assert "latest_price_return" in out["invalid_numeric_outputs"]
@@ -875,7 +877,8 @@ def test_resample_rejects_source_candles_with_wrong_duration():
     rows = make_bars(5, start=NOW - 5 * MINUTE)
     rows[2]["close_time_ms"] -= 1
     out = resample_ohlcv(
-        {"status": "available", "bars": rows, "quality": {"expected_interval_ms": MINUTE}},
+        {"status": "available", "bars": rows, "quality": {"expected_interval_ms": MINUTE,
+         "observed_at_ms": NOW, "require_closed": True}},
         base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
     )
     assert out["status"] == "invalid_data"
