@@ -117,12 +117,10 @@ def _return_series(value: Any, *, observed_at_ms: int, max_age_ms: int) -> tuple
         if stamp > observed_at_ms or available > observed_at_ms:
             rejected["future"] += 1
             continue
-        if observed_at_ms - available > max_age_ms:
-            rejected["stale"] += 1
-            continue
         if previous is not None and stamp <= previous:
             return [], {**rejected, "ordering_error": True}
-        parsed.append({"timestamp_ms": stamp, "return_value": result})
+        parsed.append({"timestamp_ms": stamp, "available_at_ms": available,
+                       "return_value": result})
         previous = stamp
     return parsed, rejected
 
@@ -173,11 +171,20 @@ def analyze_market_correlation(
         return {**base, "status": "invalid_data", "correlation": None, "beta": None,
                 "reason": "return_timestamps_must_be_strictly_increasing"}
 
-    a_by_time = {row["timestamp_ms"]: row["return_value"] for row in asset}
-    b_by_time = {row["timestamp_ms"]: row["return_value"] for row in benchmark}
+    a_by_time = {row["timestamp_ms"]: row for row in asset}
+    b_by_time = {row["timestamp_ms"]: row for row in benchmark}
     common = sorted(set(a_by_time).intersection(b_by_time))
-    asset_values = [a_by_time[stamp] for stamp in common]
-    benchmark_values = [b_by_time[stamp] for stamp in common]
+    asset_values = [a_by_time[stamp]["return_value"] for stamp in common]
+    benchmark_values = [b_by_time[stamp]["return_value"] for stamp in common]
+    latest_available = max(
+        a_by_time[common[-1]]["available_at_ms"],
+        b_by_time[common[-1]]["available_at_ms"],
+    ) if common else None
+    if latest_available is not None and observed - latest_available > age:
+        return {**base, "status": "stale_latest_observation",
+                "correlation": None, "beta": None,
+                "sample_count": len(common),
+                "latest_observation_age_ms": observed - latest_available}
     if len(common) < minimum:
         return {**base, "status": "insufficient_data", "correlation": None,
                 "beta": None, "sample_count": len(common),
@@ -205,12 +212,16 @@ def analyze_market_correlation(
                 "timestamp_start_ms": common[-window], "timestamp_end_ms": common[-1],
             }
     missing = len(set(a_by_time).symmetric_difference(b_by_time))
-    partial = any(asset_rejected.values()) or any(benchmark_rejected.values()) or missing > 0
+    partial = (asset_rejected["malformed"] > 0 or asset_rejected["invalid"] > 0
+               or asset_rejected["future"] > 0 or benchmark_rejected["malformed"] > 0
+               or benchmark_rejected["invalid"] > 0 or benchmark_rejected["future"] > 0
+               or missing > 0)
     return {
         **base, "status": "partial" if partial else "available",
         "correlation": corr, "beta": beta, "rolling": rolling,
         "sample_count": len(common), "timestamp_start_ms": common[0],
-        "timestamp_end_ms": common[-1], "timeframe_ms": asset_tf,
+        "timestamp_end_ms": common[-1], "latest_observation_age_ms": observed - latest_available,
+        "timeframe_ms": asset_tf,
         "quote_currency": asset_quote, "return_unit": asset_return_unit,
         "missing_join_count": missing,
         "asset_rejected": asset_rejected,
