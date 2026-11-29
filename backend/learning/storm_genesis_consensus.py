@@ -462,6 +462,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
         coordinate_lessons_1_to_29,
     )
+    from .storm_genesis_lessons_31_35 import run_lessons_31_to_35
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -657,6 +658,30 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         previous_day_candle_training=training26,
         previous_day_candle_observations=daily26,
     )
+
+    # Lessons 31-34 add distinct evidence families; lesson 35 performs a
+    # domain-balanced, non-trading consensus vote across lessons 1-34.
+    lessons35_payload = payload.get("lessons_31_to_35_payload")
+    if not isinstance(lessons35_payload, dict):
+        lessons35_payload = {}
+    else:
+        lessons35_payload = dict(lessons35_payload)
+    upstream_34 = dict(wrapped_results)
+    upstream_34["25"] = {
+        "result": {"lesson": 25, "status": "available", "score": None},
+        "status": "available", "stance": "unknown",
+        "source_id": "storm_genesis_lesson25_coordinator",
+        "observed_at_ms": observed, "available_at_ms": observed,
+        "evidence_ids": ["lesson25:aggregate"], "event_ids": [],
+    }
+    upstream_34["30"] = {
+        "result": lesson30, "status": lesson30.get("status", "partial"),
+        "stance": "unknown", "source_id": "storm_genesis_lesson30_audit",
+        "observed_at_ms": observed, "available_at_ms": observed,
+        "evidence_ids": ["lesson30:integration-audit"], "event_ids": [],
+    }
+    lessons35_payload["lesson_results_1_to_30"] = upstream_34
+    lessons35 = run_lessons_31_to_35(lessons35_payload, observed_at_ms=observed)
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -673,6 +698,13 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_26_to_29": market_dynamics,
         "lesson_25_final_coordination": consensus,
         "lesson_30_final_integration_audit": lesson30,
+        "lesson_31_to_34": {
+            key: value for key, value in lessons35.get("lessons", {}).items()
+            if key in {"31", "32", "33", "34"}
+        },
+        "lesson_35_final_consensus": lessons35.get("lessons", {}).get("35", {}),
+        "lesson_35_consensus_vote": lessons35.get("consensus_vote", "ABSTAIN"),
+        "lesson_35_vote_ready": lessons35.get("vote_ready", False),
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
