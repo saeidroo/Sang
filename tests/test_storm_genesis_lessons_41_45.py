@@ -160,3 +160,63 @@ def test_lessons_41_and_44_reject_same_event_repeated_by_another_feed():
                     "min_trades": 2, "min_abs_imbalance": 0.1}
     assert analyze_aggressor_flow(trades, observed_at_ms=NOW,
                                   policy=trade_policy)["status"] == "invalid_data"
+
+def test_lesson41_rejects_liquidation_notional_sum_overflow():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "event_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "event_id":f"liq-extreme-{i}", "liquidated_side":"long",
+         "notional":1e308, "evidence_id":f"liq-extreme-e-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"BTC-PERP", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_adverse_notional":100}
+    out = analyze_liquidation_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson42_rejects_overflowed_open_interest_change():
+    rows = [
+        {"source_id":f"s{i}", "instrument_id":"ETH-PERP",
+         "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "previous_open_interest":1e-308, "open_interest":1e308,
+         "evidence_id":f"oi-extreme-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"ETH-PERP", "available_at_ms":NOW-50,
+              "max_age_ms":1000, "min_sources":2, "min_abs_change_pct":5}
+    out = analyze_open_interest_regime(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson43_rejects_overflowed_total_order_book_depth():
+    rows = [
+        {"source_id":f"s{i}", "instrument_id":"BTC",
+         "snapshot_time_ms":NOW-100+i, "available_at_ms":NOW-50,
+         "bid_depth":1e308, "ask_depth":1e308, "evidence_id":f"book-extreme-{i}"}
+        for i in range(3)
+    ]
+    policy = {"instrument_id":"BTC", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_snapshots":3, "min_abs_imbalance":0.2}
+    out = analyze_order_book_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson44_rejects_aggressor_notional_sum_overflow():
+    rows = [
+        {"source_id":"tape-a", "instrument_id":"SOL", "trade_id":f"extreme-{i}",
+         "trade_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "aggressor_side":"buy", "notional":1e308, "evidence_id":f"trade-extreme-{i}"}
+        for i in range(3)
+    ]
+    policy = {"instrument_id":"SOL", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_trades":3, "min_abs_imbalance":0.2}
+    out = analyze_aggressor_flow(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
