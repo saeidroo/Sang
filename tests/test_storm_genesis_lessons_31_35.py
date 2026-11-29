@@ -203,3 +203,17 @@ def test_lesson35_rejects_wrapper_result_conflicts_and_preserves_nested_ids():
     out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
     assert out["overlap_audit"]["deduplication_required"] is True
     assert out["consensus_vote"] == "ABSTAIN"
+
+def test_lesson35_exposes_source_time_evidence_and_event_provenance():
+    data = _all_34()
+    data["1"]["result"]["source_id"] = "nested-source-1"
+    data["1"]["result"]["event_ids"] = ["nested-event-1"]
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    item = out["provenance_by_lesson"]["1"]
+    assert item["source_ids"] == ["nested-source-1", "source-1"]
+    assert item["observed_at_ms"] == NOW-100
+    assert item["available_at_ms"] == NOW-50
+    assert "evidence-1" in item["evidence_ids"]
+    assert "wrapper-evidence-1" in item["evidence_ids"]
+    assert item["event_ids"] == ["nested-event-1"]
+    assert out["lessons_without_source_identity"] == []
