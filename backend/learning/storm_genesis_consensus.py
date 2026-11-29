@@ -75,15 +75,32 @@ def _list_strings(value: Any) -> list[str]:
 
 
 def _extract_lesson(item: Any) -> dict:
-    """Accept a raw lesson result or wrapper {result, evidence_ids, stance, ...}."""
+    """Extract a lesson and flag contradictory wrapper/result status metadata."""
     if not isinstance(item, dict):
-        return {"status": "not_evaluated", "wrapper": {}, "result": {}}
+        return {"status": "not_evaluated", "wrapper": {}, "result": {},
+                "status_conflict": False}
     nested = item.get("result")
     if isinstance(nested, dict):
-        return {"status": nested.get("status", "not_evaluated"),
-                "wrapper": item, "result": nested}
+        outer_status, inner_status = item.get("status"), nested.get("status")
+        conflict = (outer_status is not None and inner_status is not None
+                    and outer_status != inner_status)
+        return {"status": "invalid_data" if conflict else
+                (inner_status if inner_status is not None else outer_status or "not_evaluated"),
+                "wrapper": item, "result": nested, "status_conflict": conflict}
     return {"status": item.get("status", "not_evaluated"),
-            "wrapper": item, "result": item}
+            "wrapper": item, "result": item, "status_conflict": False}
+
+
+def _merged_ids(*values: Any) -> list[str]:
+    merged = set()
+    for value in values:
+        merged.update(_list_strings(value))
+    return sorted(merged)
+
+
+def _timestamp_conflict(wrapper: dict, result: dict, field: str) -> bool:
+    outer, inner = wrapper.get(field), result.get(field)
+    return outer is not None and inner is not None and outer != inner
 
 
 def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) -> dict:
@@ -183,22 +200,28 @@ def aggregate_genesis_evidence(
         extracted = _extract_lesson(raw)
         result, wrapper = extracted["result"], extracted["wrapper"]
         status = extracted["status"]
+        metadata_conflict = extracted.get("status_conflict", False)
         if status not in VALID_STATUSES:
             status = "invalid_status"
+            invalid_statuses.append(lesson_id)
+        if metadata_conflict:
             invalid_statuses.append(lesson_id)
         stance = wrapper.get("stance", result.get("stance", "unknown"))
         if stance not in VALID_STANCES:
             stance = "unknown"
             invalid_statuses.append(lesson_id)
-        evidence_ids = _list_strings(wrapper.get("evidence_ids", result.get("evidence_ids", [])))
-        event_ids = _list_strings(wrapper.get("event_ids", result.get("event_ids", [])))
-        source_ids = _list_strings(wrapper.get("source_ids", result.get("source_ids", [])))
+        evidence_ids = _merged_ids(wrapper.get("evidence_ids"), result.get("evidence_ids"))
+        event_ids = _merged_ids(wrapper.get("event_ids"), result.get("event_ids"))
+        source_ids = _merged_ids(wrapper.get("source_ids"), result.get("source_ids"))
         source = _string(wrapper.get("source_id", result.get("source_id")))
         if source is None and len(source_ids) == 1:
             source = source_ids[0]
         as_of = _positive_int(wrapper.get("observed_at_ms", result.get("observed_at_ms")))
         available = _positive_int(wrapper.get("available_at_ms", result.get("available_at_ms")))
-        time_valid = (as_of is not None and available is not None
+        time_conflict = (_timestamp_conflict(wrapper, result, "observed_at_ms")
+                         or _timestamp_conflict(wrapper, result, "available_at_ms"))
+        time_valid = (not metadata_conflict and not time_conflict
+                      and as_of is not None and available is not None
                       and as_of <= observed and available <= observed)
         if status not in ("available", "ok"):
             partial.append(lesson_id)
