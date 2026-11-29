@@ -1049,3 +1049,35 @@ def test_return_risk_reports_point_in_time_validation():
     assert out["status"] == "available"
     assert out["point_in_time_verified"] is True
     assert out["observation_time_ms"] == NOW
+
+
+
+def test_candle_geometry_rejects_forged_gap_details_even_when_gap_count_matches():
+    rows = make_bars(5)
+    rows.pop(2)
+    normalized_rows = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    forged_quality = {
+        **normalized_rows["quality"],
+        "gaps": [{**normalized_rows["quality"]["gaps"][0],
+                  "before_ms": normalized_rows["quality"]["gaps"][0]["before_ms"] + MINUTE}],
+    }
+    out = analyze_candles({**normalized_rows, "quality": forged_quality})
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "normalization_gap_metadata_mismatch"
+
+
+def test_resampler_rejects_forged_gap_details_even_when_gap_count_matches():
+    rows = make_bars(6, start=NOW - 6 * MINUTE)
+    rows.pop(2)
+    normalized_rows = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    forged_quality = {
+        **normalized_rows["quality"],
+        "gaps": [{**normalized_rows["quality"]["gaps"][0],
+                  "after_ms": normalized_rows["quality"]["gaps"][0]["after_ms"] - MINUTE}],
+    }
+    out = resample_ohlcv(
+        {**normalized_rows, "quality": forged_quality},
+        base_interval_ms=MINUTE, target_interval_ms=3 * MINUTE,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "normalization_gap_metadata_mismatch"
