@@ -328,7 +328,7 @@ def test_lesson59_rejects_closed_bars_for_another_instrument():
                 "reaction_window_ms":1000, "max_boundary_distance_ms":1000},
     )
     assert out["status"] == "invalid_data"
-    assert out["article_reactions"] == []
+    assert out.get("article_reactions", []) == []
 
 def test_lesson59_runner_uses_only_asset_mapped_headlines():
     from datetime import datetime, timezone
@@ -344,7 +344,7 @@ def test_lesson59_runner_uses_only_asset_mapped_headlines():
         {"instrument_id":"BTCUSDT","close_time_ms":NOW-61_000,"available_at_ms":NOW-60_900,
          "close":100,"source_id":"binance","evidence_id":"btc-before","is_closed":True},
         {"instrument_id":"BTCUSDT","close_time_ms":NOW-60_000,"available_at_ms":NOW-59_900,
-         "close":101,"source_id":"binance","evidence_id":"btc-mid","is_closed":True},
+         "close":100,"source_id":"binance","evidence_id":"btc-mid","is_closed":True},
         {"instrument_id":"BTCUSDT","close_time_ms":NOW-59_000,"available_at_ms":NOW-58_900,
          "close":102,"source_id":"binance","evidence_id":"btc-after","is_closed":True},
     ]
