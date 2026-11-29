@@ -1061,9 +1061,16 @@ def detect_swings(
 
 
 def run_foundation(payload: dict) -> dict:
-    """Run lessons 1-5 over one JSON request; no candidate or order is mutated."""
+    """Run lessons 1-5 read-only on one closed-candle and point-in-time request."""
+    safe_flags = {
+        "read_only": True, "shadow_only": True, "real_orders_enabled": False,
+        "candidate_membership_changed": False, "candidate_order_changed": False,
+        "candidate_score_changed": False, "score_1_to_10": None,
+    }
     if not isinstance(payload, dict):
-        return {"version": VERSION, "status": "invalid_input", "error": "payload_must_be_object"}
+        return {"version": VERSION, "status": "invalid_input",
+                "error": "payload_must_be_object", **safe_flags}
+
     integer_options = {
         "minimum_returns": (100, 2),
         "volume_baseline_window": (20, 2),
@@ -1074,71 +1081,141 @@ def run_foundation(payload: dict) -> dict:
         value = payload.get(field, default)
         if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
             return {"version": VERSION, "status": "invalid_request",
-                    "error": f"{field}_must_be_integer_at_least_{minimum}",
-                    "read_only": True, "shadow_only": True, "real_orders_enabled": False,
-                    "candidate_membership_changed": False, "candidate_order_changed": False,
-                    "candidate_score_changed": False, "score_1_to_10": None}
-    observed = payload.get("observed_at_ms")
-    interval = payload.get("interval_ms")
-    normalized = normalize_ohlcv(payload.get("bars"), observed_at_ms=observed,
-                                 expected_interval_ms=interval, require_closed=True)
-    normalized_interval = (normalized.get("quality", {}).get("expected_interval_ms")
-                           if isinstance(normalized.get("quality"), dict) else None)
+                    "error": f"{field}_must_be_integer_at_least_{minimum}", **safe_flags}
+
+    observed = _integer(payload.get("observed_at_ms"))
+    interval = _integer(payload.get("interval_ms"))
+    if observed is None or observed <= 0:
+        return {"version": VERSION, "status": "invalid_request",
+                "error": "observed_at_ms_must_be_positive_integer", **safe_flags}
+    if interval is None or interval <= 0:
+        return {"version": VERSION, "status": "invalid_request",
+                "error": "interval_ms_must_be_positive_integer", **safe_flags}
+
+    risk_confidence_raw = payload.get("risk_confidence", 0.95)
+    risk_confidence = _number(risk_confidence_raw) if not isinstance(risk_confidence_raw, bool) else None
+    if (risk_confidence is None or not isinstance(risk_confidence_raw, (int, float))
+            or not 0.5 < risk_confidence < 1.0):
+        return {"version": VERSION, "status": "invalid_request",
+                "error": "risk_confidence_must_be_numeric_between_0_5_and_1", **safe_flags}
+
+    close_time_semantics = payload.get("close_time_semantics", "exclusive")
+    normalized = normalize_ohlcv(
+        payload.get("bars"), observed_at_ms=observed,
+        expected_interval_ms=interval, require_closed=True,
+        close_time_semantics=close_time_semantics,
+    )
+    if normalized.get("status") in ("invalid_input", "invalid_request"):
+        not_evaluated = {"status": "not_evaluated", "score": None}
+        return {
+            "version": VERSION, "status": normalized["status"],
+            "reason": normalized.get("quality", {}).get("reason", "normalization_not_usable"),
+            **safe_flags,
+            "normalization": normalized,
+            "lesson_1_market_structure": not_evaluated,
+            "lesson_2_candles": not_evaluated,
+            "lesson_3_returns_risk": not_evaluated,
+            "lesson_4_volume_quality": not_evaluated,
+            "lesson_5_trend_structure": not_evaluated,
+            "resampled": None,
+        }
+
+    normalized_interval = normalized["quality"]["expected_interval_ms"]
     candles = analyze_candles(normalized)
-    closes = [x["close"] for x in normalized.get("bars", [])]
-    close_timestamps = [x["close_time_ms"] for x in normalized.get("bars", [])]
-    risk_confidence = payload.get("risk_confidence", 0.95)
-    if (isinstance(risk_confidence, bool) or not isinstance(risk_confidence, (int, float))
-            or not math.isfinite(float(risk_confidence)) or not 0.5 < float(risk_confidence) < 1.0):
-        return { "version": VERSION, "status": "invalid_request",
-                 "error": "risk_confidence_must_be_between_0_5_and_1",
-                 "read_only": True, "shadow_only": True, "real_orders_enabled": False,
-                 "candidate_membership_changed": False, "candidate_order_changed": False,
-                 "candidate_score_changed": False, "score_1_to_10": None }
-    risk = analyze_return_risk(closes, timestamps_ms=close_timestamps,
-                               expected_interval_ms=normalized_interval,
-                               confidence=float(risk_confidence),
-                               min_returns=int(payload.get("minimum_returns", 100)))
-    instrument = payload.get("instrument") if isinstance(payload.get("instrument"), dict) else {}
-    from .storm_genesis_market_structure import _identity
-    canonical_instrument, identity_error = _identity(instrument)
-    instrument_identity_key = (canonical_instrument.get("identity_key")
-                               if canonical_instrument is not None and identity_error is None else None)
+    closes = [row["close"] for row in normalized["bars"]]
+    close_timestamps = [row["close_time_ms"] for row in normalized["bars"]]
+    risk = analyze_return_risk(
+        closes, timestamps_ms=close_timestamps,
+        expected_interval_ms=normalized_interval,
+        confidence=risk_confidence,
+        min_returns=payload.get("minimum_returns", 100),
+    )
+
+    instrument = payload.get("instrument")
+    instrument_identity_key = None
+    if instrument is not None:
+        from .storm_genesis_market_structure import _identity
+        canonical_instrument, identity_error = _identity(instrument)
+        if canonical_instrument is not None and identity_error is None:
+            instrument_identity_key = canonical_instrument["identity_key"]
+
     volume = analyze_volume_quality(
         normalized,
-        baseline_window=int(payload.get("volume_baseline_window", 20)),
-        spread_bps=payload.get("spread_bps"), bid_depth_quote=payload.get("bid_depth_quote"),
-        ask_depth_quote=payload.get("ask_depth_quote"), observed_at_ms=observed,
+        baseline_window=payload.get("volume_baseline_window", 20),
+        spread_bps=payload.get("spread_bps"),
+        bid_depth_quote=payload.get("bid_depth_quote"),
+        ask_depth_quote=payload.get("ask_depth_quote"),
+        observed_at_ms=observed,
         instrument_identity_key=instrument_identity_key,
         liquidity_evidence=payload.get("liquidity_evidence"),
-        max_liquidity_age_ms=payload.get("max_liquidity_age_ms", 5_000))
-    swings = detect_swings(normalized.get("bars", []),
-                           left_bars=int(payload.get("swing_left_bars", 2)),
-                           right_bars=int(payload.get("swing_right_bars", 2)),
-                           expected_interval_ms=normalized_interval)
+        max_liquidity_age_ms=payload.get("max_liquidity_age_ms", 5_000),
+        expected_interval_ms=normalized_interval,
+    )
+    swings = detect_swings(
+        normalized["bars"],
+        left_bars=payload.get("swing_left_bars", 2),
+        right_bars=payload.get("swing_right_bars", 2),
+        expected_interval_ms=normalized_interval,
+        observed_at_ms=observed,
+    )
+
     resampled = None
-    if payload.get("target_interval_ms") is not None and normalized_interval is not None:
-        resampled = resample_ohlcv(normalized, base_interval_ms=normalized_interval,
-                                   target_interval_ms=payload["target_interval_ms"])
-    lesson_1 = None
-    if all(key in payload for key in ("instrument", "orderbook", "microstructure_observed_at_ms")):
-        from .storm_genesis_market_structure import analyze_market_structure
-        lesson_1 = analyze_market_structure(
-            payload["instrument"], payload["orderbook"], payload.get("trades"),
-            observed_at_ms=payload["microstructure_observed_at_ms"],
-            max_book_age_ms=payload.get("max_book_age_ms", 5_000),
-            max_trade_age_ms=payload.get("max_trade_age_ms", 180_000),
-            depth_levels=payload.get("depth_levels", 20),
-            trade_instrument_identity_key=payload.get("trade_instrument_identity_key"),
+    if payload.get("target_interval_ms") is not None:
+        resampled = resample_ohlcv(
+            normalized, base_interval_ms=normalized_interval,
+            target_interval_ms=payload["target_interval_ms"],
         )
-    return {"version": VERSION, "status": normalized.get("status", "invalid_input"),
-            "read_only": True, "shadow_only": True, "real_orders_enabled": False,
-            "candidate_membership_changed": False, "candidate_order_changed": False,
-            "candidate_score_changed": False, "score_1_to_10": None,
-            "lesson_1_market_structure": lesson_1,
-            "normalization": normalized, "lesson_2_candles": candles,
-            "lesson_3_returns_risk": risk, "lesson_4_volume_quality": volume,
-            "lesson_5_trend_structure": swings, "resampled": resampled}
+
+    lesson_1_inputs = ("instrument", "orderbook", "microstructure_observed_at_ms")
+    supplied_lesson_1_inputs = [key in payload for key in lesson_1_inputs]
+    lesson_1 = None
+    if any(supplied_lesson_1_inputs):
+        if not all(supplied_lesson_1_inputs):
+            lesson_1 = {
+                "status": "invalid_request",
+                "reason": "instrument_orderbook_and_microstructure_observation_time_required_together",
+                "score": None, "entry_ready": False, "real_orders_enabled": False,
+            }
+        else:
+            from .storm_genesis_market_structure import analyze_market_structure
+            lesson_1 = analyze_market_structure(
+                payload["instrument"], payload["orderbook"], payload.get("trades"),
+                observed_at_ms=payload["microstructure_observed_at_ms"],
+                max_book_age_ms=payload.get("max_book_age_ms", 5_000),
+                max_trade_age_ms=payload.get("max_trade_age_ms", 180_000),
+                depth_levels=payload.get("depth_levels", 20),
+                trade_instrument_identity_key=payload.get("trade_instrument_identity_key"),
+            )
+
+    lessons = {
+        "lesson_2": candles.get("status"),
+        "lesson_3": risk.get("status"),
+        "lesson_4": volume.get("status"),
+        "lesson_5": swings.get("status"),
+    }
+    if lesson_1 is not None:
+        lessons["lesson_1"] = lesson_1.get("status")
+    if normalized["status"] == "available" and all(
+            value in ("available", "ok", "not_supplied") for value in lessons.values()):
+        execution_status = "available"
+    elif normalized["status"] == "invalid_data":
+        execution_status = "invalid_data"
+    else:
+        execution_status = "partial"
+    return {
+        "version": VERSION, "status": normalized["status"],
+        "execution_status": execution_status,
+        **safe_flags,
+        "lesson_statuses": lessons,
+        "lesson_1_market_structure": lesson_1,
+        "normalization": normalized,
+        "lesson_2_candles": candles,
+        "lesson_3_returns_risk": risk,
+        "lesson_4_volume_quality": volume,
+        "lesson_5_trend_structure": swings,
+        "resampled": resampled,
+    }
+
 
 
 def main() -> int:
