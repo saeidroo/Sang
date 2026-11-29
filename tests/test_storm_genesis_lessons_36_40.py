@@ -186,3 +186,14 @@ def test_lesson40_requires_source_identity_for_every_lesson():
     assert out["consensus_vote"] == "ABSTAIN"
     assert out["lessons_without_source_identity"] == [1]
     assert "LESSON_SOURCE_IDENTITY_MISSING" in out["reason_codes"]
+
+def test_lesson40_requires_evidence_identity_for_every_upstream_lesson():
+    data = _all_39()
+    data["1"]["evidence_ids"] = []
+    data["1"]["result"]["evidence_ids"] = []
+    out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert out["lessons_without_evidence_identity"] == [1]
+    assert "LESSON_EVIDENCE_IDENTITY_MISSING" in out["reason_codes"]
+    assert out["evidence_ids"] == ["lesson40:final-audit"]
