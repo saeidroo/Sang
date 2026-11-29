@@ -282,21 +282,36 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
             missing.append(lesson)
             continue
         result = raw.get("result") if isinstance(raw.get("result"), dict) else raw
-        status = result.get("status", "not_evaluated")
+        outer_status, inner_status = raw.get("status"), result.get("status")
+        status_conflict = (result is not raw and outer_status is not None
+                           and inner_status is not None and outer_status != inner_status)
+        status = ("invalid_data" if status_conflict else
+                  inner_status if inner_status is not None else outer_status or "not_evaluated")
         stance = raw.get("stance", result.get("stance", "unknown"))
-        observed = _positive_int(raw.get("observed_at_ms", result.get("observed_at_ms")))
-        available = _positive_int(raw.get("available_at_ms", result.get("available_at_ms")))
-        time_ok = observed is not None and available is not None and observed <= now and available <= now
+        raw_observed, result_observed = raw.get("observed_at_ms"), result.get("observed_at_ms")
+        raw_available, result_available = raw.get("available_at_ms"), result.get("available_at_ms")
+        time_conflict = ((result is not raw and raw_observed is not None and result_observed is not None
+                          and raw_observed != result_observed)
+                         or (result is not raw and raw_available is not None and result_available is not None
+                             and raw_available != result_available))
+        observed = _positive_int(raw_observed if raw_observed is not None else result_observed)
+        available = _positive_int(raw_available if raw_available is not None else result_available)
+        time_ok = (not status_conflict and not time_conflict and observed is not None
+                   and available is not None and observed <= now and available <= now)
         if status not in OK:
             partial.append(lesson)
         elif not time_ok:
             bad_time.append(lesson)
         for field, owners in (("evidence_ids", evidence_owner), ("event_ids", event_owner)):
-            values = raw.get(field, result.get(field, []))
-            if isinstance(values, (list, tuple)):
-                for value in values:
-                    if isinstance(value, str) and value.strip():
-                        owners.setdefault(value.strip(), []).append(lesson)
+            values = []
+            containers = (raw, result) if result is not raw else (raw,)
+            for container in containers:
+                current = container.get(field, [])
+                if isinstance(current, (list, tuple)):
+                    values.extend(current)
+            for value in values:
+                if isinstance(value, str) and value.strip():
+                    owners.setdefault(value.strip(), []).append(lesson)
         domain = domains.get(lesson)
         if domain and status in OK and time_ok and stance in {"supports", "contradicts", "neutral"}:
             votes[domain][stance].append(lesson)
