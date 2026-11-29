@@ -837,6 +837,30 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from backend.learning.storm_genesis_lessons_56_60 import run_lessons_56_to_60
     lessons56_payload = payload.get("lessons_56_to_60_payload")
     lessons56_payload = dict(lessons56_payload) if isinstance(lessons56_payload, dict) else {}
+    # Bridge the exact RSS records and per-provider timestamps returned by the
+    # existing V23 News panel into L56. Preserve explicit caller payload values.
+    news_alert = payload.get("news_alert")
+    news_feed = news_alert.get("genesis_news_feed") if isinstance(news_alert, dict) else None
+    if isinstance(news_feed, dict):
+        if "articles" not in lessons56_payload:
+            lessons56_payload["articles"] = news_feed.get("articles", [])
+        if "feed_metadata" not in lessons56_payload:
+            lessons56_payload["feed_metadata"] = news_feed.get("feeds", {})
+        if "target_asset" not in lessons56_payload:
+            lessons56_payload["target_asset"] = (
+                news_feed.get("symbol") or news_alert.get("asset")
+            )
+        if "asset_alias_registry" not in lessons56_payload:
+            aliases = payload.get("news_asset_alias_registry")
+            if isinstance(aliases, dict):
+                lessons56_payload["asset_alias_registry"] = aliases
+    if "closed_bars" not in lessons56_payload:
+        reaction = payload.get("news_reaction_payload")
+        if isinstance(reaction, dict):
+            lessons56_payload["closed_bars"] = reaction.get("closed_bars", [])
+            for key in ("reaction_policy",):
+                if key in reaction and key not in lessons56_payload:
+                    lessons56_payload[key] = reaction[key]
     lessons56_payload["lesson_results_1_to_55"] = upstream_55
     lessons56 = run_lessons_56_to_60(lessons56_payload, observed_at_ms=observed)
 
