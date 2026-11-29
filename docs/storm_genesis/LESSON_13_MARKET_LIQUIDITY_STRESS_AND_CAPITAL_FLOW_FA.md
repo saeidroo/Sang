@@ -237,3 +237,26 @@ NetExchangeFlow=ExchangeInflows-ExchangeOutflows
 4. IMF Working Paper 24/133 (June 2024), *Crypto as a Marketplace for Capital Flight*. توضیح می‌دهد که حجم معاملات رمزارز لزوماً با جریان سرمایهٔ برون‌مرزی همبسته نیست: https://www.imf.org/-/media/files/publications/wp/2024/english/wpiea2024133-print-pdf.pdf
 5. Brauneis et al. (2022), *Bitcoin unchained: Determinants of cryptocurrency exchange liquidity*, Journal of Empirical Finance. نقش spread، liquidity و price impact در بازار BTC: https://doi.org/10.1016/j.jempfin.2022.08.004
 
+
+
+
+## پیاده‌سازی اجرایی درس ۱۳ — ۲۹ نوامبر ۲۰۲۶
+
+تابع جدید `analyze_liquidity_stress_and_capital_flow` در `backend/learning/storm_genesis_advanced.py` دو مسیر مستقل دارد.
+
+### مسیر نقدشوندگی
+- ورودی snapshot باید instrument، quote currency، depth level count، timestamp و available time یکسان/قابل مقایسه داشته باشد.
+- spread و مجموع bid/ask quote depth برای هر snapshot باید مثبت و finite باشند.
+- برای هر مشاهده، baseline فقط از snapshotهای پیشین همان instrument، quote currency و تعداد level ساخته می‌شود؛ از آینده برای ساخت baseline استفاده نمی‌شود.
+- نسبت spread و depth نسبت به median گذشته محاسبه می‌شود. policy thresholdهای `spread_ratio_min` و `depth_ratio_max` و `persistence_count` را caller باید صریحاً بدهد؛ threshold عمومی و از پیش کالیبره‌شده ادعا نمی‌شود.
+- یک snapshot منفرد stress پایدار نیست؛ تعداد مشاهدات متوالی مطابق policy بررسی می‌شود.
+
+### مسیر جریان سرمایه
+- هر event باید direction از نوع inflow/outflow، amount مثبت، unit، source، instrument و زمان رخداد/دسترسی داشته باشد.
+- eventهای تکراری deduplicate و شناسه‌های متعارض حذف می‌شوند.
+- مجموع‌ها جداگانه برای هر source و unit گزارش می‌شوند؛ واحدهای متفاوت با هم جمع نمی‌شوند.
+- این مسیر جریان انتقال گزارش‌شده را توصیف می‌کند و net exchange/on-chain flow را به خرید بازار تعبیر نمی‌کند.
+
+این دو مسیر از Order Flow و Volume جدا هستند: turnover و aggressive trade ليسا دليلًا على net capital inflow. خروجی صریح `capital_flow_is_not_order_flow=True` دارد.
+
+**محدودیت‌ها:** اجرای فرضی VWAP/slippage برای Q، شناسایی مالک نهایی، اثبات برچسب آدرس‌های صرافی و capital-flow cross-venue هنوز پیاده نشده‌اند. تشخیص stress صرفاً طبق policy caller است، نه آستانهٔ universal.
