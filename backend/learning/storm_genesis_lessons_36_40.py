@@ -356,7 +356,11 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     missing_source_identity = [
         int(lesson_id) for lesson_id, item in provenance.items() if not item["source_ids"]
     ]
-    complete = not (missing or partial or bad_time or missing_source_identity)
+    missing_evidence_identity = [
+        int(lesson_id) for lesson_id, item in provenance.items() if not item["evidence_ids"]
+    ]
+    complete = not (missing or partial or bad_time or missing_source_identity
+                    or missing_evidence_identity)
     # Incomplete, stale, conflicting-identity, or upstream-unready evidence
     # must abstain rather than display a directional consensus.
     if not complete or not l35_ready or overlaps:
@@ -372,6 +376,7 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     if partial: reasons.append("LESSON_1_TO_39_NOT_AVAILABLE")
     if bad_time: reasons.append("LESSON_EVIDENCE_TIME_INVALID")
     if missing_source_identity: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
+    if missing_evidence_identity: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if not l35_ready: reasons.append("LESSON_35_COORDINATION_NOT_READY")
     if overlaps: reasons.append("CROSS_LESSON_EVIDENCE_OVERLAP")
     if mixed: reasons.append("WITHIN_DOMAIN_CONFLICT")
@@ -383,6 +388,7 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
         "available_at_ms": now,
         "source_id": "storm_genesis_lesson_40_coordinator",
         "source_ids": ["storm_genesis_lesson_40_coordinator"],
+        "evidence_ids": ["lesson40:final-audit"],
         "role": "non_voting_final_audit_and_coordinator",
         "independent_vote": False, "required_lessons": 39,
         "missing_lessons": missing, "partial_lessons": partial,
@@ -394,6 +400,7 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
                           "event_overlaps": event_overlap, "deduplication_required": overlaps},
         "provenance_by_lesson": provenance,
         "lessons_without_source_identity": missing_source_identity,
+        "lessons_without_evidence_identity": missing_evidence_identity,
         "reason_codes": reasons, "genesis_score": None, "verdict": "UNKNOWN",
         "badge": "neutral", "affects_radar_membership": False,
         "affects_radar_order": False, "affects_radar_rank": False,
