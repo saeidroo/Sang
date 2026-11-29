@@ -81,7 +81,7 @@ def _safe_median(values: Sequence[float]) -> float | None:
     scale = max(abs(left), abs(right))
     if scale == 0.0:
         return 0.0
-    result = scale * math.fsum((left / scale, right / scale)) / 2.0
+    result = scale * math.fsum((left / scale / 2.0, right / scale / 2.0))
     return result if math.isfinite(result) else None
 
 
@@ -297,8 +297,8 @@ def analyze_candles(normalized: dict) -> dict:
             if previous_close_ts is not None and open_ts < previous_close_ts:
                 return {**base, "status": "invalid_data", "reason": "overlapping_candle_windows",
                         "time_integrity": quality}
-            if expected_interval is not None and delta != expected_interval:
-                return {**base, "status": "invalid_data", "reason": "candle_interval_gap_or_irregularity",
+            if expected_interval is not None and delta < expected_interval:
+                return {**base, "status": "invalid_data", "reason": "candle_interval_overlap_or_irregularity",
                         "time_integrity": quality}
         previous_open_ts, previous_close_ts = open_ts, close_ts
 
@@ -709,6 +709,7 @@ def analyze_volume_quality(
             return {"status": "invalid_request", "lesson": 4, "score": None,
                     "reason": "observation_time_conflicts_with_normalizer", "time_integrity": source_quality}
         observed_at_ms = observed_from_source
+        closed_bars_verified = True
         bars = bars.get("bars", [])
 
     if not isinstance(bars, (list, tuple)):
@@ -725,6 +726,7 @@ def analyze_volume_quality(
     )
     time_order_verified = False
     time_spacing_verified = False
+    closed_bars_verified = False
     timestamps: list[int] = []
     if has_time_fields:
         if any(not isinstance(row, dict) for row in bars):
@@ -769,9 +771,20 @@ def analyze_volume_quality(
                             "time_integrity": source_quality}
         if observed_at_ms is not None:
             now = _integer(observed_at_ms)
-            if now is None or now <= 0 or timestamps[-1] > now:
-                return {"status": "invalid_data", "lesson": 4, "score": None,
-                        "reason": "bar_timestamp_after_observation", "time_integrity": source_quality}
+            if now is None or now <= 0:
+                return {"status": "invalid_request", "lesson": 4, "score": None,
+                        "reason": "observed_at_ms_must_be_positive_integer",
+                        "time_integrity": source_quality}
+            if all(close_presence):
+                if timestamps[-1] > now:
+                    return {"status": "invalid_data", "lesson": 4, "score": None,
+                            "reason": "bar_timestamp_after_observation", "time_integrity": source_quality}
+                closed_bars_verified = True
+            elif all(open_presence) and expected_interval is not None:
+                if timestamps[-1] + expected_interval > now:
+                    return {"status": "invalid_data", "lesson": 4, "score": None,
+                            "reason": "bar_close_after_observation", "time_integrity": source_quality}
+                closed_bars_verified = True
 
     parsed = []
     invalid_quote_volume_count = 0
@@ -904,7 +917,7 @@ def analyze_volume_quality(
     quality_is_partial = (
         source_status == "partial" or invalid_quote_volume_count > 0
         or not time_order_verified or (has_time_fields and not time_spacing_verified)
-        or not baseline_complete
+        or not closed_bars_verified or not baseline_complete
     )
     status = "partial" if quality_is_partial else "available"
     return {
@@ -914,6 +927,7 @@ def analyze_volume_quality(
         "time_integrity": source_quality,
         "time_order_verified": time_order_verified,
         "time_spacing_verified": time_spacing_verified,
+        "closed_bars_verified": closed_bars_verified,
         "expected_interval_ms": expected_interval,
         "latest_price_return": price_return,
         "latest_base_volume": last["volume"], "median_prior_base_volume": median_volume,
@@ -1197,6 +1211,8 @@ def run_foundation(payload: dict) -> dict:
         "lesson_4": volume.get("status"),
         "lesson_5": swings.get("status"),
     }
+    if resampled is not None:
+        lessons["resampling"] = resampled.get("status")
     if lesson_1 is not None:
         lessons["lesson_1"] = lesson_1.get("status")
     if normalized["status"] == "available" and all(
