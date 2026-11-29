@@ -365,3 +365,11 @@ def test_consensus_falls_back_to_nested_timestamps_when_wrapper_values_are_null(
     assert out["lesson_statuses"]["1"]["observed_at_ms"] == NOW-1000
     assert out["lesson_statuses"]["1"]["available_at_ms"] == NOW-900
     assert out["lesson_statuses"]["1"]["source_id"] == "nested-provider"
+
+def test_full_pipeline_exposes_missing_evidence_identity_and_internal_coordinator_evidence():
+    out = run_full_genesis_evidence({"observed_at_ms": NOW})
+    lesson40 = out["lesson_40_final_consensus"]
+    assert set(range(1, 15)).issubset(lesson40["lessons_without_evidence_identity"])
+    assert lesson40["provenance_by_lesson"]["35"]["evidence_ids"] == ["lesson35:aggregate"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
