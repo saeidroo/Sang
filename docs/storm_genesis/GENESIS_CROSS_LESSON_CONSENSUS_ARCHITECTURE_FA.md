@@ -34,6 +34,11 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 | بازار بین‌دارایی | ۱۰ و ۱۱ | breadth، همبستگی و وابستگی مشترک |
 | هماهنگی کل بازار | ۱۲ | تفسیر هم‌زمان خروجی‌های درس‌های پایه؛ بدون رأی یا score دوباره |
 | سلامت داده | ۱۵ | دروازهٔ کیفیت، پوشش و زمان؛ نه رأی جهت‌دار |
+| ریسک رویداد و اخبار | ۱۶ | رویدادهای خبری و کاتالیزورهای زمان‌مند؛ بدون fact-check مستقل |
+| احساسات بازار | ۱۷ | sentiment چندمنبعی با کنترل تمرکز و bot؛ نه رأی مستقل قیمت |
+| عرضه و توکنومیکس | ۱۸ | unlock، vesting، emission و burn با واحد و زمان منطبق |
+| هزینهٔ اجرا | ۱۹ | slippage، spread، کارمزد و عمق برای مبلغ فرضی؛ بدون سفارش واقعی |
+| هماهنگ‌کنندهٔ نهایی | ۲۰ | اجرای همهٔ درس‌ها، dedup، coverage، تعارض و قفل score/verdict |
 
 این جدول نقش تخصصی هر درس را مشخص می‌کند. وزن‌های عددی عمداً تعیین نشده‌اند. قبل از وزن‌دهی باید هم‌پوشانی ویژگی‌ها، کیفیت داده، تعداد نمونه و پایداری برون‌نمونه سنجیده شود.
 
@@ -41,7 +46,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 
 هر wrapper مربوط به یک درس باید تا حد امکان این فیلدها را داشته باشد:
 
-- \`lesson_id\`: شمارهٔ درس ۱ تا ۱۵؛
+- \`lesson_id\`: شمارهٔ درس ۱ تا ۱۹؛
 - \`source_id\`: منبع/فید و نسخهٔ آن؛
 - \`evidence_ids\`: شناسهٔ شواهد مشتق‌شده؛
 - \`event_ids\`: شناسهٔ رویداد خام برای جلوگیری از دوباره‌شماری؛
@@ -113,7 +118,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 ## ۹. آنچه اکنون در کد فعال است
 
 تابع \`aggregate_genesis_evidence\`:
-- وضعیت درس‌های ۱ تا ۱۵ را جمع می‌کند؛
+- وضعیت درس‌های ۱ تا ۱۹ را جمع می‌کند؛
 - پوشش هر حوزه را گزارش می‌کند؛
 - lesson 15 را به‌عنوان quality gate کنترل می‌کند؛
 - آموزش و مشاهدهٔ کندل‌های روز قبل را الزامی می‌کند؛
@@ -140,7 +145,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 
 ## ۱۱. تست‌های پذیرش
 
-- پوشش همهٔ درس‌های ۱ تا ۱۵؛
+- پوشش همهٔ درس‌های تحلیلی ۱ تا ۱۹؛
 - daily training و daily closed candles هر دو حاضر؛
 - کندل باز، دادهٔ آینده، timestamp و source نامعتبر؛
 - lesson 15 quality gate ناموفق؛
@@ -148,7 +153,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 - تعارض stance در یک حوزه؛
 - time-unverified lesson؛
 - calibration flag جعلی از caller و عدم فعال‌شدن score؛
-- runner یکپارچه با ۱۵ خروجی؛
+- runner یکپارچه با ۱۹ خروجی و lesson 20 به‌عنوان coordinator؛
 - تمام flagهای Radar mutation و real orders برابر False؛
 - score null و verdict UNKNOWN تا زمان release کالیبراسیون معتبر.
 
@@ -160,3 +165,27 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 برای evidence روزانه، علاوه بر اینکه کندل کاملاً بسته شده و close_time <= observed_at_ms باشد، `available_at_ms` باید >= close_time و <= observed_at_ms باشد. بنابراین داده‌ای که ادعا کند قبل از بسته‌شدن کندل قابل دسترسی بوده، برای رأی نهایی نامعتبر است.
 
 دروازهٔ درس ۱۵ نیز فقط با ترکیب این شروط باز می‌شود: lesson status برابر available، metadata زمان/دسترسی معتبر، `evidence_gate=pass` و `quality.interval_spacing_verified=True`. صرفاً ارسال status=available کافی نیست.
+
+
+## ۱۲. نسخهٔ اجرایی هماهنگی ۱ تا ۲۰
+
+در نسخهٔ اجرایی توسعه‌یافته، درس‌های تحلیلی ۱ تا ۱۹ و درس هماهنگ‌کنندهٔ ۲۰ به این شکل به هم متصل‌اند:
+
+| شماره | نقش اجرایی | فایل/تابع |
+|---|---|---|
+| ۱ تا ۵ | microstructure و foundation بازار/قیمت/ریسک | storm_genesis_market_structure.py و storm_genesis_foundation.py |
+| ۶ تا ۱۰ | volatility، pivot، flow، derivatives و breadth | storm_genesis_context.py |
+| ۱۱ تا ۱۵ | correlation، regime sync، liquidity/capital flow، liquidation cascade و OHLCV integrity | storm_genesis_advanced.py |
+| ۱۶ | اخبار و ریسک رویداد | analyze_news_event_risk |
+| ۱۷ | crowd sentiment و کنترل source concentration/bot fraction | analyze_crowd_sentiment |
+| ۱۸ | برنامهٔ عرضه، unlock، vesting، emission و burn | analyze_token_supply_schedule |
+| ۱۹ | هزینهٔ اجرای فرضی و depth sweep دوطرفه | estimate_execution_cost |
+| ۲۰ | اجرای همهٔ runnerها و اجماع واحد | run_full_genesis_evidence / aggregate_genesis_evidence |
+
+درس ۲۰ هیچ رأی مستقل اضافه نمی‌کند. تمام ۱۹ درس تحلیلی به قرارداد مشترک status/source/time/evidence/event/stance وارد می‌شوند. stance مربوط به درس نامعتبر یا دارای زمان نامعتبر در جمع‌بندی domain به‌عنوان رأی معتبر استفاده نمی‌شود. overlapهای event/evidence همچنان گزارش می‌شوند و تکرار یک داده contribution مستقل ایجاد نمی‌کند.
+
+Lesson 19 فقط هزینهٔ فرضی را از book تازه و دارای identity بررسی می‌کند؛ depth ناکافی، book stale، crossed یا نامرتب باعث partial/invalid می‌شود. سقف هزینه باید از policy صریح بیاید. ارسال سفارش ممنوع است.
+
+Lesson 16 تا 18 به metadata واقعی منبع و زمان وابسته‌اند. رویداد آینده فقط وقتی وارد می‌شود که از قبل اعلام و تا زمان تصمیم در دسترس بوده باشد. sentiment ورودی ساختاریافته است، نه fact-check پست خام. برنامهٔ unlock نیز اثبات فروش یا تحقق رویداد نیست.
+
+**وضعیت نهایی همچنان قفل است:** lesson 15 gate، آموزش کندل روز قبل، مشاهدات واقعی کندل‌های روزانهٔ بسته‌شده، پوشش و provenance معتبر و calibration خارج از نمونه پیش‌نیاز هستند. در این release، حتی با همهٔ درس‌های حاضر، genesis_score=null، verdict=UNKNOWN، badge=neutral و SHADOW_ONLY باقی می‌ماند. هیچ تغییر در Radar، مدل ۱۳ ویژگی یا سفارش واقعی انجام نمی‌شود.
