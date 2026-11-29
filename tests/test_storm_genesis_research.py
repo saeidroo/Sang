@@ -339,3 +339,55 @@ def test_lesson24_purges_training_outcomes_not_available_before_oos_cutoff():
     assert out["status"] == "available"
     assert out["chronological_split"]["purged_train_count"] >= 1
     assert out["chronological_split"]["train_count_after_purge"] < out["chronological_split"]["raw_train_count"]
+
+
+def test_lesson21_neutral_timeframe_does_not_count_as_full_bullish_alignment():
+    neutral = _frame("15m", 900_000)
+    for index, bar in enumerate(neutral["bars"]):
+        close = 10.0 if index % 2 == 0 else 12.0
+        bar["open"] = close
+        bar["high"] = close + 0.5
+        bar["low"] = close - 0.5
+        bar["close"] = close
+    out = analyze_multi_timeframe_structure(
+        [_frame("1m", 60_000), neutral],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "available"
+    assert out["alignment"] == "incomplete_timeframe_alignment"
+    assert out["stance"] == "unknown"
+
+
+def test_lesson23_invalidates_duplicate_observation_id_instead_of_counting_twice():
+    rows = _onchain_observations()
+    rows.append({**rows[0], "value": 999})
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["duplicate_period"] == 1
+    assert "onchain:active_addresses-0" not in out["evidence_ids"]
+
+
+def test_lesson24_blocks_oos_validation_when_one_directional_class_is_absent():
+    rows = _outcome_samples()
+    for row in rows[7:]:
+        row["exit_price"] = 101.0
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["status"] == "partial"
+    assert out["validation_gate"] == "blocked"
+    assert "OOS_POSITIVE_AND_NEGATIVE_CLASS_COVERAGE_INSUFFICIENT" in out["reason_codes"]
+
+
+def test_lesson24_reports_sample_ids_purged_by_late_outcome_availability():
+    rows = _outcome_samples()
+    rows[6]["outcome_available_at_ms"] = rows[7]["decision_time_ms"] + 1
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert "sample-6" in out["chronological_split"]["purged_sample_ids"]
+    assert "sample-6" not in out["chronological_split"]["train_sample_ids_after_purge"]
