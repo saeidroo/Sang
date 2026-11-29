@@ -10,7 +10,9 @@ def _lessons():
                 "lesson": i, "status": "available", "score": None,
                 **({"evidence_gate": "pass",
                     "quality": {"interval_spacing_verified": True}}
-                   if i == 15 else {}),
+                   if i == 15 else
+                   {"validation_gate": "pass", "validation_ready": True,
+                    "calibration_activated": False} if i == 24 else {}),
             },
             "stance": "neutral",
             "source_id": f"provider-{i}",
@@ -19,7 +21,7 @@ def _lessons():
             "evidence_ids": [f"evidence-{i}"],
             "event_ids": [f"event-{i}"],
         }
-        for i in range(1, 20)
+        for i in range(1, 25)
     }
 
 
@@ -55,10 +57,10 @@ def _aggregate(lessons=None, training=None, daily=None, **kwargs):
     )
 
 
-def test_consensus_covers_all_19_lessons_and_mandatory_previous_day_candles():
+def test_consensus_covers_all_24_lessons_and_mandatory_previous_day_candles():
     out = _aggregate(candidate_id="radar-123")
     assert out["status"] == "evidence_assembled_not_decision_ready"
-    assert out["coverage"]["available_lessons"] == 19
+    assert out["coverage"]["available_lessons"] == 24
     assert out["coverage"]["ratio"] == 1.0
     assert out["previous_day_candle_evidence"]["both_components_usable"] is True
     assert out["data_quality_gate"]["lesson_15_passed"] is True
@@ -150,7 +152,7 @@ def test_consensus_keeps_every_radar_mutation_flag_false():
     assert out["real_orders_enabled"] is False
 
 
-def test_full_pipeline_runs_all_15_lessons_but_final_vote_stays_unknown():
+def test_full_pipeline_runs_all_24_lessons_and_lesson25_vote_stays_unknown():
     from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
 
     out = run_full_genesis_evidence({
@@ -162,8 +164,10 @@ def test_full_pipeline_runs_all_15_lessons_but_final_vote_stays_unknown():
     })
     assert out["status"] == "shadow_only"
     assert out["mode"] == "SHADOW_ONLY"
+    assert out["lesson_25_final_coordination"] == out["consensus"]
     assert out["lesson_20_final_coordination"] == out["consensus"]
-    assert set(out["consensus"]["lesson_statuses"]) == {str(i) for i in range(1, 20)}
+    assert out["lesson_20_coordination_checkpoint"]["independent_vote"] is False
+    assert set(out["consensus"]["lesson_statuses"]) == {str(i) for i in range(1, 25)}
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["badge"] == "neutral"
@@ -201,3 +205,22 @@ def test_invalid_lesson_stance_cannot_create_a_false_domain_conflict():
     assert 2 in out["coverage"]["partial_lessons"]
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
+
+
+def test_consensus_requires_lesson24_walk_forward_validation_gate():
+    lessons = _lessons()
+    lessons["24"]["result"]["validation_gate"] = "blocked"
+    lessons["24"]["result"]["validation_ready"] = False
+    out = _aggregate(lessons=lessons)
+    assert out["walk_forward_validation_gate"]["lesson_24_passed"] is False
+    assert "WALK_FORWARD_OUTCOME_VALIDATION_NOT_PASSED" in out["reason_codes"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_lesson20_checkpoint_has_no_independent_vote_in_domain_aggregation():
+    lessons = _lessons()
+    lessons["20"]["stance"] = "supports"
+    out = _aggregate(lessons=lessons)
+    assert out["domains"]["coordination_checkpoint"]["stance_summary"]["supports"] == []
+    assert out["domains"]["coordination_checkpoint"]["conflict"] is False
