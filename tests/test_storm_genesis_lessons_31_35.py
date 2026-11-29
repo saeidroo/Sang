@@ -238,3 +238,47 @@ def test_lesson35_requires_evidence_identity_for_every_upstream_lesson():
     assert out["lessons_without_evidence_identity"] == [1]
     assert "LESSON_EVIDENCE_IDENTITY_MISSING" in out["reason_codes"]
     assert out["evidence_ids"] == ["lesson35:aggregate"]
+
+def test_lesson31_rejects_overflowed_auction_statistics():
+    bars = [
+        {"open_time_ms": NOW-3_000+i*1_000, "close_time_ms": NOW-2_000+i*1_000,
+         "available_at_ms": NOW-2_000+i*1_000, "open": 9e307, "high": 9.5e307,
+         "low": 8.5e307, "close": 9e307, "volume": 1e308,
+         "evidence_id": f"auction-extreme-{i}"} for i in range(3)
+    ]
+    policy = {"source_id":"bars-feed", "instrument_id":"BTC-USDT",
+              "interval_ms":1_000, "available_at_ms":NOW-1_000,
+              "max_age_ms":5_000, "min_bars":3,
+              "candidate_side":"long", "min_vwap_deviation_pct":0.1}
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson32_handles_expected_shortfall_sum_overflow_without_crashing():
+    rows = [{"close_time_ms":NOW-8_000+i*1_000, "available_at_ms":NOW-8_000+i*1_000,
+             "return_pct":-1e308, "evidence_id":f"extreme-ret-{i}"}
+            for i in range(8)]
+    policy = {"source_id":"returns", "instrument_id":"ETH-USDT",
+              "available_at_ms":NOW-1_000, "max_age_ms":10_000,
+              "min_samples":6, "confidence_level":0.75,
+              "max_expected_shortfall_pct":2}
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson33_rejects_non_finite_peg_deviation_statistics():
+    rows = [
+        {"source_id":f"src-{i}", "venue_id":f"venue-{i}", "asset_id":"USDC",
+         "quote_currency":"USD", "snapshot_time_ms":NOW-100,
+         "available_at_ms":NOW-50, "price":price, "evidence_id":f"peg-extreme-{i}"}
+        for i,price in enumerate([1e308, 1.1e308, 1.2e308])
+    ]
+    policy = {"asset_id":"USDC", "peg_currency":"USD", "target_price":1.0,
+              "max_deviation_bps":10, "max_dispersion_bps":20,
+              "available_at_ms":NOW-50, "max_age_ms":1_000,
+              "min_sources":2, "min_venues":2}
+    out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
