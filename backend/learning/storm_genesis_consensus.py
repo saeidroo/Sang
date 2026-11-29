@@ -501,6 +501,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from .storm_genesis_lessons_31_35 import run_lessons_31_to_35
     from .storm_genesis_lessons_36_40 import run_lessons_36_to_40
     from .storm_genesis_lessons_41_45 import run_lessons_41_to_45
+    from .storm_genesis_lessons_46_50 import run_lessons_46_to_50
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -775,6 +776,25 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     lessons45_payload["lesson_results_1_to_40"] = upstream_40
     lessons45 = run_lessons_41_to_45(lessons45_payload, observed_at_ms=observed)
 
+    # Lessons 46-49 add distinct volatility/funding/depth context; Lesson 50
+    # is a non-voting final audit of lessons 1-49.
+    upstream_45 = dict(upstream_40)
+    for lesson_key in ("41", "42", "43", "44", "45"):
+        item = lessons45.get("lessons", {}).get(lesson_key, {})
+        upstream_45[lesson_key] = {
+            "result": item, "status": item.get("status", "not_evaluated"),
+            "stance": item.get("stance", "unknown"),
+            "source_id": item.get("source_id"), "source_ids": item.get("source_ids", []),
+            "observed_at_ms": item.get("observed_at_ms"),
+            "available_at_ms": item.get("available_at_ms"),
+            "evidence_ids": item.get("evidence_ids", []),
+            "event_ids": item.get("event_ids", []),
+            "audit_ready": item.get("audit_ready"),
+        }
+    lessons50_payload = payload.get("lessons_46_to_50_payload")
+    lessons50_payload = dict(lessons50_payload) if isinstance(lessons50_payload, dict) else {}
+    lessons50_payload["lesson_results_1_to_45"] = upstream_45
+    lessons50 = run_lessons_46_to_50(lessons50_payload, observed_at_ms=observed)
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -811,6 +831,12 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         },
         "lesson_45_final_audit": lessons45.get("lessons", {}).get("45", {}),
         "lesson_45_audit_ready": lessons45.get("audit_ready", False),
+        "lesson_46_to_49": {
+            key: value for key, value in lessons50.get("lessons", {}).items()
+            if key in {"46", "47", "48", "49"}
+        },
+        "lesson_50_final_audit": lessons50.get("lessons", {}).get("50", {}),
+        "lesson_50_audit_ready": lessons50.get("audit_ready", False),
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
