@@ -366,6 +366,12 @@ def coordinate_lessons_1_to_34(
                        and lesson30.get("integration_gate") == "pass")
     lesson25_result = normalized.get(25, {}).get("result", {})
     lesson25_coverage = lesson25_result.get("coverage", {}) if isinstance(lesson25_result, dict) else {}
+    lesson25_data_gate = lesson25_result.get("data_quality_gate", {}) if isinstance(lesson25_result, dict) else {}
+    lesson25_walk_gate = lesson25_result.get("walk_forward_validation_gate", {}) if isinstance(lesson25_result, dict) else {}
+    lesson25_candle_gate = lesson25_result.get("previous_day_candle_evidence", {}) if isinstance(lesson25_result, dict) else {}
+    lesson25_learning_gate = lesson25_result.get("previous_day_learning_gate", {}) if isinstance(lesson25_result, dict) else {}
+    lesson25_overlap = lesson25_result.get("cross_lesson_overlap", {}) if isinstance(lesson25_result, dict) else {}
+    lesson25_conflicts = lesson25_result.get("conflicts", {}) if isinstance(lesson25_result, dict) else {}
     lesson25_passed = (
         normalized.get(25, {}).get("status") in OK
         and isinstance(lesson25_coverage, dict)
@@ -375,6 +381,12 @@ def coordinate_lessons_1_to_34(
         and not lesson25_coverage.get("missing_lessons")
         and not lesson25_coverage.get("partial_lessons")
         and not lesson25_coverage.get("time_unverified_lessons")
+        and isinstance(lesson25_data_gate, dict) and lesson25_data_gate.get("lesson_15_passed") is True
+        and isinstance(lesson25_walk_gate, dict) and lesson25_walk_gate.get("lesson_24_passed") is True
+        and isinstance(lesson25_candle_gate, dict) and lesson25_candle_gate.get("both_components_usable") is True
+        and isinstance(lesson25_learning_gate, dict) and lesson25_learning_gate.get("lesson_26_passed") is True
+        and isinstance(lesson25_overlap, dict) and lesson25_overlap.get("deduplication_required") is False
+        and isinstance(lesson25_conflicts, dict) and not lesson25_conflicts.get("domains_with_internal_conflict")
     )
     complete = not missing and not partial and not invalid_time
     overlap = bool(event_overlap or evidence_overlap)
