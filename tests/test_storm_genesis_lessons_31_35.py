@@ -138,3 +138,12 @@ def test_runner_never_invents_missing_evidence_or_turns_on_scoring():
     assert out["lessons"]["35"]["vote_ready"] is False
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson35_blocks_conflicting_votes_between_domains():
+    data = _all_34()
+    data["4"]["stance"] = "contradicts"
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["consensus_vote"] == "MIXED"
+    assert out["vote_ready"] is False
+    assert "CROSS_DOMAIN_VOTE_CONFLICT" in out["reason_codes"]
