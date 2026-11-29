@@ -795,6 +795,28 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     lessons50_payload = dict(lessons50_payload) if isinstance(lessons50_payload, dict) else {}
     lessons50_payload["lesson_results_1_to_45"] = upstream_45
     lessons50 = run_lessons_46_to_50(lessons50_payload, observed_at_ms=observed)
+
+    # Lessons 51-54 add independent context families. Lesson 55 is a
+    # non-voting provenance/completeness audit that requires lesson 50 readiness.
+    upstream_50 = dict(upstream_45)
+    lessons50_results = lessons50.get("lessons", {})
+    for lesson_key in ("46", "47", "48", "49", "50"):
+        item = lessons50_results.get(lesson_key, {})
+        upstream_50[lesson_key] = {
+            "result": item, "status": item.get("status", "not_evaluated"),
+            "stance": item.get("stance", "unknown"),
+            "source_id": item.get("source_id"), "source_ids": item.get("source_ids", []),
+            "observed_at_ms": item.get("observed_at_ms"),
+            "available_at_ms": item.get("available_at_ms"),
+            "evidence_ids": item.get("evidence_ids", []),
+            "event_ids": item.get("event_ids", []),
+            "audit_ready": item.get("audit_ready"),
+        }
+    from backend.learning.storm_genesis_lessons_51_55 import run_lessons_51_to_55
+    lessons55_payload = payload.get("lessons_51_to_55_payload")
+    lessons55_payload = dict(lessons55_payload) if isinstance(lessons55_payload, dict) else {}
+    lessons55_payload["lesson_results_1_to_50"] = upstream_50
+    lessons55 = run_lessons_51_to_55(lessons55_payload, observed_at_ms=observed)
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -837,6 +859,12 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         },
         "lesson_50_final_audit": lessons50.get("lessons", {}).get("50", {}),
         "lesson_50_audit_ready": lessons50.get("audit_ready", False),
+        "lesson_51_to_54": {
+            key: value for key, value in lessons55.get("lessons", {}).items()
+            if key in {"51", "52", "53", "54"}
+        },
+        "lesson_55_final_audit": lessons55.get("lessons", {}).get("55", {}),
+        "lesson_55_audit_ready": lessons55.get("audit_ready", False),
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
