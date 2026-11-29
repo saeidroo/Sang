@@ -190,8 +190,7 @@ def aggregate_genesis_evidence(
         available = _positive_int(wrapper.get("available_at_ms", result.get("available_at_ms")))
         time_valid = (as_of is not None and available is not None
                       and as_of <= observed and available <= observed)
-        if status in ("partial", "insufficient_data", "insufficient_history",
-                      "unavailable", "not_evaluated"):
+        if status not in ("available", "ok"):
             partial.append(lesson_id)
         normalized[lesson_id] = {
             "status": status, "stance": stance,
@@ -218,9 +217,13 @@ def aggregate_genesis_evidence(
         partial_ids = [lesson_id for lesson_id in lesson_ids
                        if normalized[lesson_id]["status"] == "partial"]
         supports = [lesson_id for lesson_id in lesson_ids
-                    if normalized[lesson_id]["stance"] == "supports"]
+                    if normalized[lesson_id]["status"] in ("available", "ok")
+                    and normalized[lesson_id].get("time_valid") is True
+                    and normalized[lesson_id]["stance"] == "supports"]
         contradicts = [lesson_id for lesson_id in lesson_ids
-                       if normalized[lesson_id]["stance"] == "contradicts"]
+                       if normalized[lesson_id]["status"] in ("available", "ok")
+                       and normalized[lesson_id].get("time_valid") is True
+                       and normalized[lesson_id]["stance"] == "contradicts"]
         domains[domain] = {
             "lessons": lesson_ids,
             "available_lessons": available_ids,
