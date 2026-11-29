@@ -1,19 +1,23 @@
 """Read-only context features for Storm Genesis lessons 6-10.
 
-This module is deliberately independent from Radar and the 13-feature baseline.
-It consumes caller-supplied, point-in-time observations only. Missing or ambiguous
-inputs remain unavailable; no trade verdict, score, or order is produced.
+Inputs are caller-supplied, point-in-time observations. Invalid, duplicated,
+stale, future, or ambiguous records are never silently repaired into evidence.
+No function emits a trade instruction, score, or order.
 """
 from __future__ import annotations
 
 import math
 import statistics
-from typing import Any, Iterable
+from typing import Any
 
-VERSION = "storm-genesis-context-v1"
+
+VERSION = "storm-genesis-context-v2"
 
 
 def _num(value: Any) -> float | None:
+    """Return a finite float; booleans are not numeric market observations."""
+    if isinstance(value, bool) or value is None:
+        return None
     try:
         result = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -21,20 +25,55 @@ def _num(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def _integer(value: Any) -> int | None:
+    """Parse an exact integer timestamp/sequence without truncating values."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return int(text, 10)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None
+
+
+def _valid_time(value: Any) -> int | None:
+    parsed = _integer(value)
+    return parsed if parsed is not None and parsed > 0 else None
+
+
+def _valid_nonnegative_int(value: Any) -> int | None:
+    parsed = _integer(value)
+    return parsed if parsed is not None and parsed >= 0 else None
+
+
 def _rows(value: Any) -> list[dict]:
     if not isinstance(value, (list, tuple)):
         return []
-    return [x for x in value if isinstance(x, dict)]
+    return [row for row in value if isinstance(row, dict)]
 
 
 def _ts(row: dict) -> int | None:
-    value = _num(row.get("timestamp_ms", row.get("close_time_ms")))
-    return int(value) if value is not None else None
+    raw = row.get("timestamp_ms") if "timestamp_ms" in row else row.get("close_time_ms")
+    return _valid_time(raw)
 
 
-def _time_ok(row: dict, observed_at_ms: int) -> bool:
-    ts = _ts(row)
-    return ts is not None and ts <= observed_at_ms
+def _time_state(row: dict, observed_at_ms: int, max_age_ms: int | None = None) -> str:
+    timestamp = _ts(row)
+    if timestamp is None:
+        return "invalid_timestamp"
+    if timestamp > observed_at_ms:
+        return "future"
+    if max_age_ms is not None and observed_at_ms - timestamp > max_age_ms:
+        return "stale"
+    return "valid"
 
 
 def _positive(row: dict, key: str) -> float | None:
@@ -42,9 +81,334 @@ def _positive(row: dict, key: str) -> float | None:
     return value if value is not None and value > 0 else None
 
 
+def _mean(values: list[float]) -> float | None:
+    if not values:
+        return None
+    try:
+        result = math.fsum(values) / len(values)
+    except (OverflowError, ValueError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _safe_sum(values: list[float]) -> float | None:
+    if not values:
+        return 0.0
+    try:
+        result = math.fsum(values)
+    except (OverflowError, ValueError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _quantile(values: list[float], probability: float) -> float | None:
+    if not values or not 0.0 <= probability <= 1.0:
+        return None
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    position = (len(ordered) - 1) * probability
+    low = int(math.floor(position))
+    high = int(math.ceil(position))
+    if low == high:
+        return ordered[low]
+    weight = position - low
+    left, right = ordered[low], ordered[high]
+    scale = max(abs(left), abs(right))
+    if scale == 0.0:
+        return 0.0
+    result = scale * math.fsum(((left / scale) * (1.0 - weight),
+                                (right / scale) * weight))
+    return result if math.isfinite(result) else None
+
+
+def _prepare_ohlc(
+    bars: Any,
+    *,
+    observed_at_ms: int,
+    expected_interval_ms: int | None = None,
+) -> dict:
+    """Validate closed OHLC bars in their supplied order; do not sort or deduplicate."""
+    if not isinstance(bars, (list, tuple)):
+        return {"status": "invalid_input", "bars": [], "quality": {
+            "reason": "bars_must_be_a_sequence"}}
+    observed = _valid_time(observed_at_ms)
+    interval = (_valid_time(expected_interval_ms)
+                if expected_interval_ms is not None else None)
+    if observed is None or (expected_interval_ms is not None and interval is None):
+        return {"status": "invalid_request", "bars": [], "quality": {
+            "reason": "invalid_observation_time_or_expected_interval"}}
+
+    accepted = []
+    future_count = 0
+    rejected = {"malformed": 0, "invalid_ohlc": 0, "invalid_volume": 0}
+    previous_timestamp = None
+    temporal_error = None
+
+    for raw in bars:
+        if not isinstance(raw, dict):
+            rejected["malformed"] += 1
+            continue
+        close_ts = _valid_time(raw.get("close_time_ms"))
+        if close_ts is None:
+            rejected["malformed"] += 1
+            continue
+        if close_ts > observed:
+            future_count += 1
+            continue
+
+        op, hi, lo, cl = (_positive(raw, key) for key in
+                          ("open", "high", "low", "close"))
+        if (None in (op, hi, lo, cl) or hi < max(op, cl, lo)
+                or lo > min(op, cl, hi)):
+            rejected["invalid_ohlc"] += 1
+            continue
+
+        volume = None
+        if "volume" in raw and raw.get("volume") is not None:
+            volume = _num(raw.get("volume"))
+            if volume is None or volume < 0:
+                rejected["invalid_volume"] += 1
+                continue
+
+        if previous_timestamp is not None:
+            delta = close_ts - previous_timestamp
+            if delta <= 0:
+                temporal_error = "timestamps_must_be_strictly_increasing_without_duplicates"
+                break
+            if interval is not None and delta != interval:
+                temporal_error = "candle_interval_gap_or_irregularity"
+                break
+
+        accepted.append({
+            "timestamp_ms": close_ts, "open": op, "high": hi,
+            "low": lo, "close": cl, "volume": volume,
+        })
+        previous_timestamp = close_ts
+
+    quality = {
+        "input_count": len(bars), "accepted_count": len(accepted),
+        "future_rows_excluded": future_count, "rejected": rejected,
+        "expected_interval_ms": interval,
+        "interval_spacing_verified": interval is not None,
+        "timestamps_strictly_increasing": temporal_error is None,
+        "observed_at_ms": observed,
+        "closed_bar_time_basis": "close_time_ms",
+    }
+    if temporal_error is not None:
+        return {"status": "invalid_data", "bars": [], "quality": {
+            **quality, "reason": temporal_error}}
+    if any(rejected.values()):
+        return {"status": "invalid_data", "bars": [], "quality": {
+            **quality, "reason": "one_or_more_closed_rows_failed_validation"}}
+    if not accepted:
+        return {"status": "insufficient_data", "bars": [], "quality": quality}
+    return {"status": "available", "bars": accepted, "quality": quality}
+
+
+def _true_ranges(data: list[dict]) -> list[float] | None:
+    values = []
+    for previous, current in zip(data, data[1:]):
+        candidates = (
+            current["high"] - current["low"],
+            abs(current["high"] - previous["close"]),
+            abs(current["low"] - previous["close"]),
+        )
+        result = max(candidates)
+        if not math.isfinite(result) or result < 0:
+            return None
+        values.append(result)
+    return values
+
+
+def analyze_volatility_regime(
+    bars: Any,
+    *,
+    observed_at_ms: int,
+    atr_period: int = 14,
+    history_period: int = 60,
+    expected_interval_ms: int | None = None,
+) -> dict:
+    """Lesson 6: SMA-ATR and unannualized realized volatility; descriptive only."""
+    base = {"version": VERSION, "lesson": 6, "score": None,
+            "directional_implication": "none"}
+    atr_n, history_n = _valid_nonnegative_int(atr_period), _valid_nonnegative_int(history_period)
+    if (atr_n is None or history_n is None or atr_n < 2
+            or history_n < atr_n or _valid_time(observed_at_ms) is None):
+        return {**base, "status": "invalid_request", "atr": None,
+                "atr_pct": None, "realized_volatility": None, "regime": "unknown"}
+    prepared = _prepare_ohlc(
+        bars, observed_at_ms=observed_at_ms,
+        expected_interval_ms=expected_interval_ms)
+    if prepared["status"] not in ("available", "insufficient_data"):
+        return {**base, "status": prepared["status"], "atr": None,
+                "atr_pct": None, "realized_volatility": None, "regime": "unknown",
+                "quality": prepared["quality"]}
+    data = prepared["bars"]
+    if len(data) < atr_n + 1:
+        return {**base, "status": "insufficient_data", "sample_size": len(data),
+                "atr": None, "atr_pct": None, "realized_volatility": None,
+                "regime": "unknown", "quality": prepared["quality"]}
+
+    ranges = _true_ranges(data)
+    if ranges is None or len(ranges) < atr_n:
+        return {**base, "status": "invalid_data", "sample_size": len(data),
+                "atr": None, "atr_pct": None, "realized_volatility": None,
+                "regime": "unknown", "quality": prepared["quality"]}
+
+    atr = _mean(ranges[-atr_n:])
+    close = data[-1]["close"]
+    atr_pct = atr / close if atr is not None else None
+    if atr_pct is not None and not math.isfinite(atr_pct):
+        atr_pct = None
+
+    log_returns = [
+        math.log(current["close"]) - math.log(previous["close"])
+        for previous, current in zip(data, data[1:])
+    ]
+    rv_values = log_returns[-history_n:]
+    try:
+        realized_volatility = (statistics.stdev(rv_values)
+                               if len(rv_values) >= 2 else None)
+    except (OverflowError, ValueError):
+        realized_volatility = None
+    if realized_volatility is not None and not math.isfinite(realized_volatility):
+        realized_volatility = None
+
+    rolling_atr_pct = []
+    for end in range(atr_n + 1, len(data) + 1):
+        subset_ranges = ranges[end - atr_n - 1:end - 1]
+        if len(subset_ranges) != atr_n:
+            continue
+        rolling_atr = _mean(subset_ranges)
+        denominator = data[end - 1]["close"]
+        value = rolling_atr / denominator if rolling_atr is not None else None
+        if value is not None and math.isfinite(value):
+            rolling_atr_pct.append(value)
+    rolling_atr_pct = rolling_atr_pct[-history_n:]
+
+    if len(rolling_atr_pct) < 10 or atr_pct is None or realized_volatility is None:
+        regime, status = "unknown", "insufficient_history"
+        q25 = q75 = None
+    else:
+        q25 = _quantile(rolling_atr_pct, 0.25)
+        q75 = _quantile(rolling_atr_pct, 0.75)
+        if q25 is None or q75 is None:
+            regime, status = "unknown", "invalid_numeric_output"
+        else:
+            regime = ("low" if atr_pct <= q25 else
+                      ("high" if atr_pct >= q75 else "normal"))
+            status = "available"
+
+    return {
+        **base, "status": status, "sample_size": len(data),
+        "atr": atr, "atr_method": "simple_moving_average_true_range",
+        "atr_pct": atr_pct, "realized_volatility": realized_volatility,
+        "realized_volatility_annualized": False,
+        "rolling_reference_count": len(rolling_atr_pct),
+        "regime_q25": q25, "regime_q75": q75, "regime": regime,
+        "quality": prepared["quality"],
+    }
+
+
+def build_support_resistance_zones(
+    bars: Any,
+    *,
+    observed_at_ms: int,
+    left_bars: int = 2,
+    right_bars: int = 2,
+    tolerance_pct: float = 0.003,
+    expected_interval_ms: int | None = None,
+) -> dict:
+    """Lesson 7: cluster unique, confirmed price pivots into descriptive zones."""
+    base = {"version": VERSION, "lesson": 7, "zones": [],
+            "possible_sweeps": [], "stop_locations_observed": False, "score": None}
+    left_n, right_n = _valid_nonnegative_int(left_bars), _valid_nonnegative_int(right_bars)
+    tolerance = _num(tolerance_pct)
+    if (left_n is None or right_n is None or left_n < 1 or right_n < 1
+            or tolerance is None or not 0 < tolerance < 0.1
+            or _valid_time(observed_at_ms) is None):
+        return {**base, "status": "invalid_request"}
+    prepared = _prepare_ohlc(
+        bars, observed_at_ms=observed_at_ms,
+        expected_interval_ms=expected_interval_ms)
+    if prepared["status"] not in ("available", "insufficient_data"):
+        return {**base, "status": prepared["status"], "quality": prepared["quality"]}
+    data = prepared["bars"]
+    if len(data) < left_n + right_n + 3:
+        return {**base, "status": "insufficient_data", "quality": prepared["quality"]}
+
+    pivots = []
+    for index in range(left_n, len(data) - right_n):
+        window = data[index-left_n:index+right_n+1]
+        high, low = data[index]["high"], data[index]["low"]
+        if (high == max(row["high"] for row in window)
+                and sum(row["high"] == high for row in window) == 1):
+            pivots.append({
+                "kind": "resistance", "price": high,
+                "pivot_at_ms": data[index]["timestamp_ms"],
+                "confirmed_at_ms": data[index + right_n]["timestamp_ms"],
+            })
+        if (low == min(row["low"] for row in window)
+                and sum(row["low"] == low for row in window) == 1):
+            pivots.append({
+                "kind": "support", "price": low,
+                "pivot_at_ms": data[index]["timestamp_ms"],
+                "confirmed_at_ms": data[index + right_n]["timestamp_ms"],
+            })
+
+    zones = []
+    for kind in ("support", "resistance"):
+        clusters: list[list[dict]] = []
+        for pivot in sorted((item for item in pivots if item["kind"] == kind),
+                            key=lambda item: item["price"]):
+            target = None
+            for cluster in clusters:
+                center = _mean([item["price"] for item in cluster])
+                if center is not None and abs(pivot["price"] - center) / center <= tolerance:
+                    target = cluster
+                    break
+            if target is None:
+                clusters.append([pivot])
+            else:
+                target.append(pivot)
+        for cluster in clusters:
+            prices = [item["price"] for item in cluster]
+            zones.append({
+                "kind": kind, "lower": min(prices), "upper": max(prices),
+                "mid": _mean(prices), "touch_count": len(prices),
+                "pivot_times_ms": [item["pivot_at_ms"] for item in cluster],
+                "last_confirmed_at_ms": max(item["confirmed_at_ms"] for item in cluster),
+            })
+
+    zones.sort(key=lambda zone: zone["mid"])
+    last = data[-1]
+    sweeps = []
+    for zone in zones:
+        if (zone["kind"] == "resistance" and last["high"] > zone["upper"]
+                and last["close"] < zone["lower"]):
+            sweeps.append({
+                "zone_mid": zone["mid"], "type": "possible_failed_upside_break",
+                "observed_at_ms": last["timestamp_ms"],
+            })
+        elif (zone["kind"] == "support" and last["low"] < zone["lower"]
+              and last["close"] > zone["upper"]):
+            sweeps.append({
+                "zone_mid": zone["mid"], "type": "possible_failed_downside_break",
+                "observed_at_ms": last["timestamp_ms"],
+            })
+
+    return {
+        **base, "status": "available" if zones else "insufficient_structure",
+        "zones": zones, "possible_sweeps": sweeps,
+        "pivot_count": len(pivots), "quality": prepared["quality"],
+    }
+
+
 def _book_level(level: Any) -> tuple[float | None, float | None]:
     if isinstance(level, dict):
-        price, quantity = _num(level.get("price")), _num(level.get("quantity", level.get("size")))
+        price = _num(level.get("price"))
+        quantity = _num(level.get("quantity", level.get("size")))
     elif isinstance(level, (list, tuple)) and len(level) >= 2:
         price, quantity = _num(level[0]), _num(level[1])
     else:
@@ -54,272 +418,488 @@ def _book_level(level: Any) -> tuple[float | None, float | None]:
     return price, quantity
 
 
-def _ohlc(rows: Any, observed_at_ms: int) -> list[dict]:
-    parsed = []
-    for row in _rows(rows):
-        # OHLCV must be gated by the bar CLOSE time, never an ambiguous/open timestamp.
-        close_ts = _num(row.get("close_time_ms"))
-        if close_ts is None or close_ts > observed_at_ms:
-            continue
-        op, hi, lo, cl = (_positive(row, k) for k in ("open", "high", "low", "close"))
-        if None in (op, hi, lo, cl) or hi < max(op, cl) or lo > min(op, cl) or hi < lo:
-            continue
-        parsed.append({"timestamp_ms": int(close_ts),
-                       "open": op, "high": hi, "low": lo, "close": cl,
-                       "volume": max(0.0, _num(row.get("volume")) or 0.0)})
-    parsed.sort(key=lambda x: x["timestamp_ms"])
-    dedup = {}
-    for row in parsed:
-        dedup[row["timestamp_ms"]] = row
-    return [dedup[k] for k in sorted(dedup)]
+def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int) -> dict:
+    unavailable = {
+        "status": "unavailable", "imbalance": None, "spread_bps": None,
+        "bid_depth_quantity": None, "ask_depth_quantity": None,
+        "depth_level_count": 0,
+    }
+    if not isinstance(orderbook, dict):
+        return unavailable
+    time_state = _time_state(orderbook, observed_at_ms, max_age_ms)
+    if time_state != "valid":
+        return {**unavailable, "status": "stale" if time_state == "stale" else time_state}
+    raw_bids, raw_asks = orderbook.get("bids"), orderbook.get("asks")
+    if (not isinstance(raw_bids, (list, tuple)) or not raw_bids
+            or not isinstance(raw_asks, (list, tuple)) or not raw_asks):
+        return {**unavailable, "status": "invalid_levels"}
+
+    bids, asks = [], []
+    for raw in raw_bids:
+        level = _book_level(raw)
+        if level[0] is None:
+            return {**unavailable, "status": "invalid_levels"}
+        bids.append(level)
+    for raw in raw_asks:
+        level = _book_level(raw)
+        if level[0] is None:
+            return {**unavailable, "status": "invalid_levels"}
+        asks.append(level)
+
+    bid_prices, ask_prices = [x[0] for x in bids], [x[0] for x in asks]
+    if len(set(bid_prices)) != len(bid_prices) or len(set(ask_prices)) != len(ask_prices):
+        return {**unavailable, "status": "duplicate_price_levels"}
+    bids.sort(key=lambda item: item[0], reverse=True)
+    asks.sort(key=lambda item: item[0])
+    best_bid, best_bid_qty = bids[0]
+    best_ask, best_ask_qty = asks[0]
+    if best_bid >= best_ask:
+        return {**unavailable, "status": "crossed_or_locked_book"}
+
+    bid_depth = _safe_sum([quantity for _, quantity in bids])
+    ask_depth = _safe_sum([quantity for _, quantity in asks])
+    if bid_depth is None or ask_depth is None:
+        return {**unavailable, "status": "invalid_numeric_output"}
+    total = bid_depth + ask_depth
+    top_total = best_bid_qty + best_ask_qty
+    if not math.isfinite(total) or not math.isfinite(top_total) or total <= 0:
+        return {**unavailable, "status": "invalid_numeric_output"}
+    midpoint = best_bid / 2.0 + best_ask / 2.0
+    spread_bps = ((best_ask - best_bid) / midpoint) * 10000.0
+    imbalance = (bid_depth - ask_depth) / total
+    top_imbalance = (best_bid_qty - best_ask_qty) / top_total
+    values = (spread_bps, imbalance, top_imbalance)
+    if not all(math.isfinite(value) for value in values):
+        return {**unavailable, "status": "invalid_numeric_output"}
+    return {
+        "status": "available", "imbalance": imbalance,
+        "top_level_imbalance": top_imbalance, "spread_bps": spread_bps,
+        "bid_depth_quantity": bid_depth, "ask_depth_quantity": ask_depth,
+        "depth_level_count": min(len(bids), len(asks)),
+        "best_bid": best_bid, "best_ask": best_ask,
+        "timestamp_ms": _ts(orderbook),
+    }
 
 
-def _mean(values: list[float]) -> float | None:
-    return statistics.fmean(values) if values else None
+def analyze_order_flow(
+    trades: Any,
+    orderbook: Any,
+    *,
+    observed_at_ms: int,
+    max_age_ms: int = 5000,
+    expected_instrument_id: str | None = None,
+) -> dict:
+    """Lesson 8: explicit aggressor-side flow plus validated orderbook snapshots."""
+    base = {"version": VERSION, "lesson": 8, "score": None,
+            "aggressor_side_source": "explicit_input_only",
+            "absorption_is_hypothesis_not_fact": True}
+    observed = _valid_time(observed_at_ms)
+    age = _valid_nonnegative_int(max_age_ms)
+    if (observed is None or age is None
+            or (expected_instrument_id is not None
+                and (not isinstance(expected_instrument_id, str)
+                     or not expected_instrument_id.strip()))):
+        return {**base, "status": "invalid_request", "trade_count": 0,
+                "book": {"status": "unavailable"}}
 
-
-def _std(values: list[float]) -> float | None:
-    return statistics.stdev(values) if len(values) >= 2 else None
-
-
-def analyze_volatility_regime(bars: Any, *, observed_at_ms: int,
-                              atr_period: int = 14, history_period: int = 60) -> dict:
-    """Lesson 6: ATR/realized-volatility context; regimes are descriptive only."""
-    if not isinstance(observed_at_ms, int) or atr_period < 2 or history_period < atr_period:
-        return {"lesson": 6, "status": "invalid_request", "score": None}
-    data = _ohlc(bars, observed_at_ms)
-    if len(data) < max(atr_period + 1, 4):
-        return {"lesson": 6, "status": "insufficient_data", "atr": None,
-                "realized_volatility": None, "regime": "unknown", "score": None}
-    true_ranges = []
-    log_returns = []
-    for prev, cur in zip(data, data[1:]):
-        true_ranges.append(max(cur["high"] - cur["low"],
-                               abs(cur["high"] - prev["close"]),
-                               abs(cur["low"] - prev["close"])))
-        if prev["close"] > 0 and cur["close"] > 0:
-            log_returns.append(math.log(cur["close"] / prev["close"]))
-    atr = _mean(true_ranges[-atr_period:])
-    close = data[-1]["close"]
-    atr_pct = atr / close if atr is not None and close else None
-    rv = _std(log_returns[-history_period:])
-    rolling = []
-    start = max(1, len(data) - history_period)
-    for end in range(start + atr_period, len(data) + 1):
-        subset = data[end - atr_period - 1:end]
-        tr = [max(c["high"] - c["low"], abs(c["high"] - p["close"]),
-                  abs(c["low"] - p["close"])) for p, c in zip(subset, subset[1:])]
-        if len(tr) == atr_period and subset[-1]["close"] > 0:
-            rolling.append(_mean(tr) / subset[-1]["close"])
-    if len(rolling) < 10 or atr_pct is None:
-        regime = "unknown"
-        status = "insufficient_history"
-    else:
-        ordered = sorted(rolling)
-        low_cut = ordered[max(0, int((len(ordered) - 1) * 0.25))]
-        high_cut = ordered[min(len(ordered) - 1, int((len(ordered) - 1) * 0.75))]
-        regime = "low" if atr_pct <= low_cut else ("high" if atr_pct >= high_cut else "normal")
-        status = "available"
-    return {"version": VERSION, "lesson": 6, "status": status,
-            "sample_size": len(data), "atr": atr, "atr_pct": atr_pct,
-            "realized_volatility": rv, "regime": regime,
-            "directional_implication": "none", "score": None}
-
-
-def build_support_resistance_zones(bars: Any, *, observed_at_ms: int,
-                                   left_bars: int = 2, right_bars: int = 2,
-                                   tolerance_pct: float = 0.003) -> dict:
-    """Lesson 7: cluster confirmed pivots into zones; never infer hidden stop orders."""
-    if (not isinstance(observed_at_ms, int) or left_bars < 1 or right_bars < 1
-            or not 0 < tolerance_pct < 0.1):
-        return {"lesson": 7, "status": "invalid_request", "zones": [], "score": None}
-    data = _ohlc(bars, observed_at_ms)
-    if len(data) < left_bars + right_bars + 3:
-        return {"lesson": 7, "status": "insufficient_data", "zones": [], "score": None}
-    pivots = []
-    for i in range(left_bars, len(data) - right_bars):
-        window = data[i-left_bars:i+right_bars+1]
-        hi, lo = data[i]["high"], data[i]["low"]
-        if hi == max(x["high"] for x in window) and sum(x["high"] == hi for x in window) == 1:
-            pivots.append({"kind": "resistance", "price": hi,
-                           "confirmed_at_ms": data[i+right_bars]["timestamp_ms"]})
-        if lo == min(x["low"] for x in window) and sum(x["low"] == lo for x in window) == 1:
-            pivots.append({"kind": "support", "price": lo,
-                           "confirmed_at_ms": data[i+right_bars]["timestamp_ms"]})
-    zones = []
-    for kind in ("support", "resistance"):
-        clusters: list[list[dict]] = []
-        for pivot in sorted((p for p in pivots if p["kind"] == kind), key=lambda p: p["price"]):
-            target = next((cluster for cluster in clusters
-                           if abs(pivot["price"] - _mean([x["price"] for x in cluster])) /
-                           _mean([x["price"] for x in cluster]) <= tolerance_pct), None)
-            if target is None:
-                clusters.append([pivot])
-            else:
-                target.append(pivot)
-        for cluster in clusters:
-            prices = [x["price"] for x in cluster]
-            zones.append({"kind": kind, "lower": min(prices), "upper": max(prices),
-                          "mid": _mean(prices), "touch_count": len(prices),
-                          "last_confirmed_at_ms": max(x["confirmed_at_ms"] for x in cluster)})
-    zones.sort(key=lambda z: z["mid"])
-    last = data[-1]
-    sweeps = []
-    for z in zones:
-        if z["kind"] == "resistance" and last["high"] > z["upper"] and last["close"] < z["lower"]:
-            sweeps.append({"zone_mid": z["mid"], "type": "possible_failed_upside_break"})
-        elif z["kind"] == "support" and last["low"] < z["lower"] and last["close"] > z["upper"]:
-            sweeps.append({"zone_mid": z["mid"], "type": "possible_failed_downside_break"})
-    return {"version": VERSION, "lesson": 7,
-            "status": "available" if zones else "insufficient_structure",
-            "zones": zones, "possible_sweeps": sweeps,
-            "stop_locations_observed": False, "score": None}
-
-
-def analyze_order_flow(trades: Any, orderbook: Any, *, observed_at_ms: int,
-                       max_age_ms: int = 5000) -> dict:
-    """Lesson 8: use explicit aggressor side; do not infer it from candle direction."""
-    if not isinstance(observed_at_ms, int) or max_age_ms < 0:
-        return {"lesson": 8, "status": "invalid_request", "score": None}
     valid = []
+    rejected = {"invalid": 0, "future": 0, "stale": 0, "instrument_mismatch": 0,
+                "duplicate": 0, "conflicting_duplicate": 0}
+    ids: dict[str, tuple] = {}
+    conflicting_ids = set()
     sequence_ids = []
     for trade in _rows(trades):
-        if not _time_ok(trade, observed_at_ms):
+        time_state = _time_state(trade, observed, age)
+        if time_state != "valid":
+            rejected["future" if time_state == "future" else
+                     ("stale" if time_state == "stale" else "invalid")] += 1
             continue
-        ts = _ts(trade)
-        price, qty = _positive(trade, "price"), _positive(trade, "quantity")
-        side = str(trade.get("aggressor_side", "")).lower()
-        if price is None or qty is None or side not in ("buy", "sell"):
+        if expected_instrument_id is not None and trade.get("instrument_id") != expected_instrument_id:
+            rejected["instrument_mismatch"] += 1
             continue
-        valid.append((ts, side, price * qty))
-        seq = _num(trade.get("sequence"))
-        if seq is not None:
-            sequence_ids.append(int(seq))
-    book_out = {"status": "unavailable", "imbalance": None, "spread_bps": None}
-    if isinstance(orderbook, dict) and _time_ok(orderbook, observed_at_ms):
-        ts = _ts(orderbook)
-        bids, asks = orderbook.get("bids"), orderbook.get("asks")
-        if (observed_at_ms - ts <= max_age_ms and isinstance(bids, (list, tuple))
-                and isinstance(asks, (list, tuple)) and bids and asks):
-            bp, bq = _book_level(bids[0])
-            ap, aq = _book_level(asks[0])
-            if bp and bq and ap and aq and bp < ap:
-                book_out = {"status": "available", "imbalance": (bq-aq)/(bq+aq),
-                            "spread_bps": (ap-bp)/((ap+bp)/2)*10000}
-    buy = sum(x[2] for x in valid if x[1] == "buy")
-    sell = sum(x[2] for x in valid if x[1] == "sell")
-    gaps = sum(1 for a, b in zip(sorted(set(sequence_ids)), sorted(set(sequence_ids))[1:]) if b != a + 1)
-    return {"version": VERSION, "lesson": 8,
-            "status": "available" if valid or book_out["status"] == "available" else "insufficient_data",
-            "trade_count": len(valid), "buy_notional": buy if valid else None,
-            "sell_notional": sell if valid else None,
-            "delta_notional": buy-sell if valid else None,
-            "book": book_out, "sequence_gap_count": gaps if sequence_ids else None,
-            "aggressor_side_source": "explicit_input_only",
-            "absorption_is_hypothesis_not_fact": True, "score": None}
-
-
-def analyze_derivatives_context(funding: Any, open_interest: Any, liquidations: Any,
-                                *, observed_at_ms: int, max_age_ms: int = 300000) -> dict:
-    """Lesson 9: preserve contract units and timestamps; OI has no inherent direction."""
-    if not isinstance(observed_at_ms, int) or max_age_ms < 0:
-        return {"lesson": 9, "status": "invalid_request", "score": None}
-    def latest(value: Any, required: tuple[str, ...]) -> dict | None:
-        candidates = []
-        for row in _rows(value):
-            if not _time_ok(row, observed_at_ms):
+        price, quantity = _positive(trade, "price"), _positive(trade, "quantity")
+        side_raw = trade.get("aggressor_side")
+        side = side_raw.strip().lower() if isinstance(side_raw, str) else ""
+        if price is None or quantity is None or side not in ("buy", "sell"):
+            rejected["invalid"] += 1
+            continue
+        notional = price * quantity
+        if not math.isfinite(notional) or notional <= 0:
+            rejected["invalid"] += 1
+            continue
+        trade_id = trade.get("trade_id")
+        if trade_id is not None:
+            if not isinstance(trade_id, (str, int)) or isinstance(trade_id, bool):
+                rejected["invalid"] += 1
                 continue
-            ts = _ts(row)
-            if observed_at_ms - ts > max_age_ms:
+            key = str(trade_id)
+            fingerprint = (_ts(trade), price, quantity, side,
+                           trade.get("instrument_id"))
+            if key in ids:
+                if ids[key] == fingerprint:
+                    rejected["duplicate"] += 1
+                else:
+                    conflicting_ids.add(key)
+                    rejected["conflicting_duplicate"] += 1
                 continue
-            if all(_num(row.get(k)) is not None for k in required) and row.get("unit"):
-                candidates.append(row)
-        return max(candidates, key=lambda x: _ts(x)) if candidates else None
-    f = latest(funding, ("rate",))
-    oi = latest(open_interest, ("value",))
-    liq = [x for x in _rows(liquidations) if _time_ok(x, observed_at_ms)
-           and observed_at_ms-_ts(x) <= max_age_ms
-           and _positive(x, "quantity") is not None and x.get("unit")]
-    output = {
-        "funding": ({"rate": _num(f["rate"]), "unit": f["unit"],
-                     "timestamp_ms": _ts(f)} if f else None),
-        "open_interest": ({"value": _num(oi["value"]), "unit": oi["unit"],
-                           "timestamp_ms": _ts(oi)} if oi else None),
-        "liquidations": [{"side": str(x.get("side", "unknown")).lower(),
-                          "quantity": _num(x["quantity"]), "unit": x["unit"],
-                          "timestamp_ms": _ts(x)} for x in liq]
+            ids[key] = fingerprint
+        sequence = _integer(trade.get("sequence")) if trade.get("sequence") is not None else None
+        if trade.get("sequence") is not None and sequence is None:
+            rejected["invalid"] += 1
+            continue
+        valid.append({
+            "timestamp_ms": _ts(trade), "side": side,
+            "notional": notional, "trade_id": str(trade_id) if trade_id is not None else None,
+            "sequence": sequence,
+        })
+        if sequence is not None:
+            sequence_ids.append(sequence)
+
+    if conflicting_ids:
+        valid = [row for row in valid if row["trade_id"] not in conflicting_ids]
+        rejected["conflicting_duplicate"] += sum(
+            1 for row in valid if row["trade_id"] in conflicting_ids)
+
+    buy = _safe_sum([row["notional"] for row in valid if row["side"] == "buy"])
+    sell = _safe_sum([row["notional"] for row in valid if row["side"] == "sell"])
+    numeric_ok = buy is not None and sell is not None
+    delta = buy - sell if numeric_ok else None
+    if delta is not None and not math.isfinite(delta):
+        delta, numeric_ok = None, False
+
+    unique_sequences = sorted(set(sequence_ids))
+    sequence_gap_count = (sum(max(0, current - previous - 1)
+                              for previous, current in
+                              zip(unique_sequences, unique_sequences[1:]))
+                          if unique_sequences else None)
+    book = _parse_orderbook(orderbook, observed_at_ms=observed, max_age_ms=age)
+    usable = bool(valid) or book["status"] == "available"
+    has_rejections = any(rejected.values())
+    status = ("insufficient_data" if not usable else
+              ("partial" if has_rejections or not numeric_ok else "available"))
+    return {
+        **base, "status": status, "trade_count": len(valid),
+        "buy_notional": buy if numeric_ok and valid else None,
+        "sell_notional": sell if numeric_ok and valid else None,
+        "delta_notional": delta if valid and numeric_ok else None,
+        "book": book, "sequence_gap_count": sequence_gap_count,
+        "rejected": rejected, "conflicting_trade_ids_excluded": len(conflicting_ids),
+        "instrument_identity_checked": expected_instrument_id is not None,
+        "score": None,
     }
-    available = any((f, oi, liq))
-    return {"version": VERSION, "lesson": 9,
-            "status": "available" if available else "insufficient_data",
-            **output, "open_interest_direction": "not_inferable_from_oi_alone",
-            "funding_is_policy_rate": False, "score": None}
 
 
-def analyze_market_breadth(assets: Any, *, observed_at_ms: int,
-                           btc_symbol: str = "BTC") -> dict:
-    """Lesson 10: point-in-time cross-sectional breadth; never invent the universe."""
-    if not isinstance(observed_at_ms, int) or not isinstance(btc_symbol, str) or not btc_symbol:
-        return {"lesson": 10, "status": "invalid_request", "score": None}
-    valid = []
-    for row in _rows(assets):
-        if not _time_ok(row, observed_at_ms):
-            continue
-        ts = _ts(row)
-        symbol = str(row.get("symbol", "")).upper()
-        ret = _num(row.get("return_pct"))
-        listed = row.get("is_listed")
-        if not symbol or ret is None or listed is not True:
-            continue
-        if row.get("available_at_ms") is not None:
-            avail = _num(row.get("available_at_ms"))
-            if avail is None or avail > observed_at_ms:
+def _valid_unit(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip()
+    return normalized if normalized else None
+
+
+def _matching_instrument(row: dict, expected_instrument_id: str | None) -> bool:
+    return (expected_instrument_id is None
+            or row.get("instrument_id") == expected_instrument_id)
+
+
+def analyze_derivatives_context(
+    funding: Any,
+    open_interest: Any,
+    liquidations: Any,
+    *,
+    observed_at_ms: int,
+    max_age_ms: int = 300000,
+    expected_instrument_id: str | None = None,
+) -> dict:
+    """Lesson 9: point-in-time funding, OI history, and unit-preserving liquidations."""
+    base = {"version": VERSION, "lesson": 9, "score": None,
+            "open_interest_direction": "not_inferable_from_oi_alone",
+            "funding_is_policy_rate": False}
+    observed, age = _valid_time(observed_at_ms), _valid_nonnegative_int(max_age_ms)
+    if (observed is None or age is None
+            or (expected_instrument_id is not None
+                and (not isinstance(expected_instrument_id, str)
+                     or not expected_instrument_id.strip()))):
+        return {**base, "status": "invalid_request", "funding": None,
+                "open_interest": None, "liquidations": []}
+
+    rejected = {"invalid": 0, "future": 0, "stale": 0, "instrument_mismatch": 0}
+    def valid_observations(value: Any, value_key: str, positive_only: bool = False) -> list[dict]:
+        result = []
+        for row in _rows(value):
+            state = _time_state(row, observed, age)
+            if state != "valid":
+                rejected["future" if state == "future" else
+                         ("stale" if state == "stale" else "invalid")] += 1
                 continue
-        valid.append({"symbol": symbol, "return_pct": ret, "timestamp_ms": ts,
-                      "market_cap": _positive(row, "market_cap")})
-    # A common snapshot timestamp prevents mixing stale cross-sections.
-    if valid:
-        newest = max(x["timestamp_ms"] for x in valid)
-        valid = [x for x in valid if x["timestamp_ms"] == newest]
-    if len(valid) < 2:
-        return {"version": VERSION, "lesson": 10, "status": "insufficient_universe",
-                "asset_count": len(valid), "score": None}
-    returns = [x["return_pct"] for x in valid]
-    btc = next((x["return_pct"] for x in valid if x["symbol"] == btc_symbol.upper()), None)
-    caps = [x for x in valid if x["market_cap"] is not None]
-    total_cap = sum(x["market_cap"] for x in caps)
-    btc_cap = sum(x["market_cap"] for x in caps if x["symbol"] == btc_symbol.upper())
-    return {"version": VERSION, "lesson": 10, "status": "available",
-            "asset_count": len(valid), "advancers": sum(x > 0 for x in returns),
-            "decliners": sum(x < 0 for x in returns),
-            "unchanged": sum(x == 0 for x in returns),
-            "advance_decline_ratio": (sum(x > 0 for x in returns) /
-                                      sum(x < 0 for x in returns)
-                                      if any(x < 0 for x in returns) else None),
-            "median_return_pct": statistics.median(returns),
-            "btc_return_pct": btc,
-            "relative_breadth_vs_btc_pct": (statistics.median(returns)-btc if btc is not None else None),
-            "btc_dominance_pct": (btc_cap/total_cap*100 if total_cap > 0 and len(caps) == len(valid) else None),
-            "universe_timestamp_ms": valid[0]["timestamp_ms"],
-            "universe_is_point_in_time": True, "score": None}
+            if not _matching_instrument(row, expected_instrument_id):
+                rejected["instrument_mismatch"] += 1
+                continue
+            unit = _valid_unit(row.get("unit"))
+            amount = _num(row.get(value_key))
+            if unit is None or amount is None or (positive_only and amount <= 0):
+                rejected["invalid"] += 1
+                continue
+            result.append({**row, "_timestamp": _ts(row),
+                           "_amount": amount, "_unit": unit})
+        result.sort(key=lambda item: item["_timestamp"])
+        return result
+
+    funding_rows = valid_observations(funding, "rate")
+    funding_out = None
+    if funding_rows:
+        latest = funding_rows[-1]
+        funding_out = {
+            "rate": latest["_amount"], "unit": latest["_unit"],
+            "timestamp_ms": latest["_timestamp"],
+        }
+
+    oi_rows = valid_observations(open_interest, "value")
+    oi_out = None
+    if oi_rows:
+        latest = oi_rows[-1]
+        oi_out = {
+            "value": latest["_amount"], "unit": latest["_unit"],
+            "timestamp_ms": latest["_timestamp"],
+            "change": None, "change_pct": None,
+            "history_points": 1,
+        }
+        same_unit = [row for row in oi_rows if row["_unit"] == latest["_unit"]]
+        timestamps = [row["_timestamp"] for row in same_unit]
+        if len(set(timestamps)) != len(timestamps):
+            rejected["invalid"] += 1
+        elif len(same_unit) >= 2:
+            first = same_unit[0]
+            change = latest["_amount"] - first["_amount"]
+            oi_out.update({
+                "change": change if math.isfinite(change) else None,
+                "change_pct": (change / first["_amount"] * 100.0
+                               if first["_amount"] > 0 and math.isfinite(change) else None),
+                "history_points": len(same_unit),
+                "change_window_start_ms": first["_timestamp"],
+            })
+            if oi_out["change_pct"] is not None and not math.isfinite(oi_out["change_pct"]):
+                oi_out["change_pct"] = None
+
+    liq_rows = []
+    seen_ids: dict[str, tuple] = {}
+    conflicting_ids = set()
+    for row in _rows(liquidations):
+        state = _time_state(row, observed, age)
+        if state != "valid":
+            rejected["future" if state == "future" else
+                     ("stale" if state == "stale" else "invalid")] += 1
+            continue
+        if not _matching_instrument(row, expected_instrument_id):
+            rejected["instrument_mismatch"] += 1
+            continue
+        quantity = _positive(row, "quantity")
+        unit = _valid_unit(row.get("unit"))
+        side_raw = row.get("side", "unknown")
+        side = side_raw.strip().lower() if isinstance(side_raw, str) else ""
+        if quantity is None or unit is None or side not in ("long", "short", "unknown"):
+            rejected["invalid"] += 1
+            continue
+        event_id = row.get("liquidation_id")
+        if event_id is not None:
+            if not isinstance(event_id, (str, int)) or isinstance(event_id, bool):
+                rejected["invalid"] += 1
+                continue
+            key = str(event_id)
+            fingerprint = (_ts(row), quantity, unit, side, row.get("instrument_id"))
+            if key in seen_ids:
+                if seen_ids[key] != fingerprint:
+                    conflicting_ids.add(key)
+                    rejected["invalid"] += 1
+                continue
+            seen_ids[key] = fingerprint
+        liq_rows.append({
+            "side": side, "quantity": quantity, "unit": unit,
+            "timestamp_ms": _ts(row),
+            "liquidation_id": str(event_id) if event_id is not None else None,
+        })
+
+    if conflicting_ids:
+        liq_rows = [row for row in liq_rows
+                    if row["liquidation_id"] not in conflicting_ids]
+    totals = {}
+    for row in liq_rows:
+        key = (row["unit"], row["side"])
+        totals.setdefault(key, []).append(row["quantity"])
+    liquidation_totals = []
+    for (unit, side), amounts in sorted(totals.items()):
+        total = _safe_sum(amounts)
+        liquidation_totals.append({
+            "unit": unit, "side": side, "quantity": total,
+            "event_count": len(amounts),
+        })
+
+    available = any((funding_out is not None, oi_out is not None, liq_rows))
+    status = "available" if available else "insufficient_data"
+    return {
+        **base, "status": status, "funding": funding_out,
+        "open_interest": oi_out, "liquidations": liq_rows,
+        "liquidation_totals": liquidation_totals,
+        "rejected": rejected, "conflicting_liquidation_ids_excluded": len(conflicting_ids),
+        "instrument_identity_checked": expected_instrument_id is not None,
+        "score": None,
+    }
+
+
+def analyze_market_breadth(
+    assets: Any,
+    *,
+    observed_at_ms: int,
+    btc_symbol: str = "BTC",
+    max_age_ms: int = 86400000,
+    universe_metadata: dict | None = None,
+) -> dict:
+    """Lesson 10: point-in-time breadth; true market dominance needs a complete universe."""
+    base = {"version": VERSION, "lesson": 10, "score": None,
+            "universe_is_point_in_time": True}
+    observed, age = _valid_time(observed_at_ms), _valid_nonnegative_int(max_age_ms)
+    if (observed is None or age is None or not isinstance(btc_symbol, str)
+            or not btc_symbol.strip()):
+        return {**base, "status": "invalid_request"}
+
+    candidates = []
+    rejected = {"invalid": 0, "future": 0, "stale": 0, "not_listed": 0,
+                "future_availability": 0}
+    for row in _rows(assets):
+        state = _time_state(row, observed, age)
+        if state != "valid":
+            rejected["future" if state == "future" else
+                     ("stale" if state == "stale" else "invalid")] += 1
+            continue
+        if row.get("is_listed") is not True:
+            rejected["not_listed"] += 1
+            continue
+        symbol_raw = row.get("symbol")
+        symbol = symbol_raw.strip().upper() if isinstance(symbol_raw, str) else ""
+        return_pct = _num(row.get("return_pct"))
+        if not symbol or return_pct is None:
+            rejected["invalid"] += 1
+            continue
+        available_at = _valid_time(row.get("available_at_ms")) if row.get("available_at_ms") is not None else _ts(row)
+        if available_at is None:
+            rejected["invalid"] += 1
+            continue
+        if available_at > observed:
+            rejected["future_availability"] += 1
+            continue
+        cap_raw = row.get("market_cap")
+        market_cap = _num(cap_raw) if cap_raw is not None else None
+        if cap_raw is not None and (market_cap is None or market_cap <= 0):
+            market_cap = None
+            rejected["invalid"] += 1
+        candidates.append({
+            "symbol": symbol, "return_pct": return_pct,
+            "timestamp_ms": _ts(row), "market_cap": market_cap,
+        })
+
+    if not candidates:
+        return {**base, "status": "insufficient_universe", "asset_count": 0,
+                "rejected": rejected, "universe_complete": False}
+
+    newest = max(item["timestamp_ms"] for item in candidates)
+    selected = [item for item in candidates if item["timestamp_ms"] == newest]
+    duplicate_symbols = len(selected) - len({item["symbol"] for item in selected})
+    if duplicate_symbols:
+        return {**base, "status": "invalid_data", "asset_count": len(selected),
+                "duplicate_symbol_count": duplicate_symbols, "rejected": rejected,
+                "universe_complete": False}
+
+    returns = [item["return_pct"] for item in selected]
+    btc = next((item["return_pct"] for item in selected
+                if item["symbol"] == btc_symbol.strip().upper()), None)
+    caps = [item for item in selected if item["market_cap"] is not None]
+    total_cap = _safe_sum([item["market_cap"] for item in caps])
+    btc_cap_values = [item["market_cap"] for item in caps
+                      if item["symbol"] == btc_symbol.strip().upper()]
+    btc_cap = _safe_sum(btc_cap_values) if btc_cap_values else None
+
+    meta = universe_metadata if isinstance(universe_metadata, dict) else {}
+    expected_count = _valid_nonnegative_int(meta.get("expected_member_count"))
+    meta_time = _valid_time(meta.get("snapshot_timestamp_ms"))
+    available_time = _valid_time(meta.get("available_at_ms"))
+    universe_id = _valid_unit(meta.get("universe_id"))
+    source = _valid_unit(meta.get("source"))
+    universe_complete = (
+        meta.get("is_complete") is True
+        and expected_count is not None and expected_count == len(selected)
+        and meta_time == newest
+        and available_time is not None and available_time <= observed
+        and universe_id is not None and source is not None
+        and rejected["invalid"] == 0 and duplicate_symbols == 0
+    )
+
+    ratio = None
+    advancers = sum(value > 0 for value in returns)
+    decliners = sum(value < 0 for value in returns)
+    if decliners > 0:
+        ratio = advancers / decliners
+    dominance = None
+    if (universe_complete and len(caps) == len(selected) and total_cap is not None
+            and total_cap > 0 and btc_cap is not None):
+        dominance = btc_cap / total_cap * 100.0
+        if not math.isfinite(dominance):
+            dominance = None
+
+    return {
+        **base, "status": "available" if universe_complete else "partial",
+        "asset_count": len(selected), "advancers": advancers,
+        "decliners": decliners,
+        "unchanged": sum(value == 0 for value in returns),
+        "advance_decline_ratio": ratio,
+        "median_return_pct": statistics.median(returns),
+        "btc_return_pct": btc,
+        "relative_breadth_vs_btc_pct": (
+            statistics.median(returns) - btc if btc is not None else None),
+        "btc_dominance_pct": dominance,
+        "universe_timestamp_ms": newest,
+        "universe_id": universe_id, "universe_source": source,
+        "universe_complete": universe_complete,
+        "expected_member_count": expected_count,
+        "rejected": rejected, "duplicate_symbol_count": 0,
+        "score": None,
+    }
 
 
 def run_context(payload: dict) -> dict:
-    """One sidecar result; caller must not mutate Radar candidates with these features."""
+    """Produce a read-only sidecar; never alter Radar candidates or ranking."""
     if not isinstance(payload, dict):
-        return {"version": VERSION, "status": "invalid_input", "score": None}
-    observed = payload.get("observed_at_ms")
-    if not isinstance(observed, int):
-        return {"version": VERSION, "status": "invalid_request", "score": None}
-    bars = payload.get("bars", [])
-    return {"version": VERSION, "status": "shadow_only", "read_only": True,
-            "real_orders_enabled": False, "radar_mutation": False,
-            "lessons": {
-                "6": analyze_volatility_regime(bars, observed_at_ms=observed),
-                "7": build_support_resistance_zones(bars, observed_at_ms=observed),
-                "8": analyze_order_flow(payload.get("trades"), payload.get("orderbook"),
-                                       observed_at_ms=observed),
-                "9": analyze_derivatives_context(payload.get("funding"), payload.get("open_interest"),
-                                                  payload.get("liquidations"), observed_at_ms=observed),
-                "10": analyze_market_breadth(payload.get("assets"), observed_at_ms=observed)
-            }, "score_1_to_10": None, "verdict": "NOT_EVALUATED"}
+        return {"version": VERSION, "status": "invalid_input", "score_1_to_10": None}
+    observed = _valid_time(payload.get("observed_at_ms"))
+    if observed is None:
+        return {"version": VERSION, "status": "invalid_request", "score_1_to_10": None}
+
+    expected_interval = payload.get("expected_interval_ms")
+    instrument_id = payload.get("instrument_id")
+    return {
+        "version": VERSION, "status": "shadow_only", "read_only": True,
+        "real_orders_enabled": False, "radar_mutation": False,
+        "candidate_membership_mutation": False, "candidate_order_mutation": False,
+        "candidate_rank_mutation": False,
+        "lessons": {
+            "6": analyze_volatility_regime(
+                payload.get("bars", []), observed_at_ms=observed,
+                expected_interval_ms=expected_interval),
+            "7": build_support_resistance_zones(
+                payload.get("bars", []), observed_at_ms=observed,
+                expected_interval_ms=expected_interval),
+            "8": analyze_order_flow(
+                payload.get("trades"), payload.get("orderbook"),
+                observed_at_ms=observed,
+                max_age_ms=payload.get("order_flow_max_age_ms", 5000),
+                expected_instrument_id=instrument_id),
+            "9": analyze_derivatives_context(
+                payload.get("funding"), payload.get("open_interest"),
+                payload.get("liquidations"), observed_at_ms=observed,
+                max_age_ms=payload.get("derivatives_max_age_ms", 300000),
+                expected_instrument_id=instrument_id),
+            "10": analyze_market_breadth(
+                payload.get("assets"), observed_at_ms=observed,
+                max_age_ms=payload.get("breadth_max_age_ms", 86400000),
+                universe_metadata=payload.get("universe_metadata")),
+        },
+        "score_1_to_10": None, "verdict": "NOT_EVALUATED",
+    }
