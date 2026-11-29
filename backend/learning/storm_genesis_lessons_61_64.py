@@ -249,7 +249,12 @@ def bridge_news_to_genesis(
     snapshot = build_point_in_time_news_snapshot(
         feed, decision_time_ms=now,
         policy=snapshot_policy or {"max_snapshot_age_ms": 900_000})
-    news_ready = health.get("status") == "available" and snapshot.get("no_lookahead_verified") is True
+    # The article lifecycle audit is mandatory: missing correction/retraction
+    # lineage means the packet may still be displayed, but is not certified ready.
+    news_ready = (health.get("status") == "available"
+                  and snapshot.get("no_lookahead_verified") is True
+                  and lifecycle.get("status") == "available"
+                  and lifecycle.get("lifecycle_coverage_complete") is True)
     upstream = lesson_results_1_to_63 if isinstance(lesson_results_1_to_63, dict) else {}
     l60_raw = upstream.get("60", upstream.get(60, {}))
     l60 = l60_raw.get("result", l60_raw) if isinstance(l60_raw, dict) else {}
@@ -283,6 +288,30 @@ def bridge_news_to_genesis(
             invalid_upstream.append(lesson)
     full_ready = l60_ready and not missing_upstream and not invalid_upstream
     packet_articles = snapshot.get("eligible_articles", [])
+    lifecycle_rows = lifecycle.get("articles", [])
+    lifecycle_by_id = {
+        row.get("article_id"): row for row in lifecycle_rows
+        if isinstance(row, dict) and row.get("article_id")
+    }
+    excluded_lifecycle_ids = {
+        row.get("article_id") for row in lifecycle_rows
+        if isinstance(row, dict) and row.get("lifecycle_status") == "retracted"
+    }
+    for row in lifecycle_rows:
+        if not isinstance(row, dict):
+            continue
+        if row.get("supersedes_article_id"):
+            excluded_lifecycle_ids.add(row["supersedes_article_id"])
+        if row.get("retracts_article_id"):
+            excluded_lifecycle_ids.add(row["retracts_article_id"])
+    packet_articles = [
+        row for row in packet_articles
+        if row.get("article_id") not in excluded_lifecycle_ids
+    ]
+    active_lifecycle_rows = [
+        lifecycle_by_id[row.get("article_id")] for row in packet_articles
+        if row.get("article_id") in lifecycle_by_id
+    ]
     macro_events, invalid_macro_events = [], []
     for event in feed.get("macro_events", []):
         if not isinstance(event, dict):
@@ -320,6 +349,9 @@ def bridge_news_to_genesis(
               "snapshot_at_ms": feed.get("snapshot_at_ms"),
               "decision_time_ms": now,
               "articles": packet_articles,
+              "article_lifecycle": active_lifecycle_rows,
+              "lifecycle_excluded_article_ids": sorted(x for x in excluded_lifecycle_ids if x),
+              "lifecycle_coverage_complete": lifecycle.get("lifecycle_coverage_complete") is True,
               "macro_events": macro_events,
               "macro_event_rejections": invalid_macro_events,
               "fear_greed": news_alert.get("fear_greed"),
@@ -346,6 +378,7 @@ def bridge_news_to_genesis(
             "invalid_upstream_lessons": sorted(set(invalid_upstream)),
             "lesson_61_feed_health": health,
             "lesson_62_lifecycle": lifecycle,
+            "lifecycle_excluded_article_ids": sorted(x for x in excluded_lifecycle_ids if x),
             "lesson_63_point_in_time_snapshot": snapshot,
             "rss_sentiment_inferred": False,
             "fear_greed_used_as_news_sentiment": False,
