@@ -54,11 +54,11 @@
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ age filter، aggressor صریح، trade-ID dedup/conflict، sequence gaps، اعتبارسنجی همهٔ levelها، عمق چندسطحی و instrument check اختیاری؛ OFI کامل/cancellation flow پیاده نیست |
 | ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ freshness/unit/instrument checks، OI delta فقط در واحد یکسان، liquidation side محدود، event-ID dedup/conflict و totals تفکیک‌شده؛ cascade/squeeze پیاده نیست |
 | ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ snapshot مشترک، freshness و duplicate symbol checks؛ BTC dominance فقط با metadata ساختاری کامل و market cap تمام اعضا؛ اصالت provider یا universe تاریخی کامل هنوز اثبات نشده است |
-| ۱۱ | همبستگی بازار و ارتباط بین دارایی‌ها | تابع/کلید درس ۱۱ در فایل‌های ممیزی‌شده و `run_context` یافت نشد | سند آموزشی و مشخصات طراحی ثبت شد؛ پیاده‌سازی، اتصال و تست وجود ندارد |
-| ۱۲ | رژیم بازار و هم‌زمانی روندها | شواهد پایه در درس‌های ۵، ۶ و ۱۰؛ تابع تجمیع و کلید ۱۲ در `run_context` وجود ندارد | سند آموزشی/مشخصات طراحی ثبت شد؛ پیاده‌سازی و تست اختصاصی وجود ندارد
-| ۱۳ | فشار نقدشوندگی و جریان سرمایه | `analyze_volume_quality` و `analyze_market_structure`؛ بدون موتور جامع stress/capital flow | سند ممیزی ثبت شد؛ تست‌های مرتبط شناسایی شده‌اند ولی اجرا نشده‌اند؛ net exchange/on-chain flow پیاده‌سازی نشده |
-| ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `analyze_derivatives_context` و `run_context` فقط دادهٔ funding/OI/liquidation را محدود و توصیف می‌کنند؛ موتور cascade وجود ندارد | سند آموزشی/ممیزی ثبت شد؛ ۳ تست درس ۹ شناسایی شده‌اند ولی اجرا نشده‌اند؛ تشخیص cascade، OI delta و deduplication پیاده‌سازی نشده |
-| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `normalize_ohlcv`, `resample_ohlcv`, `run_foundation` در `storm_genesis_foundation.py` | کد و تست‌های اختصاصی موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: آخرین اجرا 65 passed در run 46196573243؛ محدودیت timestamp provenance، optional fields و کیفیت ورودی resample ثبت شد |
+| ۱۱ | همبستگی بازار و ارتباط بین دارایی‌ها | `storm_genesis_advanced.py` / `analyze_market_correlation` | Pearson، beta و rolling windows روی timestamp مشترک؛ سازگاری timeframe/quote/return unit؛ بدون zero-fill؛ freshness روی آخرین مشاهده؛ Spearman و residual correlation هنوز پیاده نیست |
+| ۱۲ | رژیم بازار و هم‌زمانی روندها | `storm_genesis_advanced.py` / `synthesize_market_regime` | ترکیب شواهد درس‌های ۵، ۶، ۱۰ و context درس ۱۱؛ aligned/divergent/fragmented/unknown؛ صرفاً aggregation بدون امتیاز مستقل؛ HMM و regime persistence هنوز پیاده نیست |
+| ۱۳ | فشار نقدشوندگی و جریان سرمایه | `storm_genesis_advanced.py` / `analyze_liquidity_stress_and_capital_flow` | baseline spread/depth، stress persistence با policy caller و جریان انتقال جداگانه با dedup/source/unit؛ capital flow اثبات خرید/فروش نیست؛ VWAP/slippage و اصالت برچسب on-chain هنوز پیاده/اثبات نشده‌اند |
+| ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `storm_genesis_advanced.py` / `analyze_leverage_liquidation_cascade` | burst liquidation با Robust Z، OI delta هم‌واحد، spread/depth stress و feed completeness؛ event dedup/conflict؛ فقط hypothesis rule-based و بدون ادعای causality؛ trigger واقعی venue و Mark Price اختصاصی هنوز نیازمند توسعه است |
+| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `storm_genesis_advanced.py` / `analyze_data_integrity` به‌علاوهٔ normalizer/resampler اصلی در `storm_genesis_foundation.py` | adapter درس ۱۵ همان normalizer/resampler اصلی را فراخوانی می‌کند؛ quality gate، gap/rejection، interval و resampling را گزارش می‌کند؛ no synthetic fill و provider authentication همچنان محدودیت صریح‌اند |
 | ۱۶–۶۴ | هنوز از روی سورس کامل و قابل اجرا ممیزی نشده | موضوع/تابع اجرایی تأیید نشده | موضوع و کد نباید حدس زده شود |
 
 ## ترتیب توسعه
@@ -235,3 +235,31 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - لینک اجرا: https://github.com/saeidroo/Sang/actions/runs/46240959361
 
 این ۱۸۹ تست فقط سه فایل تست مشخص‌شده در workflow را پوشش می‌دهند و به معنی پوشش کامل برنامه، اتصال end-to-end به Radar/UI، دادهٔ زنده یا اعتبارسنجی آماری خارج از نمونه نیستند. اصالت provider با metadata ساختاری اثبات رمزنگاری‌شده نمی‌شود. محدودیت‌های هر درس در سند همان درس ثبت شده‌اند.
+
+## گزارش اجرایی تکمیل درس‌های ۱۱ تا ۱۵ و معماری اجماع ۱۵ درس — ۲۹ نوامبر ۲۰۲۶
+
+### فایل‌های اجرایی جدید
+- `backend/learning/storm_genesis_advanced.py`: درس‌های ۱۱ تا ۱۵.
+- `backend/learning/storm_genesis_consensus.py`: رجیستری حوزه‌ها، جمع‌آوری evidence، پوشش، تعارض و overlap؛ به‌علاوهٔ `run_full_genesis_evidence` برای اجرای ۱ تا ۱۵ از طریق سه runner.
+- `tests/test_storm_genesis_advanced.py`: تست‌های درس‌های ۱۱ تا ۱۵.
+- `tests/test_storm_genesis_consensus.py`: تست‌های هماهنگی همهٔ درس‌ها، کندل‌های روز قبل و عدم فعال‌سازی امتیاز.
+- workflow اکنون چهار فایل تست Genesis را اجرا می‌کند.
+
+### نقش هماهنگ‌کنندهٔ نمره و تیک
+- شواهد در حوزه‌های مستقل ثبت می‌شوند؛ lesson 12 لایهٔ ترکیب است و دوباره score نمی‌گیرد؛ lesson 15 quality gate است.
+- event_id و evidence_id مشترک بین درس‌ها شناسایی می‌شود تا کندل، معامله یا liquidation چند بار شمرده نشود.
+- آموزش الگوهای کندل روزهای قبل و مشاهدات واقعی کندل‌های روزانهٔ بسته‌شده هر دو ورودی اجباری هستند.
+- تعارض، coverage ناکافی، زمان نامعتبر یا نبود provenance، خروجی را UNKNOWN نگه می‌دارد.
+- امتیاز و رأی نهایی عمداً فعال نیست: `genesis_score=null`، `verdict=UNKNOWN`، `badge=neutral`. ارسال یک flag از caller این محدودیت را دور نمی‌زند.
+
+### آخرین اجرای واقعی GitHub Actions
+- Run: `46242038862` — https://github.com/saeidroo/Sang/actions/runs/46242038862
+- نتیجه: **218 passed in 0.49s**، Python 3.11؛ چهار فایل تست Genesis.
+- commit تست‌شده: `9da02e0db7b802cf0c935edfeb22ea5a195300e4`.
+- پس از این commit، تغییرات ثبت‌شده در اسناد توضیحی بوده‌اند؛ کد و تست اجراشده تغییر نکرده‌اند.
+
+### محدودیت‌های باقی‌مانده
+- سورس واقعی برنامه برای استخراج و اتصال ماژول آموزش کندل‌های روزهای قبل هنوز در مخزن قابل مشاهده نیست؛ aggregator تا دریافت دادهٔ واقعی، این ورودی‌ها را الزامی و ناموجود می‌داند.
+- منبع authenticity با metadata خوداظهاری رمزنگاری‌شده اثبات نمی‌شود.
+- اتصال end-to-end به Radar و UI اصلی هنوز اثبات نشده؛ هیچ تغییر در membership/order/rank یا مدل پایهٔ ۱۳ ویژگی انجام نشده است.
+- calibration، وزن‌ها، thresholdهای نهایی و walk-forward OOS هنوز اجرا نشده‌اند؛ بنابراین تیک سبز/قرمز و نمرهٔ ۱ تا ۱۰ در production فعال نیستند.
