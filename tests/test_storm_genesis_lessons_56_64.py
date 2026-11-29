@@ -132,7 +132,8 @@ def _news_alert():
                "source_id": "coindesk_rss", "source_group": "coindesk",
                "url": "https://www.coindesk.com/markets/bitcoin-update", "title": "Bitcoin market update",
                "published_at_ms": NOW-60_000, "observed_at_ms": NOW-1000,
-               "available_at_ms": NOW-900, "evidence_id": "article:a1"}
+               "available_at_ms": NOW-900, "evidence_id": "article:a1",
+               "lifecycle_status": "published"}
     return {"asset": "BTC", "block_trading": False, "alert_text": None,
             "genesis_news_feed": {"schema_version": "storm-genesis-news-feed-v1", "symbol": "BTCUSDT",
                                   "snapshot_at_ms": NOW-1000, "available_at_ms": NOW-900,
@@ -151,6 +152,50 @@ def test_lesson64_bridges_actual_news_payload_without_inventing_sentiment_or_tra
     assert out["verdict"] == "UNKNOWN"
     assert out["operational_news_block_trading"] is False
 
+
+
+def test_lesson64_excludes_superseded_and_retracted_articles_from_packet():
+    alert = _news_alert()
+    old_article = alert["genesis_news_feed"]["articles"][0]
+    old_article["article_id"] = "old-article"
+    old_article["event_id"] = "old-article"
+    old_article["evidence_id"] = "old-article"
+    old_article["lifecycle_status"] = "published"
+    corrected = dict(old_article)
+    corrected.update({
+        "article_id":"corrected-article", "event_id":"corrected-article",
+        "evidence_id":"corrected-article", "title":"Corrected Bitcoin market update",
+        "url":"https://www.coindesk.com/markets/bitcoin-corrected-update",
+        "lifecycle_status":"corrected", "supersedes_article_id":"old-article",
+        "updated_at_ms":NOW-100,
+    })
+    retracted = dict(old_article)
+    retracted.update({
+        "article_id":"retracted-article", "event_id":"retracted-article",
+        "evidence_id":"retracted-article", "title":"Retracted Bitcoin market update",
+        "url":"https://www.coindesk.com/markets/bitcoin-retracted-update",
+        "lifecycle_status":"retracted", "retracts_article_id":"corrected-article",
+        "updated_at_ms":NOW-50,
+    })
+    alert["genesis_news_feed"]["articles"] = [old_article, corrected, retracted]
+    out = bridge_news_to_genesis(alert, observed_at_ms=NOW)
+    packet = out["news_packet"]
+    ids = {x["article_id"] for x in packet["articles"]}
+    assert "old-article" not in ids
+    assert "retracted-article" not in ids
+    assert "corrected-article" in ids
+    assert packet["lifecycle_coverage_complete"] is True
+    assert set(packet["lifecycle_excluded_article_ids"]) == {"old-article", "retracted-article"}
+
+
+def test_lesson64_marks_packet_not_ready_when_lifecycle_metadata_is_missing():
+    alert = _news_alert()
+    alert["genesis_news_feed"]["articles"][0].pop("lifecycle_status")
+    out = bridge_news_to_genesis(alert, observed_at_ms=NOW)
+    assert out["lesson_62_lifecycle"]["status"] == "partial"
+    assert out["news_packet_ready"] is False
+    assert out["bridge_ready"] is False
+    assert out["genesis_score"] is None
 
 def test_news_panel_context_shows_news_package_but_never_claims_full_curriculum_ready():
     out = build_news_panel_context(_news_alert(), observed_at_ms=NOW)
