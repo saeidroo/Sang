@@ -500,6 +500,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     )
     from .storm_genesis_lessons_31_35 import run_lessons_31_to_35
     from .storm_genesis_lessons_36_40 import run_lessons_36_to_40
+    from .storm_genesis_lessons_41_45 import run_lessons_41_to_45
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -750,6 +751,30 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     lessons40_payload["lesson_results_1_to_35"] = upstream_39
     lessons40 = run_lessons_36_to_40(lessons40_payload, observed_at_ms=observed)
 
+    # Lessons 41-44 add liquidation, open-interest, order-book and aggressor-flow
+    # evidence. Lesson 45 is a non-voting provenance/readiness audit of lessons 1-44.
+    upstream_40 = dict(upstream_39)
+    lessons40_results = lessons40.get("lessons", {})
+    lesson40_result = lessons40_results.get("40", {})
+    upstream_40["40"] = {
+        "result": lesson40_result,
+        "status": lesson40_result.get("status", "not_evaluated"),
+        "stance": "unknown",
+        "source_id": lesson40_result.get("source_id"),
+        "source_ids": lesson40_result.get("source_ids", []),
+        "observed_at_ms": lesson40_result.get("observed_at_ms"),
+        "available_at_ms": lesson40_result.get("available_at_ms"),
+        "evidence_ids": lesson40_result.get("evidence_ids", []),
+        "event_ids": lesson40_result.get("event_ids", []),
+    }
+    lessons45_payload = payload.get("lessons_41_to_45_payload")
+    if not isinstance(lessons45_payload, dict):
+        lessons45_payload = {}
+    else:
+        lessons45_payload = dict(lessons45_payload)
+    lessons45_payload["lesson_results_1_to_40"] = upstream_40
+    lessons45 = run_lessons_41_to_45(lessons45_payload, observed_at_ms=observed)
+
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -780,6 +805,12 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_40_final_consensus": lessons40.get("lessons", {}).get("40", {}),
         "lesson_40_consensus_vote": lessons40.get("consensus_vote", "ABSTAIN"),
         "lesson_40_vote_ready": lessons40.get("vote_ready", False),
+        "lesson_41_to_44": {
+            key: value for key, value in lessons45.get("lessons", {}).items()
+            if key in {"41", "42", "43", "44"}
+        },
+        "lesson_45_final_audit": lessons45.get("lessons", {}).get("45", {}),
+        "lesson_45_audit_ready": lessons45.get("audit_ready", False),
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
