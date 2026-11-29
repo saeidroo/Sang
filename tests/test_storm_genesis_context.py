@@ -105,7 +105,7 @@ def test_order_flow_accepts_array_orderbook_levels():
 def test_order_flow_rejects_stale_orderbook():
     book = {"timestamp_ms": NOW-100_000, "bids": [[99, 3]], "asks": [[101, 1]]}
     out = analyze_order_flow([], book, observed_at_ms=NOW, max_age_ms=1000)
-    assert out["book"]["status"] == "unavailable"
+    assert out["book"]["status"] == "stale"
 
 
 def test_order_flow_rejects_future_trade():
@@ -148,7 +148,9 @@ def test_breadth_requires_point_in_time_listed_universe():
     out = analyze_market_breadth(assets, observed_at_ms=NOW)
     assert out["asset_count"] == 2
     assert out["advancers"] == 2
-    assert out["btc_dominance_pct"] == (100/150)*100
+    assert out["btc_dominance_pct"] is None
+    assert out["status"] == "partial"
+    assert out["universe_complete"] is False
     assert out["universe_is_point_in_time"] is True
 
 
@@ -193,3 +195,424 @@ def test_context_runner_is_shadow_only_and_does_not_score():
 def test_context_runner_rejects_missing_observation_time():
     out = run_context({"bars": bars()})
     assert out["status"] == "invalid_request"
+
+
+def _universe_metadata(count, timestamp=NOW):
+    return {
+        "is_complete": True,
+        "expected_member_count": count,
+        "snapshot_timestamp_ms": timestamp,
+        "available_at_ms": NOW,
+        "universe_id": "test-universe-v1",
+        "source": "unit-test-provider",
+    }
+
+
+def _breadth_assets():
+    return [
+        {"timestamp_ms": NOW, "symbol": "BTC", "return_pct": 1.0,
+         "is_listed": True, "market_cap": 100.0},
+        {"timestamp_ms": NOW, "symbol": "ALT", "return_pct": -1.0,
+         "is_listed": True, "market_cap": 50.0},
+        {"timestamp_ms": NOW, "symbol": "FLAT", "return_pct": 0.0,
+         "is_listed": True, "market_cap": 25.0},
+    ]
+
+
+def test_volatility_rejects_boolean_and_fractional_parameters():
+    assert analyze_volatility_regime(
+        bars(), observed_at_ms=NOW, atr_period=True
+    )["status"] == "invalid_request"
+    assert analyze_volatility_regime(
+        bars(), observed_at_ms=NOW, history_period=14.5
+    )["status"] == "invalid_request"
+
+
+def test_volatility_rejects_duplicate_and_unsorted_close_timestamps():
+    data = bars(30)
+    duplicate = [dict(row) for row in data]
+    duplicate[10]["close_time_ms"] = duplicate[9]["close_time_ms"]
+    assert analyze_volatility_regime(
+        duplicate, observed_at_ms=NOW
+    )["status"] == "invalid_data"
+
+    unsorted = [dict(row) for row in data]
+    unsorted[10], unsorted[11] = unsorted[11], unsorted[10]
+    assert analyze_volatility_regime(
+        unsorted, observed_at_ms=NOW
+    )["status"] == "invalid_data"
+
+
+def test_volatility_checks_explicit_interval_spacing():
+    data = bars(30)
+    assert analyze_volatility_regime(
+        data, observed_at_ms=NOW, expected_interval_ms=60_000
+    )["quality"]["interval_spacing_verified"] is True
+    broken = [dict(row) for row in data]
+    broken[15]["close_time_ms"] += 1
+    assert analyze_volatility_regime(
+        broken, observed_at_ms=NOW, expected_interval_ms=60_000
+    )["status"] == "invalid_data"
+
+
+def test_volatility_reports_exact_simple_atr_and_unannualized_rv():
+    data = []
+    for i in range(3):
+        data.append({
+            "close_time_ms": NOW - (2-i) * 60_000,
+            "open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0,
+        })
+    out = analyze_volatility_regime(
+        data, observed_at_ms=NOW, atr_period=2, history_period=2,
+        expected_interval_ms=60_000,
+    )
+    assert out["atr"] == 4.0
+    assert out["atr_pct"] == 0.04
+    assert out["realized_volatility"] == 0.0
+    assert out["realized_volatility_annualized"] is False
+    assert out["atr_method"] == "simple_moving_average_true_range"
+    assert out["score"] is None
+
+
+def test_volatility_does_not_silently_drop_invalid_closed_candles():
+    data = bars(30)
+    data[12] = {**data[12], "high": data[12]["low"] - 1}
+    out = analyze_volatility_regime(data, observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["quality"]["rejected"]["invalid_ohlc"] == 1
+
+
+def _pivot_bars():
+    highs = [11, 15, 12, 13, 11, 16, 12, 13, 11]
+    lows = [9, 9, 9, 9, 8, 9, 9, 9, 8]
+    result = []
+    for i, (high, low) in enumerate(zip(highs, lows)):
+        result.append({
+            "close_time_ms": NOW - (len(highs)-i-1) * 60_000,
+            "open": 10.0, "high": float(high), "low": float(low),
+            "close": 10.0,
+        })
+    return result
+
+
+def test_zones_publish_pivot_confirmation_time_not_pivot_time():
+    out = build_support_resistance_zones(
+        _pivot_bars(), observed_at_ms=NOW, left_bars=1, right_bars=1
+    )
+    assert out["status"] == "available"
+    resistance = [zone for zone in out["zones"] if zone["kind"] == "resistance"]
+    assert resistance
+    assert all(zone["last_confirmed_at_ms"] > max(zone["pivot_times_ms"])
+               for zone in resistance)
+
+
+def test_zones_reject_duplicate_timestamps_instead_of_replacing_rows():
+    data = _pivot_bars()
+    data[4]["close_time_ms"] = data[3]["close_time_ms"]
+    out = build_support_resistance_zones(data, observed_at_ms=NOW, left_bars=1, right_bars=1)
+    assert out["status"] == "invalid_data"
+    assert out["zones"] == []
+
+
+def test_zones_reject_boolean_window_parameters():
+    out = build_support_resistance_zones(
+        _pivot_bars(), observed_at_ms=NOW, left_bars=True
+    )
+    assert out["status"] == "invalid_request"
+
+
+def test_zones_require_exact_interval_when_requested():
+    data = _pivot_bars()
+    out = build_support_resistance_zones(
+        data, observed_at_ms=NOW, left_bars=1, right_bars=1,
+        expected_interval_ms=60_000,
+    )
+    assert out["quality"]["interval_spacing_verified"] is True
+    broken = [dict(row) for row in data]
+    broken[4]["close_time_ms"] += 1
+    assert build_support_resistance_zones(
+        broken, observed_at_ms=NOW, left_bars=1, right_bars=1,
+        expected_interval_ms=60_000,
+    )["status"] == "invalid_data"
+
+
+def test_order_flow_excludes_stale_trades():
+    trades = [{
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy",
+    }]
+    out = analyze_order_flow(trades, None, observed_at_ms=NOW, max_age_ms=100)
+    assert out["trade_count"] == 0
+    assert out["rejected"]["stale"] == 1
+    assert out["status"] == "insufficient_data"
+
+
+def test_order_flow_deduplicates_identical_trade_ids():
+    trade = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy", "trade_id": "t-1",
+    }
+    out = analyze_order_flow([trade, dict(trade)], None, observed_at_ms=NOW)
+    assert out["trade_count"] == 1
+    assert out["buy_notional"] == 20
+    assert out["rejected"]["duplicate"] == 1
+
+
+def test_order_flow_excludes_all_conflicting_copies_of_trade_id():
+    first = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy", "trade_id": "same-id",
+    }
+    second = {**first, "quantity": 3}
+    out = analyze_order_flow([first, second], None, observed_at_ms=NOW)
+    assert out["trade_count"] == 0
+    assert out["conflicting_trade_ids_excluded"] == 1
+    assert out["status"] == "insufficient_data"
+
+
+def test_order_flow_counts_missing_sequence_numbers():
+    trades = [
+        {"timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+         "aggressor_side": "buy", "sequence": 100},
+        {"timestamp_ms": NOW-900, "price": 10, "quantity": 1,
+         "aggressor_side": "sell", "sequence": 102},
+    ]
+    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    assert out["sequence_gap_count"] == 1
+
+
+def test_order_flow_aggregates_all_book_levels_after_sorting():
+    book = {
+        "timestamp_ms": NOW-1000,
+        "bids": [[98, 1], [99, 2]],
+        "asks": [[103, 1], [101, 3]],
+    }
+    out = analyze_order_flow([], book, observed_at_ms=NOW)
+    assert out["book"]["status"] == "available"
+    assert out["book"]["best_bid"] == 99
+    assert out["book"]["best_ask"] == 101
+    assert out["book"]["bid_depth_quantity"] == 3
+    assert out["book"]["ask_depth_quantity"] == 4
+    assert out["book"]["bid_level_count"] == 2
+    assert out["book"]["ask_level_count"] == 2
+
+
+def test_order_flow_rejects_entire_book_when_any_level_is_invalid():
+    book = {
+        "timestamp_ms": NOW-1000,
+        "bids": [[99, 2], [98, -1]],
+        "asks": [[101, 1]],
+    }
+    out = analyze_order_flow([], book, observed_at_ms=NOW)
+    assert out["book"]["status"] == "invalid_levels"
+    assert out["book"]["imbalance"] is None
+
+
+def test_order_flow_rejects_crossed_or_duplicate_price_levels():
+    crossed = {
+        "timestamp_ms": NOW-1000, "bids": [[102, 1]], "asks": [[101, 1]]
+    }
+    duplicate = {
+        "timestamp_ms": NOW-1000, "bids": [[99, 1], [99, 2]], "asks": [[101, 1]]
+    }
+    assert analyze_order_flow([], crossed, observed_at_ms=NOW)["book"]["status"] == "crossed_or_locked_book"
+    assert analyze_order_flow([], duplicate, observed_at_ms=NOW)["book"]["status"] == "duplicate_price_levels"
+
+
+def test_order_flow_checks_orderbook_instrument_identity():
+    book = {
+        "timestamp_ms": NOW-1000, "instrument_id": "ETH-USD",
+        "bids": [[99, 1]], "asks": [[101, 1]],
+    }
+    out = analyze_order_flow(
+        [], book, observed_at_ms=NOW, expected_instrument_id="BTC-USD"
+    )
+    assert out["book"]["status"] == "instrument_mismatch"
+
+
+def test_order_flow_rejects_boolean_and_fractional_times():
+    trades = [
+        {"timestamp_ms": True, "price": 10, "quantity": 1, "aggressor_side": "buy"},
+        {"timestamp_ms": NOW-500.5, "price": 10, "quantity": 1, "aggressor_side": "buy"},
+    ]
+    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    assert out["trade_count"] == 0
+    assert out["rejected"]["invalid"] == 2
+
+
+def test_derivatives_calculates_open_interest_change_only_with_matching_units():
+    out = analyze_derivatives_context(
+        [],
+        [
+            {"timestamp_ms": NOW-3000, "value": 100, "unit": "contracts"},
+            {"timestamp_ms": NOW-1000, "value": 125, "unit": "contracts"},
+        ],
+        [], observed_at_ms=NOW,
+    )
+    assert out["open_interest"]["change"] == 25
+    assert out["open_interest"]["change_pct"] == 25
+    assert out["open_interest"]["history_points"] == 2
+    assert out["open_interest_direction"] == "not_inferable_from_oi_alone"
+
+
+def test_derivatives_never_calculates_change_across_different_units():
+    out = analyze_derivatives_context(
+        [],
+        [
+            {"timestamp_ms": NOW-3000, "value": 100, "unit": "contracts"},
+            {"timestamp_ms": NOW-1000, "value": 200, "unit": "USD"},
+        ],
+        [], observed_at_ms=NOW,
+    )
+    assert out["open_interest"]["unit"] == "USD"
+    assert out["open_interest"]["change"] is None
+    assert out["open_interest"]["history_points"] == 1
+
+
+def test_derivatives_deduplicates_exact_liquidation_event_ids():
+    event = {
+        "timestamp_ms": NOW-1000, "quantity": 2, "unit": "contracts",
+        "side": "long", "liquidation_id": "liq-1",
+    }
+    out = analyze_derivatives_context([], [], [event, dict(event)], observed_at_ms=NOW)
+    assert len(out["liquidations"]) == 1
+    assert out["rejected"]["duplicate"] == 1
+    assert out["liquidation_totals"][0]["quantity"] == 2
+
+
+def test_derivatives_excludes_conflicting_liquidation_event_ids():
+    event = {
+        "timestamp_ms": NOW-1000, "quantity": 2, "unit": "contracts",
+        "side": "long", "liquidation_id": "liq-same",
+    }
+    out = analyze_derivatives_context(
+        [], [], [event, {**event, "quantity": 3}], observed_at_ms=NOW
+    )
+    assert out["liquidations"] == []
+    assert out["conflicting_liquidation_ids_excluded"] == 1
+
+
+def test_derivatives_rejects_negative_open_interest_and_invalid_liquidation_side():
+    out = analyze_derivatives_context(
+        [], [{"timestamp_ms": NOW-1000, "value": -10, "unit": "contracts"}],
+        [{"timestamp_ms": NOW-1000, "quantity": 1, "unit": "contracts", "side": "unknown-side"}],
+        observed_at_ms=NOW,
+    )
+    assert out["open_interest"] is None
+    assert out["liquidations"] == []
+    assert out["rejected"]["invalid"] == 2
+
+
+def test_derivatives_checks_instrument_identity_for_all_inputs():
+    funding = [{"timestamp_ms": NOW-1000, "rate": 0.001, "unit": "fraction",
+                "instrument_id": "ETH-PERP"}]
+    out = analyze_derivatives_context(
+        funding, [], [], observed_at_ms=NOW, expected_instrument_id="BTC-PERP"
+    )
+    assert out["funding"] is None
+    assert out["rejected"]["instrument_mismatch"] == 1
+
+
+def test_derivatives_rejects_boolean_observation_time_and_age():
+    assert analyze_derivatives_context(
+        [], [], [], observed_at_ms=True
+    )["status"] == "invalid_request"
+    assert analyze_derivatives_context(
+        [], [], [], observed_at_ms=NOW, max_age_ms=True
+    )["status"] == "invalid_request"
+
+
+def test_breadth_computes_dominance_only_with_verified_complete_universe_metadata():
+    assets = _breadth_assets()
+    out = analyze_market_breadth(
+        assets, observed_at_ms=NOW,
+        universe_metadata=_universe_metadata(len(assets)),
+    )
+    assert out["status"] == "available"
+    assert out["universe_complete"] is True
+    assert out["btc_dominance_pct"] == (100/175)*100
+    assert out["universe_metadata_validation"] == "structural_only_not_provider_authentication"
+
+
+def test_breadth_missing_universe_provenance_keeps_dominance_unknown():
+    out = analyze_market_breadth(_breadth_assets(), observed_at_ms=NOW)
+    assert out["status"] == "partial"
+    assert out["btc_dominance_pct"] is None
+    assert out["universe_complete"] is False
+
+
+def test_breadth_rejects_duplicate_symbols_in_one_snapshot():
+    assets = _breadth_assets()
+    assets.append({**assets[1], "return_pct": 4})
+    out = analyze_market_breadth(
+        assets, observed_at_ms=NOW,
+        universe_metadata=_universe_metadata(len(assets)),
+    )
+    assert out["status"] == "invalid_data"
+    assert out["duplicate_symbol_count"] == 1
+    assert out["btc_dominance_pct"] is None
+
+
+def test_breadth_requires_metadata_count_to_match_snapshot_size():
+    assets = _breadth_assets()
+    out = analyze_market_breadth(
+        assets, observed_at_ms=NOW,
+        universe_metadata=_universe_metadata(len(assets)+1),
+    )
+    assert out["status"] == "partial"
+    assert out["btc_dominance_pct"] is None
+
+
+def test_breadth_rejects_future_availability_from_complete_universe_claim():
+    assets = _breadth_assets()
+    assets[1] = {**assets[1], "available_at_ms": NOW+1}
+    out = analyze_market_breadth(
+        assets, observed_at_ms=NOW,
+        universe_metadata=_universe_metadata(len(assets)),
+    )
+    assert out["status"] == "insufficient_universe"
+    assert out["btc_dominance_pct"] is None
+
+
+def test_breadth_handles_missing_btc_and_no_decliners_without_inventing_ratios():
+    assets = [
+        {"timestamp_ms": NOW, "symbol": "AAA", "return_pct": 1, "is_listed": True, "market_cap": 20},
+        {"timestamp_ms": NOW, "symbol": "BBB", "return_pct": 2, "is_listed": True, "market_cap": 30},
+    ]
+    out = analyze_market_breadth(
+        assets, observed_at_ms=NOW,
+        universe_metadata=_universe_metadata(2),
+    )
+    assert out["status"] == "available"
+    assert out["btc_return_pct"] is None
+    assert out["relative_breadth_vs_btc_pct"] is None
+    assert out["advance_decline_ratio"] is None
+    assert out["btc_dominance_pct"] is None
+
+
+def test_breadth_rejects_boolean_and_fractional_timestamps():
+    assets = [
+        {"timestamp_ms": True, "symbol": "BTC", "return_pct": 1, "is_listed": True},
+        {"timestamp_ms": NOW-1.5, "symbol": "ALT", "return_pct": -1, "is_listed": True},
+    ]
+    out = analyze_market_breadth(assets, observed_at_ms=NOW)
+    assert out["status"] == "insufficient_universe"
+    assert out["asset_count"] == 0
+
+
+def test_runner_protects_all_radar_fields_and_keeps_final_score_null():
+    out = run_context({
+        "observed_at_ms": NOW, "bars": bars(),
+        "candidate_membership": ["A", "B"], "candidate_order": ["B", "A"],
+        "candidate_rank": {"A": 1, "B": 2},
+    })
+    assert out["status"] == "shadow_only"
+    assert out["read_only"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
+    assert out["candidate_membership_mutation"] is False
+    assert out["candidate_order_mutation"] is False
+    assert out["candidate_rank_mutation"] is False
+    assert out["score_1_to_10"] is None
+    assert out["verdict"] == "NOT_EVALUATED"
+    assert all(lesson["score"] is None for lesson in out["lessons"].values())
