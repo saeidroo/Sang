@@ -180,7 +180,7 @@ def test_full_pipeline_exposes_l56_to_l64_and_keeps_unknown_safe_state():
     from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
     result = run_full_genesis_evidence({"observed_at_ms": NOW, "news_alert": _news_alert()})
     assert set(result["lesson_56_to_59"]) == {"56", "57", "58", "59"}
-    assert "60" in result["lesson_60_stage_audit"].get("lesson", 60) or result["lesson_60_stage_audit"].get("lesson") == 60
+    assert result["lesson_60_stage_audit"].get("lesson") == 60
     assert set(result["lesson_61_to_63"]) == {"61", "62", "63"}
     assert result["lesson_64_news_bridge"]["lesson"] == 64
     assert result["lesson_64_news_packet_ready"] is True
