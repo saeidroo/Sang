@@ -192,6 +192,20 @@ Artifact: `TradingSignalAIPro_V23.0.334_BYBIT_INVERSE_UNIT_AUDIT_PATCH.zip`؛ د
 
 `compileall` و `node --check frontend/app.js` نیز موفق شدند. ZIP با `unzip -t` و SHA-256 تأیید شد.
 
+
+### ماتریس واقعی API تاریخچهٔ Funding
+
+| صرافی | فیلدهای endpoint تاریخچه | Mark Price همان لحظه؟ | وضعیت در adapter |
+|---|---|---|---|
+| Binance USD-M | fundingRate, fundingTime, markPrice | بله | تنها مسیر عمومی فعلی که Mark تاریخی همراه رویداد دارد؛ USDT-M linear |
+| Bybit | fundingRate, fundingRateTimestamp | خیر | fundingInterval از Instruments Info، نه history |
+| OKX | realizedRate, fundingTime | خیر | history حداکثر ۳ ماه؛ فاصله جاری از fundingTime تا nextFundingTime |
+| Gate.io | t, r | خیر | funding_interval/mark_price از متادیتای فعلی قرارداد قابل دریافت است، نه mark تاریخی settlement |
+| MEXC | fundingRate, settleTime, collectCycle | خیر | collectCycle ساعت به ثانیه تبدیل و با منشأ exchange_reported نگه‌داری می‌شود |
+| Bitget | fundingRate, fundingRateTimestamp | خیر | interval وابسته به symbol و از Instruments endpoint |
+
+نتیجه: نرخ و زمان تسویه بدون mark تاریخی برای cashflow واقعی کافی نیست. Public history فعلی فقط برای Binance USD-M این ورودی را کامل می‌دهد؛ پنج venue دیگر باید منبع historical mark-at-settlement مستقل و زمان‌هم‌تراز داشته باشند یا دفتر Funding با وضعیت ERROR/PARTIAL باقی بماند. منابع رسمی: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History ، https://bybit-exchange.github.io/docs/v5/market/history-fund-rate ، https://www.okx.com/docs-v5/en/#public-data-rest-api-get-funding-rate-history ، https://www.gate.com/docs/developers/apiv4/en/futures/#futures-market-historical-funding-rate ، https://mexcdevelop.github.io/apidocs/contract_v1_en/#get-funding-rate-history ، https://www.bitget.com/legacy-docs/uta/public/Get-History-Funding-Rate .
+
 **مرز انتشار:** این patch در ZIP قابل دانلود آماده شده، اما این چهار سورس/تست V23 در درخت عمومی GitHub فعلی به شکل فایل‌های مستقل موجود نبودند؛ بنابراین نباید ادعا کرد که patch کد V23 در commit شاخهٔ main ادغام شده است. بستهٔ فعلی هم full Genesis runner یا اجرای زندهٔ ۶۴ درس را به V23 متصل نمی‌کند.
 
 ## به‌روزرسانی ممیزی کد و رأی — آخرین دور بررسی
@@ -247,19 +261,14 @@ Lesson 62 اکنون فقط وقتی available می‌شود که برای هم�
 
 ## تکمیل ممیزی Funding و دفتر مالی V23 — ۲۹ نوامبر ۲۰۲۶
 
-یک ضعف ایمنی دیگر در مسیر PnL پیدا و در ZIP patch اصلاح شد: اگر تاریخچهٔ صرافی Mark Price لحظهٔ تسویه را ارائه نکند، نسخهٔ قبلی از entry price به‌عنوان entry_price_proxy استفاده می‌کرد و cashflow را در funding_total/net_pnl می‌گنجاند. قیمت ورود، Mark Price واقعی لحظهٔ تسویه نیست. اکنون funding_cashflow بدون settlement mark واقعی خطا می‌دهد؛ مسیر paper sync نیز در صورت نبودن mark هیچ funding event مالی درج نمی‌کند و موقعیت را ERROR/ناقص نگه می‌دارد. Overflow در محاسبهٔ notional/cashflow نیز رد می‌شود.
+یک ضعف ایمنی در مسیر PnL پیدا و در ZIP patch اصلاح شد: اگر تاریخچهٔ صرافی Mark Price لحظهٔ تسویه را ارائه نکند، قیمت ورود دیگر جایگزین Mark Price واقعی نمی‌شود و cashflow تأییدشده ثبت نمی‌گردد. Funding engine به نسخهٔ funding-engine-v4-settlement-mark-required ارتقا یافته است. notional/cashflow در overflow نیز رد می‌شود.
 
-نسخهٔ موتور Funding در patch: funding-engine-v4-settlement-mark-required.
-
-تست regression تازه: یک رویداد Funding با Mark Price مفقود به sync_open_funding_positions داده می‌شود؛ نتیجه باید failed، بدون درج رویداد در جدول و با funding_total صفر/وضعیت ERROR باشد. این تست موفق شد.
+MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می‌دهد؛ adapter اکنون آن را به funding_interval_seconds تبدیل و با funding_interval_source=exchange_reported نگه‌داری می‌کند. مقدار گمشده/نامعتبر حدس زده نمی‌شود.
 
 ### آخرین artifact برنامهٔ V23
-
 - بسته: TradingSignalAIPro_V23.0.334_BYBIT_INVERSE_UNIT_AUDIT_PATCH.zip
-- SHA-256: 1ad7560604de11108838b8ac9a98d9b2bac7243f8b43a840f4bf4579289236ff
-- آزمون‌های این بسته: ۶۰ تست در ۱۰ فایل app + ۲۷ تست Funding/trainer = **۸۷ passed**.
-- compileall و node --check frontend/app.js موفق؛ unzip -t و SHA-256 هم تأیید شدند.
-
-محدودیت دادهٔ واقعی: چند provider تاریخچهٔ نرخ/زمان تسویه می‌دهند اما Mark Price دقیق همان لحظه را در همان ردیف نمی‌دهند؛ تا زمان اتصال منبع mark-at-settlement برای هر صرافی، paper PnL آن رویداد را کامل اعلام نمی‌کند. موتور app نیز فعلاً شناسهٔ موقعیت Perp را به شکل <BASE>USDTPERP تعریف کرده؛ inverse trading به‌عنوان نوع موقعیت قابل‌اجرای PnL در این مسیر پشتیبانی نشده و نباید از تحلیل inverse flow به معنی پشتیبانی معاملهٔ inverse برداشت شود.
-
-Artifact محلی آماده است، اما V23 source files داخل ZIP مستقل از کد عمومی Storm Genesis هستند؛ این تغییرات هنوز به‌عنوان commit کد V23 در GitHub ثبت نشده‌اند. کد/تست‌های مستقل Genesis در main و دفتر ممیزی به‌روزرسانی‌شده‌اند.
+- SHA-256: 7d490aee1e3c24793108d104575e0008bf752fee94642aad1bd63ccac80ee783
+- آزمون‌ها: ۶۰ تست app + ۲۸ تست Funding/trainer = **۸۸ passed**.
+- compileall و node --check موفق؛ unzip -t و SHA-256 تأیید شدند.
+- Public history برای Binance USD-M نرخ، زمان و markPrice دارد؛ Bybit، OKX، Gate، MEXC و Bitget از endpointهای عمومی Funding history مورد استفادهٔ این adapterها Mark Price لحظهٔ تسویه را در همان رکورد نمی‌دهند. در نتیجه برای این پنج venue، paper funding cashflow تا اتصال mark-at-settlement مستقل incomplete باقی می‌ماند.
+- این patch فقط یک artifact محلی قابل نصب است؛ فایل‌های app patch به‌صورت commit مستقل در main ثبت نشده‌اند. Full Genesis runner و همهٔ دروس همچنان به V23 ZIP/API متصل نشده‌اند.
