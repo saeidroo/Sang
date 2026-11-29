@@ -129,7 +129,7 @@ def test_lesson53_rejects_asset_series_with_mismatched_timestamp_coverage():
     rows = []
     for instrument, values in {"BTC": [1, 2, 3, 4], "ETH": [2, 3, 4, 5], "SOL": [3, 4, 5, 6]}.items():
         for index, value in enumerate(values):
-            stamp = NOW-3000+index*1000
+            stamp = NOW-4000+index*1000
             if instrument == "SOL" and index == 0:
                 continue
             rows.append({"instrument_id": instrument, "source_id": f"feed-{instrument}",
