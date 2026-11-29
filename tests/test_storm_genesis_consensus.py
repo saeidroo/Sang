@@ -301,3 +301,28 @@ def test_consensus_unions_wrapper_and_nested_evidence_identifiers():
     out = _aggregate(lessons=lessons)
     assert out["cross_lesson_overlap"]["deduplication_required"] is True
     assert {"evidence_id": "shared-evidence", "lesson_ids": [1, 2]} in out["cross_lesson_overlap"]["evidence_overlaps"]
+
+def test_full_pipeline_preserves_caller_supplied_provenance_into_lesson40():
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "lesson_evidence_metadata": {
+            "1": {
+                "source_id": "exchange-primary",
+                "source_ids": ["exchange-secondary"],
+                "observed_at_ms": NOW-100,
+                "available_at_ms": NOW-50,
+                "evidence_ids": ["pipeline-evidence-1"],
+                "event_ids": ["pipeline-event-1"],
+            }
+        },
+    })
+    provenance = out["lesson_40_final_consensus"]["provenance_by_lesson"]
+    assert set(provenance) == {str(i) for i in range(1, 40)}
+    assert provenance["1"]["source_ids"] == ["exchange-primary", "exchange-secondary"]
+    assert provenance["1"]["observed_at_ms"] == NOW-100
+    assert provenance["1"]["available_at_ms"] == NOW-50
+    assert provenance["1"]["evidence_ids"] == ["pipeline-evidence-1"]
+    assert provenance["1"]["event_ids"] == ["pipeline-event-1"]
+    assert out["lesson_40_vote_ready"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
