@@ -270,6 +270,16 @@ def analyze_candles(normalized: dict) -> dict:
             or not isinstance(gaps_metadata, list) or len(gaps_metadata) != gap_count):
         return {**base, "status": "invalid_data", "reason": "invalid_normalization_gap_metadata",
                 "time_integrity": quality}
+    rejected_metadata = quality.get("rejected", {})
+    if not isinstance(rejected_metadata, dict) or any(
+            isinstance(count, bool) or not isinstance(count, int) or count < 0
+            for count in rejected_metadata.values()):
+        return {**base, "status": "invalid_data", "reason": "invalid_normalization_rejection_metadata",
+                "time_integrity": quality}
+    if source_status == "available" and (
+            gap_count > 0 or any(rejected_metadata.values())):
+        return {**base, "status": "invalid_data", "reason": "normalization_status_conflicts_with_quality_metadata",
+                "time_integrity": quality}
 
     output = []
     actual_gap_count = 0
@@ -381,10 +391,18 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
         return {"status": "invalid_request", "bars": [],
                 "reason": "base_interval_must_match_source_normalization"}
     gap_count = source_quality.get("gap_count", 0)
-    if isinstance(gap_count, bool) or not isinstance(gap_count, int) or gap_count < 0:
-        return {"status": "invalid_data", "bars": [], "reason": "invalid_normalization_gap_count"}
-    if gap_count > 0 and source_status == "available":
-        return {"status": "invalid_data", "bars": [], "reason": "normalization_status_conflicts_with_gap_metadata"}
+    gaps_metadata = source_quality.get("gaps", [])
+    rejected_metadata = source_quality.get("rejected", {})
+    if (isinstance(gap_count, bool) or not isinstance(gap_count, int) or gap_count < 0
+            or not isinstance(gaps_metadata, list) or len(gaps_metadata) != gap_count):
+        return {"status": "invalid_data", "bars": [], "reason": "invalid_normalization_gap_metadata"}
+    if not isinstance(rejected_metadata, dict) or any(
+            isinstance(count, bool) or not isinstance(count, int) or count < 0
+            for count in rejected_metadata.values()):
+        return {"status": "invalid_data", "bars": [], "reason": "invalid_normalization_rejection_metadata"}
+    if source_status == "available" and (gap_count > 0 or any(rejected_metadata.values())):
+        return {"status": "invalid_data", "bars": [],
+                "reason": "normalization_status_conflicts_with_quality_metadata"}
     source = normalized["bars"]
     if not source:
         return {"status": "insufficient_data", "bars": [], "quality": {
@@ -395,6 +413,7 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
     grouped: dict[int, dict[int, dict]] = {}
     previous_open_ts = None
     previous_close_ts = None
+    actual_gap_count = 0
     for index, bar in enumerate(source):
         if not isinstance(bar, dict):
             return {"status": "invalid_data", "bars": [],
@@ -417,6 +436,15 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
                 return {"status": "invalid_data", "bars": [], "reason": reason}
             if previous_close_ts is not None and stamp < previous_close_ts:
                 return {"status": "invalid_data", "bars": [], "reason": "overlapping_source_candles"}
+            delta = stamp - previous_open_ts
+            if delta > base:
+                if delta % base != 0:
+                    return {"status": "invalid_data", "bars": [],
+                            "reason": "irregular_source_interval_gap"}
+                actual_gap_count += 1
+            elif delta != base:
+                return {"status": "invalid_data", "bars": [],
+                        "reason": "source_interval_overlap_or_irregularity"}
         if stamp % base:
             return {"status": "invalid_data", "bars": [],
                     "reason": f"source_bar_{index}_not_base_aligned"}
@@ -450,6 +478,10 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
                     "reason": "duplicate_source_open_timestamp"}
         members[stamp] = row
         previous_open_ts, previous_close_ts = stamp, close_stamp
+
+    if actual_gap_count != gap_count:
+        return {"status": "invalid_data", "bars": [],
+                "reason": "normalization_gap_metadata_mismatch"}
 
     result = []
     incomplete = 0
