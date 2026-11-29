@@ -1,4 +1,4 @@
-from backend.learning.storm_genesis_consensus import aggregate_genesis_evidence
+from backend.learning.storm_genesis_consensus import aggregate_genesis_evidence, run_full_genesis_evidence
 
 NOW = 1_800_000_000_000
 
@@ -232,3 +232,16 @@ def test_lesson20_checkpoint_has_no_independent_vote_in_domain_aggregation():
     out = _aggregate(lessons=lessons)
     assert out["domains"]["coordination_checkpoint"]["stance_summary"]["supports"] == []
     assert out["domains"]["coordination_checkpoint"]["conflict"] is False
+
+
+def test_full_runner_exposes_lessons_31_to_35_without_enabling_decisions():
+    out = run_full_genesis_evidence({"observed_at_ms": NOW})
+    assert "31" in out["lesson_31_to_34"]
+    assert "32" in out["lesson_31_to_34"]
+    assert "33" in out["lesson_31_to_34"]
+    assert "34" in out["lesson_31_to_34"]
+    assert out["lesson_35_final_consensus"]["lesson"] == 35
+    assert out["lesson_35_vote_ready"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["mode"] == "SHADOW_ONLY"
