@@ -373,3 +373,34 @@ def test_full_pipeline_exposes_missing_evidence_identity_and_internal_coordinato
     assert lesson40["provenance_by_lesson"]["35"]["evidence_ids"] == ["lesson35:aggregate"]
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
+
+def test_full_runner_preserves_missing_availability_for_successful_upstream_lesson(monkeypatch):
+    from backend.learning import storm_genesis_lessons_31_35 as lesson_module
+
+    original_runner = lesson_module.run_lessons_31_to_35
+
+    def runner_with_missing_source_availability(payload, *, observed_at_ms):
+        output = original_runner(payload, observed_at_ms=observed_at_ms)
+        output["lessons"]["31"] = {
+            "lesson": 31, "status": "available", "stance": "supports",
+            "source_id": "test-provider", "source_ids": ["test-provider"],
+            "observed_at_ms": observed_at_ms - 100,
+            "available_at_ms": None,
+            "evidence_ids": ["lesson31:missing-availability"],
+            "event_ids": [],
+        }
+        return output
+
+    monkeypatch.setattr(
+        lesson_module, "run_lessons_31_to_35",
+        runner_with_missing_source_availability,
+    )
+    output = run_full_genesis_evidence({"observed_at_ms": NOW})
+    lesson40 = output["lesson_40_final_consensus"]
+    lesson31_provenance = lesson40["provenance_by_lesson"]["31"]
+
+    assert lesson31_provenance["available_at_ms"] is None
+    assert lesson40["vote_ready"] is False
+    assert lesson40["consensus_vote"] == "ABSTAIN"
+    assert 31 in lesson40["time_invalid_lessons"]
+
