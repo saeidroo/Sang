@@ -519,11 +519,18 @@ def _sweep_book(levels: Any, quote_notional: float, *, buy: bool) -> dict:
     base_filled = 0.0
     for price, quantity in parsed:
         level_quote = price * quantity
+        if not math.isfinite(level_quote) or level_quote <= 0:
+            return {"status": "invalid_book", "vwap": None,
+                    "filled_quote": quote_filled, "reason": "level_quote_notional_overflow"}
         take_quote = min(remaining, level_quote)
         take_base = take_quote / price
         quote_filled += take_quote
         base_filled += take_base
         remaining -= take_quote
+        if (not math.isfinite(quote_filled) or not math.isfinite(base_filled)
+                or not math.isfinite(remaining)):
+            return {"status": "invalid_book", "vwap": None,
+                    "filled_quote": None, "reason": "sweep_accumulator_overflow"}
         if remaining <= max(1e-10, quote_notional * 1e-12):
             remaining = 0.0
             break
