@@ -1,7 +1,9 @@
 # درس ۱۳ — فشار نقدشوندگی و جریان سرمایه (Market Liquidity Stress & Capital Flow)
 
-> وضعیت: سند آموزشی و ممیزی قابلیت‌های موجود. بخشی از سنجه‌های نقدشوندگی در کد وجود دارد؛ **موتور یکپارچهٔ تشخیص Liquidity Stress یا Capital Flow در runner فعلی وجود ندارد**.
-> امتیاز این درس: `None`؛ رأی: `NOT_EVALUATED`. هیچ دادهٔ دفتر سفارش به‌تنهایی اثبات‌کنندهٔ ورود/خروج سرمایه نیست.
+> وضعیت فعلی: **موتور توصیفی Liquidity Stress و Capital Flow پیاده‌سازی و تست شده است.**
+> تابع: `analyze_liquidity_stress_and_capital_flow` در `backend/learning/storm_genesis_advanced.py`.
+> اتصال: `run_advanced(payload)` ← `lessons["13"]`.
+> امتیاز درس: `None`؛ سفارش‌های دفتر یا turnover به‌تنهایی اثبات‌کنندهٔ ورود/خروج خالص سرمایه نیستند.
 
 ## ۱. هدف و مرزبندی
 
