@@ -28,7 +28,7 @@ def test_lesson31_volume_weighted_auction_value_is_closed_bar_and_side_aware():
 
 
 def test_lesson32_downside_expected_shortfall_is_historical_and_fail_closed():
-    rows = [{"close_time_ms":NOW-5_000+i*1_000, "available_at_ms":NOW-5_000+i*1_000,
+    rows = [{"close_time_ms":NOW-8_000+i*1_000, "available_at_ms":NOW-5_000+i*1_000,
              "return_pct":v, "evidence_id":f"ret-{i}"}
             for i,v in enumerate([1, -1, 0.5, -2, 1.5, -8, -3, 2])]
     policy = {"source_id":"returns", "instrument_id":"ETH-USDT",
