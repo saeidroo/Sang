@@ -201,3 +201,40 @@ python -m pytest -q tests/test_storm_genesis_context.py -k breadth
 - AAII, *Gauging the Strength of Market Trends With the A/D Line*: محدودیت اختلاف تعداد issues، ratio-adjusted net advancers و اهمیت ثابت نگه‌داشتن universe.
 - John J. Murphy, *The Visual Investor*, Chapter 8: توضیح breadth در برابر شاخص‌های وزن‌دهی‌شده بر اساس ارزش بازار.
 - پژوهش point-in-time backtesting: ضرورت عضویت تاریخی universe برای جلوگیری از survivorship/universe-membership bias.
+
+
+## بازنگری اجرایی و تست‌شده — ۲۹ نوامبر ۲۰۲۶
+
+تابع analyze_market_breadth در نسخه storm-genesis-context-v2 برای جلوگیری از ادعای کامل‌بودن universe بدون مدرک تقویت شد.
+
+### اعتبار داده
+- timestamp باید دقیق، مثبت، تازه و غیرآینده باشد.
+- فقط is_listed با مقدار دقیق True پذیرفته می‌شود.
+- symbol باید رشتهٔ غیرخالی و return_pct باید finite باشد.
+- available_at_ms آینده رد می‌شود.
+- از میان داده‌های معتبر فقط جدیدترین snapshot مشترک استفاده می‌شود؛ snapshotهای با زمان متفاوت با هم مخلوط نمی‌شوند.
+- نماد تکراری در یک snapshot باعث invalid_data می‌شود.
+- کمتر از دو دارایی معتبر status برابر insufficient_universe دارد.
+
+### محاسبات
+Advancers، Decliners و Unchanged بر اساس علامت return_pct شمرده می‌شوند. اگر decliner وجود نداشته باشد، advance_decline_ratio برابر None است. Median return برای کل snapshot محاسبه می‌شود. btc_return_pct و relative_breadth_vs_btc_pct در نبود BTC برابر None هستند.
+
+### شرط BTC dominance
+BTC dominance فقط وقتی محاسبه می‌شود که caller اطلاعات ساختاری کامل universe را همراه داده بفرستد:
+- is_complete برابر True
+- expected_member_count برابر تعداد اعضای snapshot
+- snapshot_timestamp_ms منطبق با زمان snapshot انتخاب‌شده
+- available_at_ms معتبر و غیرآینده
+- universe_id و source غیرخالی
+- بدون ردیف نامعتبر، آینده، stale یا نماد تکراری
+- market cap مثبت و معتبر برای تمام اعضا و حضور BTC با market cap معتبر
+
+اگر این شرایط برقرار نباشد status معمولاً partial و btc_dominance_pct برابر None است. این اعتبارسنجی صرفاً ساختاری است؛ اصالت provider یا کامل‌بودن واقعی دادهٔ منبع را با امضای رمزنگاری‌شده ثابت نمی‌کند. metadata باید از منبع قابل اعتماد و متناسب با زمان تاریخی تهیه شود.
+
+### محدودیت‌ها
+این درس A/D Line تاریخی، Advance-Decline Volume، TRIN، New Highs/Lows، sector breadth، یا آرشیو خودکار عضویت تاریخی universe را پیاده‌سازی نمی‌کند. فیلد score همیشه None باقی می‌ماند.
+
+### تست‌های افزوده‌شده
+universe کامل و ناقص، metadata count mismatch، نماد تکراری، available_at آینده، نبود BTC، نبود decliner و timestamp نامعتبر آزموده شدند.
+
+اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
