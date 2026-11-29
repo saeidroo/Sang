@@ -77,7 +77,7 @@ def test_invalid_stale_and_future_trades_are_counted_not_imputed():
         {"price":100,"size":1,"side":"unknown","timestamp_ms":NOW-100}]
     out=analyze_market_structure(INSTRUMENT,book(),trades,trade_instrument_identity_key=IDENTITY_KEY,observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"]==0
-    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0,"identity_missing":0,"instrument_mismatch":0}
+    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0,"identity_missing":0,"instrument_mismatch":0,"duplicate_trade_id":0,"conflicting_duplicate_trade_id":0}
     assert out["trade_flow"]["taker_imbalance"] is None
 
 
@@ -85,10 +85,11 @@ def test_invalid_numeric_levels_do_not_contaminate_depth():
     dirty={"timestamp_ms":NOW-100,"instrument_identity_key":IDENTITY_KEY,
            "bids":[[99,1],[float("nan"),2],[98,-1]],"asks":[[101,1],[102,0]]}
     out=analyze_market_structure(INSTRUMENT,dirty,[],observed_at_ms=NOW)
-    assert out["orderbook"]["status"]=="available"
+    assert out["orderbook"]["status"]=="invalid_levels"
     assert out["orderbook"]["rejected_bid_levels"]==2
     assert out["orderbook"]["rejected_ask_levels"]==1
-    assert out["orderbook"]["depth_levels_used"]==1
+    assert "spread_bps" not in out["orderbook"]
+    assert out["orderbook"]["observed"] is False
 
 
 def test_dated_futures_keep_expiry_contracts_separate():
@@ -149,7 +150,7 @@ def test_market_structure_rejects_boolean_prices_and_sizes():
     bad_book = {"timestamp_ms": NOW - 1000, "instrument_identity_key": IDENTITY_KEY,
                 "bids": [[True, 2]], "asks": [[101, 1]]}
     out = analyze_market_structure(INSTRUMENT, bad_book, [], observed_at_ms=NOW)
-    assert out["orderbook"]["status"] == "empty_or_invalid_book"
+    assert out["orderbook"]["status"] == "invalid_levels"
     bad_trade = {"price": True, "size": 1, "side": "buy", "timestamp_ms": NOW - 1}
     out = analyze_market_structure(INSTRUMENT, book(), [bad_trade], trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"] == 0
@@ -168,7 +169,7 @@ def test_market_structure_never_emits_infinite_depth_or_trade_totals():
         {"price": 100, "size": 1e306, "side": "buy", "timestamp_ms": NOW - 1},
     ]
     out = analyze_market_structure(INSTRUMENT, huge_book, huge_trades, trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
-    assert out["status"] == "ok"
+    assert out["status"] == "partial"
     assert out["orderbook"]["depth_status"] == "numeric_overflow"
     assert out["orderbook"]["bid_depth_quote"] is None
     assert out["orderbook"]["depth_imbalance"] is None
@@ -233,4 +234,4 @@ def test_market_structure_rejects_non_string_instrument_identity_fields():
         candidate = {**INSTRUMENT, field: value}
         out = analyze_market_structure(candidate, book(), [], observed_at_ms=NOW)
         assert out["status"] == "invalid_instrument"
-        assert out["reason"] == "instrument_identity_fields_must_be_strings"
+        assert out["reason"] == "instrument_identity_fields_must_be_valid_strings"
