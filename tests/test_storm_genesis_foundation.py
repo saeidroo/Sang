@@ -883,3 +883,90 @@ def test_resample_rejects_source_candles_with_wrong_duration():
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "source_bar_2_failed_validation"
+
+
+
+def test_normalizer_converts_inclusive_provider_close_to_exclusive_boundary():
+    row = make_bars(1)[0]
+    row["close_time_ms"] -= 1
+    out = normalize_ohlcv(
+        [row], observed_at_ms=NOW, expected_interval_ms=MINUTE,
+        close_time_semantics="inclusive",
+    )
+    assert out["status"] == "available"
+    assert out["bars"][0]["close_time_ms"] == row["open_time_ms"] + MINUTE
+    assert out["quality"]["close_time_semantics_input"] == "inclusive"
+    assert out["quality"]["close_time_semantics_output"] == "exclusive"
+
+
+def test_normalizer_rejects_unknown_close_time_semantics():
+    out = normalize_ohlcv(
+        make_bars(2), observed_at_ms=NOW, expected_interval_ms=MINUTE,
+        close_time_semantics="automatic",
+    )
+    assert out["status"] == "invalid_request"
+    assert out["quality"]["reason"] == "invalid_time_interval_or_close_time_semantics"
+
+
+def test_candle_geometry_preserves_real_gap_but_rejects_forged_gap_metadata():
+    rows = make_bars(4)
+    rows.pop(2)
+    normalized_rows = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert normalized_rows["status"] == "partial"
+    candle_output = analyze_candles(normalized_rows)
+    assert candle_output["status"] == "partial"
+    assert candle_output["candle_count"] == 3
+
+    forged = {**normalized_rows, "status": "available",
+              "quality": {**normalized_rows["quality"], "gap_count": 0, "gaps": []}}
+    rejected = analyze_candles(forged)
+    assert rejected["status"] == "invalid_data"
+    assert rejected["reason"] == "normalization_gap_metadata_mismatch"
+
+
+def test_resample_rejects_excessive_aggregation_factor():
+    out = resample_ohlcv(
+        normalized(make_bars(2)),
+        base_interval_ms=MINUTE,
+        target_interval_ms=10_001 * MINUTE,
+    )
+    assert out["status"] == "invalid_request"
+    assert out["reason"] == "resample_factor_exceeds_safe_limit"
+
+
+def test_volume_quality_requires_closed_time_proof_for_raw_timestamped_bars():
+    rows = [
+        {"open_time_ms": NOW - 3 * MINUTE, "close_time_ms": NOW - 2 * MINUTE,
+         "close": 100, "volume": 10},
+        {"open_time_ms": NOW - 2 * MINUTE, "close_time_ms": NOW - MINUTE,
+         "close": 100.5, "volume": 11},
+        {"open_time_ms": NOW - MINUTE, "close_time_ms": NOW,
+         "close": 101, "volume": 12},
+    ]
+    checked = analyze_volume_quality(
+        rows, baseline_window=2, observed_at_ms=NOW, expected_interval_ms=MINUTE,
+    )
+    assert checked["status"] == "available"
+    assert checked["closed_bars_verified"] is True
+    assert checked["time_spacing_verified"] is True
+
+    unclosed_rows = [rows[0], rows[1], {**rows[2], "close_time_ms": NOW + 1}]
+    rejected = analyze_volume_quality(
+        unclosed_rows, baseline_window=2,
+        observed_at_ms=NOW, expected_interval_ms=MINUTE,
+    )
+    assert rejected["status"] == "invalid_data"
+    assert rejected["reason"] == "bar_timestamp_after_observation"
+
+
+def test_foundation_execution_status_includes_resampling_result():
+    out = run_foundation({
+        "bars": make_bars(6, start=NOW - 6 * MINUTE),
+        "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "minimum_returns": 2, "volume_baseline_window": 2,
+        "swing_left_bars": 1, "swing_right_bars": 1,
+        "target_interval_ms": 3 * MINUTE,
+    })
+    assert out["lesson_statuses"]["resampling"] == out["resampled"]["status"]
+    assert out["real_orders_enabled"] is False
+    assert out["score_1_to_10"] is None
