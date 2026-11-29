@@ -140,3 +140,15 @@ def test_lesson53_rejects_asset_series_with_mismatched_timestamp_coverage():
     out = analyze_cross_asset_correlation(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "partial"
     assert out["reason"] == "cross_asset_timestamp_coverage_mismatch"
+
+
+def test_full_genesis_pipeline_exposes_lessons_51_to_55_without_live_side_effects():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+    full = run_full_genesis_evidence({"observed_at_ms": NOW})
+    assert set(full["lesson_51_to_54"]) == {"51", "52", "53", "54"}
+    assert full["lesson_55_final_audit"]["lesson"] == 55
+    assert full["lesson_55_audit_ready"] is False
+    assert full["genesis_score"] is None
+    assert full["verdict"] == "UNKNOWN"
+    assert full["real_orders_enabled"] is False
+    assert full["affects_radar_membership"] is False
