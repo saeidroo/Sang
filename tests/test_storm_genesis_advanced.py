@@ -510,6 +510,7 @@ def test_correlation_rejects_observations_available_before_their_timestamp():
         benchmark_metadata=_metadata()["benchmark"],
         windows=(20,), min_samples=20,
     )
-    assert out["status"] == "partial"
+    assert out["status"] == "stale_latest_observation"
     assert out["asset_rejected"]["invalid"] == 1
     assert out["sample_count"] == 39
+    assert out["correlation"] is None
