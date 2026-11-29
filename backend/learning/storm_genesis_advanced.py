@@ -117,6 +117,9 @@ def _return_series(value: Any, *, observed_at_ms: int, max_age_ms: int) -> tuple
         if stamp > observed_at_ms or available > observed_at_ms:
             rejected["future"] += 1
             continue
+        if available < stamp:
+            rejected["invalid"] += 1
+            continue
         if previous is not None and stamp <= previous:
             return [], {**rejected, "ordering_error": True}
         parsed.append({"timestamp_ms": stamp, "available_at_ms": available,
