@@ -359,4 +359,4 @@ def test_lesson59_runner_uses_only_asset_mapped_headlines():
     }, observed_at_ms=NOW)
     reactions = out["lessons"]["59"]["article_reactions"]
     assert len(reactions) == 1
-    assert reactions[0]["reaction_window_return_pct"] == 2.0
+    assert abs(reactions[0]["reaction_window_return_pct"] - 2.0) < 1e-9
