@@ -955,7 +955,9 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_60_audit_ready": lessons56.get("audit_ready", False),
         "lesson_60_consensus_vote": lessons56.get("lessons", {}).get("60", {}).get("consensus_vote", "ABSTAIN"),
         "lesson_60_vote_ready": lessons56.get("lessons", {}).get("60", {}).get("vote_ready", False),
-        "lesson_60_directional_lesson_ids": lessons56.get("lessons", {}).get("60", {}).get("directional_lesson_ids", []),
+        "lesson_60_ballot_lesson_ids": lessons56.get("lessons", {}).get("60", {}).get("ballot_lesson_ids", []),
+        "lesson_60_non_neutral_domain_count": lessons56.get("lessons", {}).get("60", {}).get("non_neutral_domain_count", 0),
+        "lesson_60_consensus_semantics": lessons56.get("lessons", {}).get("60", {}).get("consensus_semantics"),
         "lesson_61_to_63": {
             key: value for key, value in lessons64.get("lessons", {}).items()
             if key in {"61", "62", "63"}
