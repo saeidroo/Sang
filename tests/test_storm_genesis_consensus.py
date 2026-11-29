@@ -244,7 +244,19 @@ def test_full_runner_exposes_lessons_31_to_35_without_enabling_decisions():
     assert out["lesson_35_vote_ready"] is False
     assert set(out["lesson_36_to_39"]) == {"36", "37", "38", "39"}
     assert out["lesson_40_final_consensus"]["lesson"] == 40
+    lesson40 = out["lesson_40_final_consensus"]
     assert out["lesson_40_vote_ready"] is False
+    # Missing real feeds for lessons 36-39 must remain partial, never ready.
+    assert set(out["lesson_36_to_39"]) == {"36", "37", "38", "39"}
+    assert all(out["lesson_36_to_39"][str(i)]["status"] == "invalid_request"
+               for i in range(36, 40))
+    assert lesson40["status"] == "partial"
+    assert lesson40["available_at_ms"] == NOW
+    assert lesson40["lesson_35_coordinator_ready"] is False
+    assert lesson40["vote_ready"] is False
+    assert lesson40["genesis_score"] is None
+    assert lesson40["verdict"] == "UNKNOWN"
+    assert lesson40["real_orders_enabled"] is False
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["mode"] == "SHADOW_ONLY"
