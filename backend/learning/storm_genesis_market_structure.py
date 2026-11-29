@@ -148,11 +148,12 @@ def _parse_levels(rows: Any, *, reverse: bool) -> tuple[list[tuple[float, float]
         if price is None or size is None or price <= 0 or size <= 0:
             rejected += 1
             continue
-        combined = parsed.get(price, 0.0) + size
-        if not math.isfinite(combined):
+        # A single venue snapshot must contain one aggregated row per price.
+        # Summing repeated prices can silently inflate displayed depth.
+        if price in parsed:
             rejected += 1
             continue
-        parsed[price] = combined
+        parsed[price] = size
     return sorted(parsed.items(), key=lambda item: item[0], reverse=reverse), rejected
 
 
