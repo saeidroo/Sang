@@ -109,7 +109,7 @@ def test_resample_rejects_non_multiple_interval():
 
 
 def test_return_risk_metrics_and_drawdown():
-    out = analyze_return_risk([100, 110, 99, 108.9], expected_interval_ms=MINUTE, timestamps_ms=[NOW-3*MINUTE, NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
+    out = analyze_return_risk([100, 110, 99, 108.9], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW-3*MINUTE, NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
     assert out["status"] == "available"
     assert out["max_drawdown"] == pytest.approx(0.1)
     assert out["cumulative_return"] == pytest.approx(0.089)
@@ -118,12 +118,12 @@ def test_return_risk_metrics_and_drawdown():
 
 
 def test_return_risk_requires_positive_finite_closes():
-    assert analyze_return_risk([100, 0, 105], expected_interval_ms=MINUTE, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW])["status"] == "invalid_data"
-    assert analyze_return_risk([100, float("nan")], expected_interval_ms=MINUTE, timestamps_ms=[NOW-MINUTE, NOW])["status"] == "invalid_data"
+    assert analyze_return_risk([100, 0, 105], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW])["status"] == "invalid_data"
+    assert analyze_return_risk([100, float("nan")], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW-MINUTE, NOW])["status"] == "invalid_data"
 
 
 def test_return_risk_marks_small_sample_insufficient_not_failed():
-    out = analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=20)
+    out = analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=20)
     assert out["status"] == "insufficient_data"
     assert out["score"] is None
 
@@ -280,7 +280,7 @@ def test_normalizer_rejects_zero_duration_candles():
 
 
 def test_return_risk_rejects_non_integer_minimum_sample_size():
-    out = analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2.5)
+    out = analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2.5)
     assert out["status"] == "invalid_request"
     assert out["score"] is None
 
@@ -348,13 +348,13 @@ def test_normalizer_rejects_close_time_not_matching_expected_interval():
 
 def test_return_risk_requires_explicit_chronological_timestamps():
     assert analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE)["status"] == "invalid_request"
-    assert analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, timestamps_ms=[NOW, NOW-MINUTE, NOW+MINUTE])["status"] == "invalid_data"
-    assert analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, timestamps_ms=[NOW-MINUTE, NOW-MINUTE, NOW])["status"] == "invalid_data"
+    assert analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW, NOW-MINUTE, NOW+MINUTE])["status"] == "invalid_data"
+    assert analyze_return_risk([100, 101, 102], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW-MINUTE, NOW-MINUTE, NOW])["status"] == "invalid_data"
 
 
 def test_return_risk_accepts_strictly_increasing_close_timestamps():
     out = analyze_return_risk([100, 101, 102],
-                              expected_interval_ms=MINUTE, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
+                              expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW-2*MINUTE, NOW-MINUTE, NOW], min_returns=2)
     assert out["status"] == "available"
     assert out["timestamp_order_verified"] is True
 
@@ -535,7 +535,7 @@ def test_volume_quality_marks_untimestamped_legacy_input_unverified():
 
 def test_return_risk_rejects_overflowing_adjacent_price_ratio():
     out = analyze_return_risk(
-        [1e-308, 1e308], expected_interval_ms=MINUTE, timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
+        [1e-308, 1e308], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "return_ratio_overflow"
@@ -544,7 +544,7 @@ def test_return_risk_rejects_overflowing_adjacent_price_ratio():
 def test_return_risk_keeps_finite_metrics_when_compounded_return_exceeds_float_range():
     out = analyze_return_risk(
         [1e-200, 1.0, 1e200],
-        expected_interval_ms=MINUTE, timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
+        expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
         min_returns=2,
     )
     assert out["status"] == "available"
@@ -558,7 +558,7 @@ def test_return_risk_keeps_finite_metrics_when_compounded_return_exceeds_float_r
 
 def test_return_risk_rejects_string_confidence_without_raising():
     out = analyze_return_risk(
-        [100, 101], expected_interval_ms=MINUTE, timestamps_ms=[NOW - MINUTE, NOW], confidence="0.95"
+        [100, 101], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW - MINUTE, NOW], confidence="0.95"
     )
     assert out["status"] == "invalid_request"
 
@@ -638,7 +638,7 @@ def test_return_risk_cvar_uses_fractional_tail_mass_at_quantile_boundary():
     closes = [100.0, 100.0, 90.0, 72.0, 57.6, 34.56]
     stamps = [NOW - 5 * MINUTE, NOW - 4 * MINUTE, NOW - 3 * MINUTE,
               NOW - 2 * MINUTE, NOW - MINUTE, NOW]
-    out = analyze_return_risk(closes, expected_interval_ms=MINUTE, timestamps_ms=stamps, confidence=0.7, min_returns=2)
+    out = analyze_return_risk(closes, expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=stamps, confidence=0.7, min_returns=2)
     assert out["status"] == "available"
     assert out["historical_var_loss"] == pytest.approx(0.2)
     assert out["historical_cvar_loss"] == pytest.approx((0.4 + 0.5 * 0.2) / 1.5)
@@ -647,7 +647,7 @@ def test_return_risk_cvar_uses_fractional_tail_mass_at_quantile_boundary():
 
 def test_return_risk_does_not_round_tiny_positive_price_ratio_to_total_loss():
     out = analyze_return_risk(
-        [100.0, 1e-300], expected_interval_ms=MINUTE, timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
+        [100.0, 1e-300], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "return_ratio_precision_underflow"
@@ -655,7 +655,7 @@ def test_return_risk_does_not_round_tiny_positive_price_ratio_to_total_loss():
 
 def test_return_risk_rejects_price_ratio_that_underflows_to_zero():
     out = analyze_return_risk(
-        [1e308, 1e-308], expected_interval_ms=MINUTE, timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
+        [1e308, 1e-308], expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW - MINUTE, NOW], min_returns=2
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "return_ratio_underflow"
@@ -765,7 +765,7 @@ def test_return_risk_snaps_float_noise_when_tail_mass_is_exact_integer():
     for value in returns:
         closes.append(closes[-1] * (1.0 + value))
     stamps = [NOW - (100 - i) * MINUTE for i in range(101)]
-    out = analyze_return_risk(closes, expected_interval_ms=MINUTE, timestamps_ms=stamps, confidence=0.95, min_returns=100)
+    out = analyze_return_risk(closes, expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=stamps, confidence=0.95, min_returns=100)
     assert out["status"] == "available"
     assert out["cvar_tail_mass"] == 5.0
     assert out["historical_cvar_loss"] == pytest.approx(0.7)
@@ -773,7 +773,7 @@ def test_return_risk_snaps_float_noise_when_tail_mass_is_exact_integer():
 
 
 def test_return_risk_rejects_missing_expected_interval():
-    out = analyze_return_risk([100, 101], timestamps_ms=[NOW - MINUTE, NOW])
+    out = analyze_return_risk([100, 101], observed_at_ms=NOW, timestamps_ms=[NOW - MINUTE, NOW])
     assert out["status"] == "invalid_request"
     assert out["reason"] == "positive_expected_interval_required"
 
@@ -781,7 +781,7 @@ def test_return_risk_rejects_missing_expected_interval():
 def test_return_risk_rejects_timestamp_gap_even_when_order_is_increasing():
     out = analyze_return_risk(
         [100, 101, 102],
-        timestamps_ms=[NOW - 3 * MINUTE, NOW - 2 * MINUTE, NOW],
+        observed_at_ms=NOW, timestamps_ms=[NOW - 3 * MINUTE, NOW - 2 * MINUTE, NOW],
         expected_interval_ms=MINUTE,
         min_returns=2,
     )
@@ -792,7 +792,7 @@ def test_return_risk_rejects_timestamp_gap_even_when_order_is_increasing():
 def test_return_risk_reports_uniform_spacing_verification():
     out = analyze_return_risk(
         [100, 101, 102],
-        timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
+        observed_at_ms=NOW, timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
         expected_interval_ms=MINUTE,
         min_returns=2,
     )
@@ -1020,3 +1020,32 @@ def test_candle_geometry_rejects_available_status_with_rejected_bar_metadata():
     out = analyze_candles(forged)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "normalization_status_conflicts_with_quality_metadata"
+
+
+
+def test_return_risk_rejects_close_timestamp_after_observation_time():
+    out = analyze_return_risk(
+        [100, 101], timestamps_ms=[NOW - MINUTE, NOW + 1],
+        expected_interval_ms=MINUTE, observed_at_ms=NOW, min_returns=2,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "timestamp_after_observation"
+
+
+def test_return_risk_requires_explicit_observation_time():
+    out = analyze_return_risk(
+        [100, 101], timestamps_ms=[NOW - MINUTE, NOW],
+        expected_interval_ms=MINUTE, min_returns=2,
+    )
+    assert out["status"] == "invalid_request"
+    assert out["reason"] == "positive_observation_time_required"
+
+
+def test_return_risk_reports_point_in_time_validation():
+    out = analyze_return_risk(
+        [100, 101], timestamps_ms=[NOW - MINUTE, NOW],
+        expected_interval_ms=MINUTE, observed_at_ms=NOW, min_returns=2,
+    )
+    assert out["status"] == "available"
+    assert out["point_in_time_verified"] is True
+    assert out["observation_time_ms"] == NOW
