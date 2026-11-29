@@ -254,6 +254,8 @@ def test_full_runner_exposes_lessons_31_to_35_without_enabling_decisions():
     assert lesson40["available_at_ms"] == NOW
     assert lesson40["lesson_35_coordinator_ready"] is False
     assert lesson40["vote_ready"] is False
+    assert lesson40["consensus_vote"] == "ABSTAIN"
+    assert out["lesson_40_consensus_vote"] == "ABSTAIN"
     assert lesson40["genesis_score"] is None
     assert lesson40["verdict"] == "UNKNOWN"
     assert lesson40["real_orders_enabled"] is False
