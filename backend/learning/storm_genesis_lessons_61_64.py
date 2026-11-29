@@ -103,7 +103,7 @@ def audit_article_lifecycle(
     if now is None or not isinstance(articles, (list, tuple)):
         return {**_base(62, "invalid_request", now), "reason": "articles_and_time_required"}
     seen: dict[str, dict] = {}
-    malformed, conflicts = [], []
+    malformed, conflicts, coverage_missing = [], [], []
     supported = False
     for row in articles:
         if not isinstance(row, dict):
@@ -115,6 +115,8 @@ def audit_article_lifecycle(
             supported = True
         if not article_id:
             malformed.append("missing_article_id"); continue
+        if state is None and not supersedes and not _text(row.get("retracts_article_id")):
+            coverage_missing.append(article_id)
         if state is not None and state not in {"published", "updated", "corrected", "retracted"}:
             malformed.append(article_id); continue
         if state in {"updated", "corrected", "retracted"} and not supersedes and not _text(row.get("retracts_article_id")):
@@ -148,7 +150,7 @@ def audit_article_lifecycle(
                 break
     if not supported:
         status, reason = "partial", "SOURCE_DOES_NOT_EXPOSE_CORRECTION_OR_RETRACTION_METADATA"
-    elif malformed or conflicts:
+    elif malformed or conflicts or coverage_missing:
         status, reason = "partial", "ARTICLE_LIFECYCLE_METADATA_INCOMPLETE_OR_CONFLICTED"
     else:
         status, reason = "available", None
@@ -156,7 +158,10 @@ def audit_article_lifecycle(
     return {**_base(62, status, now), "source_id": "storm_genesis_news_lifecycle_audit",
             "source_ids": source_ids, "evidence_ids": ["news-lifecycle:" + _digest(list(seen.values()))] if seen else [],
             "articles": sorted(seen.values(), key=lambda x: x["article_id"]),
-            "correction_metadata_supported": supported, "malformed": sorted(set(malformed)),
+            "correction_metadata_supported": supported,
+            "lifecycle_coverage_complete": bool(seen) and not coverage_missing and not malformed and not conflicts,
+            "articles_missing_lifecycle_metadata": sorted(set(coverage_missing)),
+            "malformed": sorted(set(malformed)),
             "conflicting_article_ids": sorted(set(conflicts)), "reason": reason,
             "retracted_articles_are_not_reactivated_by_old_rss_copies": True}
 
@@ -347,6 +352,7 @@ def bridge_news_to_genesis(
             "genesis_score": None, "verdict": "UNKNOWN",
             "reason_codes": (["LESSON_60_AUDIT_NOT_READY"] if not l60_ready else [])
                            + (["UPSTREAM_LESSONS_1_TO_63_MISSING"] if missing_upstream else [])
+                           + (["UPSTREAM_LESSONS_1_TO_63_INVALID"] if invalid_upstream else [])
                            + (["NEWS_FEED_OR_SNAPSHOT_NOT_READY"] if not news_packet_ready else []),
             "operational_news_block_trading": news_alert.get("block_trading") is True}
 
