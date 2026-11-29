@@ -323,6 +323,7 @@ def test_full_pipeline_preserves_caller_supplied_provenance_into_lesson40():
     assert provenance["1"]["available_at_ms"] == NOW-50
     assert provenance["1"]["evidence_ids"] == ["pipeline-evidence-1"]
     assert provenance["1"]["event_ids"] == ["pipeline-event-1"]
+    assert "storm_genesis_lesson_35_coordinator" in provenance["35"]["source_ids"]
     assert out["lesson_40_vote_ready"] is False
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
