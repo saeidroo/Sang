@@ -259,3 +259,18 @@ analyze_volume_quality و resample_ohlcv فقط stateهای شناخته‌شد�
 ## آخرین اجرای تأییدشده
 
 GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
+
+
+## قرارداد نهایی کیفیت حجم و baseline
+
+- اگر ورودی، شیء normalizer باشد، status، gapها و شمارنده‌های rejected آن اعتبارسنجی می‌شوند. status برابر available در کنار gap یا rejected غیرصفر ناسازگار است و رد می‌شود؛ gap upstream نیز محاسبهٔ حجم را متوقف می‌کند.
+- baseline فقط از کندل‌های پیش از کندل جاری ساخته می‌شود. تعداد نمونهٔ واقعی در `baseline_sample_count` و کفایت پنجره در `baseline_complete` می‌آید. baseline کوتاه به‌صورت partial شفاف می‌ماند، نه اینکه کامل فرض شود.
+- baseline حجم مظنه مستقل است: `quote_baseline_sample_count` و `quote_baseline_complete` نشان می‌دهند برای نسبت حجم مظنه چند مشاهدهٔ معتبر در دسترس بوده است.
+- دادهٔ زمان‌دار باید order و interval ثابت را ثابت کند؛ شواهد raw فاقد close time/interval/observation proof، partial می‌مانند. خروجی بدون timestamp نیز هرگز ادعای time-order یا closed-bar verification نمی‌کند.
+- اگر قیمت/حجم برای محاسبهٔ بازده نسبی به علت overflow نامعتبر شود، واگرایی قیمت/حجم null می‌ماند و مقایسهٔ null با صفر انجام نمی‌شود.
+- provenance نقدشوندگی، سازگاری metadata خوداظهاری را کنترل می‌کند؛ این بررسی به‌تنهایی امضای provider یا اصالت رمزنگاری‌شدهٔ منبع را اثبات نمی‌کند.
+
+
+## ممیزی نهایی اجرایی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
+
+اجرای GitHub Actions با Python 3.11.18: **156 passed in 0.34s**. Run: [46240219050](https://github.com/saeidroo/Sang/actions/runs/46240219050). Commit تست: `1fa81d766999faa77e05a834fae12c64fdfa8d2d`.
