@@ -143,3 +143,25 @@ def test_consensus_keeps_every_radar_mutation_flag_false():
     assert out["affects_radar_order"] is False
     assert out["affects_radar_rank"] is False
     assert out["real_orders_enabled"] is False
+
+
+def test_full_pipeline_runs_all_15_lessons_but_final_vote_stays_unknown():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "candidate_id": "radar-candidate-1",
+        "foundation_payload": {},
+        "context_payload": {},
+        "advanced_payload": {},
+    })
+    assert out["status"] == "shadow_only"
+    assert out["mode"] == "SHADOW_ONLY"
+    assert set(out["consensus"]["lesson_statuses"]) == {str(i) for i in range(1, 16)}
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["badge"] == "neutral"
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
+    assert out["real_orders_enabled"] is False
