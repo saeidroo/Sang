@@ -1,0 +1,136 @@
+from backend.learning.storm_genesis_lessons_36_40 import (
+    analyze_funding_pressure, analyze_options_volatility_surface,
+    analyze_liquidity_resilience, analyze_spot_perpetual_basis,
+    coordinate_lessons_1_to_39, run_lessons_36_to_40,
+)
+
+NOW = 1_800_000_000_000
+
+
+def test_lesson36_funding_pressure_is_candidate_side_aware_and_multi_venue():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "funding_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "funding_rate_pct":0.08, "evidence_id":f"fund-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"BTC-PERP", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_adverse_funding_pct":0.03}
+    out = analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["stance"] == "contradicts"
+    policy["candidate_side"] = "short"
+    assert analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)["stance"] == "neutral"
+
+
+def test_lesson37_options_surface_requires_call_put_pairs_and_multiple_tenors():
+    rows = []
+    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
+        rows.extend([
+            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv},
+            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv},
+        ])
+    policy = {"instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
+              "max_front_back_inversion_pct":5}
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["stance"] == "contradicts"
+    assert out["no_directional_price_forecast"] is True
+
+
+def test_lesson38_liquidity_resilience_uses_unique_shocks_and_recovery_time():
+    rows = [
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"shock-{i}",
+         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+         "available_at_ms":NOW-3000, "pre_shock_depth":100,
+         "recovered_depth":40, "evidence_id":f"res-{i}"}
+        for i in range(3)
+    ]
+    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+              "max_age_ms":5000, "min_shocks":3,
+              "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["liquidity_state"] == "poor_resilience"
+    assert out["event_ids"] == ["shock-0", "shock-1", "shock-2"]
+
+
+def test_lesson39_spot_perpetual_basis_requires_independent_venues():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"SOL",
+         "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "spot_price":100, "perpetual_price":101, "evidence_id":f"basis-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"SOL", "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_abs_basis_bps":30}
+    out = analyze_spot_perpetual_basis(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["stance"] == "contradicts"
+    assert out["median_basis_bps"] > 90
+
+
+def _all_39():
+    data = {}
+    for lesson in range(1, 40):
+        result = {"lesson":lesson, "status":"available", "stance":"neutral",
+                  "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+                  "evidence_ids":[f"evidence-{lesson}"], "event_ids":[]}
+        if lesson == 35:
+            result["vote_ready"] = True
+            result["role"] = "non_voting_final_domain_consensus_coordinator"
+        data[str(lesson)] = {"result":result, "status":"available",
+            "stance":"neutral", "observed_at_ms":NOW-100,
+            "available_at_ms":NOW-50, "evidence_ids":[f"wrapper-{lesson}"],
+            "event_ids":[]}
+    for lesson in (1, 2, 3):
+        data[str(lesson)]["stance"] = "supports"
+    return data
+
+
+def test_lesson40_requires_all_39_and_lesson35_ready_but_never_approves_trade():
+    out = coordinate_lessons_1_to_39(_all_39(), observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert out["vote_ready"] is True
+    assert out["consensus_vote"] == "SUPPORTS_EVIDENCE"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["independent_vote"] is False
+    assert out["real_orders_enabled"] is False
+
+
+def test_lesson40_blocks_missing_or_overlapping_evidence():
+    data = _all_39()
+    del data["17"]
+    out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert 17 in out["missing_lessons"]
+    data = _all_39()
+    data["4"]["evidence_ids"] = data["1"]["evidence_ids"]
+    out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["overlap_audit"]["deduplication_required"] is True
+
+
+def test_lesson40_blocks_when_lesson35_is_not_ready():
+    data = _all_39()
+    data["35"]["result"]["vote_ready"] = False
+    out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert "LESSON_35_COORDINATION_NOT_READY" in out["reason_codes"]
+
+
+def test_runner_does_not_invent_lesson36_to_39_data_or_enable_decisions():
+    out = run_lessons_36_to_40({}, observed_at_ms=NOW)
+    assert out["status"] == "shadow_only"
+    assert out["lessons"]["36"]["status"] == "invalid_request"
+    assert out["lessons"]["40"]["vote_ready"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
