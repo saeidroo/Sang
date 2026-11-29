@@ -105,7 +105,7 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
     threshold = _num(policy.get("min_abs_change_pct"))
     if None in (instrument, available, age, min_sources, threshold) or available > now or min_sources < 2 or threshold < 0:
         return {**_base(42, "invalid_request", now), "reason": "invalid_open_interest_policy"}
-    sources, ids, times, avs, seen, changes = set(), [], [], [], set(), []
+    sources, ids, times, avs, seen, changes, current_values = set(), [], [], [], set(), [], []
     for row in rows:
         if not isinstance(row, dict):
             return {**_base(42, "invalid_data", now), "reason": "row_must_be_object"}
