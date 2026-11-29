@@ -233,6 +233,8 @@ def test_lesson60_rolls_up_new_directional_lessons_41_43_44_without_voting_itsel
     assert out["domain_votes"]["liquidation_pressure"]["supports"] == [41]
     assert out["domain_votes"]["order_book_pressure"]["supports"] == [43]
     assert out["domain_votes"]["aggressor_flow"]["supports"] == [44]
+    assert out["directional_lesson_ids"] == [2, 9, 41, 43, 44]
+    assert out["consensus_semantics"] == "candidate_evidence_support_not_bullish_bearish_or_trade_approval"
     assert out["independent_vote"] is False
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
