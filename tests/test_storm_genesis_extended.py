@@ -241,6 +241,8 @@ def test_lesson19_computes_two_sided_slippage_fees_and_policy_gate():
     assert out["sell_slippage_bps"] > 0
     assert out["estimated_round_trip_cost_bps"] == 204.0
     assert out["round_trip_within_policy"] is True
+    assert out["stance"] == "supports"
+    assert out["stance_semantics"] == "execution_feasibility_only"
     assert out["order_submitted"] is False
 
 
@@ -288,6 +290,7 @@ def test_lesson19_marks_cost_above_configured_limit_without_faking_missing_data(
     assert out["status"] == "available"
     assert out["round_trip_within_policy"] is False
     assert out["execution_gate"] == "exceeds_configured_cost"
+    assert out["stance"] == "contradicts"
 
 
 def test_extended_runner_exposes_all_four_lessons_read_only():
