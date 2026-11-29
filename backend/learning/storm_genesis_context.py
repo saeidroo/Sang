@@ -818,7 +818,7 @@ def analyze_market_breadth(
     if duplicate_symbols:
         return {**base, "status": "invalid_data", "asset_count": len(selected),
                 "duplicate_symbol_count": duplicate_symbols, "rejected": rejected,
-                "universe_complete": False}
+                "universe_complete": False, "btc_dominance_pct": None}
 
     returns = [item["return_pct"] for item in selected]
     btc = next((item["return_pct"] for item in selected
