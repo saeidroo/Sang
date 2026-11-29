@@ -1,6 +1,6 @@
 # دفتر ممیزی اجرایی Storm Genesis — نسخهٔ اولیه ۶۴ درس
 
-**مبنای سورس:** مخزن `saeidroo/Sang`، شاخهٔ `main`، runner و ماژول‌های فعلی تا commit `d54e458dae27b2b59fe4febc5d1fdde3c04bca1b`؛ اصلاحات قبلی کد/تست در commitهای `539d4bd2af4627c79fc2d0470a5f36ee3033243f` و `5d2347061cf3dbfe4ef5b18e17cec48dfa421baf` نیز در این نسخه ادغام شده‌اند.
+**مبنای سورس:** مخزن `saeidroo/Sang`، شاخهٔ `main`، runner و ماژول‌های فعلی تا commit `30ef9955debaefd5c17d525169eada10e47767b4`؛ اصلاحات provenance در commitهای `539d4bd2af4627c79fc2d0470a5f36ee3033243f`، `5d2347061cf3dbfe4ef5b18e17cec48dfa421baf` و شفاف‌سازی Lesson 60 در `d54e458dae27b2b59fe4febc5d1fdde3c04bca1b` نیز در این نسخه ادغام شده‌اند.
 
 **وضعیت کلی:** کد هر ۶۴ درس در شاخهٔ فعلی GitHub قابل مشاهده است و runner مرکزی آن‌ها را به‌ترتیب اجرا می‌کند؛ اما موتور کامل هنوز داخل ZIP قابل نصب V23.0.334 قرار نگرفته و به مسیر دادهٔ زندهٔ برنامه متصل نشده است. بنابراین «کد موجود + تست واحد» به‌معنی «سیستم معاملاتی کامل و آمادهٔ معامله» نیست.
 
@@ -10,16 +10,16 @@
 
 ## وضعیت تست
 
-- GitHub Actions، workflow با ۱۴ فایل تست، run `46295787434` روی commit `d54e458`: **۳۵۲ تست pytest موفق** در ۰٫۶۹ ثانیه با Python 3.11.18. ZIP Audit run `46295787469` نیز موفق است.
-- در ۱۴ فایل تست، **۳۴۰ تابع تست صریح** با نام `test_...` قابل شمارش است؛ تفاوت تا ۳۵۲ به caseهای پارامتری‌شده مربوط است.
-- این CI اجرای unit/regression با fixture را اثبات می‌کند؛ دادهٔ زندهٔ اینترنت/صرافی، نصب V23، اجرای Flask/API، UI و مسیر Radar تا Genesis را اثبات نمی‌کند. تست تازهٔ regression تضمین می‌کند که نبود `available_at_ms` در خروجی upstream درس ۳۱ با زمان runner پر نشود و درس ۴۰ رأی را ABSTAIN کند.
+- GitHub Actions، workflow با ۱۴ فایل تست، run `46296321396` روی commit `30ef995`: **۳۵۳ تست pytest موفق** در ۰٫۸۸ ثانیه با Python 3.11.18. ZIP Audit run `46296321411` نیز موفق است.
+- در ۱۴ فایل تست، **۳۴۱ تابع تست صریح** با نام `test_...` قابل شمارش است؛ تفاوت تا ۳۵۲ به caseهای پارامتری‌شده مربوط است.
+- این CI اجرای unit/regression با fixture را اثبات می‌کند؛ دادهٔ زندهٔ اینترنت/صرافی، نصب V23، اجرای Flask/API، UI و مسیر Radar تا Genesis را اثبات نمی‌کند. تست‌های regression تضمین می‌کنند که نبود `available_at_ms` در خروجی upstream درس ۳۱ با زمان runner پر نشود و درس ۴۰ رأی را ABSTAIN کند؛ همچنین قیمت تکراری در یک order book تک‌صرافی دیگر جمع زده نمی‌شود و snapshot به invalid_levels می‌رود.
 - ZIP برنامهٔ V23.0.334 به‌صورت محلی ۴۳ تست مرتبط با stream و news bridge را پاس کرده است؛ این تست‌ها نیز fixture/mocked هستند و route کامل Genesis را اجرا نمی‌کنند.
 
 ## ثبت درس‌به‌درس
 
 | درس | موضوع | کد/تابع فعلی | نقش در رأی | منبع برنامه و محدودیت کلیدی |
 |---:|---|---|---|---|
-| 1 | هویت ابزار و ریزساختار بازار | `storm_genesis_market_structure.py · analyze_market_structure` | شواهد بازار؛ به‌تنهایی رأی مستقل معامله نیست | استریم Binance/Bybit در V23 موجود؛ adapter به runner وصل نیست؛ تطبیق دستهٔ Spot/Derivatives، contract multiplier و هویت trade batch باید دقیق بماند. |
+| 1 | هویت ابزار و ریزساختار بازار | `storm_genesis_market_structure.py · analyze_market_structure` | شواهد بازار؛ به‌تنهایی رأی مستقل معامله نیست | استریم Binance/Bybit در V23 موجود؛ adapter به runner وصل نیست؛ سطح قیمت تکراری در یک snapshot واحد رد می‌شود تا عمق بادشده گزارش نشود؛ تطبیق دستهٔ Spot/Derivatives، contract multiplier و هویت trade batch باید دقیق بماند. ۲۸ تست مستقل برای Lesson 1. |
 | 2 | هندسهٔ کندل | `storm_genesis_foundation.py · analyze_candles` | ویژگی/شواهد قیمت؛ نه رأی مستقل | کندل‌های تاریخی V23 از Binance و زنجیرهٔ جایگزین؛ فقط کندل نرمال‌شده، بسته و زمان‌دار قابل استفاده است. |
 | 3 | بازده و ریسک تاریخی | `storm_genesis_foundation.py · analyze_return_risk` | شواهد ریسک؛ نه پیش‌بینی سود | همان تاریخچهٔ OHLCV برنامه؛ هزینهٔ معامله، Funding و لغزش باید در ارزیابی پیامد تاریخی جداگانه لحاظ شوند. |
 | 4 | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py · analyze_volume_quality` | شواهد حجم/نقدشوندگی | OHLCV و snapshot نقدشوندگی در صورت ارائه؛ نبود provenance و timestamp معتبر باید partial بماند؛ حجم کندل جای دفتر سفارش را نمی‌گیرد. |
@@ -146,3 +146,13 @@
 - GitHub Actions: **۳۵۲ passed**؛ run `46295787434`؛ نتیجهٔ ZIP Audit: success، run `46295787469`.
 
 این اصلاح به معنی تکمیل اتصال برنامه نیست؛ فقط یک مسیر پنهان‌کردن کمبود timestamp را می‌بندد. وضعیت کلی رأی همچنان `BLOCKED / UNKNOWN / SHADOW_ONLY` است.
+
+
+### اصلاح دوم در Lesson 1 — duplicate order-book levels
+
+در `_parse_levels`، سطح‌های قیمت تکراری در یک سمت snapshot قبلاً با هم جمع می‌شدند. برای یک snapshot تجمیع‌شدهٔ واحد، تکرار قیمت می‌تواند حجم عمق را به‌طور مصنوعی زیاد کند؛ بنابراین کد اکنون تکرار را رد می‌کند و کل book را `invalid_levels` نگه می‌دارد، نه اینکه مقدارها را جمع بزند. تست regression برای تکرار در bids و asks اضافه شد.
+
+- commit کد: `84c85501138c15c6b958539ae35c0d8bf19a7e33`
+- commit تست: `30ef9955debaefd5c17d525169eada10e47767b4`
+- GitHub Actions: **۳۵۳ passed**؛ run `46296321396`؛ ZIP Audit run `46296321411`: success.
+- GitHub Actions: **۳۵۳ passed**؛ run `46296321396`؛ ZIP Audit run `46296321411`: success.
