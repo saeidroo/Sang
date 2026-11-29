@@ -391,6 +391,9 @@ def coordinate_lessons_1_to_34(
     complete = not missing and not partial and not invalid_time
     overlap = bool(event_overlap or evidence_overlap)
     inter_domain_conflict = bool(support_domains and oppose_domains)
+    # Never expose a directional consensus while any upstream gate is incomplete.
+    if not complete or not lesson25_passed or not lesson30_passed or overlap:
+        consensus_vote = "ABSTAIN"
     vote_ready = (complete and lesson25_passed and lesson30_passed and not overlap
                   and voting_domains >= min_directional_domains
                   and not mixed_domains and not inter_domain_conflict)
