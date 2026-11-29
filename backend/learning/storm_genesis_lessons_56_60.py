@@ -476,8 +476,8 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if no_evidence: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if overlaps or event_overlaps: reasons.append("CROSS_LESSON_DOUBLE_COUNTING")
     if not l55_ready: reasons.append("LESSON_55_AUDIT_NOT_READY")
-    if not l40_ready: reasons.append("LESSON_40_DIRECTIONAL_ROLLUP_NOT_READY")
-    if non_neutral_domain_count < 3: reasons.append("INSUFFICIENT_DIRECTIONAL_DOMAINS")
+    if not l40_ready: reasons.append("LESSON_40_DOMAIN_ROLLUP_NOT_READY")
+    if non_neutral_domain_count < 3: reasons.append("INSUFFICIENT_NON_NEUTRAL_EVIDENCE_DOMAINS")
     if mixed_domains: reasons.append("WITHIN_DOMAIN_CONFLICT")
     if supporting_domains and contradicting_domains: reasons.append("CROSS_DOMAIN_CONFLICT")
     return {**_base(60, "available" if ready else "partial", now),
