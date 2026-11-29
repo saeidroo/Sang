@@ -218,3 +218,18 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 ## آخرین اجرای تأییدشده
 
 GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**، commit تست ca3606178a923d099371741edb25bdf13e4cd124. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
+
+
+## قرارداد نهایی واحد اندازه‌گیری و کامل‌بودن دفتر سفارش
+
+- دفتر سفارش فقط وقتی برای spread/depth/microprice استفاده می‌شود که هویت instrument با `instrument_identity_key` منطبق، timestamp تازه و تمام سطوح قیمت/اندازه معتبر باشند. اگر حتی یک سطح خراب باشد، کل دفتر `invalid_levels` می‌شود؛ حذف سطح خراب می‌تواند بهترین قیمت واقعی را پنهان کند.
+- Spot اندازهٔ سفارش را در واحد base asset تفسیر می‌کند. در مشتقه، quote notional فقط وقتی محاسبه می‌شود که `quantity_unit` صریح باشد و برای `contracts` یکی از `contract_multiplier_base` یا `contract_value_quote` ارائه شود. ارزش قرارداد نامشخص به‌جای حدس‌زدن null می‌ماند.
+- تبدیل notional با ضرب امن انجام می‌شود؛ overflow/underflow یا مشخصات متناقض قرارداد به‌عنوان depth/trade quote unavailable ثبت می‌شود.
+- شناسهٔ `trade_id` در صورت ارائه تکرارزدایی می‌شود؛ شناسه‌های تکراری با payload متناقض کنار گذاشته می‌شوند. بدون `trade_id`، تکراری‌بودن معامله قابل اثبات نیست.
+- `single_side_depth` فقط وقتی مقدار می‌گیرد که ارزش عمق هر دو سمت قابل محاسبه باشد. ناشناخته‌بودن واحد قرارداد به معنی خالی‌بودن یک سمت نیست.
+- وضعیت کلی lesson 1 وقتی عمق quote قابل محاسبه نباشد `partial` است؛ حتی اگر spread و microprice موجود باشند.
+
+
+## ممیزی نهایی اجرایی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
+
+اجرای GitHub Actions با Python 3.11.18: **156 passed in 0.34s**. Run: [46240219050](https://github.com/saeidroo/Sang/actions/runs/46240219050). Commit تست: `1fa81d766999faa77e05a834fae12c64fdfa8d2d`.
