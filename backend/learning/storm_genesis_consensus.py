@@ -105,7 +105,7 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
             row_available = _positive_int(row.get("available_at_ms"))
             if (close_time is None or open_time is None or close_time <= open_time
                     or close_time > observed_at_ms or row_available is None
-                    or row_available > observed_at_ms):
+                    or row_available < close_time or row_available > observed_at_ms):
                 invalid += 1
                 continue
             valid_bars.append(row)
