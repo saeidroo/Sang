@@ -560,9 +560,6 @@ def _validate_ordered_series(
         if stamp > observed_at_ms or available > observed_at_ms:
             rejected["future"] += 1
             continue
-        if observed_at_ms - available > max_age_ms:
-            rejected["stale"] += 1
-            continue
         if row.get("instrument_id") != instrument_id:
             rejected["identity_mismatch"] += 1
             continue
@@ -571,7 +568,8 @@ def _validate_ordered_series(
             continue
         if previous is not None and stamp <= previous:
             return [], {**rejected, "ordering_error": True}
-        parsed.append({"timestamp_ms": stamp, "value": val, "unit": unit})
+        parsed.append({"timestamp_ms": stamp, "available_at_ms": available,
+                       "value": val, "unit": unit})
         previous = stamp
     if len({row["unit"] for row in parsed}) > 1:
         return [], {**rejected, "unit_change": True}
@@ -642,7 +640,7 @@ def analyze_leverage_liquidation_cascade(
         source = _unit(row.get("source"))
         if stamp is None or available is None or notional is None or notional <= 0 or unit != quote_currency or side not in ("long", "short", "unknown") or source is None:
             continue
-        if stamp > observed or available > observed or observed - available > age:
+        if stamp > observed or available > observed:
             continue
         if row.get("instrument_id") != instrument_id:
             continue
@@ -686,6 +684,9 @@ def analyze_leverage_liquidation_cascade(
         open_interest, observed_at_ms=observed, max_age_ms=age,
         instrument_id=instrument_id, value_key="value", unit_key="unit", allow_zero=True)
     oi_change_pct = None
+    if oi_rows and observed - oi_rows[-1]["available_at_ms"] > age:
+        oi_rejected["stale"] += 1
+        oi_rows = []
     if len(oi_rows) >= 2 and oi_rows[0]["unit"] == oi_rows[-1]["unit"] and oi_rows[0]["value"] > 0:
         delta = oi_rows[-1]["value"] - oi_rows[0]["value"]
         oi_change_pct = delta / oi_rows[0]["value"] * 100.0
