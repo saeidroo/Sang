@@ -197,3 +197,74 @@ def test_full_pipeline_exposes_l56_to_l64_and_keeps_unknown_safe_state():
     assert result["genesis_score"] is None
     assert result["verdict"] == "UNKNOWN"
     assert result["real_orders_enabled"] is False
+
+
+def test_lesson60_rolls_up_new_directional_lessons_41_43_44_without_voting_itself():
+    from backend.learning.storm_genesis_lessons_56_60 import coordinate_lessons_1_to_59
+    results = {
+        str(i): {"status": "available", "observed_at_ms": NOW-100,
+                 "available_at_ms": NOW-50, "source_id": f"source-{i}",
+                 "evidence_ids": [f"evidence-{i}"]}
+        for i in range(1, 60)
+    }
+    results["40"] = {
+        "status": "available",
+        "observed_at_ms": NOW-100, "available_at_ms": NOW-50,
+        "source_id": "lesson40-coordinator",
+        "evidence_ids": ["lesson40:final-audit"],
+        "result": {
+            "status": "available", "vote_ready": True,
+            "observed_at_ms": NOW-100, "available_at_ms": NOW-50,
+            "source_id": "lesson40-coordinator",
+            "evidence_ids": ["lesson40:final-audit"],
+            "domain_votes": {
+                "price_action": {"vote": "supports", "supports": [2], "contradicts": [], "neutral": [], "unknown": []},
+                "derivatives": {"vote": "supports", "supports": [9], "contradicts": [], "neutral": [], "unknown": []},
+            },
+        },
+    }
+    for lesson in (41, 43, 44):
+        results[str(lesson)]["stance"] = "supports"
+    results["55"]["audit_ready"] = True
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["audit_ready"] is True
+    assert out["vote_ready"] is True
+    assert out["consensus_vote"] == "SUPPORTS_EVIDENCE"
+    assert out["domain_votes"]["liquidation_pressure"]["supports"] == [41]
+    assert out["domain_votes"]["order_book_pressure"]["supports"] == [43]
+    assert out["domain_votes"]["aggressor_flow"]["supports"] == [44]
+    assert out["independent_vote"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_lesson60_cross_domain_conflict_forces_abstention_and_derived_l48_is_not_a_vote():
+    from backend.learning.storm_genesis_lessons_56_60 import coordinate_lessons_1_to_59
+    results = {
+        str(i): {"status": "available", "observed_at_ms": NOW-100,
+                 "available_at_ms": NOW-50, "source_id": f"source-{i}",
+                 "evidence_ids": [f"evidence-{i}"]}
+        for i in range(1, 60)
+    }
+    results["40"] = {
+        "status": "available", "observed_at_ms": NOW-100,
+        "available_at_ms": NOW-50, "source_id": "l40", "evidence_ids": ["l40:e"],
+        "result": {"status": "available", "vote_ready": True,
+                   "observed_at_ms": NOW-100, "available_at_ms": NOW-50,
+                   "source_id": "l40", "evidence_ids": ["l40:e"],
+                   "domain_votes": {
+                       "price_action": {"vote": "supports", "supports": [2], "contradicts": [], "neutral": [], "unknown": []},
+                       "derivatives": {"vote": "supports", "supports": [9], "contradicts": [], "neutral": [], "unknown": []},
+                   }},
+    }
+    results["41"]["stance"] = "contradicts"
+    results["43"]["stance"] = "supports"
+    results["44"]["stance"] = "supports"
+    results["48"]["stance"] = "supports"  # derived L48 must not create a new vote domain
+    results["55"]["audit_ready"] = True
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["audit_ready"] is True
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert "lesson_48" not in out["voting_scope"]
+    assert out["genesis_score"] is None
