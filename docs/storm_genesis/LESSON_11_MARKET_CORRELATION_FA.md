@@ -1,9 +1,9 @@
 # درس ۱۱ — همبستگی بازار و ارتباط بین دارایی‌ها (Market Correlation & Cross-Asset Relationships)
 
-> وضعیت مهم: این درس در این commit یک سند آموزشی/مشخصات طراحی است؛ **تابع اجرایی درس ۱۱ در سورس فعلی پیدا نشد** و هیچ قابلیت همبستگی به‌عنوان موجود معرفی نمی‌شود.
-> ممیزی انجام‌شده: `backend/learning/storm_genesis_context.py`، `backend/learning/storm_genesis_market_structure.py` و `tests/test_storm_genesis_context.py`.
-> اتصال فعلی: در `run_context(payload)` کلید درس ۱۱ وجود ندارد.
-> امتیاز: `None`؛ verdict: `NOT_EVALUATED`.
+> وضعیت فعلی: **کد اجرایی و تست رگرسیون درس ۱۱ اضافه شده است.**
+> تابع: `analyze_market_correlation` در `backend/learning/storm_genesis_advanced.py`.
+> اتصال: `run_advanced(payload)` ← `lessons["11"]`؛ و اجرای نهایی با `run_full_genesis_evidence`.
+> امتیاز درس: `None`؛ correlation علت‌ومعلول یا استقلال آماری را ثابت نمی‌کند؛ verdict نهایی هنوز UNKNOWN است.
 
 ## ۱. هدف درس
 
