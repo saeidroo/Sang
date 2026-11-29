@@ -42,3 +42,4 @@ jobs:
           tests/test_storm_genesis_extended.py
           tests/test_storm_genesis_research.py
           tests/test_storm_genesis_market_dynamics.py
+          tests/test_storm_genesis_lessons_31_35.py
