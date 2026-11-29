@@ -1,3 +1,5 @@
+import math
+
 from backend.learning.storm_genesis_lessons_46_50 import (
     analyze_realized_volatility_shock, analyze_funding_dispersion,
     analyze_liquidation_oi_stress, analyze_cross_venue_depth_fragmentation,
@@ -179,3 +181,63 @@ def test_lesson49_rejects_cross_venue_depth_snapshots_outside_time_skew():
     rows[-1]["snapshot_time_ms"] = NOW-900
     assert analyze_cross_venue_depth_fragmentation(
         rows, observed_at_ms=NOW, policy=policy)["status"] == "partial"
+
+def test_lesson46_log_returns_do_not_overflow_intermediate_price_ratio():
+    closes = [1e-308, 1e308, 1e-308, 1e308, 1e-308, 1e308, 1e-308]
+    rows = [
+        {"source_id":"single-candle-feed", "instrument_id":"BTC",
+         "close_time_ms":NOW-7_000+i*1_000, "available_at_ms":NOW-7_000+i*1_000,
+         "close":value, "is_closed":True, "evidence_id":f"extreme-bar-{i}"}
+        for i,value in enumerate(closes)
+    ]
+    policy = {"instrument_id":"BTC", "available_at_ms":NOW-1_000,
+              "max_age_ms":10_000, "recent_bars":2, "baseline_bars":3,
+              "shock_ratio_threshold":1.5}
+    out = analyze_realized_volatility_shock(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert math.isfinite(out["volatility_shock_ratio"])
+
+
+def test_lesson47_rejects_overflowed_funding_dispersion():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "funding_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "funding_interval_minutes":480, "funding_rate":rate,
+         "evidence_id":f"fund-disp-extreme-{i}"}
+        for i,rate in enumerate([-1e308, 1e308])
+    ]
+    policy = {"instrument_id":"BTC-PERP", "funding_interval_minutes":480,
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "max_time_skew_ms":100, "min_venues":2, "max_abs_dispersion":0.1}
+    out = analyze_funding_dispersion(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson48_rejects_overflowed_liquidation_to_oi_ratio():
+    lesson41 = {"status":"available", "instrument_id":"BTC-PERP",
+                "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+                "long_liquidation_notional":1e308, "short_liquidation_notional":1e308,
+                "source_ids":["liq"], "evidence_ids":["liq-1"]}
+    lesson42 = {"status":"available", "instrument_id":"BTC-PERP",
+                "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+                "median_open_interest":1e-308,
+                "source_ids":["oi"], "evidence_ids":["oi-1"]}
+    out = analyze_liquidation_oi_stress(lesson41, lesson42, observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson49_rejects_overflowed_cross_venue_depth():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC",
+         "snapshot_time_ms":NOW-100+i, "available_at_ms":NOW-50,
+         "bid_depth":1e308, "ask_depth":1e308, "evidence_id":f"depth-extreme-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"BTC", "available_at_ms":NOW-50,
+              "max_age_ms":1000, "max_time_skew_ms":100,
+              "min_venues":2, "max_depth_cv":0.5}
+    out = analyze_cross_venue_depth_fragmentation(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
