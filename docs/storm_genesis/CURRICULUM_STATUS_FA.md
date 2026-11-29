@@ -188,3 +188,30 @@ GitHub Actions با Python 3.11.18: **113 passed in 0.29s**، run **46199772562*
 ### آخرین اجرای تأییدشده
 
 GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**، commit تست ca3606178a923d099371741edb25bdf13e4cd124. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
+
+
+## وضعیت نهایی ممیزی کامل کدنویسی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
+
+### اجزای اجرایی
+
+- درس ۱: `backend/learning/storm_genesis_market_structure.py` — هویت ابزار، validation دفتر سفارش، contract-aware quote notional، dedup شناسهٔ معامله و وضعیت fail-closed.
+- درس‌های ۲ تا ۵ و خط لوله: `backend/learning/storm_genesis_foundation.py` — normalizer، هندسه، resampling امن، بازده/ریسک point-in-time، حجم/نقدشوندگی و swing confirmation.
+- تست رگرسیون: `tests/test_storm_genesis_market_structure.py` و `tests/test_storm_genesis_foundation.py`; به‌علاوه تست context در workflow.
+
+### آخرین اجرای تأییدشده
+
+GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050**، commit تست `1fa81d766999faa77e05a834fae12c64fdfa8d2d`. [مشاهدهٔ اجرای workflow](https://github.com/saeidroo/Sang/actions/runs/46240219050). این workflow سه فایل تست خودش را اجرا می‌کند؛ 156 تست به معنی تست کل برنامهٔ Android/TradingSignalAIPro، اتصال live به صرافی یا اتصال Radar/UI نیست.
+
+### SHAهای سورس و تست که در main تأیید شده‌اند
+
+- `backend/learning/storm_genesis_foundation.py`: `7a7a6500b8800519139aab60441b414bf412aada`
+- `backend/learning/storm_genesis_market_structure.py`: `64d458141ad8dfd97b42e4af29206a37b84116e4`
+- `tests/test_storm_genesis_foundation.py`: `8640c090cb664682126fca363d061ee5daf6668c`
+- `tests/test_storm_genesis_market_structure.py`: `929c739e26b703f3030db5977f2650c6ed3904b4`
+
+### مرزهای باقی‌مانده
+
+- اصالت provider به‌صورت رمزنگاری‌شده اثبات نشده؛ هویت/زمان فعلی بر مبنای metadata دریافتی است.
+- کد قابل مشاهده در این مخزن اتصال زندهٔ end-to-end از Radar تا UI برنامهٔ V23.0.334 را اثبات نمی‌کند؛ این موضوع تا دریافت/ممیزی سورس اصلی برنامه باز می‌ماند.
+- مدل ۱۳ ویژگی پایه، Radar، عضویت/ترتیب/رتبهٔ نامزدها دست‌نخورده‌اند؛ امتیاز نهایی `score_1_to_10=null`، اجرا `SHADOW_ONLY` و سفارش واقعی خاموش باقی می‌مانند.
+- درس ۵ هنوز BOS/CHoCH و MTF ندارد؛ درس ۳ هنوز هزینهٔ معامله، funding و slippage را مدل نمی‌کند.
