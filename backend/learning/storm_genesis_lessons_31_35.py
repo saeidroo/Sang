@@ -450,6 +450,8 @@ def coordinate_lessons_1_to_34(
     if voting_domains < min_directional_domains: reasons.append("INSUFFICIENT_DIRECTIONAL_DOMAIN_VOTES")
     return {
         **_base(35, "available" if complete else "partial", now),
+        "source_id": "storm_genesis_lesson_35_coordinator",
+        "source_ids": ["storm_genesis_lesson_35_coordinator"],
         "role": "non_voting_final_domain_consensus_coordinator",
         "independent_vote": False, "required_lessons": 34,
         "available_lessons": sum(1 for x in statuses.values() if x in OK),
