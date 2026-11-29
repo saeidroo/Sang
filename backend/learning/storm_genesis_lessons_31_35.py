@@ -131,15 +131,18 @@ def analyze_downside_tail_risk(
     if (None in (source, instrument, available, max_age, minimum, confidence, limit)
             or available > now or not 0.5 < confidence < 1 or limit < 0):
         return {**_base(32, "invalid_request", now), "reason": "invalid_tail_risk_policy"}
-    rows, ids, seen = [], [], set()
+    rows, ids, seen, row_availability = [], [], set(), []
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(32, "invalid_data", now), "reason": "return_row_must_be_object"}
         ts, av, ret = _int(row.get("close_time_ms")), _int(row.get("available_at_ms")), _num(row.get("return_pct"))
         if ts is None or av is None or ret is None or ts > now or av > now or av < ts or ts in seen:
             return {**_base(32, "invalid_data", now), "reason": "invalid_or_duplicate_return"}
-        seen.add(ts); rows.append((ts, ret)); ids.append(_text(row.get("evidence_id")) or f"tail:{source}:{ts}")
+        seen.add(ts); rows.append((ts, ret)); row_availability.append(av)
+        ids.append(_text(row.get("evidence_id")) or f"tail:{source}:{ts}")
     rows.sort()
+    if available < max(row_availability):
+        return {**_base(32, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if len(rows) < minimum or now-rows[-1][0] > max_age:
         return {**_base(32, "insufficient_data", now), "reason": "tail_sample_or_freshness_failed"}
     returns = [x[1] for x in rows]
@@ -179,7 +182,7 @@ def analyze_stablecoin_peg_integrity(
             or target <= 0 or min_sources < 2 or min_venues < 2 or available > now
             or max_dev < 0 or max_disp < 0):
         return {**_base(33, "invalid_request", now), "reason": "explicit_peg_identity_and_thresholds_required"}
-    prices, sources, venues, ids, seen = [], set(), set(), [], set()
+    prices, sources, venues, ids, seen, row_availability = [], set(), set(), [], set(), []
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(33, "invalid_data", now), "reason": "peg_row_must_be_object"}
@@ -191,7 +194,10 @@ def analyze_stablecoin_peg_integrity(
                 or quote != peg or price <= 0 or ts > now or av > now or av < ts or key in seen):
             return {**_base(33, "invalid_data", now), "reason": "invalid_or_duplicate_peg_observation"}
         seen.add(key); sources.add(src); venues.add(venue); prices.append(price)
+        row_availability.append(av)
         ids.append(_text(row.get("evidence_id")) or f"peg:{src}:{venue}:{ts}")
+    if available < max(row_availability, default=0):
+        return {**_base(33, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if (len(sources) < min_sources or len(venues) < min_venues or not prices
             or now-min(x[2] for x in seen) > max_age):
         return {**_base(33, "partial", now), "reason": "peg_source_venue_or_freshness_coverage_failed"}
@@ -227,7 +233,7 @@ def analyze_venue_operational_health(
     if (None in (available, max_age, min_venues, heartbeat_limit, gap_limit, reject_limit)
             or available > now or min_venues < 1):
         return {**_base(34, "invalid_request", now), "reason": "explicit_operational_limits_required"}
-    rows, venues, ids, seen = [], set(), [], set()
+    rows, venues, ids, seen, row_availability = [], set(), [], set(), []
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(34, "invalid_data", now), "reason": "venue_health_row_must_be_object"}
@@ -239,11 +245,13 @@ def analyze_venue_operational_health(
                 or not isinstance(rejected, int) or rejected < 0
                 or heartbeat > now or av > now or av < heartbeat or venue in seen):
             return {**_base(34, "invalid_data", now), "reason": "invalid_or_duplicate_venue_health"}
-        seen.add(venue); venues.add(venue)
+        seen.add(venue); venues.add(venue); row_availability.append(av)
         rows.append({"venue_id": venue, "source_id": source,
                      "heartbeat_age_ms": now-heartbeat,
                      "sequence_gap_count": gaps, "rejected_message_count": rejected})
         ids.append(_text(row.get("evidence_id")) or f"venue-health:{venue}:{heartbeat}")
+    if available < max(row_availability, default=0):
+        return {**_base(34, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if len(rows) < min_venues or any(x["heartbeat_age_ms"] > max_age for x in rows):
         return {**_base(34, "partial", now), "reason": "venue_health_coverage_or_staleness_failed"}
     degraded = [x["venue_id"] for x in rows if
@@ -356,7 +364,18 @@ def coordinate_lessons_1_to_34(
     lesson30_passed = (normalized.get(30, {}).get("status") in OK
                        and isinstance(lesson30, dict)
                        and lesson30.get("integration_gate") == "pass")
-    lesson25_passed = normalized.get(25, {}).get("status") in OK
+    lesson25_result = normalized.get(25, {}).get("result", {})
+    lesson25_coverage = lesson25_result.get("coverage", {}) if isinstance(lesson25_result, dict) else {}
+    lesson25_passed = (
+        normalized.get(25, {}).get("status") in OK
+        and isinstance(lesson25_coverage, dict)
+        and lesson25_coverage.get("required_lessons") == 28
+        and lesson25_coverage.get("all_lessons_present") is True
+        and lesson25_coverage.get("all_domains_covered") is True
+        and not lesson25_coverage.get("missing_lessons")
+        and not lesson25_coverage.get("partial_lessons")
+        and not lesson25_coverage.get("time_unverified_lessons")
+    )
     complete = not missing and not partial and not invalid_time
     overlap = bool(event_overlap or evidence_overlap)
     inter_domain_conflict = bool(support_domains and oppose_domains)
