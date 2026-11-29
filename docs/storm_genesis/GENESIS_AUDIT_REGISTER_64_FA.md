@@ -193,6 +193,11 @@ Artifact: `TradingSignalAIPro_V23.0.334_BYBIT_INVERSE_UNIT_AUDIT_PATCH.zip`؛ د
 `compileall` و `node --check frontend/app.js` نیز موفق شدند. ZIP با `unzip -t` و SHA-256 تأیید شد.
 
 
+
+### اصلاح تکمیلی پوشش Funding در Trainer
+
+یک تفاوت بین دو مسیر پیدا شد: paper ledger تاریخچهٔ OKX و Bitget با بازهٔ بازشدن موقعیت بیش از ۹۰ روز را ناقص اعلام می‌کرد، ولی Trainer فقط سقف صفحه‌بندی را می‌سنجید. اکنون تابع مشترک `funding_history_complete(exchange, events, opened_at, end_at)` پنجرهٔ پوشش را نیز بررسی می‌کند و هر دو مسیر با آن کار می‌کنند. OKX در مستند رسمی حداکثر سه ماه تاریخچه می‌دهد؛ برای Bitget سقف cursor برابر ۱۰۰ صفحه است و برنامه سیاست محافظه‌کارانهٔ ۹۰ روز را اعمال می‌کند. regression integration هم تأیید می‌کند timeline صدروزهٔ OKX وارد train/backtest نمی‌شود.
+
 ### ماتریس واقعی API تاریخچهٔ Funding
 
 | صرافی | فیلدهای endpoint تاریخچه | Mark Price همان لحظه؟ | وضعیت در adapter |
@@ -267,8 +272,8 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 
 ### آخرین artifact برنامهٔ V23
 - بسته: TradingSignalAIPro_V23.0.334_BYBIT_INVERSE_UNIT_AUDIT_PATCH.zip
-- SHA-256: 7d490aee1e3c24793108d104575e0008bf752fee94642aad1bd63ccac80ee783
-- آزمون‌ها: ۶۰ تست app + ۲۸ تست Funding/trainer = **۸۸ passed**.
+- SHA-256: b1227cd0e5882717b68a33d06d1130ff34ed4df6e39a424f606c05b410ce8d6d
+- آزمون‌ها: ۶۰ تست app + ۳۰ تست Funding/trainer = **۹۰ passed**.
 - compileall و node --check موفق؛ unzip -t و SHA-256 تأیید شدند.
 - Public history برای Binance USD-M نرخ، زمان و markPrice دارد؛ Bybit، OKX، Gate، MEXC و Bitget از endpointهای عمومی Funding history مورد استفادهٔ این adapterها Mark Price لحظهٔ تسویه را در همان رکورد نمی‌دهند. در نتیجه برای این پنج venue، paper funding cashflow تا اتصال mark-at-settlement مستقل incomplete باقی می‌ماند.
 - این patch فقط یک artifact محلی قابل نصب است؛ فایل‌های app patch به‌صورت commit مستقل در main ثبت نشده‌اند. Full Genesis runner و همهٔ دروس همچنان به V23 ZIP/API متصل نشده‌اند.
