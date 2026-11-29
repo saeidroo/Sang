@@ -123,7 +123,9 @@ def audit_news_articles(
             rejected["malformed"] += 1
             continue
         title, source, url = _text(raw.get("title")), _text(raw.get("source")), canonical_news_url(raw.get("url"))
-        published = parse_published_at_ms(raw.get("published_at"))
+        published_raw = raw.get("published_at_ms")
+        published = (_int(published_raw) if published_raw is not None
+                     else parse_published_at_ms(raw.get("published_at")))
         if not title or not source:
             rejected["malformed"] += 1
             continue
@@ -137,6 +139,10 @@ def audit_news_articles(
             rejected["bad_published_at"] += 1
             continue
         source_id, group = allowed_sources[source]
+        supplied_source_id = _text(raw.get("source_id"))
+        if supplied_source_id is not None and supplied_source_id != source_id:
+            rejected["unknown_source"] += 1
+            continue
         meta = feed_metadata.get(source_id)
         if not isinstance(meta, dict):
             rejected["missing_feed_metadata"] += 1
@@ -152,12 +158,20 @@ def audit_news_articles(
         if published > fetched + future_skew or published > now:
             rejected["future_or_stale"] += 1
             continue
+        article_observed = _int(raw.get("observed_at_ms")) or fetched
+        article_available = _int(raw.get("available_at_ms")) or available
+        if (published > fetched + future_skew or published > now
+                or article_observed > now or article_available > now
+                or article_available < article_observed
+                or now - article_observed > max_age):
+            rejected["future_or_stale"] += 1
+            continue
         article_key = _stable_id("article:", {"source": source_id, "url": url,
                                                "published_at_ms": published, "title": title.casefold()})
         item = {"article_id": article_key, "event_id": article_key,
                 "source": source, "source_id": source_id, "source_group": group,
                 "url": url, "title": title, "published_at_ms": published,
-                "observed_at_ms": fetched, "available_at_ms": available,
+                "observed_at_ms": article_observed, "available_at_ms": article_available,
                 "evidence_id": article_key, "language": _text(raw.get("language")),
                 "raw_title_hash": hashlib.sha256(title.encode("utf-8")).hexdigest()}
         accepted.append(item)
