@@ -76,13 +76,20 @@ def analyze_realized_volatility_shock(rows: Any, *, observed_at_ms: int, policy:
     if len(parsed) < recent_n + baseline_n + 1 or now-parsed[-1][0] > age:
         return {**_base(46, "partial", now), "reason": "closed_bar_history_or_freshness_failed"}
     closes = [x[1] for x in parsed]
-    returns = [math.log(closes[i]/closes[i-1]) for i in range(1, len(closes))]
+    # log-difference is algebraically equivalent to log(c[i] / c[i-1])
+    # without overflowing the intermediate price ratio.
+    returns = [math.log(closes[i]) - math.log(closes[i-1])
+               for i in range(1, len(closes))]
+    if any(not math.isfinite(x) for x in returns):
+        return {**_base(46, "invalid_data", now), "reason": "non_finite_closed_bar_return"}
     recent = returns[-recent_n:]
     baseline = returns[-(recent_n+baseline_n):-recent_n]
     recent_vol, baseline_vol = pstdev(recent), pstdev(baseline)
     if baseline_vol <= 0:
         return {**_base(46, "insufficient_history", now), "reason": "zero_baseline_volatility"}
     ratio = recent_vol / baseline_vol
+    if not all(math.isfinite(x) for x in (recent_vol, baseline_vol, ratio)):
+        return {**_base(46, "invalid_data", now), "reason": "non_finite_volatility_statistic"}
     return {**_base(46, "available", now), "stance": "neutral",
             "source_id": "closed_bar_realized_volatility", "source_ids": sorted(sources),
             "available_at_ms": available, "evidence_ids": sorted(set(ids)),
@@ -124,7 +131,9 @@ def analyze_funding_dispersion(rows: Any, *, observed_at_ms: int, policy: dict) 
     if (len(venues) < min_venues or not times or now-max(times) > age
             or max(times)-min(times) > max_skew):
         return {**_base(47, "partial", now), "reason": "venue_coverage_or_freshness_failed"}
-    dispersion = max(values)-min(values)
+    dispersion = max(values) - min(values)
+    if not math.isfinite(dispersion):
+        return {**_base(47, "invalid_data", now), "reason": "non_finite_funding_dispersion"}
     return {**_base(47, "available", now), "stance": "neutral",
             "source_id": "cross_venue_funding_dispersion", "source_ids": sorted(sources),
             "available_at_ms": available, "evidence_ids": sorted(set(ids)),
@@ -156,6 +165,9 @@ def analyze_liquidation_oi_stress(lesson41: Any, lesson42: Any, *, observed_at_m
     if oi is None or oi <= 0 or liquidation is None or short_liquidation is None:
         return {**_base(48, "invalid_data", now), "reason": "upstream_metrics_missing"}
     total = liquidation + short_liquidation
+    ratio = total / oi if math.isfinite(total) else math.inf
+    if not math.isfinite(total) or not math.isfinite(ratio):
+        return {**_base(48, "invalid_data", now), "reason": "non_finite_liquidation_oi_ratio"}
     source_ids = sorted(set((a.get("source_ids") or []) + (b.get("source_ids") or [])))
     evidence = sorted(set((a.get("evidence_ids") or []) + (b.get("evidence_ids") or [])))
     return {**_base(48, "available", now), "stance": "neutral",
@@ -163,7 +175,7 @@ def analyze_liquidation_oi_stress(lesson41: Any, lesson42: Any, *, observed_at_m
             "available_at_ms": max(available), "observed_at_ms": max(observed),
             "evidence_ids": ["lesson48:derived:lessons41-42"], "instrument_id": a.get("instrument_id"),
             "total_liquidation_notional": total, "open_interest": oi,
-            "liquidation_to_open_interest_ratio": total/oi,
+            "liquidation_to_open_interest_ratio": ratio,
             "derived_from_lessons": [41, 42], "independent_vote": False,
             "new_market_observation": False}
 
@@ -190,7 +202,7 @@ def analyze_cross_venue_depth_fragmentation(rows: Any, *, observed_at_ms: int, p
         bid, ask = _num(row.get("bid_depth")), _num(row.get("ask_depth"))
         if (None in (src, venue, inst, ts, av, bid, ask) or inst != instrument
                 or ts > now or av > now or av < ts or bid < 0 or ask < 0
-                or bid+ask <= 0 or venue in venues):
+                or not math.isfinite(bid + ask) or bid + ask <= 0 or venue in venues):
             return {**_base(49, "invalid_data", now), "reason": "invalid_or_duplicate_venue_depth"}
         venues.add(venue); sources.add(src); depths.append(bid+ask); times.append(ts); avs.append(av)
         ids.append(_str(row.get("evidence_id")) or f"depth-fragmentation:{venue}:{ts}")
@@ -199,8 +211,14 @@ def analyze_cross_venue_depth_fragmentation(rows: Any, *, observed_at_ms: int, p
     if (len(venues) < min_venues or now-max(times, default=0) > age
             or max(times, default=0)-min(times, default=0) > max_skew):
         return {**_base(49, "partial", now), "reason": "venue_coverage_or_freshness_failed"}
-    mean = sum(depths)/len(depths)
-    cv = pstdev(depths)/mean if mean > 0 else math.inf
+    try:
+        mean = math.fsum(depths) / len(depths)
+        depth_std = pstdev(depths)
+        cv = depth_std / mean if mean > 0 else math.inf
+    except (OverflowError, ValueError, ZeroDivisionError):
+        return {**_base(49, "invalid_data", now), "reason": "depth_fragmentation_statistic_overflow"}
+    if not all(math.isfinite(x) for x in (mean, depth_std, cv)):
+        return {**_base(49, "invalid_data", now), "reason": "non_finite_depth_fragmentation_statistic"}
     return {**_base(49, "available", now), "stance": "neutral",
             "source_id": "cross_venue_order_book_depth", "source_ids": sorted(sources),
             "available_at_ms": available, "evidence_ids": sorted(set(ids)),
