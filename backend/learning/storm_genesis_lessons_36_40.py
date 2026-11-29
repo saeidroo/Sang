@@ -353,7 +353,10 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     l35 = l35_raw.get("result", l35_raw) if isinstance(l35_raw, dict) else {}
     l35_ready = isinstance(l35, dict) and l35.get("vote_ready") is True
     overlaps = bool(evidence_overlap or event_overlap)
-    complete = not (missing or partial or bad_time)
+    missing_source_identity = [
+        int(lesson_id) for lesson_id, item in provenance.items() if not item["source_ids"]
+    ]
+    complete = not (missing or partial or bad_time or missing_source_identity)
     # Incomplete, stale, conflicting-identity, or upstream-unready evidence
     # must abstain rather than display a directional consensus.
     if not complete or not l35_ready or overlaps:
@@ -368,6 +371,7 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     if missing: reasons.append("LESSON_1_TO_39_MISSING")
     if partial: reasons.append("LESSON_1_TO_39_NOT_AVAILABLE")
     if bad_time: reasons.append("LESSON_EVIDENCE_TIME_INVALID")
+    if missing_source_identity: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
     if not l35_ready: reasons.append("LESSON_35_COORDINATION_NOT_READY")
     if overlaps: reasons.append("CROSS_LESSON_EVIDENCE_OVERLAP")
     if mixed: reasons.append("WITHIN_DOMAIN_CONFLICT")
@@ -387,9 +391,7 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
         "overlap_audit": {"evidence_overlaps": evidence_overlap,
                           "event_overlaps": event_overlap, "deduplication_required": overlaps},
         "provenance_by_lesson": provenance,
-        "lessons_without_source_identity": [
-            int(lesson_id) for lesson_id, item in provenance.items() if not item["source_ids"]
-        ],
+        "lessons_without_source_identity": missing_source_identity,
         "reason_codes": reasons, "genesis_score": None, "verdict": "UNKNOWN",
         "badge": "neutral", "affects_radar_membership": False,
         "affects_radar_order": False, "affects_radar_rank": False,
