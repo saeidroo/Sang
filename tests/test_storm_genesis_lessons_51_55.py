@@ -127,7 +127,7 @@ def test_runner_stays_shadow_only_and_missing_real_inputs_abstain():
 
 def test_lesson53_rejects_asset_series_with_mismatched_timestamp_coverage():
     rows = []
-    for instrument, values in {"BTC": [1, 2, 3], "ETH": [2, 3, 4], "SOL": [3, 4, 5]}.items():
+    for instrument, values in {"BTC": [1, 2, 3, 4], "ETH": [2, 3, 4, 5], "SOL": [3, 4, 5, 6]}.items():
         for index, value in enumerate(values):
             stamp = NOW-3000+index*1000
             if instrument == "SOL" and index == 0:
@@ -135,7 +135,7 @@ def test_lesson53_rejects_asset_series_with_mismatched_timestamp_coverage():
             rows.append({"instrument_id": instrument, "source_id": f"feed-{instrument}",
                          "close_time_ms": stamp, "available_at_ms": stamp+10,
                          "return_pct": value, "evidence_id": f"{instrument}-{index}"})
-    policy = {"interval_ms": 1000, "min_assets": 3, "min_samples": 2,
+    policy = {"interval_ms": 1000, "min_assets": 3, "min_samples": 3,
               "max_age_ms": 2000, "high_average_correlation": 0.7}
     out = analyze_cross_asset_correlation(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "partial"
