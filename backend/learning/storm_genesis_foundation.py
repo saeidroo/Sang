@@ -764,6 +764,19 @@ def analyze_volume_quality(
             return {"status": "invalid_data", "lesson": 4, "score": None,
                     "reason": "bar_timestamps_must_be_strictly_increasing", "time_integrity": source_quality}
         time_order_verified = True
+        if observed_at_ms is not None:
+            now = _integer(observed_at_ms)
+            if now is None or now <= 0:
+                return {"status": "invalid_request", "lesson": 4, "score": None,
+                        "reason": "observed_at_ms_must_be_positive_integer",
+                        "time_integrity": source_quality}
+            if all(close_presence) and timestamps[-1] > now:
+                return {"status": "invalid_data", "lesson": 4, "score": None,
+                        "reason": "bar_timestamp_after_observation", "time_integrity": source_quality}
+            if all(open_presence) and not all(close_presence) and expected_interval is not None:
+                if timestamps[-1] + expected_interval > now:
+                    return {"status": "invalid_data", "lesson": 4, "score": None,
+                            "reason": "bar_close_after_observation", "time_integrity": source_quality}
         if expected_interval is not None:
             if any(current - previous != expected_interval
                    for previous, current in zip(timestamps, timestamps[1:])):
@@ -782,20 +795,9 @@ def analyze_volume_quality(
                             "reason": f"bar_{index}_invalid_open_close_interval",
                             "time_integrity": source_quality}
         if observed_at_ms is not None:
-            now = _integer(observed_at_ms)
-            if now is None or now <= 0:
-                return {"status": "invalid_request", "lesson": 4, "score": None,
-                        "reason": "observed_at_ms_must_be_positive_integer",
-                        "time_integrity": source_quality}
             if all(close_presence):
-                if timestamps[-1] > now:
-                    return {"status": "invalid_data", "lesson": 4, "score": None,
-                            "reason": "bar_timestamp_after_observation", "time_integrity": source_quality}
                 closed_bars_verified = True
             elif all(open_presence) and expected_interval is not None:
-                if timestamps[-1] + expected_interval > now:
-                    return {"status": "invalid_data", "lesson": 4, "score": None,
-                            "reason": "bar_close_after_observation", "time_integrity": source_quality}
                 closed_bars_verified = True
 
     parsed = []
