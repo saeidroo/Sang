@@ -197,10 +197,17 @@ def build_point_in_time_news_snapshot(
                       "decision_time_ms": cutoff, "articles": canonical})
     coverage_declared = news_feed.get("coverage_complete") is True
     ok = not future_snapshot and not stale_snapshot and (bool(canonical) or coverage_declared) and not rejected
+    feed_sources = news_feed.get("feeds", {})
+    feed_source_ids = set()
+    if isinstance(feed_sources, dict):
+        for descriptor in feed_sources.values():
+            if isinstance(descriptor, dict) and _text(descriptor.get("source_id")):
+                feed_source_ids.add(_text(descriptor.get("source_id")))
+    feed_source_ids.update({_text(x.get("source_id")) for x in articles
+                            if isinstance(x, dict) and _text(x.get("source_id"))})
     return {**_base(63, "available" if ok else "partial", cutoff),
             "source_id": "storm_genesis_news_point_in_time_snapshot",
-            "source_ids": sorted({_text(x.get("source_id")) for x in articles
-                                   if isinstance(x, dict) and _text(x.get("source_id"))}),
+            "source_ids": sorted(feed_source_ids),
             "evidence_ids": ["news-snapshot:" + digest],
             "snapshot_at_ms": snapshot_at, "available_at_ms": available_at,
             "decision_time_ms": cutoff, "snapshot_age_ms": max(0, cutoff-snapshot_at),
@@ -278,15 +285,22 @@ def bridge_news_to_genesis(
         event_id, source_id = _text(event.get("event_id")), _text(event.get("source_id"))
         event_time = _int(event.get("event_time_ms"))
         published = _int(event.get("published_at_ms"))
+        first_seen = _int(event.get("first_seen_at_ms"))
         observed = _int(event.get("observed_at_ms"))
         available = _int(event.get("available_at_ms"))
+        # Calendar records expose a scheduled event time, not necessarily the
+        # original publisher announcement time. Keep first-seen separate.
         if (not event_id or source_id != "forex_factory_calendar" or event_time is None
-                or published is None or observed is None or available is None
-                or published > now or observed > now or available > now or available < observed):
+                or first_seen is None or observed is None or available is None
+                or (published is not None and published > now)
+                or first_seen > now or observed > now or available > now
+                or available < observed or first_seen < observed):
             invalid_macro_events.append(event_id or "missing_event_id")
             continue
         macro_events.append({"event_id": event_id, "source_id": source_id,
                              "event_time_ms": event_time, "published_at_ms": published,
+                             "first_seen_at_ms": first_seen,
+                             "announcement_time_known": event.get("announcement_time_known") is True,
                              "observed_at_ms": observed, "available_at_ms": available,
                              "currency": _text(event.get("currency")),
                              "impact": _text(event.get("impact")),
