@@ -334,7 +334,7 @@ def test_full_pipeline_wires_lessons_16_to_19_into_lesson20_consensus():
     assert statuses["18"]["status"] == "available"
     assert statuses["19"]["status"] == "available"
     assert out["lesson_20_final_coordination"] is out["consensus"]
-    assert out["consensus"]["coverage"]["required_lessons"] == 24
+    assert out["consensus"]["coverage"]["required_lessons"] == 28
     assert out["lesson_25_final_coordination"] == out["consensus"]
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
