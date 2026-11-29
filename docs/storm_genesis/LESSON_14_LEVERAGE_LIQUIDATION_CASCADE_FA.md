@@ -157,3 +157,20 @@ RobustZ_t=\frac{x_t-Median(x_{t-W:t-1})}{1.4826\times MAD(x_{t-W:t-1})}
 3. Lim (2026), *Anatomy of a Crypto Cascade: Minute-Level Evidence from the October 2025 Crash*؛ working paper رویدادمحور دربارهٔ futures، mark price، حجم و spread: https://ssrn.com/abstract=6579278
 4. Lim (2026), *Two-Regime Liquidity Recovery After a Perpetual Futures Liquidation Cascade*؛ working paper دربارهٔ تفاوت بازیابی spread و depth پس از شوک: https://ssrn.com/abstract=6636998
 5. Brunnermeier & Pedersen (2009), *Market Liquidity and Funding Liquidity*, Review of Financial Studies؛ چارچوب نظری پیوند funding liquidity و market liquidity: https://doi.org/10.1093/rfs/hhn098
+
+
+
+## پیاده‌سازی اجرایی درس ۱۴ — ۲۹ نوامبر ۲۰۲۶
+
+تابع جدید `analyze_leverage_liquidation_cascade` در `backend/learning/storm_genesis_advanced.py` یک فرضیهٔ چندمنبعی می‌سازد، نه ادعای علت‌ومعلول.
+
+برای محاسبه، feed رویداد liquidation باید metadata تکمیل پوشش داشته باشد: `is_complete=True`، `coverage_start_ms` که کل پنجره‌های baseline را پوشش دهد، `available_at_ms` و source معتبر. فقدان این metadata اجازه نمی‌دهد نبود رویداد به صفر تبدیل شود.
+
+سه جزء مستقل طبق policy صریح caller بررسی می‌شوند:
+1. burst ارزش اسمی liquidation با Robust Z نسبت به پنجره‌های کامل قبلی؛ MAD صفر یا baseline ناکافی یعنی unavailable.
+2. افت درصدی OI فقط بین snapshotهای هم‌ابزار و هم‌واحد؛ OI جهت Long/Short را به‌تنهایی نشان نمی‌دهد.
+3. گسترش spread و کاهش depth نسبت به snapshotهای قبلی همان instrument و quote currency.
+
+فقط وقتی هر سه جزء قابل محاسبه و شرط‌های policy برقرار باشند، خروجی `rule_supported_cascade_hypothesis` می‌دهد. این عبارت صرفاً عبور از قواعد تنظیم‌شده است؛ `causality_proven=False` همواره باقی می‌ماند. رویدادهای تکراری با event_id یکسان deduplicate و شناسه‌های متعارض کنار گذاشته می‌شوند.
+
+**محدودیت‌ها:** trigger واقعی liquidation، Mark Price اختصاصی venue، maintenance margin tier، funding/liquidation notional بین قراردادها و تأیید مستقل چندصرافی هنوز کامل نیستند. هیچ حد آستانهٔ جهانی برای همهٔ venueها فرض نشده است.
