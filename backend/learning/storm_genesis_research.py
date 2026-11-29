@@ -280,7 +280,7 @@ def analyze_multi_timeframe_structure(
             "reason": "minimum_valid_timeframe_coverage_not_met",
             "timeframes": results, "valid_timeframe_count": len(valid),
         }
-    biases = [row["bias"] for row in valid if row["bias"] in ("bullish", "bearish")]
+    biases = [row["bias"] for row in valid]
     bullish = bool(biases) and all(item == "bullish" for item in biases)
     bearish = bool(biases) and all(item == "bearish" for item in biases)
     conflict = "bullish" in biases and "bearish" in biases
@@ -290,8 +290,10 @@ def analyze_multi_timeframe_structure(
         alignment, stance = "aligned_bullish", "supports"
     elif bearish:
         alignment, stance = "aligned_bearish", "contradicts"
-    else:
+    elif all(item == "neutral" for item in biases):
         alignment, stance = "no_directional_alignment", "neutral"
+    else:
+        alignment, stance = "incomplete_timeframe_alignment", "unknown"
     latest_available = max(row["available_at_ms"] for row in valid)
     sources = sorted({row["source_id"] for row in valid})
     events = sorted({row["event_id"] for row in valid if row["event_id"]})
@@ -484,7 +486,8 @@ def analyze_onchain_network_activity(
     grouped: dict[tuple, dict[int, dict]] = {}
     conflicted_periods: set[tuple[str, str, int]] = set()
     metric_units: dict[str, str] = {}
-    seen_observation_ids: set[str] = set()
+    observation_locations: dict[str, tuple[tuple[str, str], int]] = {}
+    conflicted_observation_ids: set[str] = set()
     sources = set()
     asset_chain = None
     for row in observations:
@@ -520,10 +523,14 @@ def analyze_onchain_network_activity(
         if prior_unit != unit:
             rejected["unit_or_identity_mismatch"] += 1
             continue
-        if observation_id in seen_observation_ids:
-            rejected["duplicate_period"] += 1
+        if observation_id in conflicted_observation_ids:
             continue
-        seen_observation_ids.add(observation_id)
+        if observation_id in observation_locations:
+            rejected["duplicate_period"] += 1
+            old_key, old_start = observation_locations.pop(observation_id)
+            grouped.get(old_key, {}).pop(old_start, None)
+            conflicted_observation_ids.add(observation_id)
+            continue
         key = (metric, unit)
         period_key = (metric, unit, start)
         if period_key in conflicted_periods:
@@ -540,6 +547,7 @@ def analyze_onchain_network_activity(
             "unit": unit, "period_start_ms": start, "period_end_ms": end,
             "available_at_ms": available, "value": value,
         }
+        observation_locations[observation_id] = (key, start)
         sources.add(source)
 
     summaries = {}
@@ -755,6 +763,7 @@ def evaluate_walk_forward_outcomes(
         and row["outcome_available_at_ms"] < purge_boundary
     ]
     purged_count = len(raw_train) - len(train)
+    purged_sample_ids = [row["sample_id"] for row in raw_train if row not in train]
     oos_instruments = sorted({row["instrument_id"] for row in oos})
     oos_returns = [row["net_return_bps"] for row in oos]
     directional_oos = [row for row in oos if row["label"] != "neutral"]
@@ -773,7 +782,7 @@ def evaluate_walk_forward_outcomes(
         len(train) >= min_train and len(oos) >= min_oos
         and first_oos_decision is not None
         and all(row["decision_time_ms"] >= first_oos_decision for row in oos)
-        and all(row["exit_time_ms"] < purge_boundary for row in train)
+        and all(row["outcome_available_at_ms"] < purge_boundary for row in train)
     )
     outcome_clean = not any(rejected.values())
     validation_pass = (
@@ -819,6 +828,8 @@ def evaluate_walk_forward_outcomes(
             "raw_train_count": len(raw_train),
             "purged_train_count": purged_count,
             "train_count_after_purge": len(train),
+            "train_sample_ids_after_purge": [row["sample_id"] for row in train],
+            "purged_sample_ids": purged_sample_ids,
             "train_purge_uses_outcome_available_time": True,
             "oos_count": len(oos),
             "first_oos_decision_time_ms": first_oos_decision,
