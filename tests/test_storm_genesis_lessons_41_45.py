@@ -121,3 +121,16 @@ def test_runner_never_invents_missing_observations_or_activates_decision():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+
+def test_full_pipeline_exposes_lessons_41_to_45_as_shadow_only():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    out = run_full_genesis_evidence({"observed_at_ms": NOW})
+    assert "41" in out["lesson_41_to_44"]
+    assert "44" in out["lesson_41_to_44"]
+    assert out["lesson_45_final_audit"]["lesson"] == 45
+    assert out["lesson_45_audit_ready"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
