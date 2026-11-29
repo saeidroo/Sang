@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 
-VERSION = "storm-genesis-consensus-v2"
+VERSION = "storm-genesis-consensus-v3"
 
 LESSON_DOMAINS = {
     1: "microstructure",
@@ -31,6 +31,11 @@ LESSON_DOMAINS = {
     17: "market_sentiment",
     18: "token_supply",
     19: "execution_cost",
+    20: "coordination_checkpoint",
+    21: "timeframe_structure",
+    22: "venue_integrity",
+    23: "network_activity",
+    24: "walk_forward_validation",
 }
 
 VALID_STATUSES = {"available", "ok", "partial", "insufficient_data",
@@ -137,7 +142,7 @@ def aggregate_genesis_evidence(
     candidate_id: str | None = None,
     calibration_registry: dict | None = None,
 ) -> dict:
-    """Coordinate lessons 1-19; return UNKNOWN until approved calibration exists."""
+    """Coordinate lessons 1-24; lesson 20 is a non-voting checkpoint; return UNKNOWN until approved calibration exists."""
     observed = _positive_int(observed_at_ms)
     base = {
         "engine": "storm_genesis",
@@ -160,7 +165,7 @@ def aggregate_genesis_evidence(
     missing = []
     invalid_statuses = []
     partial = []
-    for lesson_id in range(1, 20):
+    for lesson_id in range(1, 25):
         raw = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
         if raw is None:
             missing.append(lesson_id)
@@ -278,6 +283,15 @@ def aggregate_genesis_evidence(
         and lesson15_quality.get("interval_spacing_verified") is True
     )
     candle_gate = training["usable"] and daily["usable"]
+    lesson24_result = normalized[24].get("result", {})
+    validation_gate = (
+        normalized[24]["status"] == "available"
+        and normalized[24].get("time_valid") is True
+        and isinstance(lesson24_result, dict)
+        and lesson24_result.get("validation_gate") == "pass"
+        and lesson24_result.get("validation_ready") is True
+        and lesson24_result.get("calibration_activated") is False
+    )
     all_lessons_present = not missing
     all_domains_covered = all(item["coverage_count"] > 0 for item in domains.values())
 
@@ -292,6 +306,8 @@ def aggregate_genesis_evidence(
         reasons.append("LESSON_15_DATA_QUALITY_GATE_NOT_PASSED")
     if not candle_gate:
         reasons.append("PREVIOUS_DAY_CANDLE_TRAINING_AND_OBSERVATIONS_REQUIRED")
+    if not validation_gate:
+        reasons.append("WALK_FORWARD_OUTCOME_VALIDATION_NOT_PASSED")
     if domain_conflicts:
         reasons.append("WITHIN_DOMAIN_EVIDENCE_CONFLICT")
     if overlaps or evidence_overlaps:
@@ -315,8 +331,14 @@ def aggregate_genesis_evidence(
         "as_of_ms": observed,
         "coverage": {
             "available_lessons": available_count,
-            "required_lessons": 19,
-            "ratio": available_count / 19.0,
+            "required_lessons": 24,
+            "ratio": available_count / 24.0,
+            "available_analytic_lessons": sum(
+                1 for lesson_id, item in normalized.items()
+                if lesson_id != 20 and item["status"] in ("available", "ok")
+                and item.get("time_valid") is True
+            ),
+            "required_analytic_lessons": 23,
             "missing_lessons": missing,
             "partial_lessons": partial,
             "time_unverified_lessons": time_invalid,
@@ -342,6 +364,19 @@ def aggregate_genesis_evidence(
                 and lesson15_quality.get("interval_spacing_verified") is True
             ),
             "time_metadata_valid": normalized[15].get("time_valid") is True,
+        },
+        "walk_forward_validation_gate": {
+            "lesson_24_passed": validation_gate,
+            "lesson_24_status": normalized[24]["status"],
+            "validation_ready": (
+                isinstance(lesson24_result, dict)
+                and lesson24_result.get("validation_ready") is True
+            ),
+            "validation_gate": (
+                lesson24_result.get("validation_gate")
+                if isinstance(lesson24_result, dict) else None
+            ),
+            "calibration_activated": False,
         },
         "cross_lesson_overlap": {
             "event_overlaps": overlaps,
@@ -378,7 +413,7 @@ def aggregate_genesis_evidence(
 
 
 def run_full_genesis_evidence(payload: dict) -> dict:
-    """Execute lessons 1-19 and assemble one auditable, still-UNKNOWN candidate sidecar.
+    """Execute lessons 1-24 and assemble one auditable, still-UNKNOWN candidate sidecar.
 
     Sub-payloads must carry real source data. This adapter does not invent feed
     timestamps, event ids, source ids, previous-day training, or candle history.
@@ -398,6 +433,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from .storm_genesis_context import run_context
     from .storm_genesis_advanced import run_advanced
     from .storm_genesis_extended import run_lessons_16_to_19
+    from .storm_genesis_research import run_lessons_21_to_24
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -438,6 +474,11 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         extended_input = {}
     extended = run_lessons_16_to_19(extended_input, observed_at_ms=observed)
 
+    research_input = payload.get("research_payload")
+    if not isinstance(research_input, dict):
+        research_input = {}
+    research = run_lessons_21_to_24(research_input, observed_at_ms=observed)
+
     results = {}
     for lesson_id, key in (
         (1, "lesson_1_market_structure"),
@@ -472,12 +513,38 @@ def run_full_genesis_evidence(payload: dict) -> dict:
             result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
         results[str(lesson_id)] = result
 
+    research_lessons = research.get("lessons", {}) if isinstance(research, dict) else {}
+    for lesson_id in range(21, 25):
+        result = research_lessons.get(str(lesson_id)) if isinstance(research_lessons, dict) else None
+        if not isinstance(result, dict):
+            result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
+        results[str(lesson_id)] = result
+
+    # Lesson 20 is a deterministic internal checkpoint over lessons 1-19,
+    # not an independent evidence vote and never an extra score contribution.
+    checkpoint_statuses = {
+        str(lesson_id): results[str(lesson_id)].get("status", "not_evaluated")
+        for lesson_id in range(1, 20)
+    }
+    checkpoint = {
+        "version": VERSION, "lesson": 20, "status": "available",
+        "role": "non_voting_coordination_checkpoint",
+        "independent_vote": False, "score": None, "stance": "unknown",
+        "source_id": "storm_genesis_internal_checkpoint",
+        "observed_at_ms": observed, "available_at_ms": observed,
+        "evidence_ids": [f"checkpoint:{lesson_id}" for lesson_id in range(1, 20)],
+        "event_ids": [], "upstream_lesson_statuses": checkpoint_statuses,
+    }
+    results["20"] = checkpoint
+
     metadata = payload.get("lesson_evidence_metadata", {})
     if not isinstance(metadata, dict):
         metadata = {}
     wrapped_results = {}
-    for lesson_id in range(1, 20):
+    for lesson_id in range(1, 25):
         item_meta = metadata.get(str(lesson_id), metadata.get(lesson_id, {}))
+        if lesson_id == 20:
+            item_meta = {}
         if not isinstance(item_meta, dict):
             item_meta = {}
         wrapped_results[str(lesson_id)] = {
@@ -509,7 +576,11 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_6_to_10": context,
         "lesson_11_to_15": advanced,
         "lesson_16_to_19": extended,
+        "lesson_20_coordination_checkpoint": checkpoint,
+        "lesson_21_to_24": research,
+        "lesson_25_final_coordination": consensus,
         "lesson_20_final_coordination": consensus,
+        "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
     }
