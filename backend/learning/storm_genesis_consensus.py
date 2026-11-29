@@ -36,6 +36,10 @@ LESSON_DOMAINS = {
     22: "venue_integrity",
     23: "network_activity",
     24: "walk_forward_validation",
+    26: "daily_candle_learning",
+    27: "volatility_persistence",
+    28: "cross_sectional_strength",
+    29: "candidate_exposure_risk",
 }
 
 VALID_STATUSES = {"available", "ok", "partial", "insufficient_data",
@@ -142,7 +146,7 @@ def aggregate_genesis_evidence(
     candidate_id: str | None = None,
     calibration_registry: dict | None = None,
 ) -> dict:
-    """Coordinate lessons 1-24; lesson 20 is a non-voting checkpoint; return UNKNOWN until approved calibration exists."""
+    """Coordinate analytic lessons 1-24 and 26-29; lessons 20/25/30 never vote."""
     observed = _positive_int(observed_at_ms)
     base = {
         "engine": "storm_genesis",
@@ -165,7 +169,8 @@ def aggregate_genesis_evidence(
     missing = []
     invalid_statuses = []
     partial = []
-    for lesson_id in range(1, 25):
+    required_lesson_ids = (*range(1, 25), *range(26, 30))
+    for lesson_id in required_lesson_ids:
         raw = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
         if raw is None:
             missing.append(lesson_id)
@@ -292,6 +297,14 @@ def aggregate_genesis_evidence(
         and lesson24_result.get("validation_ready") is True
         and lesson24_result.get("calibration_activated") is False
     )
+    lesson26_result = normalized[26].get("result", {})
+    daily_learning_gate = (
+        normalized[26]["status"] == "available"
+        and normalized[26].get("time_valid") is True
+        and isinstance(lesson26_result, dict)
+        and lesson26_result.get("training_and_market_evidence_separate") is True
+        and _positive_int(lesson26_result.get("daily_bar_count")) is not None
+    )
     all_lessons_present = not missing
     all_domains_covered = all(item["coverage_count"] > 0 for item in domains.values())
 
@@ -308,6 +321,8 @@ def aggregate_genesis_evidence(
         reasons.append("PREVIOUS_DAY_CANDLE_TRAINING_AND_OBSERVATIONS_REQUIRED")
     if not validation_gate:
         reasons.append("WALK_FORWARD_OUTCOME_VALIDATION_NOT_PASSED")
+    if not daily_learning_gate:
+        reasons.append("LESSON_26_PREVIOUS_DAY_CANDLE_LEARNING_NOT_PASSED")
     if domain_conflicts:
         reasons.append("WITHIN_DOMAIN_EVIDENCE_CONFLICT")
     if overlaps or evidence_overlaps:
@@ -331,14 +346,14 @@ def aggregate_genesis_evidence(
         "as_of_ms": observed,
         "coverage": {
             "available_lessons": available_count,
-            "required_lessons": 24,
-            "ratio": available_count / 24.0,
+            "required_lessons": 28,
+            "ratio": available_count / 28.0,
             "available_analytic_lessons": sum(
                 1 for lesson_id, item in normalized.items()
                 if lesson_id != 20 and item["status"] in ("available", "ok")
                 and item.get("time_valid") is True
             ),
-            "required_analytic_lessons": 23,
+            "required_analytic_lessons": 27,
             "missing_lessons": missing,
             "partial_lessons": partial,
             "time_unverified_lessons": time_invalid,
@@ -377,6 +392,14 @@ def aggregate_genesis_evidence(
                 if isinstance(lesson24_result, dict) else None
             ),
             "calibration_activated": False,
+        },
+        "previous_day_learning_gate": {
+            "lesson_26_passed": daily_learning_gate,
+            "lesson_26_status": normalized[26]["status"],
+            "training_and_market_evidence_separate": (
+                isinstance(lesson26_result, dict)
+                and lesson26_result.get("training_and_market_evidence_separate") is True
+            ),
         },
         "cross_lesson_overlap": {
             "event_overlaps": overlaps,
@@ -434,6 +457,11 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from .storm_genesis_advanced import run_advanced
     from .storm_genesis_extended import run_lessons_16_to_19
     from .storm_genesis_research import run_lessons_21_to_24
+    from .storm_genesis_market_dynamics import (
+        evaluate_previous_day_candle_learning, analyze_volatility_clustering,
+        analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
+        coordinate_lessons_1_to_29,
+    )
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -478,6 +506,50 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     if not isinstance(research_input, dict):
         research_input = {}
     research = run_lessons_21_to_24(research_input, observed_at_ms=observed)
+
+    # Lessons 26-29 are separate analytic evidence producers. Adapt only explicit
+    # source fields; never fabricate a candle, timestamp, rule, or provider.
+    raw_training = payload.get("previous_day_candle_training")
+    if isinstance(raw_training, dict):
+        training26 = dict(raw_training)
+        if "trained_rules" not in training26 and isinstance(training26.get("trained_rule_ids"), (list, tuple)):
+            training26["trained_rules"] = [
+                {"rule_id": rule_id} for rule_id in training26["trained_rule_ids"]
+            ]
+    else:
+        training26 = raw_training
+    raw_daily = payload.get("previous_day_candle_observations")
+    if isinstance(raw_daily, dict):
+        daily26 = dict(raw_daily)
+        if isinstance(daily26.get("bars"), (list, tuple)):
+            daily26["bars"] = [
+                {**row, "evidence_id": row.get("evidence_id") or
+                 f"daily-candle:{daily26.get('source_id')}:{row.get('open_time_ms')}"}
+                if isinstance(row, dict) else row
+                for row in daily26["bars"]
+            ]
+    else:
+        daily26 = raw_daily
+    market26 = evaluate_previous_day_candle_learning(
+        training26, daily26, observed_at_ms=observed
+    )
+    dynamics_payload = payload.get("market_dynamics_payload")
+    if not isinstance(dynamics_payload, dict):
+        dynamics_payload = {}
+    lesson27 = analyze_volatility_clustering(
+        dynamics_payload.get("returns"), observed_at_ms=observed,
+        policy=dynamics_payload.get("volatility_policy", {}),
+    )
+    lesson28 = analyze_cross_sectional_strength(
+        dynamics_payload.get("peer_observations"), observed_at_ms=observed,
+        policy=dynamics_payload.get("peer_policy", {}),
+    )
+    lesson29 = analyze_candidate_exposure_risk(
+        dynamics_payload.get("candidate_exposures"), observed_at_ms=observed,
+        policy=dynamics_payload.get("exposure_policy", {}),
+    )
+    market_dynamics = {"status": "shadow_only", "mode": "SHADOW_ONLY",
+        "lessons": {"26": market26, "27": lesson27, "28": lesson28, "29": lesson29}}
 
     results = {}
     for lesson_id, key in (
@@ -541,7 +613,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     if not isinstance(metadata, dict):
         metadata = {}
     wrapped_results = {}
-    for lesson_id in range(1, 25):
+    for lesson_id in (*range(1, 25), *range(26, 30)):
         item_meta = metadata.get(str(lesson_id), metadata.get(lesson_id, {}))
         if lesson_id == 20:
             item_meta = {}
@@ -558,12 +630,25 @@ def run_full_genesis_evidence(payload: dict) -> dict:
             "stance": item_meta.get("stance", results[str(lesson_id)].get("stance", "unknown")),
         }
 
+    # Lesson 25 is the analytic coordinator, not an independent evidence vote.
     consensus = aggregate_genesis_evidence(
         wrapped_results,
         observed_at_ms=observed,
         previous_day_candle_training=payload.get("previous_day_candle_training"),
         previous_day_candle_observations=payload.get("previous_day_candle_observations"),
         candidate_id=payload.get("candidate_id"),
+    )
+    audit_results = dict(wrapped_results)
+    audit_results["25"] = {
+        "status": "available", "stance": "unknown", "independent_vote": False,
+        "source_id": "storm_genesis_lesson25_coordinator",
+        "observed_at_ms": observed, "available_at_ms": observed,
+        "evidence_ids": ["lesson25:aggregate"], "event_ids": [],
+    }
+    lesson30 = coordinate_lessons_1_to_29(
+        audit_results, observed_at_ms=observed,
+        previous_day_candle_training=training26,
+        previous_day_candle_observations=daily26,
     )
     return {
         "engine": "storm_genesis", "version": VERSION,
@@ -578,9 +663,12 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_16_to_19": extended,
         "lesson_20_coordination_checkpoint": checkpoint,
         "lesson_21_to_24": research,
+        "lesson_26_to_29": market_dynamics,
         "lesson_25_final_coordination": consensus,
+        "lesson_30_final_integration_audit": lesson30,
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
+        "lesson_30_integration_gate": lesson30["integration_gate"],
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
     }
