@@ -66,9 +66,8 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
         if not isinstance(row, dict):
             return {**_base(36, "invalid_data", now), "reason": "funding_row_must_be_object"}
         src, venue, inst = (_string(row.get(k)) for k in ("source_id", "venue_id", "instrument_id"))
-        ts, av, rate = (_positive_int(row.get(k)) for k in
-                        ("funding_time_ms", "available_at_ms", "funding_rate_pct"))
-        # Funding rates may be negative; parse separately.
+        ts, av = (_positive_int(row.get(k)) for k in ("funding_time_ms", "available_at_ms"))
+        # Funding rates may be negative; parse them as finite numbers, not timestamps.
         rate = _number(row.get("funding_rate_pct"))
         key = (src, venue, ts)
         if (None in (src, venue, inst, ts, av, rate) or inst != instrument
@@ -111,7 +110,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
             or available > now or min_sources < 2 or min_tenors < 2
             or max_skew < 0 or max_inversion < 0):
         return {**_base(37, "invalid_request", now), "reason": "invalid_options_surface_policy"}
-    grouped, sources, ids, seen, row_av = {}, set(), [], set(), []
+    grouped, sources, ids, seen, row_av, row_times = {}, set(), [], set(), [], []
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(37, "invalid_data", now), "reason": "option_row_must_be_object"}
@@ -128,7 +127,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
         key = (src, expiry, typ)
         if key in seen:
             return {**_base(37, "invalid_data", now), "reason": "duplicate_option_contract"}
-        seen.add(key); sources.add(src); row_av.append(av)
+        seen.add(key); sources.add(src); row_av.append(av); row_times.append(ts)
         bucket = grouped.setdefault(expiry, {"call": [], "put": []})
         bucket[typ].append((abs(delta), iv))
         ids.append(_string(row.get("evidence_id")) or f"option:{src}:{expiry}:{typ}:{ts}")
@@ -143,7 +142,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
         tenors.append({"expiry_time_ms": expiry, "call_25d_iv_pct": call,
                        "put_25d_iv_pct": put, "put_call_skew_pct": put-call})
     if (len(sources) < min_sources or len(tenors) < min_tenors
-            or now-max(row_av, default=0) > max_age):
+            or now-max(row_times, default=0) > max_age):
         return {**_base(37, "partial", now), "reason": "options_surface_coverage_or_freshness_failed"}
     skew = float(median([x["put_call_skew_pct"] for x in tenors]))
     inversion = tenors[0]["call_25d_iv_pct"] - tenors[-1]["call_25d_iv_pct"]
@@ -172,7 +171,7 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
     if (None in (instrument, available, max_age, minimum, min_recovery, max_recovery_ms)
             or available > now or min_recovery < 0):
         return {**_base(38, "invalid_request", now), "reason": "invalid_resilience_policy"}
-    ratios, durations, sources, ids, events, seen, row_av = [], [], set(), [], [], set(), []
+    ratios, durations, sources, ids, events, seen, row_av, recovery_times = [], [], set(), [], [], set(), [], []
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(38, "invalid_data", now), "reason": "shock_row_must_be_object"}
@@ -185,13 +184,13 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
                 or inst != instrument or shock > recovered or recovered > now
                 or av > now or av < recovered or before <= 0 or after < 0 or key in seen):
             return {**_base(38, "invalid_data", now), "reason": "invalid_or_duplicate_liquidity_shock"}
-        seen.add(key); sources.add(src); row_av.append(av)
+        seen.add(key); sources.add(src); row_av.append(av); recovery_times.append(recovered)
         ratios.append(after/before); durations.append(recovered-shock)
         ids.append(_string(row.get("evidence_id")) or f"resilience:{src}:{event}")
         events.append(event)
     if available < max(row_av, default=0):
         return {**_base(38, "invalid_data", now), "reason": "policy_availability_predates_observations"}
-    if not ratios or len(ratios) < minimum or now-max(row_av, default=0) > max_age:
+    if not ratios or len(ratios) < minimum or now-max(recovery_times, default=0) > max_age:
         return {**_base(38, "partial", now), "reason": "shock_sample_or_freshness_failed"}
     recovery = float(median(ratios))
     recovery_time = int(median(durations))
@@ -220,7 +219,7 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
     if (None in (instrument, available, max_age, min_sources, min_venues, limit)
             or available > now or min_sources < 2 or min_venues < 2 or limit < 0):
         return {**_base(39, "invalid_request", now), "reason": "invalid_basis_policy"}
-    bases, sources, venues, ids, seen, row_av = [], set(), set(), [], set(), []
+    bases, sources, venues, ids, seen, row_av, row_times = [], set(), set(), [], set(), [], []
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(39, "invalid_data", now), "reason": "basis_row_must_be_object"}
@@ -231,13 +230,13 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
         if (None in (src, venue, inst, ts, av, spot, perp) or inst != instrument
                 or ts > now or av > now or av < ts or spot <= 0 or perp <= 0 or key in seen):
             return {**_base(39, "invalid_data", now), "reason": "invalid_or_duplicate_basis_observation"}
-        seen.add(key); sources.add(src); venues.add(venue); row_av.append(av)
+        seen.add(key); sources.add(src); venues.add(venue); row_av.append(av); row_times.append(ts)
         bases.append((perp/spot-1.0)*10000.0)
         ids.append(_string(row.get("evidence_id")) or f"basis:{src}:{venue}:{ts}")
     if available < max(row_av, default=0):
         return {**_base(39, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if (len(sources) < min_sources or len(venues) < min_venues or not bases
-            or now-max(row_av, default=0) > max_age):
+            or now-max(row_times, default=0) > max_age):
         return {**_base(39, "partial", now), "reason": "basis_coverage_or_freshness_failed"}
     basis = float(median(bases))
     stressed = abs(basis) > limit
