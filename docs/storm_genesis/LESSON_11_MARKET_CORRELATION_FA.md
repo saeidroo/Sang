@@ -183,3 +183,23 @@ Correlation شدت و جهت همراهی استانداردشده را می‌�
 [۳] *Modelling and forecasting risk dependence and portfolio VaR for cryptocurrencies* (2023). نمونه‌ای از correlation متحرک ۳۰ روزه برای بازده رمزارزها: https://link.springer.com/article/10.1007/s00181-023-02360-7
 
 [۴] *A seesaw effect in the cryptocurrency market* (Journal of Empirical Finance, 2023). پژوهش دربارهٔ cross-predictability و ضرورت استفاده صرفاً از اطلاعات در دسترس زمان تصمیم: https://doi.org/10.1016/j.jempfin.2023.101428
+
+
+
+## پیاده‌سازی اجرایی درس ۱۱ — ۲۹ نوامبر ۲۰۲۶
+
+تابع اجرایی جدید در `backend/learning/storm_genesis_advanced.py`:
+
+`analyze_market_correlation(asset_returns, benchmark_returns, observed_at_ms, asset_metadata, benchmark_metadata, windows, min_samples, max_age_ms)`
+
+- ورودی بازده‌ها باید `timestamp_ms`، `available_at_ms` و `return_value` داشته باشد. timestampها در هر سری باید اکیداً صعودی و یکتا باشند.
+- فقط timestampهای دقیقاً مشترک بین دارایی و benchmark join می‌شوند؛ missing با صفر پر نمی‌شود.
+- timeframe، quote currency و return unit دو طرف باید یکسان باشد؛ metadata ناسازگار باعث `incompatible_market_metadata` می‌شود.
+- freshness روی آخرین مشاهدهٔ مشترک کنترل می‌شود؛ تاریخچهٔ قدیمی‌تر در پنجرهٔ rolling حذف نمی‌شود، مشروط بر اینکه در زمان observed قابل دسترس بوده باشد.
+- Pearson و beta روی کل نمونهٔ مشترک و پنجره‌های rolling مستقل محاسبه می‌شوند. پنجره‌ای که نمونهٔ کافی ندارد `insufficient_data` می‌گیرد.
+- واریانس صفر خروجی null و `unavailable_zero_variance` می‌دهد؛ correlation صفر ساختگی تولید نمی‌شود.
+- در خروجی صریحاً `causality_claimed=False` و `independence_claimed=False` باقی می‌ماند.
+
+**محدودیت‌های فعلی:** Spearman، residual correlation پس از حذف عامل BTC، tail dependence، شبکهٔ چنددارایی و آزمون multiple-comparison در این نسخه پیاده نشده‌اند. این خروجی توصیفی است و رأی مستقل یا نمره تولید نمی‌کند.
+
+تست‌های اجرایی در `tests/test_storm_genesis_advanced.py` اضافه شدند: همبستگی خطی و beta، join بدون imputation، نگهداری تاریخچهٔ ۹۰ مشاهده‌ای با freshness محدود، ناسازگاری metadata و zero variance.
