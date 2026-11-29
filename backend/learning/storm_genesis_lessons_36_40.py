@@ -320,9 +320,14 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     l35_ready = isinstance(l35, dict) and l35.get("vote_ready") is True
     overlaps = bool(evidence_overlap or event_overlap)
     complete = not (missing or partial or bad_time)
-    vote = ("MIXED" if mixed or (support and oppose) else
-            "SUPPORTS_EVIDENCE" if len(support) >= min_directional_domains and len(support) > len(oppose) else
-            "CONTRADICTS_EVIDENCE" if len(oppose) >= min_directional_domains and len(oppose) > len(support) else "ABSTAIN")
+    # Incomplete, stale, conflicting-identity, or upstream-unready evidence
+    # must abstain rather than display a directional consensus.
+    if not complete or not l35_ready or overlaps:
+        vote = "ABSTAIN"
+    else:
+        vote = ("MIXED" if mixed or (support and oppose) else
+                "SUPPORTS_EVIDENCE" if len(support) >= min_directional_domains and len(support) > len(oppose) else
+                "CONTRADICTS_EVIDENCE" if len(oppose) >= min_directional_domains and len(oppose) > len(support) else "ABSTAIN")
     ready = complete and l35_ready and not overlaps and not mixed and not (support and oppose) and (
         len(support)+len(oppose) >= min_directional_domains)
     reasons = []
