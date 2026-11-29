@@ -153,10 +153,10 @@ def test_volume_quality_detects_descriptive_price_volume_divergence():
 def test_swing_detection_only_emits_confirmed_pivots():
     bars = [
         {"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE + 1,
-         "high": h, "low": l}
+         "open": (h + l) / 2, "high": h, "low": l, "close": (h + l) / 2, "volume": 1}
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1), (4, 2)])
     ]
-    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
+    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE, observed_at_ms=NOW)
     high = next(x for x in out["swings"] if x["type"] == "swing_high")
     assert high["index"] == 2
     assert high["confirmed_at_ms"] == bars[3]["close_time_ms"]
@@ -165,8 +165,9 @@ def test_swing_detection_only_emits_confirmed_pivots():
 
 def test_swing_detection_returns_insufficient_for_too_few_bars():
     out = detect_swings([{"open_time_ms": i * MINUTE + 1, "close_time_ms": (i + 1) * MINUTE + 1,
-                          "high": 3, "low": 1} for i in range(3)],
-                        left_bars=2, right_bars=2, expected_interval_ms=MINUTE)
+                          "open": 2, "high": 3, "low": 1, "close": 2, "volume": 1}
+                         for i in range(3)],
+                        left_bars=2, right_bars=2, expected_interval_ms=MINUTE, observed_at_ms=NOW)
     assert out["status"] == "insufficient_data"
     assert out["structure"] == "insufficient_structure"
 
@@ -210,11 +211,12 @@ def test_normalizer_requires_known_close_time_for_point_in_time_safety():
 
 def test_swing_detection_refuses_unknown_confirmation_close_time():
     bars = [
-        {"open_time_ms": i * MINUTE + 1, "high": h, "low": l}
+        {"open_time_ms": i * MINUTE + 1, "open": (h + l) / 2,
+         "high": h, "low": l, "close": (h + l) / 2, "volume": 1}
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
     ]
-    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
-    assert out["status"] == "insufficient_data"
+    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE, observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
     assert out["lookahead_safe"] is False
 
 
@@ -253,8 +255,8 @@ def test_swing_detection_rejects_non_monotonic_or_duplicate_open_times():
     ]
     out_of_order = [bars[0], bars[2], bars[1], bars[3], bars[4]]
     duplicate_time = [bars[0], bars[1], {**bars[2], "open_time_ms": bars[1]["open_time_ms"]}, bars[3], bars[4]]
-    assert detect_swings(out_of_order, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)["status"] == "invalid_data"
-    assert detect_swings(duplicate_time, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)["status"] == "invalid_data"
+    assert detect_swings(out_of_order, left_bars=1, right_bars=1, expected_interval_ms=MINUTE, observed_at_ms=NOW)["status"] == "invalid_data"
+    assert detect_swings(duplicate_time, left_bars=1, right_bars=1, expected_interval_ms=MINUTE, observed_at_ms=NOW)["status"] == "invalid_data"
 
 
 def test_swing_detection_rejects_close_time_not_after_open_time():
@@ -264,7 +266,7 @@ def test_swing_detection_rejects_close_time_not_after_open_time():
         for i, (h, l) in enumerate([(2, 1), (3, 2), (5, 3), (4, 2), (3, 1)])
     ]
     bars[3]["close_time_ms"] = bars[3]["open_time_ms"]
-    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
+    out = detect_swings(bars, left_bars=1, right_bars=1, expected_interval_ms=MINUTE, observed_at_ms=NOW)
     assert out["status"] == "invalid_data"
     assert out["lookahead_safe"] is False
 
@@ -321,7 +323,7 @@ def test_swing_detection_requires_expected_interval():
     missing_interval = detect_swings(rows, left_bars=1, right_bars=1)
     assert missing_interval["status"] == "invalid_request"
     assert missing_interval["lookahead_safe"] is False
-    checked = detect_swings(rows, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
+    checked = detect_swings(rows, left_bars=1, right_bars=1, expected_interval_ms=MINUTE, observed_at_ms=NOW)
     assert checked["status"] in ("available", "insufficient_data")
     assert checked["interval_integrity"] is True
 
@@ -330,7 +332,7 @@ def test_swing_detection_rejects_internal_interval_gap():
     rows = make_bars(6)
     rows[4]["open_time_ms"] += MINUTE
     rows[4]["close_time_ms"] += MINUTE
-    out = detect_swings(rows, left_bars=1, right_bars=1, expected_interval_ms=MINUTE)
+    out = detect_swings(rows, left_bars=1, right_bars=1, expected_interval_ms=MINUTE, observed_at_ms=NOW)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "unexpected_bar_interval"
     assert out["lookahead_safe"] is False
@@ -525,8 +527,9 @@ def test_volume_quality_rejects_out_of_order_timestamped_bars():
 
 def test_volume_quality_marks_untimestamped_legacy_input_unverified():
     out = analyze_volume_quality([{"close": 100, "volume": 10}, {"close": 101, "volume": 12}])
-    assert out["status"] == "available"
+    assert out["status"] == "partial"
     assert out["time_order_verified"] is False
+    assert out["time_spacing_verified"] is False
 
 
 
@@ -801,7 +804,8 @@ def test_return_risk_reports_uniform_spacing_verification():
 def test_candle_geometry_rejects_negative_volume_in_forged_normalized_input():
     row = make_bars(1)[0]
     row["volume"] = -1
-    out = analyze_candles({"status": "available", "bars": [row], "quality": {"expected_interval_ms": MINUTE}})
+    out = analyze_candles({"status": "available", "bars": [row], "quality": {
+        "expected_interval_ms": MINUTE, "observed_at_ms": NOW, "require_closed": True}})
     assert out["status"] == "invalid_data"
     assert out["reason"] == "bar_0_failed_candle_validation"
 
@@ -810,7 +814,8 @@ def test_candle_geometry_rejects_overlapping_normalized_candle_windows():
     rows = make_bars(2)
     rows[1]["open_time_ms"] = rows[0]["open_time_ms"] + 30_000
     rows[1]["close_time_ms"] = rows[1]["open_time_ms"] + MINUTE
-    out = analyze_candles({"status": "partial", "bars": rows, "quality": {}})
+    out = analyze_candles({"status": "partial", "bars": rows, "quality": {
+        "observed_at_ms": NOW, "require_closed": True}})
     assert out["status"] == "invalid_data"
     assert out["reason"] == "overlapping_candle_windows"
 
@@ -819,7 +824,7 @@ def test_candle_geometry_rejects_normalized_bar_interval_mismatch():
     row = make_bars(1)[0]
     row["close_time_ms"] = row["open_time_ms"] + MINUTE // 2
     out = analyze_candles({"status": "available", "bars": [row],
-                           "quality": {"expected_interval_ms": MINUTE}})
+                           "quality": {"expected_interval_ms": MINUTE, "observed_at_ms": NOW, "require_closed": True}})
     assert out["status"] == "invalid_data"
     assert out["reason"] == "bar_0_interval_mismatch"
 
@@ -827,7 +832,7 @@ def test_candle_geometry_rejects_normalized_bar_interval_mismatch():
 
 def test_resample_rejects_malformed_source_bar_instead_of_raising():
     out = resample_ohlcv(
-        {"status": "available", "bars": [{"open_time_ms": NOW}], "quality": {"expected_interval_ms": MINUTE}},
+        {"status": "available", "bars": [{"open_time_ms": NOW}], "quality": {"expected_interval_ms": MINUTE, "observed_at_ms": NOW, "require_closed": True}},
         base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
     )
     assert out["status"] == "invalid_data"
@@ -838,7 +843,7 @@ def test_resample_normalizes_integral_timestamp_strings_before_grouping():
     rows = make_bars(5, start=NOW - 5 * MINUTE)
     rows = [{**row, "open_time_ms": str(row["open_time_ms"]),
              "close_time_ms": str(row["close_time_ms"])} for row in rows]
-    norm = {"status": "available", "bars": rows, "quality": {"expected_interval_ms": MINUTE}}
+    norm = {"status": "available", "bars": rows, "quality": {"expected_interval_ms": MINUTE, "observed_at_ms": NOW, "require_closed": True}}
     out = resample_ohlcv(norm, base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE)
     assert out["status"] == "available"
     assert len(out["bars"]) == 1
@@ -849,7 +854,7 @@ def test_resample_rejects_duplicate_or_overlapping_source_candles():
     rows = make_bars(5, start=NOW - 5 * MINUTE)
     duplicate = rows + [dict(rows[0])]
     out = resample_ohlcv(
-        {"status": "available", "bars": duplicate, "quality": {"expected_interval_ms": MINUTE}},
+        {"status": "available", "bars": duplicate, "quality": {"expected_interval_ms": MINUTE, "observed_at_ms": NOW, "require_closed": True}},
         base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
     )
     assert out["status"] == "invalid_data"
@@ -859,7 +864,7 @@ def test_resample_rejects_duplicate_or_overlapping_source_candles():
     overlapping[1]["open_time_ms"] -= 30_000
     overlapping[1]["close_time_ms"] = overlapping[1]["open_time_ms"] + MINUTE
     out = resample_ohlcv(
-        {"status": "partial", "bars": overlapping, "quality": {}},
+        {"status": "partial", "bars": overlapping, "quality": {"observed_at_ms": NOW, "require_closed": True}},
         base_interval_ms=MINUTE, target_interval_ms=5 * MINUTE,
     )
     assert out["status"] == "invalid_data"
