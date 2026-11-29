@@ -87,6 +87,11 @@ def _all_34():
                   "evidence_ids":[f"evidence-{lesson}"], "event_ids":[]}
         if lesson == 25:
             result["role"] = "coordinator"
+            result["coverage"] = {
+                "required_lessons": 28, "all_lessons_present": True,
+                "all_domains_covered": True, "missing_lessons": [],
+                "partial_lessons": [], "time_unverified_lessons": [],
+            }
         if lesson == 30:
             result["integration_gate"] = "pass"
         stance = "supports" if lesson in {1, 2, 3} else "neutral"
@@ -147,3 +152,15 @@ def test_lesson35_blocks_conflicting_votes_between_domains():
     assert out["consensus_vote"] == "MIXED"
     assert out["vote_ready"] is False
     assert "CROSS_DOMAIN_VOTE_CONFLICT" in out["reason_codes"]
+
+
+def test_lesson32_rejects_backdated_policy_availability():
+    rows = [{"close_time_ms":NOW-3_000+i*500, "available_at_ms":NOW-3_000+i*500,
+             "return_pct":v} for i,v in enumerate([1, -1, 0, -2, 1, -4])]
+    policy = {"source_id":"returns", "instrument_id":"BTC-USDT",
+              "available_at_ms":NOW-10_000, "max_age_ms":10_000,
+              "min_samples":5, "confidence_level":0.8,
+              "max_expected_shortfall_pct":2}
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "policy_availability_predates_observations"
