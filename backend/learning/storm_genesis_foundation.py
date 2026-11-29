@@ -334,83 +334,110 @@ def analyze_candles(normalized: dict) -> dict:
 
 
 def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_ms: int) -> dict:
-    """Aggregate only fully populated, UTC-aligned normalized candles; never forward-fill."""
+    """Aggregate fully closed, UTC-aligned source candles; never fill missing bars."""
     base = _integer(base_interval_ms)
     target = _integer(target_interval_ms)
     if base is None or target is None or base <= 0 or target <= base or target % base:
-        return {"status": "invalid_request", "bars": [], "reason": "target_must_be_a_multiple_of_base"}
-    if not isinstance(normalized, dict) or not isinstance(normalized.get("bars", []), (list, tuple)):
+        return {"status": "invalid_request", "bars": [],
+                "reason": "target_must_be_a_multiple_of_base"}
+    expected_per = target // base
+    if expected_per > 10_000:
+        return {"status": "invalid_request", "bars": [],
+                "reason": "resample_factor_exceeds_safe_limit"}
+    if not isinstance(normalized, dict) or not isinstance(normalized.get("bars"), (list, tuple)):
         return {"status": "invalid_input", "bars": [], "reason": "normalized_bars_required"}
     source_status = normalized.get("status", "invalid_input")
-    source_quality = normalized.get("quality", {})
+    source_quality = normalized.get("quality")
     if source_status not in ("available", "partial", "insufficient_data"):
-        status = source_status if source_status in ("invalid_input", "invalid_request") else "invalid_input"
-        return {"status": status, "bars": [], "reason": "source_normalization_not_usable",
-                "quality": {"source_status": source_status, "source_quality": source_quality}}
+        status = source_status if source_status in ("invalid_input", "invalid_request", "invalid_data") else "invalid_input"
+        return {"status": status, "bars": [], "reason": "source_normalization_not_usable"}
     if not isinstance(source_quality, dict):
-        return {"status": "invalid_data", "bars": [], "reason": "normalization_quality_must_be_object"}
-    source_expected_interval = source_quality.get("expected_interval_ms")
-    if source_expected_interval is not None and _integer(source_expected_interval) != base:
-        return {"status": "invalid_request", "bars": [], "reason": "base_interval_must_match_source_normalization"}
-    source = normalized.get("bars", [])
+        return {"status": "invalid_data", "bars": [],
+                "reason": "normalization_quality_must_be_object"}
+    if source_status == "insufficient_data":
+        return {"status": "insufficient_data", "bars": [], "quality": {
+            "base_interval_ms": base, "target_interval_ms": target,
+            "source_status": source_status, "source_quality": source_quality,
+            "no_synthetic_fill": True}}
+    if source_quality.get("require_closed") is not True:
+        return {"status": "invalid_input", "bars": [], "reason": "closed_bar_proof_required"}
+    observed = _integer(source_quality.get("observed_at_ms"))
+    if observed is None or observed <= 0:
+        return {"status": "invalid_data", "bars": [], "reason": "normalization_observation_time_missing"}
+    source_expected = source_quality.get("expected_interval_ms")
+    if source_expected is not None and _integer(source_expected) != base:
+        return {"status": "invalid_request", "bars": [],
+                "reason": "base_interval_must_match_source_normalization"}
+    gap_count = source_quality.get("gap_count", 0)
+    if isinstance(gap_count, bool) or not isinstance(gap_count, int) or gap_count < 0:
+        return {"status": "invalid_data", "bars": [], "reason": "invalid_normalization_gap_count"}
+    if gap_count > 0 and source_status == "available":
+        return {"status": "invalid_data", "bars": [], "reason": "normalization_status_conflicts_with_gap_metadata"}
+    source = normalized["bars"]
     if not source:
         return {"status": "insufficient_data", "bars": [], "quality": {
             "base_interval_ms": base, "target_interval_ms": target,
             "source_status": source_status, "source_quality": source_quality,
             "no_synthetic_fill": True}}
-    expected_per = target // base
+
     grouped: dict[int, dict[int, dict]] = {}
-    normalized_rows = []
     previous_open_ts = None
     previous_close_ts = None
     for index, bar in enumerate(source):
         if not isinstance(bar, dict):
-            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_must_be_object",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+            return {"status": "invalid_data", "bars": [],
+                    "reason": f"source_bar_{index}_must_be_object"}
         stamp = _integer(bar.get("open_time_ms"))
         close_stamp = _integer(bar.get("close_time_ms"))
-        op, hi, lo, cl, vol = (_number(bar.get(key)) for key in ("open", "high", "low", "close", "volume"))
-        if (stamp is None or close_stamp is None or stamp <= 0 or close_stamp - stamp != base
+        op, hi, lo, cl, vol = (_number(bar.get(key)) for key in
+                               ("open", "high", "low", "close", "volume"))
+        if (stamp is None or close_stamp is None or stamp <= 0
+                or close_stamp - stamp != base or close_stamp > observed
                 or any(value is None or value <= 0 for value in (op, hi, lo, cl))
                 or hi < max(op, cl, lo) or lo > min(op, cl, hi)
                 or vol is None or vol < 0):
-            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_failed_validation",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
-        if previous_open_ts is not None and stamp <= previous_open_ts:
-            return {"status": "invalid_data", "bars": [], "reason": "source_open_timestamps_not_increasing",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
-        if previous_close_ts is not None and stamp < previous_close_ts:
-            return {"status": "invalid_data", "bars": [], "reason": "overlapping_source_candles",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+            return {"status": "invalid_data", "bars": [],
+                    "reason": f"source_bar_{index}_failed_validation"}
+        if previous_open_ts is not None:
+            if stamp <= previous_open_ts:
+                reason = ("duplicate_source_open_timestamp" if stamp == previous_open_ts
+                          else "source_open_timestamps_not_increasing")
+                return {"status": "invalid_data", "bars": [], "reason": reason}
+            if previous_close_ts is not None and stamp < previous_close_ts:
+                return {"status": "invalid_data", "bars": [], "reason": "overlapping_source_candles"}
         if stamp % base:
-            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_not_base_aligned",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+            return {"status": "invalid_data", "bars": [],
+                    "reason": f"source_bar_{index}_not_base_aligned"}
+
         quote_raw = bar.get("quote_volume")
         quote = _number(quote_raw) if quote_raw is not None else None
         if quote_raw is not None and (quote is None or quote < 0):
-            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_invalid_quote_volume",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+            return {"status": "invalid_data", "bars": [],
+                    "reason": f"source_bar_{index}_invalid_quote_volume"}
         count_raw = bar.get("trade_count")
         count = _integer(count_raw) if count_raw is not None else None
         if count_raw is not None and (count is None or count < 0):
-            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_invalid_trade_count",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+            return {"status": "invalid_data", "bars": [],
+                    "reason": f"source_bar_{index}_invalid_trade_count"}
         taker_raw = bar.get("taker_buy_base_volume")
         taker = _number(taker_raw) if taker_raw is not None else None
         if taker_raw is not None and (taker is None or taker < 0 or taker > vol):
-            return {"status": "invalid_data", "bars": [], "reason": f"source_bar_{index}_invalid_taker_buy_volume",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
-        row = {"open_time_ms": stamp, "close_time_ms": close_stamp,
-               "open": op, "high": hi, "low": lo, "close": cl, "volume": vol,
-               "quote_volume": quote, "trade_count": count, "taker_buy_base_volume": taker}
-        normalized_rows.append(row)
-        previous_open_ts, previous_close_ts = stamp, close_stamp
+            return {"status": "invalid_data", "bars": [],
+                    "reason": f"source_bar_{index}_invalid_taker_buy_volume"}
+
+        row = {
+            "open_time_ms": stamp, "close_time_ms": close_stamp,
+            "open": op, "high": hi, "low": lo, "close": cl, "volume": vol,
+            "quote_volume": quote, "trade_count": count,
+            "taker_buy_base_volume": taker,
+        }
         bucket = (stamp // target) * target
         members = grouped.setdefault(bucket, {})
         if stamp in members:
-            return {"status": "invalid_data", "bars": [], "reason": "duplicate_source_open_timestamp",
-                    "quality": {"source_status": source_status, "source_quality": source_quality}}
+            return {"status": "invalid_data", "bars": [],
+                    "reason": "duplicate_source_open_timestamp"}
         members[stamp] = row
+        previous_open_ts, previous_close_ts = stamp, close_stamp
 
     result = []
     incomplete = 0
@@ -432,8 +459,9 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
         except (OverflowError, ValueError):
             numeric_overflow += 1
             continue
-        if not math.isfinite(volume_sum) or (quote_sum is not None and not math.isfinite(quote_sum)) or (
-                taker_sum is not None and not math.isfinite(taker_sum)):
+        if (not math.isfinite(volume_sum)
+                or (quote_sum is not None and not math.isfinite(quote_sum))
+                or (taker_sum is not None and not math.isfinite(taker_sum))):
             numeric_overflow += 1
             continue
         result.append({
@@ -441,19 +469,24 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
             "open": items[0]["open"], "high": max(x["high"] for x in items),
             "low": min(x["low"] for x in items), "close": items[-1]["close"],
             "volume": volume_sum,
-            "quote_volume": quote_sum if quote_sum is not None else None,
+            "quote_volume": quote_sum,
             "trade_count": sum(count_values) if all(x is not None for x in count_values) else None,
-            "taker_buy_base_volume": taker_sum if taker_sum is not None else None,
+            "taker_buy_base_volume": taker_sum,
         })
-    clean_source = source_status == "available"
-    status = "available" if result and clean_source and not incomplete and not numeric_overflow else (
-        "partial" if result else "insufficient_data")
-    return {"status": status, "bars": result, "quality": {
-        "base_interval_ms": base, "target_interval_ms": target,
-        "expected_bars_per_candle": expected_per, "complete_candles": len(result),
-        "incomplete_buckets_dropped": incomplete, "numeric_overflow_buckets_dropped": numeric_overflow,
-        "source_status": source_status, "source_quality": source_quality,
-        "no_synthetic_fill": True}}
+
+    quality_is_partial = source_status == "partial" or gap_count > 0
+    status = ("available" if result and not quality_is_partial and not incomplete and not numeric_overflow
+              else ("partial" if result else "insufficient_data"))
+    return {
+        "status": status, "bars": result,
+        "quality": {
+            "base_interval_ms": base, "target_interval_ms": target,
+            "expected_bars_per_candle": expected_per, "complete_candles": len(result),
+            "incomplete_buckets_dropped": incomplete, "numeric_overflow_buckets_dropped": numeric_overflow,
+            "source_status": source_status, "source_quality": source_quality,
+            "no_synthetic_fill": True,
+        },
+    }
 
 
 
