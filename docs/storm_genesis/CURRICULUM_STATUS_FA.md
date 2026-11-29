@@ -255,9 +255,13 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 ### آخرین اجرای واقعی GitHub Actions
 - Run: `46242038862` — https://github.com/saeidroo/Sang/actions/runs/46242038862
 - نتیجهٔ قبلی: 218 passed in 0.49s، Python 3.11؛ پنج فایل تست Genesis.
-- اجرای نهایی پس از سخت‌گیرتر شدن دروازهٔ درس ۱۵: **219 passed in 0.35s**، Python 3.11، GitHub Actions run `46242261981`؛ لینک: https://github.com/saeidroo/Sang/actions/runs/46242261981
-- commit تست‌شده: `2c85a7d0fded517f735bb3419e1cd4de45c9c484`.
-- در این نسخه، lesson 15 فقط وقتی دروازه را باز می‌کند که status available، metadata زمانی معتبر، `evidence_gate=pass` و `interval_spacing_verified=True` هم‌زمان برقرار باشند.
+- اجرای نهایی فعلی پس از کنترل‌های تکمیلی جریان سرمایه، liquidation provenance، همبستگی و بسته‌شدن کندل روزانه: **227 passed in 0.34s**، Python 3.11، GitHub Actions run `46242645550`؛ لینک: https://github.com/saeidroo/Sang/actions/runs/46242645550
+- commit تست‌شده: `f58a71c1c563c0eb90f7026211a8f5548d031cc7`.
+- workflow پنج فایل تست را اجرا می‌کند: foundation، context، market_structure، advanced و consensus.
+- دروازهٔ lesson 15 فقط با status available، metadata زمانی معتبر، `evidence_gate=pass` و `interval_spacing_verified=True` باز می‌شود.
+- شواهد تاریخی همبستگی و OI برای پنجره‌های گذشته حفظ می‌شوند، اما زمان دسترسی نباید پیش از زمان مشاهده/رخداد باشد؛ freshness روی آخرین مشاهده کنترل می‌شود.
+- جریان سرمایه به پنجرهٔ `flow_window_ms` محدود است؛ event فاقد شناسه موجب partial می‌شود؛ liquidation cascade نیز source، instrument، event ID و coverage feed را کنترل می‌کند.
+- کندل روزانه فقط زمانی usable است که `available_at_ms >= close_time_ms` و هر دو قبل از زمان تصمیم باشند.
 
 ### محدودیت‌های باقی‌مانده
 - سورس واقعی برنامه برای استخراج و اتصال ماژول آموزش کندل‌های روزهای قبل هنوز در مخزن قابل مشاهده نیست؛ aggregator تا دریافت دادهٔ واقعی، این ورودی‌ها را الزامی و ناموجود می‌داند.
@@ -268,3 +272,8 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - `aggregate_genesis_evidence` دیگر status سطحی lesson 15 را کافی نمی‌داند؛ نتیجهٔ واقعی adapter باید `evidence_gate=pass` و interval verification داشته باشد.
 - برای تمام درس‌ها، metadata `observed_at_ms` و `available_at_ms` باید به زمان تصمیم متصل و غیرآینده باشد؛ هیچ timestamp یا source ساختگی تولید نمی‌شود.
 - آزمون صریح regression اضافه شد تا `status=available` بدون quality evidence، به‌تنهایی دروازه را باز نکند.
+### آخرین hardening اجرایی پس از ۲۱۹ تست
+- درس ۱۱: `available_at_ms` پیش از `timestamp_ms` رد می‌شود؛ اگر آخرین زوج مشترک باقی‌مانده stale باشد، وضعیت `stale_latest_observation` همراه reject diagnostics بازمی‌گردد.
+- درس ۱۳: Capital Flow فقط در پنجرهٔ زمانی تعریف‌شده جمع می‌شود؛ event بدون ID وضعیت partial می‌دهد؛ دسترسی قبل از زمان رخداد و snapshot با دسترسی قبل از زمان خودش رد می‌شود.
+- درس ۱۴: liquidation با event ID اجباری، source منطبق با feed، ابزار درست، unit درست و coverage کامل بررسی می‌شود؛ OI/نقدشوندگی خارج از lookback وارد فرضیهٔ cascade نمی‌شود.
+- اجماع: کندل روزانه با available time قبل از close time رد می‌شود؛ score همچنان null و verdict برابر UNKNOWN است.
