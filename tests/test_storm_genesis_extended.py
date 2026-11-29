@@ -126,7 +126,7 @@ def test_lesson17_blocks_concentrated_or_bot_heavy_sentiment():
     )
     assert out["status"] == "partial"
     assert out["asset_summaries"]["BTC"]["stance"] == "unknown"
-    assert out["asset_summaries"]["BTC"]["bot_fraction_ok"] is False
+    assert out["asset_summaries"]["BTC"]["source_concentration_ok"] is False
 
 
 def test_lesson17_rejects_future_availability_and_stale_observations():
@@ -225,6 +225,9 @@ def _execution_policy():
         "target_notional_quote": 1000.0,
         "taker_fee_bps": 2.0,
         "max_round_trip_cost_bps": 250.0,
+        "max_age_ms": 60_000,
+        "expected_instrument_id": "BTC-USDT",
+        "expected_quote_currency": "USDT",
     }
 
 
@@ -259,6 +262,15 @@ def test_lesson19_rejects_unsorted_or_crossed_order_book():
     )
     assert out["status"] == "partial"
     assert out["buy_depth_status"] == "invalid_book_order"
+
+
+def test_lesson19_rejects_stale_book_snapshot():
+    book = _book()
+    book["timestamp_ms"] = NOW - 120_000
+    book["available_at_ms"] = NOW - 119_900
+    policy = {**_execution_policy(), "max_age_ms": 60_000}
+    out = estimate_execution_cost(book, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
 
 
 def test_lesson19_rejects_future_or_unavailable_book_snapshot():
