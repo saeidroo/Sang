@@ -1081,3 +1081,25 @@ def test_resampler_rejects_forged_gap_details_even_when_gap_count_matches():
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "normalization_gap_metadata_mismatch"
+
+
+
+def test_volume_quality_validates_normalizer_rejection_metadata_and_quote_baseline():
+    rows = make_bars(5)
+    norm = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    out = analyze_volume_quality(norm, baseline_window=3)
+    assert out["status"] == "available"
+    assert out["baseline_complete"] is True
+    assert out["quote_baseline_complete"] is True
+    assert out["quote_baseline_sample_count"] == 3
+
+    forged = {
+        **norm, "status": "available",
+        "quality": {
+            **norm["quality"],
+            "rejected": {**norm["quality"]["rejected"], "malformed": 1},
+        },
+    }
+    rejected = analyze_volume_quality(forged, baseline_window=3)
+    assert rejected["status"] == "invalid_data"
+    assert rejected["reason"] == "normalization_status_conflicts_with_quality_metadata"
