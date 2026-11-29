@@ -156,3 +156,18 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 ## آخرین اجرای تأییدشده
 
 GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
+
+
+## قرارداد نهایی normalizer و هندسهٔ کندل
+
+- خروجی زمان بسته‌شدن در قرارداد داخلی همیشه مرز انحصاری (exclusive) است. برای منبعی که timestamp بسته‌شدن را inclusive می‌دهد، فراخواننده باید `close_time_semantics="inclusive"` را اعلام کند تا یک میلی‌ثانیه به مرز تبدیل اضافه شود. معنای timestamp به‌صورت خودکار حدس زده نمی‌شود.
+- وقتی `expected_interval_ms` ارائه نشده باشد، ترتیب/فاصلهٔ زمانی قابل اثبات نیست؛ نرمال‌سازی حداکثر `partial` می‌دهد و `interval_spacing_verified=false` ثبت می‌کند.
+- هندسهٔ کندل ورودی بسته‌شده را بررسی می‌کند: OHLC، volume، زمان مشاهده، مدت کندل، ترتیب، هم‌پوشانی و metadata شکاف. جزئیات gap در خروجی normalizer با open timeهای واقعی تطبیق داده می‌شوند؛ صرفاً برابر بودن تعداد gapها کافی نیست.
+- gap واقعی می‌تواند candle geometry را با وضعیت `partial` حفظ کند، اما interval نامنظم یا هم‌پوشانی به `invalid_data` می‌رسد. هیچ کندلی برای پرکردن فاصله ساخته نمی‌شود.
+- درصدهای خارج از محدودهٔ float به‌جای Infinity برابر null و نام فیلد در `invalid_numeric_fields` ثبت می‌شود.
+- resampling فقط کندل‌های کامل، بسته‌شده، UTC-aligned و هم‌فاصله را تجمیع می‌کند؛ bucket ناقص حذف می‌شود و metadata gap باید با فاصله‌های واقعی منبع تطابق دقیق داشته باشد.
+
+
+## ممیزی نهایی اجرایی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
+
+اجرای GitHub Actions با Python 3.11.18: **156 passed in 0.34s**. Run: [46240219050](https://github.com/saeidroo/Sang/actions/runs/46240219050). Commit تست: `1fa81d766999faa77e05a834fae12c64fdfa8d2d`.
