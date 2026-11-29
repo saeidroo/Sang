@@ -1,0 +1,279 @@
+from backend.learning.storm_genesis_research import (
+    analyze_cross_venue_integrity,
+    analyze_multi_timeframe_structure,
+    analyze_onchain_network_activity,
+    evaluate_walk_forward_outcomes,
+    run_lessons_21_to_24,
+)
+
+NOW = 1_800_000_000_000
+
+
+def _bars(interval_ms, count=24):
+    closes = [
+        10, 12, 10, 13, 11, 14, 12, 15, 13, 16, 14, 17,
+        15, 18, 16, 19, 17, 20, 18, 21, 19, 22, 20, 23,
+    ][:count]
+    rows = []
+    start = NOW - count * interval_ms
+    for index, close in enumerate(closes):
+        open_time = start + index * interval_ms
+        rows.append({
+            "open_time_ms": open_time,
+            "close_time_ms": open_time + interval_ms,
+            "available_at_ms": open_time + interval_ms + 1,
+            "open": close - 0.2, "high": close + 0.5,
+            "low": close - 0.5, "close": close, "volume": 100.0,
+        })
+    return rows
+
+
+def _frame(tf, interval):
+    bars = _bars(interval)
+    return {
+        "timeframe_id": tf, "instrument_id": "BTC-USDT",
+        "quote_currency": "USDT", "source_id": "venue-feed-"+tf,
+        "interval_ms": interval, "observed_at_ms": NOW - 1,
+        "available_at_ms": NOW - 1, "bars": bars,
+    }
+
+
+def _mtf_policy():
+    return {
+        "left_bars": 1, "right_bars": 1,
+        "max_bar_age_ms": 10 * 86_400_000,
+        "min_timeframes": 2,
+    }
+
+
+def test_lesson21_aligns_confirmed_multitimeframe_structure():
+    out = analyze_multi_timeframe_structure(
+        [_frame("1m", 60_000), _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "available"
+    assert out["alignment"] == "aligned_bullish"
+    assert out["stance"] == "supports"
+    assert out["lookahead_safe"] is True
+    assert all(row["lookahead_safe"] for row in out["timeframes"])
+
+
+def test_lesson21_rejects_timeframe_gap_instead_of_filling_it():
+    frame1 = _frame("1m", 60_000)
+    frame2 = _frame("5m", 300_000)
+    frame1["bars"][8]["open_time_ms"] += 1
+    out = analyze_multi_timeframe_structure(
+        [frame1, frame2], observed_at_ms=NOW, policy=_mtf_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+
+
+def test_lesson21_rejects_future_or_unclosed_candle():
+    frame = _frame("1m", 60_000)
+    frame["bars"][-1]["available_at_ms"] = NOW + 1
+    out = analyze_multi_timeframe_structure(
+        [frame, _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "partial"
+
+
+def _venue_policy():
+    return {
+        "min_venues": 2, "max_age_ms": 60_000,
+        "max_snapshot_skew_ms": 2_000,
+        "max_mid_dispersion_bps": 100.0,
+        "max_spread_bps": 100.0,
+        "max_mark_index_deviation_bps": 50.0,
+    }
+
+
+def _venues():
+    return [
+        {
+            "venue_id": "A", "instrument_id": "BTC-USDT",
+            "quote_currency": "USDT", "source_id": "feed-a",
+            "timestamp_ms": NOW - 500, "available_at_ms": NOW - 400,
+            "bid": 99.9, "ask": 100.1,
+            "mark_price": 100.0, "index_price": 100.0,
+        },
+        {
+            "venue_id": "B", "instrument_id": "BTC-USDT",
+            "quote_currency": "USDT", "source_id": "feed-b",
+            "timestamp_ms": NOW - 400, "available_at_ms": NOW - 300,
+            "bid": 100.0, "ask": 100.2,
+            "mark_price": 100.1, "index_price": 100.0,
+        },
+    ]
+
+
+def test_lesson22_accepts_cross_venue_quotes_within_explicit_policy():
+    out = analyze_cross_venue_integrity(
+        _venues(), observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "available"
+    assert out["stance"] == "supports"
+    assert out["integrity_state"] == "cross_venue_quotes_within_configured_limits"
+    assert out["venue_count"] == 2
+
+
+def test_lesson22_marks_large_cross_venue_dislocation_as_contradictory_evidence():
+    rows = _venues()
+    rows[1]["bid"] = 104.0
+    rows[1]["ask"] = 104.2
+    rows[1]["mark_price"] = 104.1
+    rows[1]["index_price"] = 100.0
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "available"
+    assert out["stance"] == "contradicts"
+    assert out["integrity_state"] == "venue_dislocation_or_quote_integrity_stress"
+
+
+def test_lesson22_requires_same_instrument_and_quote_currency():
+    rows = _venues()
+    rows[1]["quote_currency"] = "EUR"
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["venue_count"] == 0
+
+
+def _onchain_observations():
+    rows = []
+    metrics = {
+        "active_addresses": [100, 110, 130, 140],
+        "transaction_count": [200, 210, 260, 270],
+    }
+    for metric, values in metrics.items():
+        for index, value in enumerate(values):
+            start = NOW - 800 + index * 100
+            end = start + 100
+            rows.append({
+                "observation_id": f"{metric}-{index}",
+                "metric": metric, "asset_id": "COIN",
+                "chain_id": "chain-x", "source_id": "chain-indexer",
+                "unit": "count", "period_start_ms": start,
+                "period_end_ms": end, "available_at_ms": end + 1,
+                "value": value,
+            })
+    return rows
+
+
+def _onchain_policy():
+    return {
+        "required_metrics": ["active_addresses", "transaction_count"],
+        "baseline_period_count": 2, "current_period_count": 2,
+        "max_age_ms": 2_000, "min_samples_per_window": 2,
+        "positive_change_pct": 10.0, "negative_change_pct": 10.0,
+    }
+
+
+def test_lesson23_detects_broad_network_activity_expansion():
+    out = analyze_onchain_network_activity(
+        _onchain_observations(), observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "available"
+    assert out["activity_state"] == "broad_activity_expansion"
+    assert out["stance"] == "supports"
+    assert len(out["metric_summaries"]) == 2
+
+
+def test_lesson23_requires_contiguous_point_in_time_network_periods():
+    rows = _onchain_observations()
+    rows[0]["available_at_ms"] = NOW + 1
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+
+
+def _outcome_samples(count=12):
+    rows = []
+    for index in range(count):
+        decision = NOW - (count - index) * 10_000
+        entry = 100.0
+        exit_price = 101.0 if index % 2 == 0 else 99.0
+        rows.append({
+            "sample_id": f"sample-{index}",
+            "candidate_id": f"candidate-{index}",
+            "instrument_id": "COIN-USDT",
+            "source_id": "historical-outcome-provider",
+            "decision_time_ms": decision,
+            "decision_available_at_ms": decision - 1,
+            "entry_time_ms": decision,
+            "exit_time_ms": decision + 5_000,
+            "outcome_available_at_ms": decision + 5_001,
+            "entry_price": entry, "exit_price": exit_price,
+            "total_cost_bps": 10.0,
+        })
+    return rows
+
+
+def _outcome_policy():
+    return {
+        "train_fraction": 0.6, "min_train_samples": 4,
+        "min_oos_samples": 3, "embargo_ms": 0,
+        "positive_label_threshold_bps": 10.0,
+        "negative_label_threshold_bps": 10.0,
+    }
+
+
+def _dataset_metadata():
+    return {
+        "dataset_version": "historical-set-v1",
+        "universe_snapshot_id": "universe-2026-01",
+        "label_policy_version": "net-return-label-v1",
+        "survivorship_controlled": True,
+        "available_at_ms": NOW - 1,
+    }
+
+
+def test_lesson24_builds_hindsight_labels_and_purges_chronological_train_overlap():
+    out = evaluate_walk_forward_outcomes(
+        _outcome_samples(), observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["status"] == "available"
+    assert out["validation_gate"] == "pass"
+    assert out["chronological_split"]["train_count_after_purge"] >= 4
+    assert out["chronological_split"]["oos_count"] >= 3
+    assert out["oos_metrics"]["directional_hit_rate"] == 0.5
+    assert out["calibration_activated"] is False
+    assert out["score"] is None
+
+
+def test_lesson24_blocks_survivorship_unverified_or_insufficient_data():
+    metadata = {**_dataset_metadata(), "survivorship_controlled": False}
+    out = evaluate_walk_forward_outcomes(
+        _outcome_samples(3), observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=metadata,
+    )
+    assert out["status"] == "partial"
+    assert out["validation_gate"] == "blocked"
+    assert "SURVIVORSHIP_CONTROL_NOT_VERIFIED" in out["reason_codes"]
+
+
+def test_lesson24_rejects_duplicate_conflict_and_future_outcomes():
+    rows = _outcome_samples()
+    rows.append({**rows[0], "exit_price": 105.0})
+    rows.append({**rows[1], "sample_id": "future", "outcome_available_at_ms": NOW + 1})
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["rejected"]["conflicting_duplicate"] == 1
+    assert out["rejected"]["future_or_unavailable"] == 1
+    assert out["status"] == "partial"
+
+
+def test_extended_research_runner_exposes_lessons_21_to_24_without_scoring():
+    out = run_lessons_21_to_24({}, observed_at_ms=NOW)
+    assert set(out["lessons"]) == {"21", "22", "23", "24"}
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["real_orders_enabled"] is False
+    assert all(row["score"] is None for row in out["lessons"].values())
