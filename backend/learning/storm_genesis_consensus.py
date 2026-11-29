@@ -1,0 +1,346 @@
+"""Cross-lesson evidence coordination for Storm Genesis.
+
+This module defines the final decision contract but intentionally does not score,
+approve, or reject candidates until a separately versioned calibration has been
+validated out-of-sample. It is read-only and sidecar-only.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+
+VERSION = "storm-genesis-consensus-v1"
+
+LESSON_DOMAINS = {
+    1: "microstructure",
+    2: "price_action",
+    3: "risk",
+    4: "volume_liquidity",
+    5: "price_action",
+    6: "risk",
+    7: "price_action",
+    8: "microstructure",
+    9: "derivatives",
+    10: "cross_market",
+    11: "cross_market",
+    12: "cross_market",
+    13: "volume_liquidity",
+    14: "risk",
+    15: "data_quality",
+}
+
+VALID_STATUSES = {"available", "ok", "partial", "insufficient_data",
+                  "insufficient_history", "unavailable", "invalid_data",
+                  "invalid_input", "invalid_request", "not_evaluated"}
+
+VALID_STANCES = {"supports", "contradicts", "neutral", "unknown"}
+
+
+def _positive_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value > 0:
+        return value
+    return None
+
+
+def _string(value: Any) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
+def _list_strings(value: Any) -> list[str]:
+    if not isinstance(value, (list, tuple)):
+        return []
+    output = []
+    for item in value:
+        text = _string(item)
+        if text is not None:
+            output.append(text)
+    return output
+
+
+def _extract_lesson(item: Any) -> dict:
+    """Accept a raw lesson result or wrapper {result, evidence_ids, stance, ...}."""
+    if not isinstance(item, dict):
+        return {"status": "not_evaluated", "wrapper": {}, "result": {}}
+    nested = item.get("result")
+    if isinstance(nested, dict):
+        return {"status": nested.get("status", "not_evaluated"),
+                "wrapper": item, "result": nested}
+    return {"status": item.get("status", "not_evaluated"),
+            "wrapper": item, "result": item}
+
+
+def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) -> dict:
+    if not isinstance(value, dict):
+        return {"status": "missing", "usable": False, "reason": "component_missing"}
+    status = value.get("status")
+    source = _string(value.get("source_id"))
+    available = _positive_int(value.get("available_at_ms"))
+    available_ok = available is not None and available <= observed_at_ms
+    if training:
+        rules = _list_strings(value.get("trained_rule_ids"))
+        usable = status == "available" and source is not None and bool(rules) and available_ok
+        return {
+            "status": status if isinstance(status, str) else "invalid",
+            "usable": usable, "source_id": source,
+            "trained_rule_count": len(set(rules)),
+            "reason": None if usable else "training_rules_or_provenance_not_verified",
+        }
+
+    as_of = _positive_int(value.get("as_of_ms"))
+    timezone = _string(value.get("timezone"))
+    bars = value.get("bars")
+    valid_bars = []
+    invalid = 0
+    if isinstance(bars, (list, tuple)):
+        for row in bars:
+            if not isinstance(row, dict):
+                invalid += 1
+                continue
+            close_time = _positive_int(row.get("close_time_ms"))
+            open_time = _positive_int(row.get("open_time_ms"))
+            row_available = _positive_int(row.get("available_at_ms"))
+            if (close_time is None or open_time is None or close_time <= open_time
+                    or close_time > observed_at_ms or row_available is None
+                    or row_available > observed_at_ms):
+                invalid += 1
+                continue
+            valid_bars.append(row)
+    usable = (
+        status == "available" and source is not None and available_ok
+        and as_of is not None and as_of <= observed_at_ms
+        and timezone is not None and value.get("fully_closed") is True
+        and bool(valid_bars) and invalid == 0
+    )
+    return {
+        "status": status if isinstance(status, str) else "invalid",
+        "usable": usable, "source_id": source,
+        "bar_count": len(valid_bars), "invalid_bar_count": invalid,
+        "timezone": timezone, "as_of_ms": as_of,
+        "reason": None if usable else "closed_daily_candle_evidence_or_provenance_incomplete",
+    }
+
+
+def aggregate_genesis_evidence(
+    lesson_results: dict,
+    *,
+    observed_at_ms: int,
+    previous_day_candle_training: dict,
+    previous_day_candle_observations: dict,
+    candidate_id: str | None = None,
+    calibration_registry: dict | None = None,
+) -> dict:
+    """Coordinate lessons 1-15; return UNKNOWN until approved calibration exists."""
+    observed = _positive_int(observed_at_ms)
+    base = {
+        "engine": "storm_genesis",
+        "version": VERSION,
+        "mode": "SHADOW_ONLY",
+        "score_semantics": "evidence_quality_not_profit_probability",
+        "genesis_score": None,
+        "verdict": "UNKNOWN",
+        "badge": "neutral",
+        "affects_radar_membership": False,
+        "affects_radar_order": False,
+        "affects_radar_rank": False,
+        "real_orders_enabled": False,
+    }
+    if observed is None or not isinstance(lesson_results, dict):
+        return {**base, "status": "invalid_request",
+                "reason_codes": ["INVALID_OBSERVATION_TIME_OR_LESSON_RESULTS"]}
+
+    normalized = {}
+    missing = []
+    invalid_statuses = []
+    partial = []
+    for lesson_id in range(1, 16):
+        raw = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
+        if raw is None:
+            missing.append(lesson_id)
+            normalized[lesson_id] = {
+                "status": "missing", "stance": "unknown",
+                "evidence_ids": [], "event_ids": [], "source_id": None,
+                "observed_at_ms": None, "available_at_ms": None,
+            }
+            continue
+        extracted = _extract_lesson(raw)
+        result, wrapper = extracted["result"], extracted["wrapper"]
+        status = extracted["status"]
+        if status not in VALID_STATUSES:
+            status = "invalid_status"
+            invalid_statuses.append(lesson_id)
+        stance = wrapper.get("stance", result.get("stance", "unknown"))
+        if stance not in VALID_STANCES:
+            stance = "unknown"
+            invalid_statuses.append(lesson_id)
+        evidence_ids = _list_strings(wrapper.get("evidence_ids", result.get("evidence_ids", [])))
+        event_ids = _list_strings(wrapper.get("event_ids", result.get("event_ids", [])))
+        source = _string(wrapper.get("source_id", result.get("source_id")))
+        as_of = _positive_int(wrapper.get("observed_at_ms", result.get("observed_at_ms")))
+        available = _positive_int(wrapper.get("available_at_ms", result.get("available_at_ms")))
+        time_valid = (as_of is not None and available is not None
+                      and as_of <= observed and available <= observed)
+        if status in ("partial", "insufficient_data", "insufficient_history",
+                      "unavailable", "not_evaluated"):
+            partial.append(lesson_id)
+        normalized[lesson_id] = {
+            "status": status, "stance": stance,
+            "evidence_ids": sorted(set(evidence_ids)),
+            "event_ids": sorted(set(event_ids)),
+            "source_id": source, "observed_at_ms": as_of,
+            "available_at_ms": available, "time_valid": time_valid,
+        }
+
+    training = _previous_day_component(
+        previous_day_candle_training, observed, training=True)
+    daily = _previous_day_component(
+        previous_day_candle_observations, observed, training=False)
+
+    domains = {}
+    for domain in sorted(set(LESSON_DOMAINS.values())):
+        lesson_ids = [lesson_id for lesson_id, name in LESSON_DOMAINS.items()
+                      if name == domain]
+        available_ids = [lesson_id for lesson_id in lesson_ids
+                         if normalized[lesson_id]["status"] in ("available", "ok")
+                         and normalized[lesson_id].get("time_valid") is True]
+        partial_ids = [lesson_id for lesson_id in lesson_ids
+                       if normalized[lesson_id]["status"] == "partial"]
+        supports = [lesson_id for lesson_id in lesson_ids
+                    if normalized[lesson_id]["stance"] == "supports"]
+        contradicts = [lesson_id for lesson_id in lesson_ids
+                       if normalized[lesson_id]["stance"] == "contradicts"]
+        domains[domain] = {
+            "lessons": lesson_ids,
+            "available_lessons": available_ids,
+            "partial_lessons": partial_ids,
+            "coverage_count": len(available_ids),
+            "coverage_required": len(lesson_ids),
+            "stance_summary": {
+                "supports": supports, "contradicts": contradicts,
+                "neutral": [i for i in lesson_ids if normalized[i]["stance"] == "neutral"],
+                "unknown": [i for i in lesson_ids if normalized[i]["stance"] == "unknown"],
+            },
+            "conflict": bool(supports and contradicts),
+        }
+
+    event_owners = {}
+    for lesson_id, item in normalized.items():
+        for event_id in item["event_ids"]:
+            event_owners.setdefault(event_id, []).append(lesson_id)
+    overlaps = [
+        {"event_id": event_id, "lesson_ids": sorted(set(owners))}
+        for event_id, owners in sorted(event_owners.items())
+        if len(set(owners)) > 1
+    ]
+    evidence_owners = {}
+    for lesson_id, item in normalized.items():
+        for evidence_id in item["evidence_ids"]:
+            evidence_owners.setdefault(evidence_id, []).append(lesson_id)
+    evidence_overlaps = [
+        {"evidence_id": evidence_id, "lesson_ids": sorted(set(owners))}
+        for evidence_id, owners in sorted(evidence_owners.items())
+        if len(set(owners)) > 1
+    ]
+
+    available_count = sum(
+        1 for item in normalized.values()
+        if item["status"] in ("available", "ok") and item.get("time_valid") is True
+    )
+    time_invalid = [
+        lesson_id for lesson_id, item in normalized.items()
+        if item["status"] in ("available", "ok") and item.get("time_valid") is not True
+    ]
+    domain_conflicts = [name for name, item in domains.items() if item["conflict"]]
+
+    data_gate = normalized[15]["status"] == "available"
+    candle_gate = training["usable"] and daily["usable"]
+    all_lessons_present = not missing
+    all_domains_covered = all(item["coverage_count"] > 0 for item in domains.values())
+
+    reasons = ["SCORING_NOT_CALIBRATED_OR_OUT_OF_SAMPLE_VALIDATED"]
+    if missing:
+        reasons.append("LESSON_COVERAGE_INCOMPLETE")
+    if partial:
+        reasons.append("ONE_OR_MORE_LESSONS_PARTIAL_OR_UNAVAILABLE")
+    if time_invalid:
+        reasons.append("LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED")
+    if not data_gate:
+        reasons.append("LESSON_15_DATA_QUALITY_GATE_NOT_PASSED")
+    if not candle_gate:
+        reasons.append("PREVIOUS_DAY_CANDLE_TRAINING_AND_OBSERVATIONS_REQUIRED")
+    if domain_conflicts:
+        reasons.append("WITHIN_DOMAIN_EVIDENCE_CONFLICT")
+    if overlaps or evidence_overlaps:
+        reasons.append("CROSS_LESSON_EVIDENCE_OVERLAP_DEDUPLICATION_REQUIRED")
+    if not all_domains_covered:
+        reasons.append("ONE_OR_MORE_EVIDENCE_DOMAINS_UNCOVERED")
+    if invalid_statuses:
+        reasons.append("INVALID_LESSON_STATUS_OR_STANCE")
+
+    # A caller-supplied flag can never turn scoring on. Calibration must be
+    # registered and independently validated by a later reviewed release.
+    calibration = {
+        "registry_supplied": isinstance(calibration_registry, dict),
+        "calibration_activated": False,
+        "reason": "scoring_activation_requires_separate_reviewed_oos_release",
+    }
+    return {
+        **base,
+        "status": "evidence_assembled_not_decision_ready",
+        "candidate_id": _string(candidate_id),
+        "as_of_ms": observed,
+        "coverage": {
+            "available_lessons": available_count,
+            "required_lessons": 15,
+            "ratio": available_count / 15.0,
+            "missing_lessons": missing,
+            "partial_lessons": partial,
+            "time_unverified_lessons": time_invalid,
+            "all_lessons_present": all_lessons_present,
+            "all_domains_covered": all_domains_covered,
+        },
+        "domains": domains,
+        "previous_day_candle_evidence": {
+            "training": training, "observations": daily,
+            "mandatory": True,
+            "both_components_usable": candle_gate,
+            "double_count_policy": "training_rules_and_market_observations_are_separate_evidence_types",
+        },
+        "data_quality_gate": {
+            "lesson_15_passed": data_gate,
+            "lesson_15_status": normalized[15]["status"],
+        },
+        "cross_lesson_overlap": {
+            "event_overlaps": overlaps,
+            "evidence_overlaps": evidence_overlaps,
+            "deduplication_required": bool(overlaps or evidence_overlaps),
+        },
+        "conflicts": {
+            "domains_with_internal_conflict": domain_conflicts,
+            "stance_is_caller_asserted_not_inferred_from_raw_numbers": True,
+        },
+        "lesson_statuses": {
+            str(lesson_id): {
+                "status": item["status"],
+                "stance": item["stance"],
+                "evidence_count": len(item["evidence_ids"]),
+                "event_count": len(item["event_ids"]),
+                "source_id": item["source_id"],
+                "time_valid": item.get("time_valid", False),
+            }
+            for lesson_id, item in normalized.items()
+        },
+        "calibration": calibration,
+        "decision_readiness": "BLOCKED_SCORING_NOT_CALIBRATED",
+        "reason_codes": sorted(set(reasons)),
+        "genesis_score": None,
+        "verdict": "UNKNOWN",
+        "badge": "neutral",
+        "affects_radar_membership": False,
+        "affects_radar_order": False,
+        "affects_radar_rank": False,
+        "real_orders_enabled": False,
+    }
