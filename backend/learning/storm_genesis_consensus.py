@@ -669,8 +669,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     upstream_34 = dict(wrapped_results)
     upstream_34["25"] = {
         "result": {
-            "lesson": 25, "status": "available", "score": None,
-            "coverage": consensus.get("coverage", {}),
+            **consensus, "lesson": 25, "status": "available",
             "coordinator_status": consensus.get("status"),
         },
         "status": "available", "stance": "unknown",
