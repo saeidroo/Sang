@@ -147,3 +147,26 @@ python -m pytest -q tests/test_storm_genesis_context.py -k zones
 - Chung & Bellotti (2021), *Evidence and Behaviour of Support and Resistance Levels in Financial Time Series*. مطالعهٔ الگوریتمی سطوح، تعداد bounce و افت اثر در گذر زمان.
 - Osler (2003), *Currency Orders and Exchange Rate Dynamics*. شواهد تجربی خوشه‌شدن برخی سفارش‌ها در بازار ارز؛ این یافته مجوز ادعای مشاهدهٔ stopها از روی نمودار نیست.
 - پژوهش‌های false breakout و breakout confirmation: ضرورت تعریف دقیق close/مدت ماندگاری و ارزیابی مستقل؛ تابع فعلی فقط الگوی سادهٔ یک کندل را علامت می‌زند.
+
+
+## بازنگری اجرایی و تست‌شده — ۲۹ نوامبر ۲۰۲۶
+
+تابع build_support_resistance_zones اکنون از اعتبارسنجی سخت‌گیرانهٔ کندل درس ۶ استفاده می‌کند.
+
+- close_time_ms باید صحیح، مثبت، بسته‌شده و غیرآینده باشد.
+- timestampها باید در ترتیب ورودی اکیداً صعودی و یکتا باشند؛ ردیف تکراری یا ترتیب نامعتبر دیگر با مرتب‌سازی و جایگزینی پنهان نمی‌شود.
+- expected_interval_ms در صورت ارائه، فاصلهٔ دقیق کندل‌ها را الزام می‌کند. gap یا فاصلهٔ نامنظم باعث invalid_data می‌شود.
+- left_bars و right_bars باید عدد صحیح غیر Boolean و حداقل ۱ باشند.
+- pivot فقط بعد از بسته‌شدن تمام کندل‌های سمت راست قابل استفاده است. خروجی هر pivot زمان pivot و زمان تأیید آن را جداگانه با pivot_at_ms و confirmed_at_ms نگه می‌دارد.
+- خوشه‌بندی هنوز greedy و مبتنی بر فاصلهٔ pivot تا میانگین خوشه است؛ این روش به‌عنوان DBSCAN یا بهینه‌سازی سراسری معرفی نمی‌شود.
+- touch_count تعداد pivotهای شناسایی‌شده در خوشه است، نه تعداد سفارش‌ها یا برخوردهای مستقل قیمت.
+- possible_sweeps فقط آخرین کندل را بررسی می‌کند و نشانهٔ احتمالی است؛ تأیید چندکندلی، retest، جریان سفارش و مکان stopها در این تابع وجود ندارد.
+- stop_locations_observed همواره False و score همواره None باقی می‌ماند.
+
+### تست‌های افزوده‌شده
+- test_zones_publish_pivot_confirmation_time_not_pivot_time
+- test_zones_reject_duplicate_timestamps_instead_of_replacing_rows
+- test_zones_reject_boolean_window_parameters
+- test_zones_require_exact_interval_when_requested
+
+اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
