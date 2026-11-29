@@ -1,0 +1,286 @@
+from backend.learning.storm_genesis_extended import (
+    analyze_crowd_sentiment,
+    analyze_news_event_risk,
+    analyze_token_supply_schedule,
+    estimate_execution_cost,
+    run_lessons_16_to_19,
+)
+
+NOW = 1_800_000_000_000
+
+
+def _feed():
+    return {
+        "source_id": "aggregator-feed-v1",
+        "observed_at_ms": NOW - 500,
+        "available_at_ms": NOW - 400,
+        "coverage_start_ms": NOW - 86_400_000,
+        "coverage_end_ms": NOW - 500,
+    }
+
+
+def test_lesson16_accepts_future_scheduled_event_only_when_published_before_cutoff():
+    events = [{
+        "event_id": "fed-meeting-1", "source_id": "wire-a",
+        "source_group": "independent-wire-a", "asset_ids": ["BTC", "ETH"],
+        "category": "macro_rate_decision", "impact_direction": "unknown",
+        "severity": 5, "published_at_ms": NOW - 1000,
+        "available_at_ms": NOW - 900, "event_time_ms": NOW + 3_600_000,
+    }]
+    out = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+    )
+    assert out["status"] == "available"
+    assert out["event_count"] == 1
+    assert out["material_event_ids"] == ["fed-meeting-1"]
+    assert out["uncorroborated_event_ids"] == ["fed-meeting-1"]
+    assert out["directional_trade_signal"] is False
+    assert out["score"] is None
+
+
+def test_lesson16_rejects_future_information_and_marks_incomplete_feed_partial():
+    events = [{
+        "event_id": "future", "source_id": "wire-a",
+        "source_group": "wire-a", "asset_ids": ["BTC"],
+        "category": "listing", "impact_direction": "bullish", "severity": 3,
+        "published_at_ms": NOW + 1, "available_at_ms": NOW + 2,
+        "event_time_ms": NOW + 3,
+    }]
+    out = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=False
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["future_or_unavailable"] == 1
+    assert out["event_ids"] == []
+
+
+def test_lesson16_corroborates_same_event_without_counting_it_twice():
+    events = []
+    for source, group in [("wire-a", "group-a"), ("wire-b", "group-b")]:
+        events.append({
+            "event_id": "exploit-1", "source_id": source,
+            "source_group": group, "asset_ids": ["XYZ"],
+            "category": "security_incident", "impact_direction": "bearish",
+            "severity": 5, "published_at_ms": NOW - 1000,
+            "available_at_ms": NOW - 900, "event_time_ms": NOW - 800,
+        })
+    out = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+    )
+    assert out["event_count"] == 1
+    assert out["corroborated_event_ids"] == ["exploit-1"]
+    assert out["events"][0]["source_count"] == 2
+
+
+def _sentiment_observations():
+    return [
+        {
+            "observation_id": "social-a", "asset_id": "BTC",
+            "source_id": "social-a-provider", "source_group": "social-a",
+            "observed_at_ms": NOW - 1000, "available_at_ms": NOW - 900,
+            "sentiment_score": 0.8, "sample_count": 100,
+            "unique_author_count": 60, "bot_fraction": 0.05,
+            "event_ids": ["headline-1"],
+        },
+        {
+            "observation_id": "social-b", "asset_id": "BTC",
+            "source_id": "social-b-provider", "source_group": "social-b",
+            "observed_at_ms": NOW - 1000, "available_at_ms": NOW - 900,
+            "sentiment_score": 0.6, "sample_count": 50,
+            "unique_author_count": 30, "bot_fraction": 0.10,
+            "event_ids": ["headline-2"],
+        },
+    ]
+
+
+def _sentiment_policy():
+    return {
+        "min_source_groups": 2, "min_unique_authors": 50,
+        "max_age_ms": 60_000, "max_source_concentration": 0.75,
+        "max_bot_fraction": 0.50, "bullish_threshold": 0.20,
+        "bearish_threshold": -0.20,
+    }
+
+
+def test_lesson17_uses_source_group_balanced_sentiment_and_emits_stance():
+    out = analyze_crowd_sentiment(
+        _sentiment_observations(), observed_at_ms=NOW,
+        feed_metadata=_feed(), feed_complete=True, policy=_sentiment_policy(),
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert out["status"] == "available"
+    assert summary["median_source_balanced_sentiment"] == 0.7
+    assert summary["stance"] == "supports"
+    assert summary["source_group_count"] == 2
+    assert out["event_ids"] == ["headline-1", "headline-2"]
+    assert out["raw_social_posts_used"] is False
+
+
+def test_lesson17_blocks_concentrated_or_bot_heavy_sentiment():
+    rows = _sentiment_observations()
+    rows[1]["source_group"] = "social-a"
+    rows[1]["bot_fraction"] = 0.95
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=_sentiment_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["asset_summaries"]["BTC"]["stance"] == "unknown"
+    assert out["asset_summaries"]["BTC"]["bot_fraction_ok"] is False
+
+
+def test_lesson17_rejects_future_availability_and_stale_observations():
+    rows = _sentiment_observations()
+    rows[0]["available_at_ms"] = NOW + 1
+    rows[1]["observed_at_ms"] = NOW - 1_000_000
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=_sentiment_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["future_or_unavailable"] == 1
+    assert out["rejected"]["stale"] == 1
+
+
+def test_lesson17_rejects_invalid_policy_instead_of_using_magic_thresholds():
+    out = analyze_crowd_sentiment(
+        [], observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy={"min_source_groups": 1},
+    )
+    assert out["status"] == "invalid_request"
+
+
+def _supply_events():
+    return [{
+        "event_id": "unlock-q1", "asset_id": "XYZ",
+        "source_id": "tokenomics-provider", "event_type": "unlock",
+        "event_time_ms": NOW + 86_400_000, "published_at_ms": NOW - 1000,
+        "available_at_ms": NOW - 900, "amount": 500,
+        "amount_unit": "XYZ", "circulating_supply_before": 10_000,
+        "supply_unit": "XYZ",
+    }]
+
+
+def _supply_policy():
+    return {"lookback_ms": 30 * 86_400_000,
+            "lookahead_ms": 90 * 86_400_000}
+
+
+def test_lesson18_measures_announced_future_unlock_without_claiming_selling():
+    out = analyze_token_supply_schedule(
+        _supply_events(), observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=True, policy=_supply_policy(),
+    )
+    assert out["status"] == "available"
+    assert out["events"][0]["pct_of_circulating"] == 5.0
+    assert out["asset_totals"]["XYZ"]["announced_release_pct"] == 5.0
+    assert out["unlock_or_vesting_is_not_proof_of_selling"] is True
+    assert out["event_execution_is_not_verified"] is True
+
+
+def test_lesson18_rejects_unannounced_or_future_available_supply_events():
+    events = _supply_events()
+    events[0]["available_at_ms"] = NOW + 1
+    out = analyze_token_supply_schedule(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=True, policy=_supply_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["future_or_unavailable"] == 1
+
+
+def test_lesson18_requires_matching_supply_units_and_complete_schedule():
+    events = _supply_events()
+    events[0]["supply_unit"] = "USD"
+    out = analyze_token_supply_schedule(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=False, policy=_supply_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert out["asset_totals"] == {}
+
+
+def _book():
+    return {
+        "source_id": "exchange-orderbook",
+        "snapshot_id": "book-123",
+        "instrument_id": "BTC-USDT",
+        "quote_currency": "USDT",
+        "timestamp_ms": NOW - 200,
+        "available_at_ms": NOW - 100,
+        "bids": [
+            {"price": 99.0, "quantity_base": 100.0},
+            {"price": 98.0, "quantity_base": 100.0},
+        ],
+        "asks": [
+            {"price": 101.0, "quantity_base": 100.0},
+            {"price": 102.0, "quantity_base": 100.0},
+        ],
+    }
+
+
+def _execution_policy():
+    return {
+        "target_notional_quote": 1000.0,
+        "taker_fee_bps": 2.0,
+        "max_round_trip_cost_bps": 250.0,
+    }
+
+
+def test_lesson19_computes_two_sided_slippage_fees_and_policy_gate():
+    out = estimate_execution_cost(
+        _book(), observed_at_ms=NOW, policy=_execution_policy()
+    )
+    assert out["status"] == "available"
+    assert out["spread_bps"] == 200.0
+    assert out["buy_slippage_bps"] > 0
+    assert out["sell_slippage_bps"] > 0
+    assert out["estimated_round_trip_cost_bps"] == 204.0
+    assert out["round_trip_within_policy"] is True
+    assert out["order_submitted"] is False
+
+
+def test_lesson19_blocks_insufficient_depth_instead_of_extrapolating():
+    book = _book()
+    book["asks"] = [{"price": 101.0, "quantity_base": 1.0}]
+    out = estimate_execution_cost(
+        book, observed_at_ms=NOW, policy=_execution_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["execution_gate"] == "blocked_insufficient_or_invalid_depth"
+
+
+def test_lesson19_rejects_unsorted_or_crossed_order_book():
+    book = _book()
+    book["asks"] = list(reversed(book["asks"]))
+    out = estimate_execution_cost(
+        book, observed_at_ms=NOW, policy=_execution_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["buy_depth_status"] == "invalid_book_order"
+
+
+def test_lesson19_rejects_future_or_unavailable_book_snapshot():
+    book = _book()
+    book["available_at_ms"] = NOW + 1
+    out = estimate_execution_cost(
+        book, observed_at_ms=NOW, policy=_execution_policy()
+    )
+    assert out["status"] == "invalid_data"
+
+
+def test_lesson19_marks_cost_above_configured_limit_without_faking_missing_data():
+    policy = {**_execution_policy(), "max_round_trip_cost_bps": 100.0}
+    out = estimate_execution_cost(_book(), observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["round_trip_within_policy"] is False
+    assert out["execution_gate"] == "exceeds_configured_cost"
+
+
+def test_extended_runner_exposes_all_four_lessons_read_only():
+    out = run_lessons_16_to_19({}, observed_at_ms=NOW)
+    assert set(out["lessons"]) == {"16", "17", "18", "19"}
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["real_orders_enabled"] is False
+    assert all(item["score"] is None for item in out["lessons"].values())
