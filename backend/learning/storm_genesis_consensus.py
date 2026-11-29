@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 
-VERSION = "storm-genesis-consensus-v4"
+VERSION = "storm-genesis-consensus-v5"
 
 LESSON_DOMAINS = {
     1: "microstructure",
@@ -436,7 +436,7 @@ def aggregate_genesis_evidence(
 
 
 def run_full_genesis_evidence(payload: dict) -> dict:
-    """Execute lessons 1-24 and assemble one auditable, still-UNKNOWN candidate sidecar.
+    """Execute lessons 1-35 and assemble one auditable, still-UNKNOWN candidate sidecar.
 
     Sub-payloads must carry real source data. This adapter does not invent feed
     timestamps, event ids, source ids, previous-day training, or candle history.
