@@ -153,23 +153,38 @@ def _parse_levels(rows: Any, *, reverse: bool) -> tuple[list[tuple[float, float]
     return sorted(parsed.items(), key=lambda item: item[0], reverse=reverse), rejected
 
 
+def _safe_product(*values: float) -> float | None:
+    """Multiply positive finite factors without overflowing an intermediate product."""
+    mantissa = 1.0
+    exponent = 0
+    for value in values:
+        if not math.isfinite(value) or value <= 0:
+            return None
+        part, power = math.frexp(value)
+        mantissa *= part
+        exponent += power
+        mantissa, adjustment = math.frexp(mantissa)
+        exponent += adjustment
+    try:
+        result = math.ldexp(mantissa, exponent)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) and result > 0 else None
+
+
 def _quote_notional(price: float, size: float, instrument: dict) -> float | None:
-    """Convert the provider's quantity to quote notional only with explicit semantics."""
+    """Convert quantity to quote notional only when units and contract terms are explicit."""
     quantity_unit = instrument.get("quantity_unit")
     if quantity_unit == "base":
-        result = price * size
-    elif quantity_unit == "contracts":
+        return _safe_product(price, size)
+    if quantity_unit == "contracts":
         multiplier = instrument.get("contract_multiplier_base")
         quote_value = instrument.get("contract_value_quote")
         if multiplier is not None:
-            result = price * size * multiplier
-        elif quote_value is not None:
-            result = size * quote_value
-        else:
-            return None
-    else:
-        return None
-    return result if math.isfinite(result) and result >= 0 else None
+            return _safe_product(price, size, multiplier)
+        if quote_value is not None:
+            return _safe_product(size, quote_value)
+    return None
 
 
 def _size_imbalance(bids: list[tuple[float, float]],
@@ -350,9 +365,8 @@ def analyze_market_structure(
         trade_rows: list[Any] = []
     else:
         trade_rows = list(trades) if trades is not None else []
-        if not trade_rows:
-            trade_rows_requested = False
-            trade_status = "not_supplied"
+        if not trade_rows and trades is not None:
+            trade_status = "insufficient_data"
 
     batch_identity = trade_instrument_identity_key
     if trade_rows:
@@ -422,6 +436,16 @@ def analyze_market_structure(
                 trade_status = identity["notional_spec_status"]
             continue
         parsed_trades.append((side, notional, stamp))
+
+    if not parsed_trades and trade_rows_requested and trade_status == "insufficient_data":
+        if ignored["invalid"] > 0 or ignored["conflicting_duplicate_trade_id"] > 0:
+            trade_status = "invalid_data"
+        elif ignored["stale"] > 0 and ignored["future"] == 0:
+            trade_status = "stale"
+        elif ignored["future"] > 0 and ignored["stale"] == 0:
+            trade_status = "future_timestamp"
+        elif ignored["stale"] > 0 or ignored["future"] > 0:
+            trade_status = "partial"
 
     if parsed_trades:
         try:
