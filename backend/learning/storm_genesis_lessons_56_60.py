@@ -301,8 +301,9 @@ def measure_closed_bar_news_reaction(
         return {**_base(59, "invalid_request", now), "reason": "articles_closed_bars_policy_and_time_required"}
     interval = _int(policy.get("interval_ms")); window = _int(policy.get("reaction_window_ms"))
     tolerance = _int(policy.get("max_boundary_distance_ms"))
-    if None in (interval, window, tolerance):
-        return {**_base(59, "invalid_request", now), "reason": "explicit_reaction_window_policy_required"}
+    instrument = _text(policy.get("instrument_id"))
+    if None in (interval, window, tolerance, instrument):
+        return {**_base(59, "invalid_request", now), "reason": "instrument_and_explicit_reaction_window_policy_required"}
     parsed = []
     seen = set()
     for raw in bars:
@@ -310,7 +311,12 @@ def measure_closed_bar_news_reaction(
             continue
         stamp, available, close = (_int(raw.get("close_time_ms")), _int(raw.get("available_at_ms")), _num(raw.get("close")))
         source, evidence = _text(raw.get("source_id")), _text(raw.get("evidence_id"))
-        if None in (stamp, available, close, source, evidence) or close <= 0 or available < stamp or available > now or stamp > now:
+        bar_instrument = _text(raw.get("instrument_id"))
+        if None in (stamp, available, close, source, evidence, bar_instrument):
+            return {**_base(59, "invalid_data", now), "reason": "closed_bar_identity_missing"}
+        if bar_instrument != instrument:
+            return {**_base(59, "invalid_data", now), "reason": "closed_bar_instrument_mismatch"}
+        if close <= 0 or available < stamp or available > now or stamp > now:
             continue
         if stamp in seen:
             return {**_base(59, "invalid_data", now), "reason": "duplicate_closed_bar_timestamp"}
@@ -349,6 +355,7 @@ def measure_closed_bar_news_reaction(
                         "causal_impact_established": False})
         ids.update((left["evidence"], right["evidence"], aid)); sources.add(left["source"])
     return {**_base(59, "available" if results else "partial", now),
+            "instrument_id": instrument,
             "source_id": "storm_genesis_closed_bar_news_reaction",
             "source_ids": sorted(sources), "evidence_ids": sorted(ids),
             "article_reactions": results, "measured_article_count": len(results),
@@ -519,7 +526,13 @@ def run_lessons_56_to_60(payload: dict, *, observed_at_ms: int) -> dict:
                                alias_registry=payload.get("asset_alias_registry", {}), observed_at_ms=now)
     lesson58 = cluster_syndicated_articles(rows56, observed_at_ms=now,
                                            policy=payload.get("syndication_policy", {}))
-    lesson59 = measure_closed_bar_news_reaction(rows56, payload.get("closed_bars", []),
+    # A BTC candle window must never be attributed to an unrelated ETH headline.
+    mapped_article_ids = {
+        row.get("article_id") for row in lesson57.get("mappings", [])
+        if isinstance(row, dict) and row.get("asset_id") == payload.get("target_asset")
+    }
+    asset_articles = [row for row in rows56 if row.get("article_id") in mapped_article_ids]
+    lesson59 = measure_closed_bar_news_reaction(asset_articles, payload.get("closed_bars", []),
                                                 observed_at_ms=now, policy=payload.get("reaction_policy", {}))
     results = payload.get("lesson_results_1_to_55")
     combined = dict(results) if isinstance(results, dict) else {}
