@@ -499,3 +499,17 @@ def test_liquidity_snapshots_reject_availability_before_snapshot_time():
     )
     assert out["liquidity_stress"]["status"] == "partial"
     assert out["liquidity_stress"]["rejected"]["invalid"] == 1
+
+
+def test_correlation_rejects_observations_available_before_their_timestamp():
+    asset, benchmark = _returns()
+    asset[-1]["available_at_ms"] = asset[-1]["timestamp_ms"] - 1
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20,), min_samples=20,
+    )
+    assert out["status"] == "partial"
+    assert out["asset_rejected"]["invalid"] == 1
+    assert out["sample_count"] == 39
