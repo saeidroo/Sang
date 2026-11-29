@@ -66,7 +66,8 @@ def analyze_liquidation_pressure(rows: Any, *, observed_at_ms: int, policy: dict
         ts, av = _int(row.get("event_time_ms")), _int(row.get("available_at_ms"))
         event, liquidation_side = _str(row.get("event_id")), row.get("liquidated_side")
         notional = _num(row.get("notional"))
-        key = (src, event)
+        # A liquidation event reported by two feeds is still one event; reject duplicates globally.
+        key = event
         if (None in (src, venue, inst, ts, av, event, notional)
                 or inst != instrument or liquidation_side not in {"long", "short"}
                 or ts > now or av > now or av < ts or notional <= 0 or key in seen):
@@ -192,7 +193,8 @@ def analyze_aggressor_flow(rows: Any, *, observed_at_ms: int, policy: dict) -> d
         src, inst, trade = (_str(row.get(k)) for k in ("source_id", "instrument_id", "trade_id"))
         ts, av = _int(row.get("trade_time_ms")), _int(row.get("available_at_ms"))
         notional, aggressor = _num(row.get("notional")), row.get("aggressor_side")
-        key = (src, trade)
+        # The same exchange trade repeated by multiple feeds must not be double-counted.
+        key = trade
         if (None in (src, inst, trade, ts, av, notional) or inst != instrument
                 or aggressor not in {"buy", "sell"} or ts > now or av > now
                 or av < ts or notional <= 0 or key in seen):
