@@ -287,3 +287,15 @@ ExpectedBars=\frac{TargetInterval}{BaseInterval}
 ## ممیزی تکمیلی: طول واقعی کندل در برابر interval مورد انتظار
 
 اگر expected_interval_ms به normalizer داده شود، مدت هر کندل باید دقیقاً برابر آن باشد. close_time_ms صرفاً به این دلیل که از open بزرگ‌تر است پذیرفته نمی‌شود؛ اختلاف زمانی ناهماهنگ در شمار malformed قرار می‌گیرد. این قاعده پیش از resampling و محاسبهٔ سوئینگ اعمال می‌شود.
+
+
+
+## اتصال اجرایی درس ۱۵ به رجیستری درس‌های ۱۱ تا ۱۵ — ۲۹ نوامبر ۲۰۲۶
+
+تابع adapter جدید `analyze_data_integrity` در `backend/learning/storm_genesis_advanced.py` همان `normalize_ohlcv` و `resample_ohlcv` موجود در `storm_genesis_foundation.py` را صدا می‌زند؛ منطق دوم و موازی برای پاک‌سازی کندل ساخته نشده است.
+
+خروجی adapter شامل status و quality واقعی normalizer، تعداد ورودی/پذیرفته‌شده، rejected counters، gap count، close-time semantics، interval verification و وضعیت resampling است. `synthetic_bars_created=False` حفظ می‌شود. metadata منبع و ابزار فقط caller-declared است و `provider_authenticity_verified=False` باقی می‌ماند.
+
+این درس **دروازهٔ کیفیت داده** برای مصرف سایر درس‌هاست؛ به خودی خود رأی مثبت/منفی یا امتیاز معاملاتی تولید نمی‌کند. status partial، gap، rejected یا interval نامشخص باید در coverage و readiness کل Genesis منعکس شود.
+
+تست‌های درس ۱۵ در فایل تست advanced افزوده شدند: نرمال‌سازی با interval معتبر، حفظ وضعیت gap، عدم ساخت کندل مصنوعی، رد semantics/interval نامعتبر و runner حالت shadow-only.
