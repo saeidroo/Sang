@@ -397,6 +397,59 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     r55 = raw55.get("result", raw55) if isinstance(raw55, dict) else {}
     l55_ready = isinstance(r55, dict) and r55.get("audit_ready") is True
     ready = not (missing or partial or invalid or no_source or no_evidence or overlaps or event_overlaps) and l55_ready
+
+    # Roll up the L40 domain ballots and add the directional observations from
+    # lessons 41, 43 and 44. The coordinator itself casts no independent vote.
+    raw40 = lesson_results.get("40", lesson_results.get(40, {}))
+    r40 = raw40.get("result", raw40) if isinstance(raw40, dict) else {}
+    l40_ready = isinstance(r40, dict) and r40.get("vote_ready") is True
+    domain_votes = {}
+    base_domains = r40.get("domain_votes", {}) if isinstance(r40, dict) else {}
+    if isinstance(base_domains, dict):
+        for name, vote_row in base_domains.items():
+            if isinstance(vote_row, dict):
+                domain_votes[str(name)] = {
+                    "vote": vote_row.get("vote", "abstain"),
+                    "supports": list(vote_row.get("supports", [])),
+                    "contradicts": list(vote_row.get("contradicts", [])),
+                    "neutral": list(vote_row.get("neutral", [])),
+                    "unknown": list(vote_row.get("unknown", [])),
+                }
+    for lesson_id, domain in ((41, "liquidation_pressure"),
+                              (43, "order_book_pressure"),
+                              (44, "aggressor_flow")):
+        raw = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id, {}))
+        result = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
+        row = {"vote": "abstain", "supports": [], "contradicts": [], "neutral": [], "unknown": []}
+        if isinstance(result, dict):
+            stance = raw.get("stance", result.get("stance", "unknown")) if isinstance(raw, dict) else "unknown"
+            status = result.get("status", raw.get("status") if isinstance(raw, dict) else None)
+            if status in {"available", "ok"} and stance in {"supports", "contradicts", "neutral"}:
+                row[stance].append(lesson_id)
+                row["vote"] = "supports" if stance == "supports" else (
+                    "contradicts" if stance == "contradicts" else "abstain")
+            else:
+                row["unknown"].append(lesson_id)
+        else:
+            row["unknown"].append(lesson_id)
+        domain_votes[domain] = row
+
+    supporting_domains = [name for name, row in domain_votes.items() if row.get("vote") == "supports"]
+    contradicting_domains = [name for name, row in domain_votes.items() if row.get("vote") == "contradicts"]
+    mixed_domains = [name for name, row in domain_votes.items() if row.get("vote") == "mixed"]
+    directional_domain_count = len(supporting_domains) + len(contradicting_domains)
+    if mixed_domains or (supporting_domains and contradicting_domains):
+        rolled_vote = "MIXED"
+    elif len(supporting_domains) >= 3 and len(supporting_domains) > len(contradicting_domains):
+        rolled_vote = "SUPPORTS_EVIDENCE"
+    elif len(contradicting_domains) >= 3 and len(contradicting_domains) > len(supporting_domains):
+        rolled_vote = "CONTRADICTS_EVIDENCE"
+    else:
+        rolled_vote = "ABSTAIN"
+    vote_ready = (ready and l40_ready and directional_domain_count >= 3
+                  and not mixed_domains and not (supporting_domains and contradicting_domains))
+    if not vote_ready:
+        rolled_vote = "ABSTAIN"
     reasons = []
     if missing: reasons.append("LESSON_1_TO_59_MISSING")
     if partial: reasons.append("LESSON_1_TO_59_NOT_AVAILABLE")
@@ -414,6 +467,12 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             "lessons_without_evidence_identity": no_evidence,
             "overlap_audit": {"evidence_overlaps": overlaps, "event_overlaps": event_overlaps},
             "lesson_55_audit_ready": l55_ready, "audit_ready": ready, "reason_codes": reasons,
+            "lesson_40_vote_ready": l40_ready, "domain_votes": domain_votes,
+            "supporting_domains": supporting_domains, "contradicting_domains": contradicting_domains,
+            "mixed_domains": mixed_domains, "directional_domain_vote_count": directional_domain_count,
+            "consensus_vote": rolled_vote, "vote_ready": vote_ready,
+            "voting_scope": "domain_balanced_lessons_1_to_39_plus_directional_41_43_44",
+            "non_voting_lessons": [12, 20, 25, 30, 35, 40, 42, 45, 48, 50, 55, 57, 58, 59],
             "genesis_score": None, "verdict": "UNKNOWN"}
 
 
