@@ -851,9 +851,21 @@ def run_full_genesis_evidence(payload: dict) -> dict:
                 news_feed.get("symbol") or news_alert.get("asset")
             )
         if "asset_alias_registry" not in lessons56_payload:
-            aliases = payload.get("news_asset_alias_registry")
+            aliases = news_feed.get("asset_alias_registry")
+            if not isinstance(aliases, dict):
+                aliases = payload.get("news_asset_alias_registry")
             if isinstance(aliases, dict):
                 lessons56_payload["asset_alias_registry"] = aliases
+        # Conservative deterministic defaults for provenance freshness and
+        # duplicate-story grouping. The reaction lesson still requires caller-
+        # supplied closed bars and an explicit interval policy.
+        lessons56_payload.setdefault("article_policy", {
+            "max_age_ms": 900_000, "max_future_skew_ms": 2_000,
+        })
+        lessons56_payload.setdefault("syndication_policy", {
+            "title_similarity_threshold": 0.94,
+            "max_publication_skew_ms": 7_200_000,
+        })
     if "closed_bars" not in lessons56_payload:
         reaction = payload.get("news_reaction_payload")
         if isinstance(reaction, dict):
