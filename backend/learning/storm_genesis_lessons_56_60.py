@@ -357,7 +357,7 @@ def measure_closed_bar_news_reaction(
 
 
 def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> dict:
-    """60: non-voting audit of lessons 1-59, requiring the previous L55 audit."""
+    """60: non-voting stage audit and roll-up of existing domain ballots; requires L55."""
     now = _int(observed_at_ms)
     if now is None or not isinstance(lesson_results, dict):
         return {**_base(60, "invalid_request", now), "reason": "lesson_results_and_time_required"}
