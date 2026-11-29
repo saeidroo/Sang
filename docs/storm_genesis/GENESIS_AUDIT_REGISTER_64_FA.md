@@ -1,9 +1,8 @@
-# دفتر ممیزی اجرایی Storm Genesis — نسخهٔ اولیه ۶۴ درس
+# دفتر ممیزی اجرایی Storm Genesis — دفتر جاری ۶۴ درس
 
-**مبنای سورس:** مخزن `saeidroo/Sang`، شاخهٔ `main`، runner و ماژول‌های فعلی تا commit `30ef9955debaefd5c17d525169eada10e47767b4`؛ اصلاحات provenance در commitهای `539d4bd2af4627c79fc2d0470a5f36ee3033243f`، `5d2347061cf3dbfe4ef5b18e17cec48dfa421baf` و شفاف‌سازی Lesson 60 در `d54e458dae27b2b59fe4febc5d1fdde3c04bca1b` نیز در این نسخه ادغام شده‌اند.
+**مبنای سورس:** مخزن saeidroo/Sang، شاخهٔ main، runner مرکزی و ماژول‌های Lessons 1–64؛ آخرین مبنای CI سبز در این دفتر commit 9967fb5c845e2cca0446a5d6688741b01b010446 است. تاریخ به‌روزرسانی: ۲۹ نوامبر ۲۰۲۶.
 
-**وضعیت کلی:** کد هر ۶۴ درس در شاخهٔ فعلی GitHub قابل مشاهده است و runner مرکزی آن‌ها را به‌ترتیب اجرا می‌کند؛ اما موتور کامل هنوز داخل ZIP قابل نصب V23.0.334 قرار نگرفته و به مسیر دادهٔ زندهٔ برنامه متصل نشده است. بنابراین «کد موجود + تست واحد» به‌معنی «سیستم معاملاتی کامل و آمادهٔ معامله» نیست.
-
+**وضعیت کلی:** کد و توابع اجرایی هر ۶۴ درس در سورس GitHub وجود دارند و runner مرکزی آن‌ها را در مسیر ترتیبی فراخوانی می‌کند؛ اما این به‌معنی اتصال زنده نیست. موتور کامل هنوز داخل ZIP نصب‌شدنی V23.0.334 ادغام نشده، مسیر /api/news/impact runner کامل را اجرا نمی‌کند و بیشتر feedهای درس‌ها به runner تحویل داده نمی‌شوند. آخرین CI ثبت‌شده ۳۷۷ تست موفق و ZIP Audit موفق است؛ این تست‌ها عمدتاً unit/regression و fixture هستند، نه تست معاملهٔ واقعی. وضعیت معامله همچنان BLOCKED / SHADOW_ONLY / UNKNOWN است.
 ## اصلاح اختلاف نسخهٔ قبلی
 
 ارزیابی «درس ۱ نیمه‌کاره» که در مرحلهٔ قبلی مطرح شد، فقط دربارهٔ بستهٔ قدیمی `Curriculum_CodeBuild.zip` بود. در سورس فعلی `main`، درس ۱ با `analyze_market_structure` در فایل `storm_genesis_market_structure.py` پیاده‌سازی کامل‌تری دارد و ۲۷ تابع تست در فایل تست آن ثبت شده است. مبنای ممیزی حاضر سورس جدید `main` است؛ بستهٔ قدیمی نباید به‌عنوان نسخهٔ معتبر نهایی استفاده شود.
@@ -156,3 +155,44 @@
 - commit تست: `30ef9955debaefd5c17d525169eada10e47767b4`
 - GitHub Actions: **۳۵۳ passed**؛ run `46296321396`؛ ZIP Audit run `46296321411`: success.
 - GitHub Actions: **۳۵۳ passed**؛ run `46296321396`؛ ZIP Audit run `46296321411`: success.
+
+
+## به‌روزرسانی ممیزی کد و رأی — آخرین دور بررسی
+
+### اصلاحات اجراشده و تست‌شده در شاخهٔ main
+
+| محدوده | یافته و اصلاح |
+|---|---|
+| Runner / provenance | زمان available_at_ms مفقود در خروجی upstream دیگر با زمان فعلی runner پر نمی‌شود؛ نبود زمان واقعی به ABSTAIN منتهی می‌شود. |
+| Lesson 1 | تکرار قیمت در همان سمت یک snapshot order book به‌جای جمع‌شدن، کل book را invalid_levels می‌کند تا عمق نقدینگی بادشده وارد تحلیل نشود. |
+| Lesson 19 | حاصل‌ضرب price × quantity و جمع حجم‌های اجرایی finite-check می‌شوند؛ overflow باعث invalid_book و مسدودشدن برآورد اجرا می‌شود. |
+| Lessons 31–33 | VWAP/auction weighted stats، expected shortfall و stablecoin peg-derived stats در overflow/NaN به invalid_data می‌روند. |
+| Lessons 36–39 | Funding median، option skew/curve، liquidity recovery ratio و spot/perp basis finite-check دارند؛ مقدار غیرمتناهی اجازهٔ available نمی‌گیرد. |
+| Lessons 41–44 | جمع liquidation notional، OI change، جمع عمق bid/ask و aggressor notional/imbalance در overflow به invalid_data می‌روند. |
+| Lessons 46–49 | محاسبهٔ log return بدون overflow کردن نسبت میانی انجام می‌شود؛ funding dispersion، liquidation/OI ratio و cross-venue depth aggregation کنترل finite دارند. |
+| Lesson 52 | مجموع حجم‌های گزارش‌شده و HHI/effective venue count finite و در محدودهٔ منطقی کنترل می‌شوند. |
+| Lessons 59–60 | واکنش خبر فقط با کندل همان instrument و فقط برای خبرهای map‌شده به همان asset انجام می‌شود؛ رأی‌دهندگان side-aware باید یک candidate side و یک instrument مشترک داشته باشند؛ اختلاف یا نبودن شناسه موجب ABSTAIN است. |
+| Lessons 61–64 | زمان آماده‌شدن snapshot از زمان آماده‌شدن منبع جدا شده؛ lifecycle اصلاح/ابطال اجباری شده؛ مقالات superseded/retracted از packet حذف می‌شوند؛ lifecycle ناقص به معنی packet-not-ready است. |
+
+### رأی‌گیری — تعریف دقیق جاری
+
+- رأی مستقل ۶۴گانه وجود ندارد. Lessons 12، 20، 25، 30، 35، 40، 45، 50، 55 و 60 نقش هماهنگ‌کننده، checkpoint یا audit دارند، نه ۱۰ رأی مستقل اضافه.
+- Lesson 60 رأی‌های دامنه‌ای Lesson 40 را به همراه Lesson 41، 43 و 44 تجمیع می‌کند. Lesson 42 خنثی است؛ Lesson 48 مشتق‌شده از 41+42 است و رأی مستقل اضافه نمی‌کند.
+- Lesson 31، 36، 41، 43 و 44 برای پشتیبانی/تناقضِ یک فرضیهٔ مشخص LONG یا SHORT به کار می‌روند. حالا candidate side و instrument ID آن‌ها باید هر پنج مورد موجود و یکسان باشد.
+- SUPPORTS_EVIDENCE فقط می‌گوید شواهد با بستهٔ candidate همسو هستند؛ نه سیگنال خرید، نه Long، نه اجازهٔ معامله. CONTRADICTS_EVIDENCE هم لزوماً توصیهٔ Short نیست.
+- در وضعیت فعلی genesis_score=null و verdict=UNKNOWN باقی می‌ماند؛ عدددهی ۱ تا ۱۰ تا زمان کالیبراسیون و walk-forward OOS مجاز نیست.
+
+### محدودیت‌های زنده که هنوز حل نشده‌اند
+
+1. RSS فعلی CoinDesk/Cointelegraph correction/retraction lineage قابل اتکایی ارائه نمی‌کند. بنابراین Lesson 62 ناقص و بستهٔ News Genesis غیرآماده می‌ماند، حتی اگر headline برای نمایش در UI وجود داشته باشد.
+2. L54 تقویم کامل را از روی coverage_complete اعلام‌شدهٔ caller می‌پذیرد؛ کد خودش کامل بودن همهٔ رویدادهای تقویم را مستقلاً اثبات نمی‌کند.
+3. L17 social sentiment و ضد-bot metrics، L18 token unlock/supply، L23 on-chain، L33 stablecoin reserves، L37 options surface و چند منبع دیگر هنوز provider زنده و احراز‌شدهٔ متصل به runner ندارند.
+4. L41/L42/L43/L44/L48 و L38/L39/L51 هنوز به قرارداد نرمال‌سازی صریح واحدها، دستهٔ ابزار، quote currency، venue و بازهٔ هم‌زمانی بین feedها نیاز دارند. صرف یکسان بودن symbol کافی نیست؛ OI و liquidation، depth و notional را نباید بدون واحد مشترک با هم نسبت داد.
+5. legacy_unknown باید از آموزش و رأی حذف/قرنطینه شود؛ دادهٔ تاریخی ۱۹ نماد و ۲۰۲۲–۲۰۲۶ جایگزین top-100 از ۲۰۱۵ نیست.
+6. App ZIP هنوز به runner کامل متصل نیست؛ route فعلی خبر فقط panel/news packet می‌سازد. تا زمان انتقال تمام ۶۴ درس و ساخت adapters به برنامه، نتیجهٔ زندهٔ همهٔ درس‌ها در app تولید نمی‌شود.
+
+### اصلاح ویژهٔ lifecycle خبر
+
+Lesson 62 اکنون فقط وقتی available می‌شود که برای همهٔ articleها lineage کافی وجود داشته باشد. در Lesson 64، هر article که توسط نسخهٔ اصلاحی supersede شده یا retracted شده، از packet فعال حذف می‌شود و فهرست شناسه‌های حذف‌شده نیز ثبت می‌شود. اگر provider اطلاعات lifecycle ندهد، headline می‌تواند برای نمایش باقی بماند اما news_packet_ready=false خواهد بود. این محدودیت برای RSS فعلی واقعی است و تا تعویض/تکمیل provider باز می‌ماند.
+
+**وضعیت نهایی این دور:** code-level audit ادامه دارد؛ ۳۷۷ تست CI و ZIP Audit موفق‌اند؛ live exchange integration، full app runner، lifecycle feed، unit normalization، historical OOS/paper trading و calibrated score هنوز تحویل نشده‌اند. پس رأی معاملاتی نهایی صادر نمی‌شود و سیستم باید UNKNOWN / ABSTAIN / SHADOW_ONLY بماند.
