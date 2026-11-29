@@ -196,6 +196,16 @@
 5. legacy_unknown باید از آموزش و رأی حذف/قرنطینه شود؛ دادهٔ تاریخی ۱۹ نماد و ۲۰۲۲–۲۰۲۶ جایگزین top-100 از ۲۰۱۵ نیست.
 6. App ZIP هنوز به runner کامل متصل نیست؛ route فعلی خبر فقط panel/news packet می‌سازد. تا زمان انتقال تمام ۶۴ درس و ساخت adapters به برنامه، نتیجهٔ زندهٔ همهٔ درس‌ها در app تولید نمی‌شود.
 
+### نتیجهٔ ممیزی محلی بستهٔ V23.0.334
+
+در بستهٔ برنامهٔ استخراج‌شده، پوشهٔ backend/learning فقط این فایل‌های Genesis را داشت: README، audit/import، ماژول‌های 56–60 و 61–64 و مدل قدیمی؛ runner کامل و ماژول‌های 1–55 در بسته نصب‌شدنی نبودند. در backend/api.py، route مربوط به /api/news/impact مستقیماً build_news_alert(symbol) را صدا می‌زند و نتیجه را JSON می‌کند؛ هیچ فراخوانی به run_full_genesis_evidence در این route وجود ندارد.
+
+تست‌های محلی قابل اجرا:
+- ۸ فایل آزمون stream/orderbook/Genesis/news bridge: **۴۳ passed**.
+- دو فایل آزمون funding-cost و trainer-perpetual funding: **۲۵ passed**.
+- جمع این دو گروه: **۶۸ passed**.
+- این‌ها تست‌های برنامه با fixture/mocks هستند؛ نه دریافت زندهٔ صرافی، نه Flask endpoint، نه E2E مسیر Radar → Genesis. در محیط بررسی Flask نصب نبود (ModuleNotFoundError)، بنابراین HTTP endpoint در این محیط اجرا نشد.
+
 ### اصلاح ویژهٔ lifecycle خبر
 
 Lesson 62 اکنون فقط وقتی available می‌شود که برای همهٔ articleها lineage کافی وجود داشته باشد. در Lesson 64، هر article که توسط نسخهٔ اصلاحی supersede شده یا retracted شده، از packet فعال حذف می‌شود و فهرست شناسه‌های حذف‌شده نیز ثبت می‌شود. اگر provider اطلاعات lifecycle ندهد، headline می‌تواند برای نمایش باقی بماند اما news_packet_ready=false خواهد بود. این محدودیت برای RSS فعلی واقعی است و تا تعویض/تکمیل provider باز می‌ماند.
