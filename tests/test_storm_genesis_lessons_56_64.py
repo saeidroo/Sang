@@ -92,6 +92,8 @@ def test_lesson60_requires_complete_stage_and_lesson55_ready():
     results = {str(i): {"status": "available", "observed_at_ms": NOW-100,
                         "available_at_ms": NOW-50, "source_id": f"s{i}",
                         "evidence_ids": [f"e{i}"]} for i in range(1, 60)}
+    for lesson in (31, 36, 41, 43, 44):
+        results[str(lesson)]["candidate_side"] = "long"
     results["55"]["audit_ready"] = True
     out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
     assert out["audit_ready"] is True
@@ -223,6 +225,8 @@ def test_lesson60_rolls_up_new_directional_lessons_41_43_44_without_voting_itsel
             },
         },
     }
+    for lesson in (31, 36, 41, 43, 44):
+        results[str(lesson)]["candidate_side"] = "long"
     for lesson in (41, 43, 44):
         results[str(lesson)]["stance"] = "supports"
     results["55"]["audit_ready"] = True
@@ -261,6 +265,8 @@ def test_lesson60_cross_domain_conflict_forces_abstention_and_derived_l48_is_not
                        "derivatives": {"vote": "supports", "supports": [9], "contradicts": [], "neutral": [], "unknown": []},
                    }},
     }
+    for lesson in (31, 36, 41, 43, 44):
+        results[str(lesson)]["candidate_side"] = "long"
     results["41"]["stance"] = "contradicts"
     results["43"]["stance"] = "supports"
     results["44"]["stance"] = "supports"
@@ -360,3 +366,58 @@ def test_lesson59_runner_uses_only_asset_mapped_headlines():
     reactions = out["lessons"]["59"]["article_reactions"]
     assert len(reactions) == 1
     assert abs(reactions[0]["reaction_window_return_pct"] - 2.0) < 1e-9
+
+def test_lesson60_abstains_when_side_aware_lessons_disagree_on_candidate_side():
+    results = {
+        str(i): {"status":"available", "observed_at_ms":NOW-100,
+                 "available_at_ms":NOW-50, "source_id":f"source-{i}",
+                 "evidence_ids":[f"evidence-{i}"]}
+        for i in range(1, 60)
+    }
+    results["40"] = {
+        "status":"available", "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+        "source_id":"lesson40", "evidence_ids":["lesson40:e"],
+        "result":{"status":"available", "vote_ready":True,
+                  "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+                  "source_id":"lesson40", "evidence_ids":["lesson40:e"],
+                  "domain_votes":{
+                      "price_action":{"vote":"supports","supports":[2],"contradicts":[],"neutral":[],"unknown":[]},
+                      "derivatives":{"vote":"supports","supports":[9],"contradicts":[],"neutral":[],"unknown":[]},
+                  }},
+    }
+    for lesson in (31, 36, 41, 43, 44):
+        results[str(lesson)]["candidate_side"] = "long"
+    results["44"]["candidate_side"] = "short"
+    results["55"]["audit_ready"] = True
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert out["candidate_side"] is None
+    assert "CANDIDATE_SIDE_MISMATCH_ACROSS_LESSONS" in out["reason_codes"]
+
+
+def test_lesson60_requires_candidate_side_identity_for_every_side_aware_lesson():
+    results = {
+        str(i): {"status":"available", "observed_at_ms":NOW-100,
+                 "available_at_ms":NOW-50, "source_id":f"source-{i}",
+                 "evidence_ids":[f"evidence-{i}"]}
+        for i in range(1, 60)
+    }
+    results["40"] = {
+        "status":"available", "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+        "source_id":"lesson40", "evidence_ids":["lesson40:e"],
+        "result":{"status":"available", "vote_ready":True,
+                  "observed_at_ms":NOW-100, "available_at_ms":NOW-50,
+                  "source_id":"lesson40", "evidence_ids":["lesson40:e"],
+                  "domain_votes":{
+                      "price_action":{"vote":"supports","supports":[2],"contradicts":[],"neutral":[],"unknown":[]},
+                      "derivatives":{"vote":"supports","supports":[9],"contradicts":[],"neutral":[],"unknown":[]},
+                  }},
+    }
+    for lesson in (31, 36, 41, 43):
+        results[str(lesson)]["candidate_side"] = "long"
+    results["55"]["audit_ready"] = True
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert 44 in out["invalid_candidate_side_lessons"]
