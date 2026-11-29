@@ -59,7 +59,13 @@
 | ۱۳ | فشار نقدشوندگی و جریان سرمایه | `storm_genesis_advanced.py` / `analyze_liquidity_stress_and_capital_flow` | baseline spread/depth، stress persistence با policy caller و جریان انتقال جداگانه با dedup/source/unit؛ capital flow اثبات خرید/فروش نیست؛ VWAP/slippage و اصالت برچسب on-chain هنوز پیاده/اثبات نشده‌اند |
 | ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `storm_genesis_advanced.py` / `analyze_leverage_liquidation_cascade` | burst liquidation با Robust Z، OI delta هم‌واحد، spread/depth stress و feed completeness؛ event dedup/conflict؛ فقط hypothesis rule-based و بدون ادعای causality؛ trigger واقعی venue و Mark Price اختصاصی هنوز نیازمند توسعه است |
 | ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `storm_genesis_advanced.py` / `analyze_data_integrity` به‌علاوهٔ normalizer/resampler اصلی در `storm_genesis_foundation.py` | adapter درس ۱۵ همان normalizer/resampler اصلی را فراخوانی می‌کند؛ quality gate، gap/rejection، interval و resampling را گزارش می‌کند؛ no synthetic fill و provider authentication همچنان محدودیت صریح‌اند |
-| ۱۶–۶۴ | هنوز از روی سورس کامل و قابل اجرا ممیزی نشده | موضوع/تابع اجرایی تأیید نشده | موضوع و کد نباید حدس زده شود |
+| ۱۶–۱۹ | ماژول توسعه‌یافتهٔ رویداد، احساسات، عرضه و هزینهٔ اجرا | `storm_genesis_extended.py` | کد موجود؛ اتصال دادهٔ واقعی و ممیزی کامل جداگانه لازم است |
+| ۲۰ | checkpoint هماهنگی | `storm_genesis_consensus.py` | غیررأی‌دهنده |
+| ۲۱–۲۴ | ساختار چندتایم‌فریمی، سلامت venue، فعالیت شبکه، walk-forward | `storm_genesis_research.py` | کد و تست موجود؛ بدون فعال‌سازی امتیاز |
+| ۲۵ | تجمیع شواهد | `aggregate_genesis_evidence` | هماهنگ‌کننده، غیررأی‌دهنده |
+| ۲۶–۲۹ | یادگیری کندل روز قبل، خوشه‌بندی نوسان، قدرت نسبی، تمرکز ریسک | `storm_genesis_market_dynamics.py` | کد و تست مستقل؛ نیازمند دادهٔ معتبر واقعی |
+| ۳۰ | ممیزی یکپارچگی درس‌های ۱ تا ۲۹ | `coordinate_lessons_1_to_29` | غیررأی‌دهنده؛ SHADOW_ONLY |
+| ۳۱–۶۴ | هنوز طراحی و پیاده‌سازی نشده | — | موضوع و کد نباید حدس زده شود |
 
 ## ترتیب توسعه
 
