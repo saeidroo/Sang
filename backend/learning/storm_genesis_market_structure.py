@@ -417,6 +417,7 @@ def analyze_market_structure(
         if notional is None:
             if identity["notional_spec_status"] == "available":
                 ignored["numeric_overflow"] += 1
+                trade_status = "numeric_overflow"
             else:
                 trade_status = identity["notional_spec_status"]
             continue
@@ -444,8 +445,9 @@ def analyze_market_structure(
     else:
         buy_quote = sell_quote = total_quote = None
         taker_imbalance = buy_share = None
-        if trade_rows_requested and trade_status == "insufficient_data" and not trade_rows:
-            trade_status = "insufficient_data"
+        if (trade_rows_requested and ignored["numeric_overflow"] > 0
+                and trade_status == "insufficient_data"):
+            trade_status = "numeric_overflow"
 
     trade_flow = {
         "status": trade_status,
