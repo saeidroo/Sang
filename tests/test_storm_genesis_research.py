@@ -15,7 +15,7 @@ def _bars(interval_ms, count=24):
         15, 18, 16, 19, 17, 20, 18, 21, 19, 22, 20, 23,
     ][:count]
     rows = []
-    start = NOW - count * interval_ms
+    start = NOW - count * interval_ms - 1000
     for index, close in enumerate(closes):
         open_time = start + index * interval_ms
         rows.append({
@@ -33,8 +33,8 @@ def _frame(tf, interval):
     return {
         "timeframe_id": tf, "instrument_id": "BTC-USDT",
         "quote_currency": "USDT", "source_id": "venue-feed-"+tf,
-        "interval_ms": interval, "observed_at_ms": NOW - 1,
-        "available_at_ms": NOW - 1, "bars": bars,
+        "interval_ms": interval, "observed_at_ms": NOW - 900,
+        "available_at_ms": NOW - 800, "bars": bars,
     }
 
 
@@ -220,6 +220,7 @@ def _outcome_policy():
         "min_oos_samples": 3, "embargo_ms": 0,
         "positive_label_threshold_bps": 10.0,
         "negative_label_threshold_bps": 10.0,
+        "min_oos_positive": 1, "min_oos_negative": 1,
     }
 
 
@@ -241,6 +242,7 @@ def test_lesson24_builds_hindsight_labels_and_purges_chronological_train_overlap
     assert out["status"] == "available"
     assert out["validation_gate"] == "pass"
     assert out["chronological_split"]["train_count_after_purge"] >= 4
+    assert out["chronological_split"]["train_purge_uses_outcome_available_time"] is True
     assert out["chronological_split"]["oos_count"] >= 3
     assert out["oos_metrics"]["directional_hit_rate"] == 0.4
     assert out["calibration_activated"] is False
@@ -322,3 +324,17 @@ def test_full_pipeline_wires_lessons_21_to_24_into_lesson25_coordinator():
     assert out["verdict"] == "UNKNOWN"
     assert out["mode"] == "SHADOW_ONLY"
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson24_purges_training_outcomes_not_available_before_oos_cutoff():
+    rows = _outcome_samples()
+    # Index 6 is in the nominal train partition; its label only becomes
+    # available after the first OOS decision, so it must be purged.
+    rows[6]["outcome_available_at_ms"] = rows[7]["decision_time_ms"] + 1
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["status"] == "available"
+    assert out["chronological_split"]["purged_train_count"] >= 1
+    assert out["chronological_split"]["train_count_after_purge"] < out["chronological_split"]["raw_train_count"]
