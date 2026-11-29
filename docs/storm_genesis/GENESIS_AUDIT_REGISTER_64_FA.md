@@ -60,7 +60,7 @@
 | 40 | هماهنگ‌کنندهٔ نهایی ۱ تا ۳۹ | `storm_genesis_lessons_36_40.py · coordinate_lessons_1_to_39` | تجمیع دامنه‌ها؛ رأی مستقل ندارد | L1–39 واقعی؛ پوشش و provenance کامل + L35 ready؛ SUPPORTS evidence ≠ long. |
 | 41 | فشار لیکوییدیشن اجباری | `storm_genesis_lessons_41_45.py · analyze_liquidation_pressure` | شاهد side-aware؛ adverse pressure می‌تواند contradict کند | Liquidation feed exchange برای app end-to-end تأیید نشده؛ event ID، venue، side، timestamp و notional باید دقیق باشند. |
 | 42 | رژیم تغییر Open Interest | `storm_genesis_lessons_41_45.py · analyze_open_interest_regime` | زمینه؛ neutral/non-directional | Bybit flow endpoint OI exists; data contract to Genesis missing؛ OI rising/falling به‌تنهایی Long/Short یا جهت قیمت نیست. |
-| 43 | فشار عدم‌تعادل دفتر سفارش | `storm_genesis_lessons_41_45.py · analyze_order_book_pressure` | side-aware pressure | V23 Binance/Bybit order books؛ snapshotهای مستقل و زمان‌دار؛ باید sequence integrity و instrument key وارد شود. |
+| 43 | فشار عدم‌تعادل دفتر سفارش | `storm_genesis_lessons_41_45.py · analyze_order_book_pressure` | side-aware pressure | V23 Binance/Bybit order books؛ snapshotهای مستقل و زمان‌دار؛ باید sequence integrity، instrument key و واحد عمق یکسان وارد شود. Bybit standard book، RPI را نشان نمی‌دهد و RPI stream جداست؛ نبود RPI باید در پوشش عمق ثبت شود. |
 | 44 | جریان معاملات تهاجمی | `storm_genesis_lessons_41_45.py · analyze_aggressor_flow` | side-aware taker flow | V23 Binance aggTrade و Bybit publicTrade streams؛ trade IDs یکتا، taker side، source identity و age؛ stream to Genesis not wired. |
 | 45 | ممیزی نهایی ۱ تا ۴۴ | `storm_genesis_lessons_41_45.py · coordinate_lessons_1_to_44` | ممیز non-voting | نتایج L1–44 + L40؛ همهٔ source/evidence/time IDs، overlap، L40 ready. |
 | 46 | شوک نوسان تحقق‌یافته | `storm_genesis_lessons_46_50.py · analyze_realized_volatility_shock` | زمینهٔ نوسان؛ non-directional | OHLCV history؛ کندل بسته، منبع واحد و timestamp یکتا/فاصله‌دار. |
@@ -132,6 +132,11 @@
 - Bybit V5 Orderbook WebSocket snapshot/delta/update IDs: https://bybit-exchange.github.io/docs/v5/websocket/public/orderbook
 - Bybit V5 public trade stream و taker side/trade ID: https://bybit-exchange.github.io/docs/v5/websocket/public/trade
 - Bybit V5 Funding History: https://bybit-exchange.github.io/docs/v5/market/history-fund-rate
+
+- Bybit standard orderbook omits RPI quotes; a separate RPI orderbook stream is documented. If V23 consumes only the standard stream, its depth is not the complete visible book: https://bybit-exchange.github.io/docs/v5/websocket/public/orderbook-rpi
+- Bybit full orderbook is delta-only and must be seeded from a REST snapshot; update ID u is sequential inside a session, seq is monotonic but may skip values, and u=1 is a reset/reinitialization signal: https://bybit-exchange.github.io/docs/v5/websocket/public/full-ob
+- Bybit funding history returns at most 200 records per request, and the settlement interval differs by symbol; pagination and funding interval normalization are required: https://bybit-exchange.github.io/docs/v5/market/history-fund-rate
+- Gate futures contract metadata includes quanto_multiplier and funding_interval; funding_rate is a decimal ratio. Contract size/quanto multiplier must be applied before comparing notional across venues: https://www.gate.com/docs/developers/apiv4/en/futures/
 
 این دفتر «ممیزی اولیهٔ ساختار و اتصال» است، نه تأیید آماده‌به‌معامله بودن. وضعیت رأی نهایی فعلی: **BLOCKED — `genesis_score=null`, `verdict=UNKNOWN`, `SHADOW_ONLY`.**
 
