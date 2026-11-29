@@ -939,76 +939,105 @@ def analyze_volume_quality(
 
 
 
-def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2,
-                  expected_interval_ms: int | None = None) -> dict:
-    """Find confirmed pivots only after validating every candle's exact interval."""
+def detect_swings(
+    bars: Any,
+    *,
+    left_bars: int = 2,
+    right_bars: int = 2,
+    expected_interval_ms: int | None = None,
+    observed_at_ms: int | None = None,
+) -> dict:
+    """Emit only unique confirmed pivots from a fully closed, regular OHLCV series."""
+    expected_interval = _integer(expected_interval_ms)
+    observed = _integer(observed_at_ms)
     if (not isinstance(bars, (list, tuple))
             or isinstance(left_bars, bool) or not isinstance(left_bars, int) or left_bars < 1
             or isinstance(right_bars, bool) or not isinstance(right_bars, int) or right_bars < 1
-            or isinstance(expected_interval_ms, bool) or not isinstance(expected_interval_ms, int)
-            or expected_interval_ms <= 0):
-        return {"status": "invalid_request", "lesson": 5, "swings": [],
-                "reason": "positive_expected_interval_required", "lookahead_safe": False}
-    highs, lows = [], []
-    previous_open_time = None
-    previous_close_time = None
-    for row in bars:
+            or expected_interval is None or expected_interval <= 0
+            or observed is None or observed <= 0):
+        return {
+            "status": "invalid_request", "lesson": 5, "swings": [],
+            "reason": "positive_interval_and_observation_time_required",
+            "lookahead_safe": False, "interval_integrity": False,
+        }
+
+    validated = []
+    previous_open = None
+    previous_close = None
+    for index, row in enumerate(bars):
         if not isinstance(row, dict):
-            return {"status": "invalid_data", "lesson": 5, "swings": [], "lookahead_safe": False}
-        h, l = _number(row.get("high")), _number(row.get("low"))
+            return {"status": "invalid_data", "lesson": 5, "swings": [],
+                    "reason": f"bar_{index}_must_be_object", "lookahead_safe": False,
+                    "interval_integrity": False}
+        op, hi, lo, cl = (_number(row.get(key)) for key in ("open", "high", "low", "close"))
+        volume = _number(row.get("volume"))
         stamp = _integer(row.get("open_time_ms"))
         close_stamp = _integer(row.get("close_time_ms"))
-        if (h is None or l is None or h <= 0 or l <= 0 or h < l
-                or stamp is None or stamp <= 0):
-            return {"status": "invalid_data", "lesson": 5, "swings": [], "lookahead_safe": False}
-        if previous_open_time is not None and stamp - previous_open_time != expected_interval_ms:
+        if (any(value is None or value <= 0 for value in (op, hi, lo, cl))
+                or hi < max(op, cl, lo) or lo > min(op, cl, hi)
+                or volume is None or volume < 0
+                or stamp is None or close_stamp is None or stamp <= 0
+                or close_stamp - stamp != expected_interval or close_stamp > observed):
             return {"status": "invalid_data", "lesson": 5, "swings": [],
-                    "reason": "unexpected_bar_interval", "lookahead_safe": False,
-                    "interval_integrity": False}
-        if close_stamp is None:
-            return {"status": "insufficient_data", "lesson": 5, "swings": [],
-                    "reason": "bar_close_time_required_for_interval_check", "lookahead_safe": False,
-                    "interval_integrity": False}
-        if close_stamp - stamp != expected_interval_ms:
-            return {"status": "invalid_data", "lesson": 5, "swings": [],
-                    "reason": "bar_close_time_must_match_expected_interval", "lookahead_safe": False,
-                    "interval_integrity": False}
-        if previous_open_time is not None and stamp <= previous_open_time:
-            return {"status": "invalid_data", "lesson": 5, "swings": [],
-                    "reason": "open_timestamps_must_be_strictly_increasing", "lookahead_safe": False}
-        if close_stamp is not None:
-            if close_stamp <= stamp or (previous_close_time is not None and close_stamp <= previous_close_time):
+                    "reason": f"bar_{index}_failed_closed_ohlcv_validation",
+                    "lookahead_safe": False, "interval_integrity": False}
+        if previous_open is not None:
+            if stamp - previous_open != expected_interval:
                 return {"status": "invalid_data", "lesson": 5, "swings": [],
-                        "reason": "close_timestamps_must_follow_open_and_increase", "lookahead_safe": False}
-            previous_close_time = close_stamp
-        previous_open_time = stamp
-        highs.append((h, stamp, close_stamp))
-        lows.append((l, stamp, close_stamp))
+                        "reason": "unexpected_bar_interval", "lookahead_safe": False,
+                        "interval_integrity": False}
+            if previous_close is not None and stamp < previous_close:
+                return {"status": "invalid_data", "lesson": 5, "swings": [],
+                        "reason": "overlapping_candle_windows", "lookahead_safe": False,
+                        "interval_integrity": False}
+        validated.append({
+            "open_time_ms": stamp, "close_time_ms": close_stamp,
+            "high": hi, "low": lo,
+        })
+        previous_open, previous_close = stamp, close_stamp
+
+    minimum_bars = left_bars + right_bars + 1
+    if len(validated) < minimum_bars:
+        return {
+            "version": VERSION, "lesson": 5, "status": "insufficient_data",
+            "swings": [], "swing_high_count": 0, "swing_low_count": 0,
+            "structure": "insufficient_structure", "interval_integrity": True,
+            "expected_interval_ms": expected_interval, "lookahead_safe": True,
+            "bars_received": len(validated), "bars_required": minimum_bars,
+            "score": None,
+        }
+
     swings = []
-    for i in range(left_bars, len(bars) - right_bars):
-        high = highs[i][0]
-        high_window = [x[0] for x in highs[i - left_bars:i + right_bars + 1]]
-        low = lows[i][0]
-        low_window = [x[0] for x in lows[i - left_bars:i + right_bars + 1]]
-        confirm_index = i + right_bars
-        confirm_time = _integer(bars[confirm_index].get("close_time_ms"))
-        if confirm_time is None:
-            return {"status": "insufficient_data", "lesson": 5, "swings": [],
-                    "reason": "confirmation_bar_close_time_required", "lookahead_safe": False}
-        if confirm_time <= highs[i][1]:
+    for index in range(left_bars, len(validated) - right_bars):
+        window = validated[index - left_bars:index + right_bars + 1]
+        high = validated[index]["high"]
+        low = validated[index]["low"]
+        confirm_index = index + right_bars
+        confirm_time = validated[confirm_index]["close_time_ms"]
+        if confirm_time <= validated[index]["open_time_ms"]:
             return {"status": "invalid_data", "lesson": 5, "swings": [],
-                    "reason": "confirmation_must_follow_pivot_time", "lookahead_safe": False}
-        if high == max(high_window) and high_window.count(high) == 1:
-            swings.append({"type": "swing_high", "index": i, "price": high,
-                           "pivot_open_time_ms": highs[i][1], "confirmed_at_ms": confirm_time,
-                           "confirmation_delay_bars": right_bars})
-        if low == min(low_window) and low_window.count(low) == 1:
-            swings.append({"type": "swing_low", "index": i, "price": low,
-                           "pivot_open_time_ms": lows[i][1], "confirmed_at_ms": confirm_time,
-                           "confirmation_delay_bars": right_bars})
-    swings.sort(key=lambda x: (x["index"], x["type"]))
-    high_swings = [x for x in swings if x["type"] == "swing_high"]
-    low_swings = [x for x in swings if x["type"] == "swing_low"]
+                    "reason": "confirmation_must_follow_pivot_time",
+                    "lookahead_safe": False, "interval_integrity": False}
+        highs = [item["high"] for item in window]
+        lows = [item["low"] for item in window]
+        if high == max(highs) and highs.count(high) == 1:
+            swings.append({
+                "type": "swing_high", "index": index, "price": high,
+                "pivot_open_time_ms": validated[index]["open_time_ms"],
+                "confirmed_at_ms": confirm_time,
+                "confirmation_delay_bars": right_bars,
+            })
+        if low == min(lows) and lows.count(low) == 1:
+            swings.append({
+                "type": "swing_low", "index": index, "price": low,
+                "pivot_open_time_ms": validated[index]["open_time_ms"],
+                "confirmed_at_ms": confirm_time,
+                "confirmation_delay_bars": right_bars,
+            })
+
+    swings.sort(key=lambda item: (item["index"], item["type"]))
+    high_swings = [item for item in swings if item["type"] == "swing_high"]
+    low_swings = [item for item in swings if item["type"] == "swing_low"]
     trend = "insufficient_structure"
     if len(high_swings) >= 2 and len(low_swings) >= 2:
         higher_highs = high_swings[-1]["price"] > high_swings[-2]["price"]
@@ -1017,12 +1046,18 @@ def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2,
         lower_lows = low_swings[-1]["price"] < low_swings[-2]["price"]
         trend = "uptrend_structure" if higher_highs and higher_lows else (
             "downtrend_structure" if lower_highs and lower_lows else "mixed_or_range")
-    return {"version": VERSION, "lesson": 5, "status": "available" if swings else "insufficient_data",
-            "swings": swings, "swing_high_count": len(high_swings), "swing_low_count": len(low_swings),
-            "structure": trend, "interval_integrity": True, "expected_interval_ms": expected_interval_ms,
-            "lookahead_safe": True,
-            "confirmation_rule": "pivot is emitted at the close of the final right-side confirmation bar",
-            "score": None}
+    return {
+        "version": VERSION, "lesson": 5, "status": "available",
+        "swings": swings, "swing_high_count": len(high_swings),
+        "swing_low_count": len(low_swings), "structure": trend,
+        "interval_integrity": True, "expected_interval_ms": expected_interval,
+        "observation_time_ms": observed, "bars_evaluated": len(validated),
+        "evaluated_pivot_count": max(0, len(validated) - left_bars - right_bars),
+        "lookahead_safe": True,
+        "confirmation_rule": "pivot is emitted at the close of the final right-side confirmation bar",
+        "score": None,
+    }
+
 
 
 def run_foundation(payload: dict) -> dict:
