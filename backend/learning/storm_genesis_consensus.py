@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 
-VERSION = "storm-genesis-consensus-v3"
+VERSION = "storm-genesis-consensus-v4"
 
 LESSON_DOMAINS = {
     1: "microstructure",
