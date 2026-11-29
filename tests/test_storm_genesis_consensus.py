@@ -318,9 +318,10 @@ def test_full_pipeline_preserves_caller_supplied_provenance_into_lesson40():
     })
     provenance = out["lesson_40_final_consensus"]["provenance_by_lesson"]
     assert set(provenance) == {str(i) for i in range(1, 40)}
-    assert set(range(1, 15)).issubset(
+    assert set(range(2, 15)).issubset(
         out["lesson_40_final_consensus"]["lessons_without_source_identity"]
     )
+    assert 1 not in out["lesson_40_final_consensus"]["lessons_without_source_identity"]
     assert provenance["1"]["source_ids"] == ["exchange-primary", "exchange-secondary"]
     assert provenance["1"]["observed_at_ms"] == NOW-100
     assert provenance["1"]["available_at_ms"] == NOW-50
