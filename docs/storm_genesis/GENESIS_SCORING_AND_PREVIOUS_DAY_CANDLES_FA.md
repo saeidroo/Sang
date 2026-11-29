@@ -122,3 +122,35 @@
 - [ ] اتصال واقعی API و UI Radar هنوز تأیید نشده است.
 
 این قرارداد از این پس شرط پذیرش تمام درس‌های ۱ تا ۶۴ و موتور نهایی Genesis است.
+
+
+## ۱۰. معماری هماهنگی همهٔ درس‌ها — ثبت اجرایی ۲۹ نوامبر ۲۰۲۶
+
+سند مستقل این معماری:
+`GENESIS_CROSS_LESSON_CONSENSUS_ARCHITECTURE_FA.md`
+
+کدهای رجیستری و هماهنگ‌کننده:
+- `backend/learning/storm_genesis_consensus.py` — توابع `aggregate_genesis_evidence` و `run_full_genesis_evidence`.
+- `backend/learning/storm_genesis_advanced.py` — درس‌های ۱۱ تا ۱۵.
+- `tests/test_storm_genesis_consensus.py` و `tests/test_storm_genesis_advanced.py` — تست‌های اختصاصی این لایه‌ها.
+
+### جریان اجرای واحد
+`run_full_genesis_evidence(payload)` سه runner را اجرا می‌کند:
+1. `run_foundation` برای درس‌های ۱ تا ۵؛
+2. `run_context` برای درس‌های ۶ تا ۱۰؛
+3. `run_advanced` برای درس‌های ۱۱ تا ۱۵؛
+سپس خروجی‌ها را به `aggregate_genesis_evidence` می‌دهد تا یک sidecar هماهنگ کنار همان candidate بسازد.
+
+### قانون نهایی نمره و تیک
+- هیچ درس به‌تنهایی حق تأیید یا رد نامزد را ندارد.
+- درس ۱۲ جمع‌بندی وابستگی/هماهنگی شواهد موجود است و رأی مستقل دوم ندارد.
+- درس ۱۵ دروازهٔ کیفیت داده است، نه امتیاز جهت بازار.
+- event/evidence ID مشترک بین درس‌ها ثبت می‌شود تا یک کندل، معامله یا liquidation چند بار وزن نگیرد.
+- تعارض در یک حوزه، پوشش ناقص، زمان نامعتبر یا نبود منبع باید reason code تولید کند و رأی را UNKNOWN نگه دارد.
+- آموزش الگوهای کندل روزهای قبل و مشاهدهٔ واقعی کندل‌های روزانهٔ بسته‌شده هر دو ورودی الزامی و از نظر معنایی جدا هستند.
+- source ID، event/evidence ID، observed_at و available_at از caller دریافت می‌شوند؛ کد آن‌ها را حدس نمی‌زند.
+
+### وضعیت فعلی
+`aggregate_genesis_evidence` و `run_full_genesis_evidence` فعلاً فقط evidence، coverage، overlap، conflict و readiness را می‌سازند. امتیاز فعال نشده است: `genesis_score=null`، `verdict=UNKNOWN` و `badge=neutral`. حتی فرستادن یک calibration flag از caller نمی‌تواند آن را فعال کند. فعال‌سازی به release جداگانه و بازبینی‌شده بعد از کالیبراسیون و آزمون walk-forward خارج از نمونه نیاز دارد.
+
+تا وقتی سورس واقعی ماژول آموزش کندل‌های روزهای قبل از برنامهٔ اصلی به مخزن قابل مشاهده متصل نشده، این دو فیلد در ورودی consensus باید unknown بمانند؛ هیچ آموزش یا کندل فرضی جایگزین نمی‌شود.
