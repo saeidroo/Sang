@@ -33,12 +33,12 @@ def test_lesson47_measures_funding_dispersion_not_direction():
     rows = [
         {"source_id": f"feed-{i}", "venue_id": f"venue-{i}", "instrument_id": "ETH-PERP",
          "funding_time_ms": NOW-100, "available_at_ms": NOW-50,
-         "funding_rate": rate, "evidence_id": f"fund-{i}"}
+         "funding_rate": rate, "funding_interval_minutes": 480, "evidence_id": f"fund-{i}"}
         for i, rate in enumerate([0.001, 0.004, -0.001])
     ]
     policy = {"instrument_id": "ETH-PERP", "funding_interval_minutes": 480,
               "available_at_ms": NOW-50, "max_age_ms": 1000,
-              "min_venues": 3, "max_abs_dispersion": 0.002}
+              "min_venues": 3, "max_time_skew_ms": 200, "max_abs_dispersion": 0.002}
     out = analyze_funding_dispersion(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["dispersion_regime"] == "dislocated"
@@ -69,7 +69,7 @@ def test_lesson49_measures_cross_venue_depth_fragmentation():
         for i, depth in enumerate([100, 100, 500])
     ]
     policy = {"instrument_id": "BTC", "available_at_ms": NOW-50,
-              "max_age_ms": 1000, "min_venues": 3, "max_depth_cv": 0.5}
+              "max_age_ms": 1000, "max_time_skew_ms": 200, "min_venues": 3, "max_depth_cv": 0.5}
     out = analyze_cross_venue_depth_fragmentation(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["fragmentation_regime"] == "fragmented"
@@ -131,3 +131,51 @@ def test_runner_and_full_pipeline_remain_shadow_only():
     assert full["lesson_50_audit_ready"] is False
     assert full["genesis_score"] is None
     assert full["verdict"] == "UNKNOWN"
+
+
+def test_lesson46_rejects_cross_source_or_duplicate_close_time_series():
+    rows = [{"source_id": "feed-a", "instrument_id": "BTC",
+             "close_time_ms": NOW-1000+i, "available_at_ms": NOW-10,
+             "close": 100+i, "is_closed": True} for i in range(10)]
+    policy = {"instrument_id": "BTC", "available_at_ms": NOW-10,
+              "max_age_ms": 2000, "recent_bars": 3, "baseline_bars": 5,
+              "shock_ratio_threshold": 2}
+    mixed = [dict(r) for r in rows]
+    mixed[-1]["source_id"] = "feed-b"
+    assert analyze_realized_volatility_shock(
+        mixed, observed_at_ms=NOW, policy=policy)["reason"] == "mixed_bar_sources_require_reconciliation"
+    duplicate_time = [dict(r) for r in rows]
+    duplicate_time[-1]["close_time_ms"] = duplicate_time[-2]["close_time_ms"]
+    assert analyze_realized_volatility_shock(
+        duplicate_time, observed_at_ms=NOW, policy=policy)["status"] == "invalid_data"
+
+
+def test_lesson47_requires_matching_funding_interval_and_bounded_venue_skew():
+    rows = [{"source_id": f"f{i}", "venue_id": f"v{i}", "instrument_id": "ETH-PERP",
+             "funding_time_ms": NOW-100-i*100, "available_at_ms": NOW-50,
+             "funding_rate": 0.001*i, "funding_interval_minutes": 480}
+            for i in range(3)]
+    policy = {"instrument_id": "ETH-PERP", "funding_interval_minutes": 480,
+              "available_at_ms": NOW-50, "max_age_ms": 1000,
+              "max_time_skew_ms": 500, "min_venues": 3, "max_abs_dispersion": 0.01}
+    assert analyze_funding_dispersion(rows, observed_at_ms=NOW, policy=policy)["status"] == "available"
+    bad_interval = [dict(r) for r in rows]
+    bad_interval[0]["funding_interval_minutes"] = 60
+    assert analyze_funding_dispersion(bad_interval, observed_at_ms=NOW, policy=policy)["status"] == "invalid_data"
+    bad_skew = [dict(r) for r in rows]
+    bad_skew[-1]["funding_time_ms"] = NOW-900
+    assert analyze_funding_dispersion(bad_skew, observed_at_ms=NOW, policy=policy)["status"] == "partial"
+
+
+def test_lesson49_rejects_cross_venue_depth_snapshots_outside_time_skew():
+    rows = [{"source_id": f"f{i}", "venue_id": f"v{i}", "instrument_id": "BTC",
+             "snapshot_time_ms": NOW-100-i*100, "available_at_ms": NOW-50,
+             "bid_depth": 50, "ask_depth": 50} for i in range(3)]
+    policy = {"instrument_id": "BTC", "available_at_ms": NOW-50,
+              "max_age_ms": 1000, "max_time_skew_ms": 500,
+              "min_venues": 3, "max_depth_cv": 0.5}
+    assert analyze_cross_venue_depth_fragmentation(
+        rows, observed_at_ms=NOW, policy=policy)["status"] == "available"
+    rows[-1]["snapshot_time_ms"] = NOW-900
+    assert analyze_cross_venue_depth_fragmentation(
+        rows, observed_at_ms=NOW, policy=policy)["status"] == "partial"
