@@ -381,6 +381,8 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
         **_base(40, "available" if complete else "partial", now),
         # Timestamp of coordinator output, not a claim about upstream source freshness.
         "available_at_ms": now,
+        "source_id": "storm_genesis_lesson_40_coordinator",
+        "source_ids": ["storm_genesis_lesson_40_coordinator"],
         "role": "non_voting_final_audit_and_coordinator",
         "independent_vote": False, "required_lessons": 39,
         "missing_lessons": missing, "partial_lessons": partial,
