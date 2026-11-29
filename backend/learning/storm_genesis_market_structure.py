@@ -497,8 +497,9 @@ def analyze_market_structure(
     }
 
     book_available = book_status == "available"
+    depth_available = book_out.get("depth_status") == "available"
     trades_usable = (not trade_rows_requested or trade_status == "available")
-    overall_status = "ok" if book_available and trades_usable else "partial"
+    overall_status = "ok" if book_available and depth_available and trades_usable else "partial"
     if book_status == "invalid_input" and (not trade_rows_requested or trade_status in
                                            ("not_supplied", "insufficient_data", "invalid_input")):
         overall_status = "invalid_input"
