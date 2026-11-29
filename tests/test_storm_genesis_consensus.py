@@ -263,3 +263,39 @@ def test_full_runner_exposes_lessons_31_to_35_without_enabling_decisions():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["mode"] == "SHADOW_ONLY"
+
+def test_consensus_rejects_wrapper_result_status_and_timestamp_conflicts():
+    lessons = _lessons()
+    lessons["1"] = {
+        "result": {"status": "available", "stance": "supports",
+                   "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+                   "evidence_ids": ["nested-evidence-1"]},
+        "status": "partial", "stance": "supports",
+        "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+    }
+    out = _aggregate(lessons=lessons)
+    assert 1 in out["coverage"]["partial_lessons"]
+    assert out["lesson_statuses"]["1"]["status"] == "invalid_data"
+    assert out["verdict"] == "UNKNOWN"
+
+    lessons = _lessons()
+    lessons["1"]["observed_at_ms"] = NOW-800
+    out = _aggregate(lessons=lessons)
+    assert 1 in out["coverage"]["time_unverified_lessons"]
+    assert out["lesson_statuses"]["1"]["time_valid"] is False
+
+
+def test_consensus_unions_wrapper_and_nested_evidence_identifiers():
+    lessons = _lessons()
+    lessons["1"] = {
+        "result": {"status": "available", "stance": "neutral",
+                   "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+                   "evidence_ids": ["shared-evidence"]},
+        "status": "available", "stance": "neutral",
+        "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+        "evidence_ids": [],
+    }
+    lessons["2"]["evidence_ids"] = ["shared-evidence"]
+    out = _aggregate(lessons=lessons)
+    assert out["cross_lesson_overlap"]["deduplication_required"] is True
+    assert {"evidence_id": "shared-evidence", "lesson_ids": [1, 2]} in out["cross_lesson_overlap"]["evidence_overlaps"]
