@@ -217,3 +217,13 @@ def test_lesson35_exposes_source_time_evidence_and_event_provenance():
     assert "wrapper-evidence-1" in item["evidence_ids"]
     assert item["event_ids"] == ["nested-event-1"]
     assert out["lessons_without_source_identity"] == []
+
+def test_lesson35_requires_source_identity_for_every_lesson():
+    data = _all_34()
+    data["1"]["source_id"] = None
+    data["1"]["result"]["source_id"] = None
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert out["lessons_without_source_identity"] == [1]
+    assert "LESSON_SOURCE_IDENTITY_MISSING" in out["reason_codes"]
