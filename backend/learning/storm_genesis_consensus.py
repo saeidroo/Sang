@@ -344,3 +344,125 @@ def aggregate_genesis_evidence(
         "affects_radar_rank": False,
         "real_orders_enabled": False,
     }
+
+
+def run_full_genesis_evidence(payload: dict) -> dict:
+    """Execute lessons 1-15 and assemble one auditable, still-UNKNOWN candidate sidecar.
+
+    Sub-payloads must carry real source data. This adapter does not invent feed
+    timestamps, event ids, source ids, previous-day training, or candle history.
+    """
+    observed = _positive_int(payload.get("observed_at_ms")) if isinstance(payload, dict) else None
+    if observed is None:
+        return {
+            "engine": "storm_genesis", "version": VERSION,
+            "status": "invalid_request", "mode": "SHADOW_ONLY",
+            "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
+            "real_orders_enabled": False, "affects_radar_membership": False,
+            "affects_radar_order": False, "affects_radar_rank": False,
+            "reason_codes": ["INVALID_OBSERVATION_TIME"],
+        }
+
+    from .storm_genesis_foundation import run_foundation
+    from .storm_genesis_context import run_context
+    from .storm_genesis_advanced import run_advanced
+
+    foundation_input = payload.get("foundation_payload")
+    if not isinstance(foundation_input, dict):
+        foundation_input = {}
+    else:
+        foundation_input = dict(foundation_input)
+    foundation_input["observed_at_ms"] = observed
+    foundation = run_foundation(foundation_input)
+
+    context_input = payload.get("context_payload")
+    if not isinstance(context_input, dict):
+        context_input = {}
+    else:
+        context_input = dict(context_input)
+    context_input["observed_at_ms"] = observed
+    if "bars" not in context_input and "bars" in foundation_input:
+        context_input["bars"] = foundation_input["bars"]
+    if ("expected_interval_ms" not in context_input
+            and "interval_ms" in foundation_input):
+        context_input["expected_interval_ms"] = foundation_input["interval_ms"]
+    context = run_context(context_input)
+
+    advanced_input = payload.get("advanced_payload")
+    if not isinstance(advanced_input, dict):
+        advanced_input = {}
+    else:
+        advanced_input = dict(advanced_input)
+    advanced_input["observed_at_ms"] = observed
+    if "bars" not in advanced_input and "bars" in foundation_input:
+        advanced_input["bars"] = foundation_input["bars"]
+    if ("expected_interval_ms" not in advanced_input
+            and "interval_ms" in foundation_input):
+        advanced_input["expected_interval_ms"] = foundation_input["interval_ms"]
+    advanced = run_advanced(advanced_input)
+
+    results = {}
+    for lesson_id, key in (
+        (1, "lesson_1_market_structure"),
+        (2, "lesson_2_candles"),
+        (3, "lesson_3_returns_risk"),
+        (4, "lesson_4_volume_quality"),
+        (5, "lesson_5_trend_structure"),
+    ):
+        result = foundation.get(key) if isinstance(foundation, dict) else None
+        if not isinstance(result, dict):
+            result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
+        results[str(lesson_id)] = result
+
+    context_lessons = context.get("lessons", {}) if isinstance(context, dict) else {}
+    for lesson_id in range(6, 11):
+        result = context_lessons.get(str(lesson_id)) if isinstance(context_lessons, dict) else None
+        if not isinstance(result, dict):
+            result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
+        results[str(lesson_id)] = result
+
+    advanced_lessons = advanced.get("lessons", {}) if isinstance(advanced, dict) else {}
+    for lesson_id in range(11, 16):
+        result = advanced_lessons.get(str(lesson_id)) if isinstance(advanced_lessons, dict) else None
+        if not isinstance(result, dict):
+            result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
+        results[str(lesson_id)] = result
+
+    metadata = payload.get("lesson_evidence_metadata", {})
+    if not isinstance(metadata, dict):
+        metadata = {}
+    wrapped_results = {}
+    for lesson_id in range(1, 16):
+        item_meta = metadata.get(str(lesson_id), metadata.get(lesson_id, {}))
+        if not isinstance(item_meta, dict):
+            item_meta = {}
+        wrapped_results[str(lesson_id)] = {
+            "result": results[str(lesson_id)],
+            "source_id": item_meta.get("source_id"),
+            "observed_at_ms": item_meta.get("observed_at_ms"),
+            "available_at_ms": item_meta.get("available_at_ms"),
+            "evidence_ids": item_meta.get("evidence_ids", []),
+            "event_ids": item_meta.get("event_ids", []),
+            "stance": item_meta.get("stance", "unknown"),
+        }
+
+    consensus = aggregate_genesis_evidence(
+        wrapped_results,
+        observed_at_ms=observed,
+        previous_day_candle_training=payload.get("previous_day_candle_training"),
+        previous_day_candle_observations=payload.get("previous_day_candle_observations"),
+        candidate_id=payload.get("candidate_id"),
+    )
+    return {
+        "engine": "storm_genesis", "version": VERSION,
+        "status": "shadow_only", "mode": "SHADOW_ONLY",
+        "read_only": True, "real_orders_enabled": False,
+        "affects_radar_membership": False, "affects_radar_order": False,
+        "affects_radar_rank": False,
+        "as_of_ms": observed,
+        "lesson_1_to_5": foundation,
+        "lesson_6_to_10": context,
+        "lesson_11_to_15": advanced,
+        "consensus": consensus,
+        "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
+    }
