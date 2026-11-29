@@ -504,3 +504,4 @@ time_ok = (
 - تست‌های واحد و تست pipeline ساختگی، عبور metadata از wrapperهای داخلی تا Lesson40 را کنترل می‌کنند؛ هنوز دادهٔ واقعی V23.0.334، feed زنده و end-to-end عملیاتی وارد این اجرا نشده است.
 - source identity یک metadata قابل ممیزی است، نه امضای رمزنگاری‌شده یا گواهی اصالت provider.
 - Genesis همچنان `SHADOW_ONLY` است؛ `genesis_score=null`، `verdict=UNKNOWN`، بدون تأیید/رد معامله، بدون سفارش واقعی و بدون تغییر Radar.
+- خروجی خود هماهنگ‌کنندهٔ درس ۴۰ نیز با شناسهٔ داخلی صریح `storm_genesis_lesson_40_coordinator` ثبت می‌شود؛ این شناسه فقط هویت artifact هماهنگ‌کننده است و منبع دادهٔ بازار محسوب نمی‌شود.
