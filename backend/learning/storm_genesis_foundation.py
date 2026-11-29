@@ -561,10 +561,10 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
         return {"status": "invalid_data", "reason": "timestamps_must_be_positive_integers", "score": None}
     if any(current <= previous for previous, current in zip(stamps, stamps[1:])):
         return {"status": "invalid_data", "reason": "timestamps_must_be_strictly_increasing", "score": None}
-    if any(current - previous != expected_interval for previous, current in zip(stamps, stamps[1:])):
-        return {"status": "invalid_data", "reason": "timestamps_must_match_expected_interval", "score": None}
     if stamps and stamps[-1] > observation_time:
         return {"status": "invalid_data", "reason": "timestamp_after_observation", "score": None}
+    if any(current - previous != expected_interval for previous, current in zip(stamps, stamps[1:])):
+        return {"status": "invalid_data", "reason": "timestamps_must_match_expected_interval", "score": None}
     values = [_number(x) for x in closes]
     if any(x is None or x <= 0 for x in values):
         return {"status": "invalid_data", "reason": "close_must_be_positive_finite", "score": None}
