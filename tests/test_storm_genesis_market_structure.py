@@ -397,3 +397,18 @@ def test_spot_orderbook_reports_individual_depth_level_coverage():
     assert out["orderbook"]["bid_depth_levels_used"] == 3
     assert out["orderbook"]["ask_depth_levels_used"] == 1
     assert out["orderbook"]["depth_levels_used"] == 1
+
+def test_duplicate_orderbook_price_levels_are_rejected_not_summed():
+    for side in ("bids", "asks"):
+        malformed = book()
+        malformed[side] = [[99.0, 2.0], [99.0, 3.0]]
+        out = analyze_market_structure(
+            INSTRUMENT, malformed, [], observed_at_ms=NOW,
+        )
+        assert out["orderbook"]["status"] == "invalid_levels"
+        assert out["orderbook"]["rejected_bid_levels" if side == "bids"
+                  else "rejected_ask_levels"] == 1
+        assert out["orderbook"].get("bid_depth_quote") is None
+        assert out["orderbook"].get("ask_depth_quote") is None
+        assert out["status"] == "partial"
+
