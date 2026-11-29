@@ -242,6 +242,7 @@ def test_full_runner_exposes_lessons_31_to_35_without_enabling_decisions():
     assert "34" in out["lesson_31_to_34"]
     assert out["lesson_35_final_consensus"]["lesson"] == 35
     assert out["lesson_35_vote_ready"] is False
+    assert out["lesson_35_consensus_vote"] == "ABSTAIN"
     assert set(out["lesson_36_to_39"]) == {"36", "37", "38", "39"}
     assert out["lesson_40_final_consensus"]["lesson"] == 40
     lesson40 = out["lesson_40_final_consensus"]
