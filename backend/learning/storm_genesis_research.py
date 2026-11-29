@@ -391,7 +391,8 @@ def analyze_cross_venue_integrity(
             **_base(22, "partial", now),
             "source_ids": sorted(sources),
             "reason": "minimum_venue_coverage_not_met",
-            "valid_venue_count": len(valid), "required_venue_count": min_venues,
+            "valid_venue_count": len(valid), "venue_count": len(valid),
+            "required_venue_count": min_venues,
             "rejected": rejected,
         }
     stamps = [row["timestamp_ms"] for row in valid]
