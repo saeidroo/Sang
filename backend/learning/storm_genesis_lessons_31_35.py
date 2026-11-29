@@ -23,9 +23,16 @@ def _text(value: Any) -> str | None:
 def _int(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
-    try:
+    if isinstance(value, int):
+        result = value
+    elif isinstance(value, float) and math.isfinite(value) and value.is_integer():
         result = int(value)
-    except (TypeError, ValueError, OverflowError):
+    elif isinstance(value, str):
+        try:
+            result = int(value.strip(), 10)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    else:
         return None
     return result if result > 0 else None
 
@@ -186,7 +193,7 @@ def analyze_stablecoin_peg_integrity(
         seen.add(key); sources.add(src); venues.add(venue); prices.append(price)
         ids.append(_text(row.get("evidence_id")) or f"peg:{src}:{venue}:{ts}")
     if (len(sources) < min_sources or len(venues) < min_venues or not prices
-            or now-max(x[2] for x in seen) > max_age):
+            or now-min(x[2] for x in seen) > max_age):
         return {**_base(33, "partial", now), "reason": "peg_source_venue_or_freshness_coverage_failed"}
     center = float(median(prices))
     deviation_bps = abs(center/target-1.0)*10000.0
@@ -352,8 +359,10 @@ def coordinate_lessons_1_to_34(
     lesson25_passed = normalized.get(25, {}).get("status") in OK
     complete = not missing and not partial and not invalid_time
     overlap = bool(event_overlap or evidence_overlap)
+    inter_domain_conflict = bool(support_domains and oppose_domains)
     vote_ready = (complete and lesson25_passed and lesson30_passed and not overlap
-                  and voting_domains >= min_directional_domains and not mixed_domains)
+                  and voting_domains >= min_directional_domains
+                  and not mixed_domains and not inter_domain_conflict)
     reasons = []
     if missing: reasons.append("LESSON_1_TO_34_MISSING")
     if partial: reasons.append("LESSON_1_TO_34_NOT_AVAILABLE")
@@ -362,6 +371,7 @@ def coordinate_lessons_1_to_34(
     if not lesson30_passed: reasons.append("LESSON_30_AUDIT_NOT_PASSED")
     if overlap: reasons.append("CROSS_LESSON_EVIDENCE_DEDUP_REQUIRED")
     if mixed_domains: reasons.append("WITHIN_DOMAIN_VOTE_CONFLICT")
+    if inter_domain_conflict: reasons.append("CROSS_DOMAIN_VOTE_CONFLICT")
     if voting_domains < min_directional_domains: reasons.append("INSUFFICIENT_DIRECTIONAL_DOMAIN_VOTES")
     return {
         **_base(35, "available" if complete else "partial", now),
