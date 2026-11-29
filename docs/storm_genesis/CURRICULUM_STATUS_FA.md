@@ -65,7 +65,12 @@
 | ۲۵ | تجمیع شواهد | `aggregate_genesis_evidence` | هماهنگ‌کننده، غیررأی‌دهنده |
 | ۲۶–۲۹ | یادگیری کندل روز قبل، خوشه‌بندی نوسان، قدرت نسبی، تمرکز ریسک | `storm_genesis_market_dynamics.py` | کد و تست مستقل؛ نیازمند دادهٔ معتبر واقعی |
 | ۳۰ | ممیزی یکپارچگی درس‌های ۱ تا ۲۹ | `coordinate_lessons_1_to_29` | غیررأی‌دهنده؛ SHADOW_ONLY |
-| ۳۱–۶۴ | هنوز طراحی و پیاده‌سازی نشده | — | موضوع و کد نباید حدس زده شود |
+| ۳۱ | ارزش حراج و VWAP حجمی | `analyze_auction_value` | کد و تست؛ توصیفی و point-in-time |
+| ۳۲ | ریسک دنبالهٔ نزولی VaR/ES | `analyze_downside_tail_risk` | کد و تست؛ تاریخی، بدون پیش‌بینی |
+| ۳۳ | سلامت peg استیبل‌کوین | `analyze_stablecoin_peg_integrity` | کد و تست؛ قیمت بازار، نه اثبات ذخایر |
+| ۳۴ | سلامت عملیاتی venue | `analyze_venue_operational_health` | کد و تست؛ heartbeat و sequence |
+| ۳۵ | رأی اجماعی متوازن دامنه‌های ۱ تا ۳۴ | `coordinate_lessons_1_to_34` | هماهنگ‌کنندهٔ غیررأی‌دهنده؛ رأی شواهد، نه تیک معامله |
+| ۳۶–۶۴ | هنوز طراحی و پیاده‌سازی نشده | — | موضوع و کد نباید حدس زده شود |
 
 ## ترتیب توسعه
 
@@ -387,3 +392,31 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - `.github/workflows/storm-genesis-tests.yml`
 
 تست GitHub Actions پس از commitهای کد/تست باید اجرا و نتیجهٔ واقعی آن ثبت شود؛ تا پیش از مشاهدهٔ run موفق، وضعیت CI را «تأییدشده» اعلام نمی‌کنیم.
+
+
+## ثبت درس‌های ۳۱ تا ۳۵ — ۲۹ نوامبر ۲۰۲۶
+
+| درس | موضوع | تابع اجرایی | خروجی/محدودیت |
+|---:|---|---|---|
+| ۳۱ | ارزش حراج و VWAP حجمی | `analyze_auction_value` | هم‌راستایی قیمت بسته‌شده با سمت نامزد |
+| ۳۲ | ریسک دنبالهٔ نزولی | `analyze_downside_tail_risk` | VaR و ES تاریخی؛ بدون forecast |
+| ۳۳ | سلامت peg استیبل‌کوین | `analyze_stablecoin_peg_integrity` | انحراف و پراکندگی قیمت چندمنبعی |
+| ۳۴ | سلامت عملیاتی venue | `analyze_venue_operational_health` | heartbeat، sequence gap و پیام ردشده |
+| ۳۵ | رأی اجماعی متوازن ۱ تا ۳۴ | `coordinate_lessons_1_to_34` | یک رأی برای هر دامنه؛ غیررأی‌دهنده |
+
+### اتصال موتور
+- `run_full_genesis_evidence` اکنون درس‌های ۳۱ تا ۳۴ را اجرا و خروجی‌های درس‌های ۱ تا ۳۰ را به هماهنگ‌کنندهٔ ۳۵ تحویل می‌دهد.
+- درس ۳۵ تضاد داخل دامنه و تضاد بین دامنه‌ها را جداگانه تشخیص می‌دهد.
+- رأی فقط وقتی `vote_ready=true` می‌شود که پوشش کامل درس‌ها، زمان معتبر، هماهنگی درس ۲۵، عبور ممیزی درس ۳۰، حداقل سه دامنهٔ جهت‌دار و نبود تداخل evidence/event برقرار باشد.
+- رأی `SUPPORTS_EVIDENCE` یا `CONTRADICTS_EVIDENCE` مجوز معامله نیست؛ `genesis_score=null` و `verdict=UNKNOWN` باقی می‌مانند.
+
+### فایل‌های جدید
+- `backend/learning/storm_genesis_lessons_31_35.py`
+- `tests/test_storm_genesis_lessons_31_35.py`
+- `docs/storm_genesis/LESSON_31_AUCTION_VALUE_VWAP_FA.md`
+- `docs/storm_genesis/LESSON_32_DOWNSIDE_TAIL_RISK_FA.md`
+- `docs/storm_genesis/LESSON_33_STABLECOIN_PEG_INTEGRITY_FA.md`
+- `docs/storm_genesis/LESSON_34_VENUE_OPERATIONAL_HEALTH_FA.md`
+- `docs/storm_genesis/LESSON_35_DOMAIN_BALANCED_CONSENSUS_FA.md`
+
+تست CI باید پس از تغییرات کد/تست اجرا شود؛ تا مشاهدهٔ run موفق، تأیید CI اعلام نمی‌شود.
