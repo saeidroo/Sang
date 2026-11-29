@@ -331,6 +331,9 @@ def _prepare_liquidity_snapshots(
         if stamp > observed_at_ms or available > observed_at_ms:
             rejected["future"] += 1
             continue
+        if available < stamp:
+            rejected["invalid"] += 1
+            continue
         if observed_at_ms - available > max_age_ms:
             rejected["stale"] += 1
             continue
@@ -366,7 +369,8 @@ def _flow_events(
 ) -> tuple[list[dict], dict]:
     rows, malformed = _rows(flows)
     rejected = {"malformed": malformed, "invalid": 0, "future": 0, "stale": 0,
-                "identity_mismatch": 0, "duplicate": 0, "conflicting_duplicate": 0}
+                "identity_mismatch": 0, "duplicate": 0, "conflicting_duplicate": 0,
+                "missing_event_id": 0, "out_of_window": 0}
     parsed = []
     seen = {}
     conflicting = set()
@@ -377,6 +381,9 @@ def _flow_events(
             continue
         if stamp > observed_at_ms or available > observed_at_ms:
             rejected["future"] += 1
+            continue
+        if available < stamp:
+            rejected["invalid"] += 1
             continue
         if observed_at_ms - available > max_age_ms:
             rejected["stale"] += 1
@@ -391,8 +398,10 @@ def _flow_events(
             rejected["invalid"] += 1
             continue
         event_id = row.get("event_id")
-        if event_id is not None:
-            if not isinstance(event_id, (str, int)) or isinstance(event_id, bool):
+        if event_id is None:
+            rejected["missing_event_id"] += 1
+        else:
+            if not isinstance(event_id, (str, int)) or isinstance(event_id, bool) or not str(event_id).strip():
                 rejected["invalid"] += 1
                 continue
             key = str(event_id)
@@ -428,6 +437,7 @@ def analyze_liquidity_stress_and_capital_flow(
     min_baseline_samples: int = 5,
     persistence_count: int = 2,
     max_age_ms: int = 300000,
+    flow_window_ms: int = 86400000,
 ) -> dict:
     """Lesson 13: comparable liquidity baselines and separately sourced capital flows."""
     base = {"version": VERSION, "lesson": 13, "score": None,
@@ -436,11 +446,13 @@ def analyze_liquidity_stress_and_capital_flow(
     window, minimum, persistence, levels = (
         _int(baseline_window), _int(min_baseline_samples),
         _int(persistence_count), _int(depth_levels))
+    capital_window = _int(flow_window_ms)
     spread_min = _num(stress_policy.get("spread_ratio_min")) if isinstance(stress_policy, dict) else None
     depth_max = _num(stress_policy.get("depth_ratio_max")) if isinstance(stress_policy, dict) else None
     if (observed is None or not isinstance(instrument_id, str) or not instrument_id.strip()
             or not isinstance(quote_currency, str) or not quote_currency.strip()
             or levels is None or levels < 1 or window is None or window < 2
+            or capital_window is None or capital_window <= 0
             or minimum is None or minimum < 2 or persistence is None or persistence < 1
             or spread_min is None or spread_min <= 1
             or depth_max is None or not 0 < depth_max < 1):
@@ -502,8 +514,15 @@ def analyze_liquidity_stress_and_capital_flow(
 
     flow_rows, flow_rejected = _flow_events(
         capital_flows, observed_at_ms=observed, max_age_ms=age, instrument_id=instrument_id)
-    groups = {}
+    capital_window_start = observed - capital_window
+    recent_flow_rows = []
     for row in flow_rows:
+        if row["timestamp_ms"] <= capital_window_start:
+            flow_rejected["out_of_window"] += 1
+        else:
+            recent_flow_rows.append(row)
+    groups = {}
+    for row in recent_flow_rows:
         key = (row["source"], row["unit"])
         groups.setdefault(key, {"inflows": [], "outflows": [], "event_count": 0})
         target = "inflows" if row["direction"] == "inflow" else "outflows"
@@ -518,10 +537,11 @@ def analyze_liquidity_stress_and_capital_flow(
             "outflow": outflow, "net_flow": net if net is None or math.isfinite(net) else None,
             "event_count": group["event_count"],
         })
-    flow_status = ("insufficient_data" if not flow_rows else
+    flow_status = ("insufficient_data" if not recent_flow_rows else
                    ("partial" if any(flow_rejected.values()) else "available"))
     flow_out = {"status": flow_status, "groups": flow_summary,
-                "rejected": flow_rejected,
+                "rejected": flow_rejected, "window_ms": capital_window,
+                "window_start_ms": capital_window_start,
                 "interpretation": "provider-defined transfer flow; not proof of market buying or selling"}
 
     overall = "available"
@@ -535,6 +555,7 @@ def analyze_liquidity_stress_and_capital_flow(
         "stress_policy": {
             "spread_ratio_min": spread_min, "depth_ratio_max": depth_max,
             "persistence_count": persistence,
+            "capital_flow_window_ms": capital_window,
             "thresholds_are_caller_configured_not_universal": True,
         },
         "real_capital_flow_authentication": False, "score": None,
@@ -555,6 +576,9 @@ def _validate_ordered_series(
         stamp, available = _time(row.get("timestamp_ms")), _time(row.get("available_at_ms"))
         val, unit = _num(row.get(value_key)), _unit(row.get(unit_key))
         if stamp is None or available is None or val is None or unit is None:
+            rejected["invalid"] += 1
+            continue
+        if available < stamp:
             rejected["invalid"] += 1
             continue
         if stamp > observed_at_ms or available > observed_at_ms:
@@ -628,7 +652,12 @@ def analyze_leverage_liquidation_cascade(
         and feed_available is not None and feed_available <= observed
         and feed_source is not None
     )
-    events, event_rejected = _rows(liquidation_events)
+    events, malformed_event_rows = _rows(liquidation_events)
+    event_rejected = {
+        "malformed": malformed_event_rows, "invalid": 0, "future": 0,
+        "instrument_mismatch": 0, "source_mismatch": 0,
+        "duplicate": 0, "conflicting_duplicate": 0, "missing_event_id": 0,
+    }
     valid_events = []
     seen = {}
     conflicts = set()
@@ -638,23 +667,34 @@ def analyze_leverage_liquidation_cascade(
         unit = _unit(row.get("unit"))
         side = row.get("side", "unknown")
         source = _unit(row.get("source"))
-        if stamp is None or available is None or notional is None or notional <= 0 or unit != quote_currency or side not in ("long", "short", "unknown") or source is None:
+        if (stamp is None or available is None or available < stamp
+                or notional is None or notional <= 0 or unit != quote_currency
+                or side not in ("long", "short", "unknown") or source is None):
+            event_rejected["invalid"] += 1
             continue
         if stamp > observed or available > observed:
+            event_rejected["future"] += 1
             continue
         if row.get("instrument_id") != instrument_id:
+            event_rejected["instrument_mismatch"] += 1
+            continue
+        if source != feed_source:
+            event_rejected["source_mismatch"] += 1
             continue
         event_id = row.get("event_id")
-        if event_id is not None:
-            if not isinstance(event_id, (str, int)) or isinstance(event_id, bool):
-                continue
-            key = str(event_id)
-            fingerprint = (stamp, notional, unit, side, source)
-            if key in seen:
-                if seen[key] != fingerprint:
-                    conflicts.add(key)
-                continue
-            seen[key] = fingerprint
+        if not isinstance(event_id, (str, int)) or isinstance(event_id, bool) or not str(event_id).strip():
+            event_rejected["missing_event_id"] += 1
+            continue
+        key = str(event_id)
+        fingerprint = (stamp, notional, unit, side, source)
+        if key in seen:
+            if seen[key] != fingerprint:
+                conflicts.add(key)
+                event_rejected["conflicting_duplicate"] += 1
+            else:
+                event_rejected["duplicate"] += 1
+            continue
+        seen[key] = fingerprint
         valid_events.append({
             "event_id": str(event_id) if event_id is not None else None,
             "timestamp_ms": stamp, "notional": notional,
@@ -662,6 +702,12 @@ def analyze_leverage_liquidation_cascade(
         })
     if conflicts:
         valid_events = [row for row in valid_events if row["event_id"] not in conflicts]
+    event_feed_complete = event_feed_complete and not any(
+        event_rejected[key] for key in (
+            "malformed", "invalid", "future", "instrument_mismatch",
+            "source_mismatch", "conflicting_duplicate", "missing_event_id",
+        )
+    )
 
     event_window_start = observed - window
     baseline_values = [0.0] * baseline_count
@@ -684,6 +730,8 @@ def analyze_leverage_liquidation_cascade(
         open_interest, observed_at_ms=observed, max_age_ms=age,
         instrument_id=instrument_id, value_key="value", unit_key="unit", allow_zero=True)
     oi_change_pct = None
+    oi_window_start = observed - window * (baseline_count + 1)
+    oi_rows = [row for row in oi_rows if row["timestamp_ms"] >= oi_window_start]
     if oi_rows and observed - oi_rows[-1]["available_at_ms"] > age:
         oi_rejected["stale"] += 1
         oi_rows = []
@@ -699,9 +747,11 @@ def analyze_leverage_liquidation_cascade(
     for row in liq_rows:
         stamp, available = _time(row.get("timestamp_ms")), _time(row.get("available_at_ms"))
         spread, depth = _num(row.get("spread_bps")), _num(row.get("depth_quote"))
-        if stamp is None or available is None or spread is None or depth is None or spread <= 0 or depth <= 0:
+        if (stamp is None or available is None or available < stamp
+                or spread is None or depth is None or spread <= 0 or depth <= 0):
             continue
-        if stamp > observed or available > observed or observed - available > age:
+        if (stamp < oi_window_start or stamp > observed
+                or available > observed or observed - available > age):
             continue
         if row.get("instrument_id") != instrument_id or row.get("quote_currency") != quote_currency:
             continue
@@ -748,6 +798,7 @@ def analyze_leverage_liquidation_cascade(
             "baseline_mad": mad_events, "baseline_windows": baseline_count,
             "window_ms": window, "feed_complete": event_feed_complete,
             "feed_source": feed_source, "valid_event_count": len(valid_events),
+            "rejected": event_rejected,
             "conflicting_event_ids_excluded": len(conflicts),
         },
         "open_interest": {
@@ -870,6 +921,7 @@ def run_advanced(payload: dict) -> dict:
         min_baseline_samples=payload.get("liquidity_min_baseline_samples", 5),
         persistence_count=payload.get("liquidity_persistence_count", 2),
         max_age_ms=payload.get("liquidity_max_age_ms", 300000),
+        flow_window_ms=payload.get("capital_flow_window_ms", 86400000),
     )
     cascade = analyze_leverage_liquidation_cascade(
         payload.get("liquidation_events"), payload.get("open_interest"),
