@@ -63,7 +63,7 @@ def _aggregate(lessons=None, training=None, daily=None, **kwargs):
 def test_consensus_covers_all_24_lessons_and_mandatory_previous_day_candles():
     out = _aggregate(candidate_id="radar-123")
     assert out["status"] == "evidence_assembled_not_decision_ready"
-    assert out["version"] == "storm-genesis-consensus-v5"
+    assert out["version"] == "storm-genesis-consensus-v6"
     assert out["coverage"]["available_lessons"] == 28
     assert out["coverage"]["ratio"] == 1.0
     assert out["previous_day_candle_evidence"]["both_components_usable"] is True
@@ -242,6 +242,9 @@ def test_full_runner_exposes_lessons_31_to_35_without_enabling_decisions():
     assert "34" in out["lesson_31_to_34"]
     assert out["lesson_35_final_consensus"]["lesson"] == 35
     assert out["lesson_35_vote_ready"] is False
+    assert set(out["lesson_36_to_39"]) == {"36", "37", "38", "39"}
+    assert out["lesson_40_final_consensus"]["lesson"] == 40
+    assert out["lesson_40_vote_ready"] is False
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["mode"] == "SHADOW_ONLY"
