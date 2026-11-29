@@ -370,7 +370,9 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
         return {**_base(60, "invalid_request", now), "reason": "lesson_results_and_time_required"}
     missing, partial, invalid, no_source, no_evidence = [], [], [], [], []
     invalid_candidate_side_lessons: list[int] = []
+    invalid_candidate_instrument_lessons: list[int] = []
     candidate_sides: dict[int, str] = {}
+    candidate_instruments: dict[int, str] = {}
     evidence_owners: dict[str, list[int]] = {}
     event_owners: dict[str, list[int]] = {}
     for lesson in range(1, 60):
@@ -411,6 +413,16 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
                 invalid_candidate_side_lessons.append(lesson)
             else:
                 candidate_sides[lesson] = side
+            outer_instrument = _text(raw.get("instrument_id"))
+            inner_instrument = _text(result.get("instrument_id"))
+            if (outer_instrument is not None and inner_instrument is not None
+                    and outer_instrument != inner_instrument):
+                invalid_candidate_instrument_lessons.append(lesson)
+            instrument_id = inner_instrument if inner_instrument is not None else outer_instrument
+            if instrument_id is None:
+                invalid_candidate_instrument_lessons.append(lesson)
+            else:
+                candidate_instruments[lesson] = instrument_id
         # Lessons 57-59 are declared derived transforms, not new market observations.
         if lesson not in {57, 58, 59, 60}:
             for value in evidence: evidence_owners.setdefault(value, []).append(lesson)
@@ -421,10 +433,14 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     r55 = raw55.get("result", raw55) if isinstance(raw55, dict) else {}
     l55_ready = isinstance(r55, dict) and r55.get("audit_ready") is True
     candidate_side_mismatch = len(set(candidate_sides.values())) > 1
+    candidate_instrument_mismatch = len(set(candidate_instruments.values())) > 1
     side_contract_ready = (not invalid_candidate_side_lessons and not candidate_side_mismatch
-                           and set(candidate_sides) == {31, 36, 41, 43, 44})
+                           and not invalid_candidate_instrument_lessons and not candidate_instrument_mismatch
+                           and set(candidate_sides) == {31, 36, 41, 43, 44}
+                           and set(candidate_instruments) == {31, 36, 41, 43, 44})
     ready = (not (missing or partial or invalid or no_source or no_evidence or overlaps or event_overlaps
-                  or invalid_candidate_side_lessons or candidate_side_mismatch)
+                  or invalid_candidate_side_lessons or candidate_side_mismatch
+                  or invalid_candidate_instrument_lessons or candidate_instrument_mismatch)
              and side_contract_ready and l55_ready)
 
     # Roll up the L40 domain ballots and add the directional observations from
@@ -502,6 +518,8 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if overlaps or event_overlaps: reasons.append("CROSS_LESSON_DOUBLE_COUNTING")
     if invalid_candidate_side_lessons: reasons.append("CANDIDATE_SIDE_IDENTITY_MISSING_OR_CONFLICTED")
     if candidate_side_mismatch: reasons.append("CANDIDATE_SIDE_MISMATCH_ACROSS_LESSONS")
+    if invalid_candidate_instrument_lessons: reasons.append("CANDIDATE_INSTRUMENT_IDENTITY_MISSING_OR_CONFLICTED")
+    if candidate_instrument_mismatch: reasons.append("CANDIDATE_INSTRUMENT_MISMATCH_ACROSS_LESSONS")
     if not side_contract_ready: reasons.append("CANDIDATE_SIDE_CONTRACT_INCOMPLETE")
     if not l55_ready: reasons.append("LESSON_55_AUDIT_NOT_READY")
     if not l40_ready: reasons.append("LESSON_40_DOMAIN_ROLLUP_NOT_READY")
@@ -519,7 +537,10 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             "lesson_55_audit_ready": l55_ready, "audit_ready": ready, "reason_codes": reasons,
             "candidate_side": next(iter(set(candidate_sides.values()))) if len(set(candidate_sides.values())) == 1 else None,
             "candidate_side_by_lesson": {str(k): v for k, v in sorted(candidate_sides.items())},
+            "candidate_instrument_id": next(iter(set(candidate_instruments.values()))) if len(set(candidate_instruments.values())) == 1 else None,
+            "candidate_instrument_by_lesson": {str(k): v for k, v in sorted(candidate_instruments.items())},
             "invalid_candidate_side_lessons": sorted(set(invalid_candidate_side_lessons)),
+            "invalid_candidate_instrument_lessons": sorted(set(invalid_candidate_instrument_lessons)),
             "candidate_side_contract_ready": side_contract_ready,
             "lesson_40_vote_ready": l40_ready, "domain_votes": domain_votes,
             "supporting_domains": supporting_domains, "contradicting_domains": contradicting_domains,
