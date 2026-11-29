@@ -316,3 +316,41 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 
 ### موضوع درس‌های ۱۷ تا ۱۹
 برای تکمیل دامنهٔ ۱۶ تا ۲۰ و جلوگیری از تکرار نقش درس‌های قبلی، حوزه‌های ۱۷ تا ۱۹ در این نسخه به‌ترتیب sentiment، token supply و execution-cost تعریف شدند. این عنوان‌ها در اسناد اجرایی فعلی ثبت شده‌اند؛ اگر برنامهٔ درسی قدیمیِ خارج از فایل‌های فعلی عنوان دیگری داشته، باید با همان مرجع اصلی تطبیق داده شود و نباید بی‌صدا جایگزین فرض شود.
+
+
+## گزارش اجرایی تکمیل درس‌های ۲۱ تا ۲۵ و ارتقای هماهنگی ۱ تا ۲۵ — ۲۹ نوامبر ۲۰۲۶
+
+این بخش آخرین وضعیت مستندات قبلی درس ۱۶ تا ۲۰ را به‌روزرسانی می‌کند: درس ۲۰ از «هماهنگ‌کنندهٔ نهایی» به checkpoint داخلیِ بدون رأی مستقل تبدیل شده و درس ۲۵ هماهنگ‌کنندهٔ نهایی نسخهٔ جدید است.
+
+### کد اجرایی درس‌های ۲۱ تا ۲۴
+- درس ۲۱ — ساختار چندتایم‌فریمی، BOS/CHoCH: backend/learning/storm_genesis_research.py، تابع analyze_multi_timeframe_structure. کندل‌های بسته و interval یکنواخت، تأیید pivot با right_bars، منبع/زمان و هم‌سویی تمام تایم‌فریم‌ها کنترل می‌شود. یک تایم‌فریم neutral به‌عنوان تأیید bullish/bearish شمرده نمی‌شود.
+- درس ۲۲ — سلامت بین‌صرافی: تابع analyze_cross_venue_integrity. یکسانی instrument/quote، تعداد venue، freshness، time skew، mid dispersion، spread و mark/index deviation کنترل می‌شوند. دادهٔ ناقص یا ردشده stance معتبر نمی‌دهد.
+- درس ۲۳ — فعالیت شبکهٔ on-chain: تابع analyze_onchain_network_activity. metricهای موردنیاز، unit، asset/chain، periodهای پیوسته، observation ID، زمان پایان و available time کنترل می‌شوند. این درس جریان صرافی یا هویت wallet را ادعا نمی‌کند.
+- درس ۲۴ — برچسب‌گذاری پیامد تاریخی و walk-forward: تابع evaluate_walk_forward_outcomes. بازده خالص پس از total_cost_bps، برچسب مثبت/منفی/خنثی، تقسیم chronological، purge نمونه‌های train با outcome_available_at_ms بعد از مرز OOS منهای embargo، و پوشش هر دو کلاس OOS بررسی می‌شود. این تابع مدل را fit یا score را کالیبره نمی‌کند.
+
+### تغییر نقش درس‌های ۲۰ و ۲۵
+- درس ۲۰ اکنون checkpoint داخلی روی وضعیت درس‌های ۱ تا ۱۹ است؛ فیلد مستقل و صریح آن independent_vote=False است. در محاسبهٔ supports/contradicts رأی مستقل ندارد.
+- درس ۲۵ هماهنگ‌کنندهٔ نهایی است: همهٔ ۲۴ ورودی را جمع می‌کند، پوشش domain، timestamp، source، evidence/event overlap، تعارض و gateهای درس ۱۵ و ۲۴ را کنترل می‌کند.
+- alias قدیمی lesson_20_final_coordination برای سازگاری با مصرف‌کنندگان قدیمی حفظ شده، اما خروجی canonical جدید lesson_25_final_coordination است.
+- تعداد ورودی‌های لازم برای هماهنگی ۲۴ است؛ lesson 20 یک checkpoint غیررأی‌دهنده است و lesson 25 نیز رأی مستقل محسوب نمی‌شود.
+
+### تست و تأیید
+- GitHub Actions Run: 46248409210 — https://github.com/saeidroo/Sang/actions/runs/46248409210
+- نتیجه: **266 passed in 0.44s**، Python 3.11.18.
+- commit تست‌شده: fb2e381286bca0437f84a3d2dc5863e8bcf2b727.
+- workflow اکنون هفت فایل تست اجرا می‌کند: foundation، context، market_structure، advanced، consensus، extended و research.
+- تست یکپارچه بررسی می‌کند درس‌های ۲۱ تا ۲۴ به lesson_statuses وارد شوند، lesson 20 بدون رأی مستقل ثبت شود و lesson 25 همان consensus نهایی را ارائه دهد.
+
+### ساختار نمره و تیک پس از درس ۲۵
+ساختار پوشش ۲۴ ورودی، تجمیع حوزه‌ها، حذف دوباره‌شماری، stance، conflict، quality gate، previous-day candle gate و walk-forward validation gate موجود است. اما نمره و تیک نهایی همچنان فعال نشده‌اند:
+- genesis_score = null
+- verdict = UNKNOWN
+- badge = neutral
+- decision_readiness = BLOCKED_SCORING_NOT_CALIBRATED
+- mode = SHADOW_ONLY
+- calibration_activated = False
+
+درس ۲۴ فقط اعتبار ساختاری نمونه‌های تاریخی و جداسازی زمانی را بررسی می‌کند؛ برای کالیبراسیون score به‌تنهایی کافی نیست. metadata کنترل survivorship در این نسخه اظهارشده توسط caller است، نه ممیزی مستقل بیرونی. اتصال واقعی providerهای جدید، دادهٔ واقعی کندل روز قبل و سورس برنامهٔ V23.0.334 هنوز باید جداگانه اثبات شوند.
+
+### ایمنی و محدودیت اتصال
+هیچ تغییری در Radar membership/order/rank، تعداد نامزدها یا مدل پایهٔ ۱۳ ویژگی انجام نشده است. هیچ سفارش واقعی ایجاد یا ارسال نمی‌شود. runner همچنان read-only و SHADOW_ONLY است.
