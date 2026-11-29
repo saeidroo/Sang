@@ -496,7 +496,9 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     """Compute historical risk only when prices and their chronological timestamps are valid."""
     if not isinstance(closes, (list, tuple)):
         return {"status": "invalid_input", "reason": "closes_must_be_a_sequence", "score": None}
-    confidence_value = _number(confidence) if not isinstance(confidence, bool) else None
+    confidence_value = (_number(confidence)
+                        if isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+                        else None)
     if (confidence_value is None or not 0.5 < confidence_value < 1.0
             or isinstance(min_returns, bool) or not isinstance(min_returns, int) or min_returns < 2):
         return {"status": "invalid_request", "reason": "invalid_confidence_or_minimum", "score": None}
@@ -780,9 +782,11 @@ def analyze_volume_quality(
         price = _number(row.get("close"))
         volume = _number(row.get("volume"))
         if price is None or price <= 0 or volume is None or volume < 0:
+            reason = ("timestamped_bar_failed_value_validation" if has_time_fields
+                      else f"bar_{index}_failed_value_validation")
             return {"status": "invalid_data", "lesson": 4, "score": None,
-                    "reason": f"bar_{index}_failed_value_validation",
-                    "invalid_bar_count": 1, "time_integrity": source_quality}
+                    "reason": reason, "invalid_bar_count": 1,
+                    "time_integrity": source_quality}
         quote_raw = row.get("quote_volume")
         quote = _number(quote_raw) if quote_raw is not None else None
         if quote_raw is not None and (quote is None or quote < 0):
