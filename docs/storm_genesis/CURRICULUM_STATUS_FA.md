@@ -277,3 +277,42 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - درس ۱۳: Capital Flow فقط در پنجرهٔ زمانی تعریف‌شده جمع می‌شود؛ event بدون ID وضعیت partial می‌دهد؛ دسترسی قبل از زمان رخداد و snapshot با دسترسی قبل از زمان خودش رد می‌شود.
 - درس ۱۴: liquidation با event ID اجباری، source منطبق با feed، ابزار درست، unit درست و coverage کامل بررسی می‌شود؛ OI/نقدشوندگی خارج از lookback وارد فرضیهٔ cascade نمی‌شود.
 - اجماع: کندل روزانه با available time قبل از close time رد می‌شود؛ score همچنان null و verdict برابر UNKNOWN است.
+
+## گزارش اجرایی تکمیل درس‌های ۱۶ تا ۲۰ و هماهنگی نهایی ۱ تا ۲۰ — ۲۹ نوامبر ۲۰۲۶
+
+### پیاده‌سازی کد
+- درس ۱۶ — اخبار و رویدادهای کلان: backend/learning/storm_genesis_extended.py، تابع analyze_news_event_risk؛ زمان انتشار/دسترسی، event_id، گروه منبع، شدت، دارایی هدف، corroboration و فید ناقص کنترل می‌شوند. رویداد برنامه‌ریزی‌شده در آینده فقط در صورت انتشار و دسترسی پیش از زمان تصمیم قابل استفاده است.
+- درس ۱۷ — احساسات جمعی و کیفیت منبع: تابع analyze_crowd_sentiment؛ median درون source group و سپس median بین گروه‌ها با وزن برابر، تازگی، تمرکز منبع، bot fraction و آستانه‌های صریح policy بررسی می‌شوند. تعداد نویسندگان بین providerها dedup رمزنگاری‌شده نیست.
+- درس ۱۸ — عرضه و برنامهٔ توکن: تابع analyze_token_supply_schedule؛ unlock، vesting، emission و burn با واحد منطبق، پنجرهٔ lookback/lookahead، timestamp انتشار و available time پردازش می‌شوند. unlock اثبات فروش نیست.
+- درس ۱۹ — هزینهٔ اجرای فرضی: تابع estimate_execution_cost؛ دفتر سفارش bid/ask، ترتیب سطوح، freshness اجباری، identity ابزار، عمق کامل مبلغ فرضی، slippage دوطرفه و کارمزد بررسی می‌شوند. سفارش ارسال نمی‌شود.
+- درس ۲۰ — هماهنگ‌کنندهٔ نهایی: backend/learning/storm_genesis_consensus.py؛ aggregate_genesis_evidence و run_full_genesis_evidence اکنون درس‌های تحلیلی ۱ تا ۱۹ را در یک رجیستری و خروجی واحد هماهنگ می‌کنند. lesson 20 رأی یا score مستقل اضافه نمی‌کند.
+
+### اتصال و جلوگیری از دوباره‌شماری
+- runner جدید run_lessons_16_to_19 به run_full_genesis_evidence متصل شده است؛ خروجی چهار درس جدید به metadata wrapper و سپس consensus می‌رسد.
+- رجیستری domain شامل event_risk، market_sentiment، token_supply و execution_cost شده است.
+- event_id و evidence_id مشترک بین درس‌ها ثبت می‌شود؛ یک خبر، snapshot یا دادهٔ مشترک چند رأی مستقل نمی‌سازد.
+- فقط stance درس‌های available و دارای زمان معتبر در summary تعارض domain استفاده می‌شود؛ دادهٔ invalid یا stale نمی‌تواند conflict جعلی بسازد.
+- lesson 12 همچنان aggregation داخلی و lesson 15 همچنان quality gate است؛ lesson 20 نیز هماهنگ‌کننده است، نه رأی بیستم.
+- آموزش الگوهای کندل روز قبل و مشاهدات واقعی کندل‌های روزانهٔ بسته‌شده همچنان هر دو اجباری‌اند.
+
+### آخرین اجرای واقعی GitHub Actions
+- Run: 46247144488 — https://github.com/saeidroo/Sang/actions/runs/46247144488
+- نتیجه: **246 passed in 0.40s**، Python 3.11.18.
+- commit تست‌شده: 6bcea3653ead504f4943bb346ea4348064c62aa9.
+- workflow شش فایل تست را اجرا می‌کند: foundation، context، market_structure، advanced، consensus و extended.
+- تست یکپارچه تأیید می‌کند که درس‌های ۱۶ تا ۱۹ با ورودی معتبر در lesson_statuses ظاهر می‌شوند و درس ۲۰ همان consensus واحد را بازمی‌گرداند.
+
+### قرارداد نمره و تیک نهایی
+این پیاده‌سازی ساختار لازم برای پوشش، domain summary، stance، source/time metadata، dedup، conflict و reason code را دارد؛ ولی وزن‌های نهایی و کالیبراسیون آماری خارج از نمونه هنوز فعال نشده‌اند. بنابراین حتی با دریافت شواهد هر ۱۹ درس:
+- genesis_score = null
+- verdict = UNKNOWN
+- badge = neutral
+- decision_readiness = BLOCKED_SCORING_NOT_CALIBRATED
+- mode = SHADOW_ONLY
+- سفارش واقعی خاموش است و Radar membership/order/rank تغییر نمی‌کند.
+
+### محدودیت اتصال داده
+این commit آداپترها و قراردادهای اجرایی را آماده کرده است؛ اتصال زندهٔ providerهای اخبار، شبکه‌های اجتماعی و supply schedule هنوز با منبع واقعی در V23.0.334 اثبات نشده است. payloadهای این درس‌ها باید از feedهای واقعی همراه source/time metadata پر شوند. همچنین اتصال واقعی آموزش کندل روز قبل و ماژول روزانهٔ برنامهٔ اصلی هنوز پیش‌نیاز بازشدن نهایی رأی است.
+
+### موضوع درس‌های ۱۷ تا ۱۹
+برای تکمیل دامنهٔ ۱۶ تا ۲۰ و جلوگیری از تکرار نقش درس‌های قبلی، حوزه‌های ۱۷ تا ۱۹ در این نسخه به‌ترتیب sentiment، token supply و execution-cost تعریف شدند. این عنوان‌ها در اسناد اجرایی فعلی ثبت شده‌اند؛ اگر برنامهٔ درسی قدیمیِ خارج از فایل‌های فعلی عنوان دیگری داشته، باید با همان مرجع اصلی تطبیق داده شود و نباید بی‌صدا جایگزین فرض شود.
