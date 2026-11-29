@@ -170,3 +170,11 @@ def test_lesson32_rejects_backdated_policy_availability():
     out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "policy_availability_predates_observations"
+
+
+def test_lesson35_blocks_when_lesson25_data_quality_or_walk_forward_gate_fails():
+    data = _all_34()
+    data["25"]["result"]["walk_forward_validation_gate"]["lesson_24_passed"] = False
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["lesson25_coordinator_present"] is False
