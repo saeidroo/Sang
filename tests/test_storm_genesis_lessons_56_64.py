@@ -268,3 +268,44 @@ def test_lesson60_cross_domain_conflict_forces_abstention_and_derived_l48_is_not
     assert out["consensus_vote"] == "ABSTAIN"
     assert "lesson_48" not in out["voting_scope"]
     assert out["genesis_score"] is None
+
+
+def test_lesson56_rejects_conflicting_article_observed_timestamp():
+    row = _article()
+    row.update({"source_id": "coindesk_rss", "observed_at_ms": NOW-200,
+                "available_at_ms": NOW-100})
+    out = audit_news_articles([row], observed_at_ms=NOW, feed_metadata=_feed_meta(),
+                              policy={"max_age_ms": 300_000, "max_future_skew_ms": 1000})
+    assert out["status"] == "partial"
+    assert out["accepted_count"] == 0
+    assert out["rejected"]["future_or_stale"] == 1
+
+
+def test_lesson62_requires_lifecycle_coverage_for_every_article():
+    rows = [
+        {"article_id": "old", "lifecycle_status": "published", "source_id": "rss"},
+        {"article_id": "new", "source_id": "rss"},
+    ]
+    out = audit_article_lifecycle(rows, observed_at_ms=NOW)
+    assert out["status"] == "partial"
+    assert out["correction_metadata_supported"] is True
+    assert out["lifecycle_coverage_complete"] is False
+    assert out["articles_missing_lifecycle_metadata"] == ["new"]
+
+
+def test_lesson64_exposes_invalid_upstream_lesson_reasons():
+    upstream = {}
+    for lesson in range(1, 64):
+        upstream[str(lesson)] = {
+            "status": "available", "observed_at_ms": NOW-100,
+            "available_at_ms": NOW-50, "source_id": f"s{lesson}",
+            "evidence_ids": [f"e{lesson}"],
+        }
+    upstream["60"]["result"] = {"audit_ready": True}
+    upstream["60"]["audit_ready"] = True
+    upstream["12"]["status"] = "partial"
+    out = bridge_news_to_genesis(_news_alert(), observed_at_ms=NOW,
+                                 lesson_results_1_to_63=upstream)
+    assert out["full_curriculum_ready"] is False
+    assert 12 in out["invalid_upstream_lessons"]
+    assert "UPSTREAM_LESSONS_1_TO_63_INVALID" in out["reason_codes"]
