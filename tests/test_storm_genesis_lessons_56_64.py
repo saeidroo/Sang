@@ -1,0 +1,176 @@
+from backend.learning.storm_genesis_lessons_56_60 import (
+    audit_news_articles, map_news_assets, cluster_syndicated_articles,
+    measure_closed_bar_news_reaction, coordinate_lessons_1_to_59,
+    run_lessons_56_to_60,
+)
+from backend.learning.storm_genesis_lessons_61_64 import (
+    audit_news_feed_health, audit_article_lifecycle,
+    build_point_in_time_news_snapshot, bridge_news_to_genesis,
+    build_news_panel_context, run_lessons_61_to_64,
+)
+
+NOW = 1_800_000_000_000
+
+
+def _feed_meta():
+    return {
+        "coindesk_rss": {"source_id": "coindesk_rss", "source_group": "coindesk",
+                         "status": "fresh", "cache_state": "fresh", "provider_fetch_success": True,
+                         "observed_at_ms": NOW-1000, "available_at_ms": NOW-900},
+        "cointelegraph_rss": {"source_id": "cointelegraph_rss", "source_group": "cointelegraph",
+                              "status": "cache_hit", "cache_state": "cache_hit", "provider_fetch_success": True,
+                              "observed_at_ms": NOW-1000, "available_at_ms": NOW-900},
+        "macro_calendar": {"source_id": "forex_factory_calendar", "source_group": "forex_factory",
+                            "status": "fresh", "cache_state": "fresh", "provider_fetch_success": True,
+                            "observed_at_ms": NOW-1000, "available_at_ms": NOW-900},
+    }
+
+
+def _article(source="CoinDesk", title="Bitcoin institutional market update", url="https://www.coindesk.com/markets/bitcoin-update/?utm_source=x"):
+    from datetime import datetime, timezone
+    published = datetime.fromtimestamp((NOW-60_000)/1000, timezone.utc).isoformat()
+    return {"source": source, "title": title, "url": url, "published_at": published}
+
+
+def test_lesson56_builds_stable_provider_bound_article_identity_and_rejects_bad_hosts():
+    row = _article()
+    out = audit_news_articles([row], observed_at_ms=NOW, feed_metadata=_feed_meta(),
+                              policy={"max_age_ms": 300_000, "max_future_skew_ms": 1000})
+    assert out["status"] == "available"
+    assert out["articles"][0]["url"] == "https://www.coindesk.com/markets/bitcoin-update"
+    assert out["articles"][0]["evidence_id"].startswith("article:")
+    bad = {**row, "url": "https://example.com/forged"}
+    rejected = audit_news_articles([bad], observed_at_ms=NOW, feed_metadata=_feed_meta(),
+                                   policy={"max_age_ms": 300_000, "max_future_skew_ms": 1000})
+    assert rejected["status"] == "partial"
+    assert rejected["rejected"]["bad_url"] == 1
+
+
+def test_lesson57_uses_explicit_alias_registry_only():
+    rows = [{"article_id": "a1", "title": "Bitcoin rises", "evidence_id": "e1", "source_id": "rss"},
+            {"article_id": "a2", "title": "Ethereum outlook", "evidence_id": "e2", "source_id": "rss"}]
+    out = map_news_assets(rows, target_asset="BTCUSDT", alias_registry={"BTCUSDT": ["Bitcoin", "BTC"]},
+                          observed_at_ms=NOW)
+    assert out["mappings"][0]["scope"] == "asset_specific"
+    assert out["mappings"][1]["scope"] == "unresolved_or_market_wide"
+    assert out["directional_vote"] is False
+
+
+def test_lesson58_clusters_syndicated_duplicates_without_multiplying_events():
+    rows = [
+        {"article_id": "a1", "title": "Bitcoin ETF approval reported by regulator", "url": "https://www.coindesk.com/a",
+         "published_at_ms": NOW-1000, "source_id": "cd", "source_group": "coindesk", "evidence_id": "e1"},
+        {"article_id": "a2", "title": "Bitcoin ETF approval reported by regulator", "url": "https://cointelegraph.com/b",
+         "published_at_ms": NOW-900, "source_id": "ct", "source_group": "cointelegraph", "evidence_id": "e2"},
+    ]
+    out = cluster_syndicated_articles(rows, observed_at_ms=NOW,
+                                      policy={"title_similarity_threshold": 0.9, "max_publication_skew_ms": 10_000})
+    assert out["unique_story_count"] == 1
+    assert out["clusters"][0]["syndicated_across_sources"] is True
+    assert out["clusters"][0]["independent_event_count"] == 1
+
+
+def test_lesson59_measures_only_closed_bars_and_makes_no_causal_claim():
+    article = {"article_id": "a1", "published_at_ms": NOW-2000}
+    bars = [
+        {"close_time_ms": NOW-2000, "available_at_ms": NOW-1900, "close": 100,
+         "source_id": "binance", "evidence_id": "c1", "is_closed": True},
+        {"close_time_ms": NOW-1000, "available_at_ms": NOW-900, "close": 101,
+         "source_id": "binance", "evidence_id": "c2", "is_closed": False},
+        {"close_time_ms": NOW-1000, "available_at_ms": NOW-900, "close": 102,
+         "source_id": "binance", "evidence_id": "c3", "is_closed": True},
+    ]
+    out = measure_closed_bar_news_reaction([article], bars, observed_at_ms=NOW,
+                                           policy={"interval_ms": 1000, "reaction_window_ms": 1000,
+                                                   "max_boundary_distance_ms": 1000})
+    assert out["status"] == "available"
+    assert abs(out["article_reactions"][0]["reaction_window_return_pct"] - 2.0) < 1e-9
+    assert out["causal_impact_established"] is False
+
+
+def test_lesson60_requires_complete_stage_and_lesson55_ready():
+    results = {str(i): {"status": "available", "observed_at_ms": NOW-100,
+                        "available_at_ms": NOW-50, "source_id": f"s{i}",
+                        "evidence_ids": [f"e{i}"]} for i in range(1, 60)}
+    results["55"]["audit_ready"] = True
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["audit_ready"] is True
+    assert out["independent_vote"] is False
+    results["55"]["audit_ready"] = False
+    assert coordinate_lessons_1_to_59(results, observed_at_ms=NOW)["audit_ready"] is False
+
+
+def test_lesson61_rejects_stale_fallback_even_when_cache_contains_data():
+    feeds = _feed_meta()
+    feeds["cointelegraph_rss"]["cache_state"] = "stale_fallback"
+    feeds["cointelegraph_rss"]["stale_fallback"] = True
+    out = audit_news_feed_health(feeds, observed_at_ms=NOW, policy={"max_age_ms": 300_000})
+    assert out["status"] == "partial"
+    assert "cointelegraph_rss" in out["missing_or_unhealthy_feeds"]
+
+
+def test_lesson62_does_not_claim_no_corrections_when_provider_omits_lifecycle_fields():
+    out = audit_article_lifecycle([{"article_id": "a1", "source_id": "rss"}], observed_at_ms=NOW)
+    assert out["status"] == "partial"
+    assert out["correction_metadata_supported"] is False
+
+
+def test_lesson62_accepts_explicit_correction_and_retraction_lineage():
+    rows = [{"article_id": "old", "lifecycle_status": "published", "source_id": "rss"},
+            {"article_id": "new", "lifecycle_status": "corrected", "supersedes_article_id": "old",
+             "updated_at_ms": NOW-100, "source_id": "rss"}]
+    out = audit_article_lifecycle(rows, observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert next(x for x in out["articles"] if x["article_id"] == "new")["supersedes_article_id"] == "old"
+
+
+def _news_alert():
+    article = {"article_id": "article:a1", "event_id": "article:a1", "source": "CoinDesk",
+               "source_id": "coindesk_rss", "source_group": "coindesk",
+               "url": "https://www.coindesk.com/markets/bitcoin-update", "title": "Bitcoin market update",
+               "published_at_ms": NOW-60_000, "observed_at_ms": NOW-1000,
+               "available_at_ms": NOW-900, "evidence_id": "article:a1"}
+    return {"asset": "BTC", "block_trading": False, "alert_text": None,
+            "genesis_news_feed": {"schema_version": "storm-genesis-news-feed-v1", "symbol": "BTCUSDT",
+                                  "snapshot_at_ms": NOW-1000, "available_at_ms": NOW-900,
+                                  "coverage_complete": True, "articles": [article],
+                                  "macro_events": [], "feeds": _feed_meta()}}
+
+
+def test_lesson64_bridges_actual_news_payload_without_inventing_sentiment_or_trade_approval():
+    out = bridge_news_to_genesis(_news_alert(), observed_at_ms=NOW)
+    assert out["news_packet_ready"] is True
+    assert out["bridge_ready"] is False
+    assert out["full_curriculum_ready"] is False
+    assert out["rss_sentiment_inferred"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["operational_news_block_trading"] is False
+
+
+def test_news_panel_context_shows_news_package_but_never_claims_full_curriculum_ready():
+    out = build_news_panel_context(_news_alert(), observed_at_ms=NOW)
+    assert out["news_packet_ready"] is True
+    assert out["full_curriculum_ready"] is False
+    assert out["bridge_ready"] is False
+    assert out["scope"] == "NEWS_PANEL_ONLY"
+
+
+def test_lesson64_rejects_missing_feed_or_lookahead_information():
+    alert = _news_alert()
+    alert["genesis_news_feed"]["articles"][0]["available_at_ms"] = NOW+1
+    out = bridge_news_to_genesis(alert, observed_at_ms=NOW)
+    assert out["news_packet_ready"] is False
+    assert out["lesson_63_point_in_time_snapshot"]["no_lookahead_verified"] is False
+
+
+def test_runner_keeps_l56_to_l64_shadow_only_and_abstains_on_missing_real_payload():
+    first = run_lessons_56_to_60({}, observed_at_ms=NOW)
+    second = run_lessons_61_to_64({}, observed_at_ms=NOW)
+    assert first["status"] == "shadow_only"
+    assert first["audit_ready"] is False
+    assert second["status"] == "shadow_only"
+    assert second["bridge_ready"] is False
+    assert second["genesis_score"] is None
+    assert second["verdict"] == "UNKNOWN"
+    assert second["real_orders_enabled"] is False
