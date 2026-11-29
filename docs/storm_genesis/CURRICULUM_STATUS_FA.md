@@ -243,7 +243,7 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - `backend/learning/storm_genesis_consensus.py`: رجیستری حوزه‌ها، جمع‌آوری evidence، پوشش، تعارض و overlap؛ به‌علاوهٔ `run_full_genesis_evidence` برای اجرای ۱ تا ۱۵ از طریق سه runner.
 - `tests/test_storm_genesis_advanced.py`: تست‌های درس‌های ۱۱ تا ۱۵.
 - `tests/test_storm_genesis_consensus.py`: تست‌های هماهنگی همهٔ درس‌ها، کندل‌های روز قبل و عدم فعال‌سازی امتیاز.
-- workflow اکنون چهار فایل تست Genesis را اجرا می‌کند.
+- workflow اکنون پنج فایل تست Genesis را اجرا می‌کند: foundation، context، market_structure، advanced و consensus.
 
 ### نقش هماهنگ‌کنندهٔ نمره و تیک
 - شواهد در حوزه‌های مستقل ثبت می‌شوند؛ lesson 12 لایهٔ ترکیب است و دوباره score نمی‌گیرد؛ lesson 15 quality gate است.
@@ -254,12 +254,17 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 
 ### آخرین اجرای واقعی GitHub Actions
 - Run: `46242038862` — https://github.com/saeidroo/Sang/actions/runs/46242038862
-- نتیجه: **218 passed in 0.49s**، Python 3.11؛ چهار فایل تست Genesis.
-- commit تست‌شده: `9da02e0db7b802cf0c935edfeb22ea5a195300e4`.
-- پس از این commit، تغییرات ثبت‌شده در اسناد توضیحی بوده‌اند؛ کد و تست اجراشده تغییر نکرده‌اند.
+- نتیجهٔ قبلی: 218 passed in 0.49s، Python 3.11؛ پنج فایل تست Genesis.
+- اجرای نهایی پس از سخت‌گیرتر شدن دروازهٔ درس ۱۵: **219 passed in 0.35s**، Python 3.11، GitHub Actions run `46242261981`؛ لینک: https://github.com/saeidroo/Sang/actions/runs/46242261981
+- commit تست‌شده: `2c85a7d0fded517f735bb3419e1cd4de45c9c484`.
+- در این نسخه، lesson 15 فقط وقتی دروازه را باز می‌کند که status available، metadata زمانی معتبر، `evidence_gate=pass` و `interval_spacing_verified=True` هم‌زمان برقرار باشند.
 
 ### محدودیت‌های باقی‌مانده
 - سورس واقعی برنامه برای استخراج و اتصال ماژول آموزش کندل‌های روزهای قبل هنوز در مخزن قابل مشاهده نیست؛ aggregator تا دریافت دادهٔ واقعی، این ورودی‌ها را الزامی و ناموجود می‌داند.
 - منبع authenticity با metadata خوداظهاری رمزنگاری‌شده اثبات نمی‌شود.
 - اتصال end-to-end به Radar و UI اصلی هنوز اثبات نشده؛ هیچ تغییر در membership/order/rank یا مدل پایهٔ ۱۳ ویژگی انجام نشده است.
 - calibration، وزن‌ها، thresholdهای نهایی و walk-forward OOS هنوز اجرا نشده‌اند؛ بنابراین تیک سبز/قرمز و نمرهٔ ۱ تا ۱۰ در production فعال نیستند.
+### اصلاح نهایی قرارداد دروازهٔ کیفیت
+- `aggregate_genesis_evidence` دیگر status سطحی lesson 15 را کافی نمی‌داند؛ نتیجهٔ واقعی adapter باید `evidence_gate=pass` و interval verification داشته باشد.
+- برای تمام درس‌ها، metadata `observed_at_ms` و `available_at_ms` باید به زمان تصمیم متصل و غیرآینده باشد؛ هیچ timestamp یا source ساختگی تولید نمی‌شود.
+- آزمون صریح regression اضافه شد تا `status=available` بدون quality evidence، به‌تنهایی دروازه را باز نکند.
