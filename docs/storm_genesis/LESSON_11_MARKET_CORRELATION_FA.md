@@ -203,3 +203,8 @@ Correlation شدت و جهت همراهی استانداردشده را می‌�
 **محدودیت‌های فعلی:** Spearman، residual correlation پس از حذف عامل BTC، tail dependence، شبکهٔ چنددارایی و آزمون multiple-comparison در این نسخه پیاده نشده‌اند. این خروجی توصیفی است و رأی مستقل یا نمره تولید نمی‌کند.
 
 تست‌های اجرایی در `tests/test_storm_genesis_advanced.py` اضافه شدند: همبستگی خطی و beta، join بدون imputation، نگهداری تاریخچهٔ ۹۰ مشاهده‌ای با freshness محدود، ناسازگاری metadata و zero variance.
+
+
+
+### کنترل تکمیلی زمان دسترسی داده
+در نسخهٔ فعلی، برای هر مشاهده شرط `available_at_ms >= timestamp_ms` نیز الزام شده است. اگر feed ادعا کند مقدار قبل از زمان رخداد/بسته‌شدن در دسترس بوده، ردیف invalid می‌شود. freshness همچنان روی آخرین مشاهدهٔ مشترک اعمال می‌شود تا پنجرهٔ تاریخی ۳۰/۹۰/۱۸۰تایی به‌خاطر قدیمی بودن ردیف‌های گذشته حذف نشود. تست رگرسیون این ناسازگاری زمانی در `test_correlation_rejects_observations_available_before_their_timestamp` ثبت شده است.
