@@ -53,7 +53,7 @@ def analyze_realized_volatility_shock(rows: Any, *, observed_at_ms: int, policy:
     if (None in (instrument, available, age, recent_n, baseline_n, threshold)
             or available > now or recent_n < 2 or baseline_n < 3 or threshold <= 1):
         return {**_base(46, "invalid_request", now), "reason": "invalid_volatility_policy"}
-    parsed, seen, ids, sources, avs = [], set(), [], set(), []
+    parsed, seen, close_times, ids, sources, avs = [], set(), set(), [], set(), []
     for row in rows:
         if not isinstance(row, dict):
             return {**_base(46, "invalid_data", now), "reason": "bar_must_be_object"}
@@ -62,12 +62,14 @@ def analyze_realized_volatility_shock(rows: Any, *, observed_at_ms: int, policy:
         close = _num(row.get("close"))
         key = (src, ts)
         if (None in (src, inst, ts, av, close) or inst != instrument or close <= 0
-                or ts > now or av > now or av < ts or key in seen
+                or ts > now or av > now or av < ts or key in seen or ts in close_times
                 or row.get("is_closed") is not True):
             return {**_base(46, "invalid_data", now), "reason": "invalid_open_or_duplicate_bar"}
-        seen.add(key); sources.add(src); avs.append(av)
+        seen.add(key); close_times.add(ts); sources.add(src); avs.append(av)
         parsed.append((ts, close))
         ids.append(_str(row.get("evidence_id")) or f"closed-bar:{src}:{ts}")
+    if len(sources) != 1:
+        return {**_base(46, "invalid_data", now), "reason": "mixed_bar_sources_require_reconciliation"}
     parsed.sort()
     if available < max(avs, default=0):
         return {**_base(46, "invalid_data", now), "reason": "policy_availability_predates_bars"}
@@ -98,10 +100,11 @@ def analyze_funding_dispersion(rows: Any, *, observed_at_ms: int, policy: dict) 
     instrument = _str(policy.get("instrument_id"))
     interval = _int(policy.get("funding_interval_minutes"))
     available, age = _int(policy.get("available_at_ms")), _int(policy.get("max_age_ms"))
+    max_skew = _int(policy.get("max_time_skew_ms"))
     min_venues = _int(policy.get("min_venues"))
     threshold = _num(policy.get("max_abs_dispersion"))
     if (None in (instrument, interval, available, age, min_venues, threshold)
-            or interval <= 0 or available > now or min_venues < 2 or threshold < 0):
+            or interval <= 0 or available > now or max_skew is None or min_venues < 2 or threshold < 0):
         return {**_base(47, "invalid_request", now), "reason": "invalid_funding_dispersion_policy"}
     values, venues, sources, ids, times, avs = [], set(), set(), [], [], []
     for row in rows:
@@ -111,13 +114,15 @@ def analyze_funding_dispersion(rows: Any, *, observed_at_ms: int, policy: dict) 
         ts, av = _int(row.get("funding_time_ms")), _int(row.get("available_at_ms"))
         rate = _num(row.get("funding_rate"))
         if (None in (src, venue, inst, ts, av, rate) or inst != instrument
-                or ts > now or av > now or av < ts or venue in venues):
+                or ts > now or av > now or av < ts or venue in venues
+                or _int(row.get("funding_interval_minutes")) != interval):
             return {**_base(47, "invalid_data", now), "reason": "invalid_or_duplicate_venue_funding"}
         venues.add(venue); sources.add(src); values.append(rate); times.append(ts); avs.append(av)
         ids.append(_str(row.get("evidence_id")) or f"funding-dispersion:{venue}:{ts}:{interval}")
     if available < max(avs, default=0):
         return {**_base(47, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(venues) < min_venues or not times or now-max(times) > age:
+    if (len(venues) < min_venues or not times or now-max(times) > age
+            or max(times)-min(times) > max_skew):
         return {**_base(47, "partial", now), "reason": "venue_coverage_or_freshness_failed"}
     dispersion = max(values)-min(values)
     return {**_base(47, "available", now), "stance": "neutral",
@@ -170,10 +175,11 @@ def analyze_cross_venue_depth_fragmentation(rows: Any, *, observed_at_ms: int, p
         return {**_base(49, "invalid_request", now), "reason": "rows_policy_time_required"}
     instrument = _str(policy.get("instrument_id"))
     available, age = _int(policy.get("available_at_ms")), _int(policy.get("max_age_ms"))
+    max_skew = _int(policy.get("max_time_skew_ms"))
     min_venues = _int(policy.get("min_venues"))
     threshold = _num(policy.get("max_depth_cv"))
     if (None in (instrument, available, age, min_venues, threshold)
-            or available > now or min_venues < 2 or threshold < 0):
+            or available > now or max_skew is None or min_venues < 2 or threshold < 0):
         return {**_base(49, "invalid_request", now), "reason": "invalid_depth_fragmentation_policy"}
     venues, sources, depths, ids, times, avs = set(), set(), [], [], [], []
     for row in rows:
@@ -190,7 +196,8 @@ def analyze_cross_venue_depth_fragmentation(rows: Any, *, observed_at_ms: int, p
         ids.append(_str(row.get("evidence_id")) or f"depth-fragmentation:{venue}:{ts}")
     if available < max(avs, default=0):
         return {**_base(49, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(venues) < min_venues or now-max(times, default=0) > age:
+    if (len(venues) < min_venues or now-max(times, default=0) > age
+            or max(times, default=0)-min(times, default=0) > max_skew):
         return {**_base(49, "partial", now), "reason": "venue_coverage_or_freshness_failed"}
     mean = sum(depths)/len(depths)
     cv = pstdev(depths)/mean if mean > 0 else math.inf
