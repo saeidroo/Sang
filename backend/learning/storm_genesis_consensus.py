@@ -668,7 +668,11 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         lessons35_payload = dict(lessons35_payload)
     upstream_34 = dict(wrapped_results)
     upstream_34["25"] = {
-        "result": {"lesson": 25, "status": "available", "score": None},
+        "result": {
+            "lesson": 25, "status": "available", "score": None,
+            "coverage": consensus.get("coverage", {}),
+            "coordinator_status": consensus.get("status"),
+        },
         "status": "available", "stance": "unknown",
         "source_id": "storm_genesis_lesson25_coordinator",
         "observed_at_ms": observed, "available_at_ms": observed,
