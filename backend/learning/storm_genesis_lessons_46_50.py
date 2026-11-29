@@ -145,7 +145,7 @@ def analyze_liquidation_oi_stress(lesson41: Any, lesson42: Any, *, observed_at_m
     available = [_int(x.get("available_at_ms")) for x in (a, b)]
     if None in observed or None in available or max(observed) > now or max(available) > now:
         return {**_base(48, "invalid_data", now), "reason": "upstream_timestamps_invalid"}
-    oi = _num(b.get("open_interest"))
+    oi = _num(b.get("median_open_interest"))
     liquidation = _num(a.get("long_liquidation_notional"))
     short_liquidation = _num(a.get("short_liquidation_notional"))
     if oi is None or oi <= 0 or liquidation is None or short_liquidation is None:
@@ -156,7 +156,7 @@ def analyze_liquidation_oi_stress(lesson41: Any, lesson42: Any, *, observed_at_m
     return {**_base(48, "available", now), "stance": "neutral",
             "source_id": "derived_lesson41_42_stress_context", "source_ids": source_ids,
             "available_at_ms": max(available), "observed_at_ms": max(observed),
-            "evidence_ids": evidence, "instrument_id": a.get("instrument_id"),
+            "evidence_ids": ["lesson48:derived:lessons41-42"], "instrument_id": a.get("instrument_id"),
             "total_liquidation_notional": total, "open_interest": oi,
             "liquidation_to_open_interest_ratio": total/oi,
             "derived_from_lessons": [41, 42], "independent_vote": False,
@@ -242,10 +242,12 @@ def coordinate_lessons_1_to_49(lesson_results: Any, *, observed_at_ms: int) -> d
         for value in evidence: evidence_owners.setdefault(value, []).append(lesson)
         for value in events: event_owners.setdefault(value, []).append(lesson)
     internal = {20, 25, 30, 35, 40, 45, 50}
+    # Lesson 48 is a derived context view of 41/42, not a second market observation.
+    derived = {48}
     evidence_overlap = {k: sorted(set(v)) for k, v in evidence_owners.items()
-                        if len(set(v)-internal) > 1}
+                        if len(set(v)-internal-derived) > 1}
     event_overlap = {k: sorted(set(v)) for k, v in event_owners.items()
-                     if len(set(v)-internal) > 1}
+                     if len(set(v)-internal-derived) > 1}
     l45raw = lesson_results.get("45", lesson_results.get(45, {}))
     l45 = l45raw.get("result", l45raw) if isinstance(l45raw, dict) else {}
     audit45_ready = isinstance(l45, dict) and l45.get("audit_ready") is True
