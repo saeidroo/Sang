@@ -527,3 +527,27 @@ time_ok = (
 - Run: `46262850295`
 - Commit تأییدشدهٔ کد و تست: `c1b88993d208d8f22bc737169d188d0c2adba29a`
 - این تست‌ها صحت منطق fail-closed و انتقال metadata در pipeline شبیه‌سازی‌شده را تأیید می‌کنند؛ دادهٔ واقعی V23.0.334 یا feed زنده در آن‌ها استفاده نشده است.
+
+### اصلاح تکمیلی قرارداد زمان در لایهٔ Aggregator
+
+- یک مورد ظریف پیدا شد: اگر wrapper فیلد `observed_at_ms` یا `available_at_ms` را صریحاً با مقدار `null` ارسال می‌کرد، مقدار معتبر داخل `result` با وجود موجود بودن نادیده گرفته می‌شد.
+- اکنون مقدار بیرونی فقط وقتی استفاده می‌شود که واقعاً مقدار داشته باشد؛ در غیر این صورت از نتیجهٔ داخلی استفاده می‌شود.
+- اگر هر دو لایه مقدار غیرتهی داشته باشند و اختلاف کنند، همچنان `time_valid=False` می‌شود و شواهد معتبر تلقی نمی‌شوند.
+- خروجی `lesson_statuses` اکنون زمان مشاهده و دسترس‌پذیری نرمال‌شده را نیز برای هر درس نشان می‌دهد تا ممیزی قابل ردیابی باشد.
+
+کد نهایی:
+
+```python
+as_of_raw = wrapper.get("observed_at_ms")
+if as_of_raw is None:
+    as_of_raw = result.get("observed_at_ms")
+
+available_raw = wrapper.get("available_at_ms")
+if available_raw is None:
+    available_raw = result.get("available_at_ms")
+
+as_of = _positive_int(as_of_raw)
+available = _positive_int(available_raw)
+```
+
+تست GitHub Actions پس از این اصلاح: **304 passed in 0.55s** — run `46263486414`.
