@@ -458,6 +458,10 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if no_evidence: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if overlaps or event_overlaps: reasons.append("CROSS_LESSON_DOUBLE_COUNTING")
     if not l55_ready: reasons.append("LESSON_55_AUDIT_NOT_READY")
+    if not l40_ready: reasons.append("LESSON_40_DIRECTIONAL_ROLLUP_NOT_READY")
+    if directional_domain_count < 3: reasons.append("INSUFFICIENT_DIRECTIONAL_DOMAINS")
+    if mixed_domains: reasons.append("WITHIN_DOMAIN_CONFLICT")
+    if supporting_domains and contradicting_domains: reasons.append("CROSS_DOMAIN_CONFLICT")
     return {**_base(60, "available" if ready else "partial", now),
             "source_id": "storm_genesis_lesson_60_coordinator",
             "source_ids": ["storm_genesis_lesson_60_coordinator"],
@@ -472,7 +476,9 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             "mixed_domains": mixed_domains, "directional_domain_vote_count": directional_domain_count,
             "consensus_vote": rolled_vote, "vote_ready": vote_ready,
             "voting_scope": "domain_balanced_lessons_1_to_39_plus_directional_41_43_44",
-            "non_voting_lessons": [12, 20, 25, 30, 35, 40, 42, 45, 48, 50, 55, 57, 58, 59],
+            "non_voting_lessons": [12, 15, 20, 24, 25, 26, 30, 35, 40, 42, 45,
+                                  46, 47, 48, 49, 50, 51, 52, 53, 54, 55,
+                                  56, 57, 58, 59],
             "genesis_score": None, "verdict": "UNKNOWN"}
 
 
