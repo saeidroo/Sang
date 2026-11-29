@@ -565,3 +565,26 @@ available = _positive_int(available_raw)
 - درس ۱۵ در خروجی فعلی Evidence ID مستقل تولید نمی‌کند؛ بنابراین برای آماده‌شدن زنجیره باید شناسهٔ واقعی رکوردهای ورودی آن از طریق `lesson_evidence_metadata` تأمین شود.
 
 تست نهایی این تغییرات در GitHub Actions: **307 passed in 0.67s** — run `46263731601`.
+
+
+## درس‌های ۴۱ تا ۴۵ — توسعهٔ بعدی موتور شواهد
+
+| درس | موضوع | تابع | خروجی و محدودیت |
+|---:|---|---|---|
+| ۴۱ | فشار لیکوییدیشن اجباری | `analyze_liquidation_pressure` | جمع notional لیکوییدیشن Long/Short با event یکتا و چند venue؛ فقط فشار مشاهده‌شده، نه پیش‌بینی cascade |
+| ۴۲ | رژیم تغییر Open Interest | `analyze_open_interest_regime` | تغییر درصدی OI چندمنبعی؛ صرفاً expanding/contracting/stable و بدون رأی جهت‌دار |
+| ۴۳ | عدم‌تعادل پایدار دفتر سفارش | `analyze_order_book_pressure` | میانهٔ عدم‌تعادل عمق bid/ask در snapshotهای مستقل؛ مجزا از بازیابی عمق درس ۳۸ |
+| ۴۴ | جریان معاملات تهاجمی | `analyze_aggressor_flow` | عدم‌تعادل notional معاملات taker buy/sell با trade ID یکتا |
+| ۴۵ | ممیزی نهایی ۱ تا ۴۴ | `coordinate_lessons_1_to_44` | ممیزی پوشش، زمان، Source/Evidence ID، هم‌پوشانی و آمادگی درس ۴۰؛ بدون رأی مستقل |
+
+### قرارداد داده و اتصال
+- ورودی خط لولهٔ جدید: `lessons_41_to_45_payload`.
+- کلیدهای داده: `liquidation_events/liquidation_policy`، `open_interest_snapshots/open_interest_policy`، `order_book_snapshots/order_book_policy` و `aggressor_trades/aggressor_flow_policy`.
+- هر مشاهده باید instrument، source، timestamp و available time معتبر داشته باشد؛ eventهای لیکوییدیشن و tradeهای تهاجمی باید شناسهٔ یکتا داشته باشند.
+- Lesson 42 عمداً رأی جهت‌دار نمی‌دهد؛ افزایش OI به‌تنهایی جهت قیمت را تعیین نمی‌کند.
+- Lesson 43 از snapshotهای عمق استفاده می‌کند و ادعای بازیابی بعد از شوک ندارد؛ آن سنجش متعلق به درس ۳۸ است.
+- Lesson 45 فقط وقتی audit_ready می‌شود که درس‌های ۱ تا ۴۴ حاضر، available، دارای زمان و شناسهٔ منشأ/evidence، بدون هم‌پوشانی باشند و Lesson 40 آماده باشد.
+- نبود دادهٔ واقعی باعث invalid_request/partial و بسته‌ماندن ممیزی می‌شود؛ داده یا شناسهٔ provider ساختگی تولید نمی‌شود.
+
+### محدودیت ایمنی
+Genesis همچنان `SHADOW_ONLY` و read-only است. Lesson 45 رأی معامله تولید نمی‌کند؛ `genesis_score=null`، `verdict=UNKNOWN`، سفارش واقعی خاموش و Radar بدون تغییر باقی می‌ماند. تست واحد و pipeline شبیه‌سازی‌شده، جای feed واقعی V23.0.334 و آزمون end-to-end را نمی‌گیرد.
