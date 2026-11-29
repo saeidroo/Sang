@@ -472,7 +472,7 @@ def aggregate_genesis_evidence(
 
 
 def run_full_genesis_evidence(payload: dict) -> dict:
-    """Execute lessons 1-35 and assemble one auditable, still-UNKNOWN candidate sidecar.
+    """Execute lessons 1-64 and assemble one auditable, still-UNKNOWN candidate sidecar.
 
     Sub-payloads must carry real source data. This adapter does not invent feed
     timestamps, event ids, source ids, previous-day training, or candle history.
@@ -740,7 +740,9 @@ def run_full_genesis_evidence(payload: dict) -> dict:
                 or ("storm_genesis_lesson_35_coordinator" if lesson_id == "35" else None)
             ),
             "observed_at_ms": result.get("observed_at_ms"),
-            "available_at_ms": result.get("available_at_ms") or observed,
+            "available_at_ms": (result.get("available_at_ms")
+                                  if result.get("available_at_ms") is not None
+                                  else observed if lesson_id == "35" else None),
             "evidence_ids": result.get("evidence_ids", []),
             "event_ids": result.get("event_ids", []),
         }
@@ -819,7 +821,8 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     lessons55 = run_lessons_51_to_55(lessons55_payload, observed_at_ms=observed)
 
     # Lessons 56-59 build independent news evidence and descriptive closed-bar
-    # reactions. Lesson 60 only audits stage completeness; it never votes.
+    # reactions. Lesson 60 audits stage completeness and rolls up existing domain
+    # ballots; it adds no independent lesson vote.
     upstream_55 = dict(upstream_50)
     lessons55_results = lessons55.get("lessons", {})
     for lesson_key in ("51", "52", "53", "54", "55"):
