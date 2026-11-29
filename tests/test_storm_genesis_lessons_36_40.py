@@ -197,3 +197,68 @@ def test_lesson40_requires_evidence_identity_for_every_upstream_lesson():
     assert out["lessons_without_evidence_identity"] == [1]
     assert "LESSON_EVIDENCE_IDENTITY_MISSING" in out["reason_codes"]
     assert out["evidence_ids"] == ["lesson40:final-audit"]
+
+def test_lesson36_rejects_non_finite_even_sample_funding_median():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "funding_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "funding_rate_pct":1.7e308, "evidence_id":f"fund-extreme-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"BTC-PERP", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_adverse_funding_pct":0.03}
+    out = analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson37_rejects_non_finite_option_skew():
+    rows = []
+    for expiry, call_iv, put_iv in ((NOW+10_000, 1.7e308, -1.7e308),
+                                    (NOW+20_000, 1.7e308, -1.7e308)):
+        rows.extend([
+            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv},
+            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv},
+        ])
+    policy = {"instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
+              "max_front_back_inversion_pct":5}
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson38_rejects_overflowed_liquidity_recovery_ratio():
+    rows = [
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"shock-extreme-{i}",
+         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+         "available_at_ms":NOW-3000, "pre_shock_depth":1e-308,
+         "recovered_depth":1e308, "evidence_id":f"res-extreme-{i}"}
+        for i in range(3)
+    ]
+    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+              "max_age_ms":5000, "min_shocks":3,
+              "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
+
+
+def test_lesson39_rejects_overflowed_spot_perpetual_basis():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"SOL",
+         "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "spot_price":1e-308, "perpetual_price":1e308,
+         "evidence_id":f"basis-extreme-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"SOL", "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_abs_basis_bps":30}
+    out = analyze_spot_perpetual_basis(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["score"] is None
