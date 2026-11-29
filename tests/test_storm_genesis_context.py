@@ -570,7 +570,9 @@ def test_breadth_rejects_future_availability_from_complete_universe_claim():
         assets, observed_at_ms=NOW,
         universe_metadata=_universe_metadata(len(assets)),
     )
-    assert out["status"] == "insufficient_universe"
+    assert out["status"] == "partial"
+    assert out["asset_count"] == 2
+    assert out["universe_complete"] is False
     assert out["btc_dominance_pct"] is None
 
 
