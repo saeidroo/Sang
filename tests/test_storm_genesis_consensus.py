@@ -19,7 +19,7 @@ def _lessons():
             "evidence_ids": [f"evidence-{i}"],
             "event_ids": [f"event-{i}"],
         }
-        for i in range(1, 16)
+        for i in range(1, 20)
     }
 
 
@@ -55,10 +55,10 @@ def _aggregate(lessons=None, training=None, daily=None, **kwargs):
     )
 
 
-def test_consensus_covers_all_15_lessons_and_mandatory_previous_day_candles():
+def test_consensus_covers_all_19_lessons_and_mandatory_previous_day_candles():
     out = _aggregate(candidate_id="radar-123")
     assert out["status"] == "evidence_assembled_not_decision_ready"
-    assert out["coverage"]["available_lessons"] == 15
+    assert out["coverage"]["available_lessons"] == 19
     assert out["coverage"]["ratio"] == 1.0
     assert out["previous_day_candle_evidence"]["both_components_usable"] is True
     assert out["data_quality_gate"]["lesson_15_passed"] is True
@@ -162,7 +162,8 @@ def test_full_pipeline_runs_all_15_lessons_but_final_vote_stays_unknown():
     })
     assert out["status"] == "shadow_only"
     assert out["mode"] == "SHADOW_ONLY"
-    assert set(out["consensus"]["lesson_statuses"]) == {str(i) for i in range(1, 16)}
+    assert out["lesson_20_final_coordination"] == out["consensus"]
+    assert set(out["consensus"]["lesson_statuses"]) == {str(i) for i in range(1, 20)}
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["badge"] == "neutral"
