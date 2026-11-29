@@ -592,6 +592,13 @@ def run_full_genesis_evidence(payload: dict) -> dict:
             result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
         results[str(lesson_id)] = result
 
+    market_lessons = market_dynamics.get("lessons", {})
+    for lesson_id in range(26, 30):
+        result = market_lessons.get(str(lesson_id)) if isinstance(market_lessons, dict) else None
+        if not isinstance(result, dict):
+            result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
+        results[str(lesson_id)] = result
+
     # Lesson 20 is a deterministic internal checkpoint over lessons 1-19,
     # not an independent evidence vote and never an extra score contribution.
     checkpoint_statuses = {
