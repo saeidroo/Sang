@@ -262,3 +262,13 @@ NetExchangeFlow=ExchangeInflows-ExchangeOutflows
 این دو مسیر از Order Flow و Volume جدا هستند: turnover و aggressive trade به‌تنهایی اثبات‌کنندهٔ ورود خالص سرمایه نیستند. خروجی صریح `capital_flow_is_not_order_flow=True` دارد.
 
 **محدودیت‌ها:** اجرای فرضی VWAP/slippage برای Q، شناسایی مالک نهایی، اثبات برچسب آدرس‌های صرافی و capital-flow cross-venue هنوز پیاده نشده‌اند. تشخیص stress صرفاً طبق policy caller است، نه آستانهٔ universal.
+
+
+
+### کنترل تکمیلی پنجرهٔ جریان سرمایه و شناسهٔ رویداد
+- جریان سرمایه با `flow_window_ms` محدود می‌شود؛ پیش‌فرض ۲۴ ساعت است و در خروجی نیز `window_start_ms` ثبت می‌شود. رویداد قدیمی، حتی اگر تازه به provider رسیده باشد، وارد مجموع جریان جاری نمی‌شود.
+- هر event باید زمان در دسترس‌شدن >= زمان رخداد داشته باشد. زمان‌های غیرممکن invalid می‌شوند.
+- event بدون `event_id` می‌تواند صرفاً در آمار توصیفی نمایش داده شود، اما status کل flow برابر partial خواهد بود؛ چون deduplication مطمئن ممکن نیست.
+- snapshot دفتر نیز `available_at_ms >= timestamp_ms` را الزام می‌کند.
+
+تست‌های تکمیلی: جریان خارج از پنجره، event فاقد ID، زمان دسترسی پیش از رخداد و timestamp snapshot نامعتبر.
