@@ -441,7 +441,7 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     supporting_domains = [name for name, row in domain_votes.items() if row.get("vote") == "supports"]
     contradicting_domains = [name for name, row in domain_votes.items() if row.get("vote") == "contradicts"]
     mixed_domains = [name for name, row in domain_votes.items() if row.get("vote") == "mixed"]
-    directional_domain_count = len(supporting_domains) + len(contradicting_domains)
+    non_neutral_domain_count = len(supporting_domains) + len(contradicting_domains)
     if mixed_domains or (supporting_domains and contradicting_domains):
         rolled_vote = "MIXED"
     elif len(supporting_domains) >= 3 and len(supporting_domains) > len(contradicting_domains):
@@ -450,11 +450,11 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
         rolled_vote = "CONTRADICTS_EVIDENCE"
     else:
         rolled_vote = "ABSTAIN"
-    vote_ready = (ready and l40_ready and directional_domain_count >= 3
+    vote_ready = (ready and l40_ready and non_neutral_domain_count >= 3
                   and not mixed_domains and not (supporting_domains and contradicting_domains))
     if not vote_ready:
         rolled_vote = "ABSTAIN"
-    directional_lesson_ids = sorted({
+    ballot_lesson_ids = sorted({
         int(lesson_id)
         for row in domain_votes.values()
         for field in ("supports", "contradicts")
@@ -477,7 +477,7 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if overlaps or event_overlaps: reasons.append("CROSS_LESSON_DOUBLE_COUNTING")
     if not l55_ready: reasons.append("LESSON_55_AUDIT_NOT_READY")
     if not l40_ready: reasons.append("LESSON_40_DIRECTIONAL_ROLLUP_NOT_READY")
-    if directional_domain_count < 3: reasons.append("INSUFFICIENT_DIRECTIONAL_DOMAINS")
+    if non_neutral_domain_count < 3: reasons.append("INSUFFICIENT_DIRECTIONAL_DOMAINS")
     if mixed_domains: reasons.append("WITHIN_DOMAIN_CONFLICT")
     if supporting_domains and contradicting_domains: reasons.append("CROSS_DOMAIN_CONFLICT")
     return {**_base(60, "available" if ready else "partial", now),
@@ -491,12 +491,15 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             "lesson_55_audit_ready": l55_ready, "audit_ready": ready, "reason_codes": reasons,
             "lesson_40_vote_ready": l40_ready, "domain_votes": domain_votes,
             "supporting_domains": supporting_domains, "contradicting_domains": contradicting_domains,
-            "mixed_domains": mixed_domains, "directional_domain_vote_count": directional_domain_count,
-            "directional_lesson_ids": directional_lesson_ids,
+            "mixed_domains": mixed_domains, "non_neutral_domain_count": non_neutral_domain_count,
+            "directional_domain_vote_count": non_neutral_domain_count,
+            "directional_domain_vote_count_is_legacy_alias": True,
+            "ballot_lesson_ids": ballot_lesson_ids,
             "neutral_or_unknown_lesson_ids": neutral_or_unknown_lesson_ids,
             "consensus_vote": rolled_vote, "vote_ready": vote_ready,
             "consensus_semantics": "candidate_evidence_support_not_bullish_bearish_or_trade_approval",
             "voting_scope": "lesson40_domain_ballots_plus_lessons_41_43_44",
+            "ballot_semantics": "candidate_evidence_support_or_contradiction_not_a_long_short_market_direction",
             "non_voting_lessons": [12, 15, 20, 24, 25, 26, 30, 35, 40, 42, 45,
                                   46, 47, 48, 49, 50, 51, 52, 53, 54, 55,
                                   56, 57, 58, 59],
