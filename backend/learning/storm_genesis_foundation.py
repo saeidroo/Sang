@@ -214,7 +214,8 @@ def normalize_ohlcv(
 
     any_rejections = any(rejected.values())
     if ordered:
-        status = "available" if not any_rejections and not gaps else "partial"
+        status = ("available" if interval is not None and not any_rejections and not gaps
+                  else "partial")
     elif not bars:
         status = "insufficient_data"
     else:
@@ -224,8 +225,9 @@ def normalize_ohlcv(
         "quality": {
             "input_count": len(bars), "accepted_count": len(ordered),
             "rejected": rejected, "gaps": gaps, "gap_count": len(gaps),
-            "expected_interval_ms": interval, "observed_at_ms": now,
-            "require_closed": require_closed,
+            "expected_interval_ms": interval,
+            "interval_spacing_verified": interval is not None,
+            "observed_at_ms": now, "require_closed": require_closed,
             "close_time_semantics_input": close_time_semantics,
             "close_time_semantics_output": "exclusive",
             "first_open_time_ms": ordered[0]["open_time_ms"] if ordered else None,
