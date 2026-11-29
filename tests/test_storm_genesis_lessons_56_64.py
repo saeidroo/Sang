@@ -154,6 +154,7 @@ def test_lesson64_bridges_actual_news_payload_without_inventing_sentiment_or_tra
 
 
 
+
 def test_lesson64_excludes_superseded_and_retracted_articles_from_packet():
     alert = _news_alert()
     old_article = alert["genesis_news_feed"]["articles"][0]
@@ -169,24 +170,35 @@ def test_lesson64_excludes_superseded_and_retracted_articles_from_packet():
         "lifecycle_status":"corrected", "supersedes_article_id":"old-article",
         "updated_at_ms":NOW-100,
     })
-    retracted = dict(old_article)
-    retracted.update({
-        "article_id":"retracted-article", "event_id":"retracted-article",
-        "evidence_id":"retracted-article", "title":"Retracted Bitcoin market update",
-        "url":"https://www.coindesk.com/markets/bitcoin-retracted-update",
-        "lifecycle_status":"retracted", "retracts_article_id":"corrected-article",
+    retracted_target = dict(old_article)
+    retracted_target.update({
+        "article_id":"target-to-retract", "event_id":"target-to-retract",
+        "evidence_id":"target-to-retract", "title":"Bitcoin report later retracted",
+        "url":"https://www.coindesk.com/markets/bitcoin-report-retracted",
+        "lifecycle_status":"published",
+    })
+    retraction_notice = dict(old_article)
+    retraction_notice.update({
+        "article_id":"retraction-notice", "event_id":"retraction-notice",
+        "evidence_id":"retraction-notice", "title":"Retraction notice",
+        "url":"https://www.coindesk.com/markets/bitcoin-retraction-notice",
+        "lifecycle_status":"retracted", "retracts_article_id":"target-to-retract",
         "updated_at_ms":NOW-50,
     })
-    alert["genesis_news_feed"]["articles"] = [old_article, corrected, retracted]
+    alert["genesis_news_feed"]["articles"] = [
+        old_article, corrected, retracted_target, retraction_notice,
+    ]
     out = bridge_news_to_genesis(alert, observed_at_ms=NOW)
     packet = out["news_packet"]
     ids = {x["article_id"] for x in packet["articles"]}
     assert "old-article" not in ids
-    assert "retracted-article" not in ids
+    assert "target-to-retract" not in ids
+    assert "retraction-notice" not in ids
     assert "corrected-article" in ids
     assert packet["lifecycle_coverage_complete"] is True
-    assert set(packet["lifecycle_excluded_article_ids"]) == {"old-article", "retracted-article"}
-
+    assert set(packet["lifecycle_excluded_article_ids"]) == {
+        "old-article", "target-to-retract", "retraction-notice",
+    }
 
 def test_lesson64_marks_packet_not_ready_when_lifecycle_metadata_is_missing():
     alert = _news_alert()
