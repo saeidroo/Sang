@@ -6,7 +6,12 @@ NOW = 1_800_000_000_000
 def _lessons():
     return {
         str(i): {
-            "result": {"lesson": i, "status": "available", "score": None},
+            "result": {
+                "lesson": i, "status": "available", "score": None,
+                **({"evidence_gate": "pass",
+                    "quality": {"interval_spacing_verified": True}}
+                   if i == 15 else {}),
+            },
             "stance": "neutral",
             "source_id": f"provider-{i}",
             "observed_at_ms": NOW-1000,
@@ -165,3 +170,13 @@ def test_full_pipeline_runs_all_15_lessons_but_final_vote_stays_unknown():
     assert out["affects_radar_order"] is False
     assert out["affects_radar_rank"] is False
     assert out["real_orders_enabled"] is False
+
+
+def test_consensus_does_not_pass_lesson15_on_status_alone():
+    lessons = _lessons()
+    lessons["15"]["result"] = {"lesson": 15, "status": "available", "score": None}
+    out = _aggregate(lessons=lessons)
+    assert out["data_quality_gate"]["lesson_15_passed"] is False
+    assert out["data_quality_gate"]["evidence_gate_passed"] is False
+    assert out["data_quality_gate"]["interval_spacing_verified"] is False
+    assert "LESSON_15_DATA_QUALITY_GATE_NOT_PASSED" in out["reason_codes"]
