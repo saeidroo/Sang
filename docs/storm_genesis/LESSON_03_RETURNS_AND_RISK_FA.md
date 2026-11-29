@@ -241,3 +241,17 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 ## آخرین اجرای تأییدشده
 
 GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
+
+
+## قرارداد نهایی point-in-time برای بازده و ریسک
+
+تابع عمومی `analyze_return_risk` اکنون هر سه مورد زیر را لازم دارد: قیمت‌های مثبت و متناهی، timestamp بسته‌شدن برای هر قیمت، `expected_interval_ms` مثبت و `observed_at_ms` مثبت. timestampها باید اکیداً صعودی باشند، فاصلهٔ هر جفت باید دقیقاً برابر interval باشد و آخرین timestamp نباید از زمان مشاهده جلوتر باشد. بنابراین هم gap و هم close آینده‌نگر از محاسبهٔ VaR/CVaR/volatility کنار گذاشته می‌شود.
+
+خروجی موفق `timestamp_order_verified=true`، `timestamp_spacing_verified=true` و `point_in_time_verified=true` را گزارش می‌کند و interval و observation time را نگه می‌دارد. 
+
+CVaR با وزن‌دهی کسری به بدترین tail mass به‌اندازهٔ (n(1-confidence)) محاسبه می‌شود؛ وزن مرزی و `cvar_tail_mass` در خروجی آشکارند. بازده مرکب خارج از دامنهٔ float به null و هشدار عددی تبدیل می‌شود؛ نسبت overflow/underflow و precision-loss که می‌تواند بازده کاذب (-100\%) بسازد، با `invalid_data` رد می‌شود.
+
+
+## ممیزی نهایی اجرایی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
+
+اجرای GitHub Actions با Python 3.11.18: **156 passed in 0.34s**. Run: [46240219050](https://github.com/saeidroo/Sang/actions/runs/46240219050). Commit تست: `1fa81d766999faa77e05a834fae12c64fdfa8d2d`.
