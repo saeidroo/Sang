@@ -351,3 +351,48 @@ def test_market_structure_classifies_all_stale_or_future_trade_batches():
     )
     assert stale["trade_flow"]["status"] == "stale"
     assert future["trade_flow"]["status"] == "future_timestamp"
+
+
+
+def test_derivative_quantity_unit_base_rejects_ignored_contract_multiplier():
+    derivative = {
+        **INSTRUMENT, "instrument_type": "linear_perpetual",
+        "settlement_asset": "USDT", "quantity_unit": "base",
+        "contract_multiplier_base": 0.001,
+    }
+    out = analyze_market_structure(derivative, book(), None, observed_at_ms=NOW)
+    assert out["status"] == "invalid_instrument"
+    assert out["reason"] == "contract_multiplier_conflicts_with_base_quantity"
+
+
+def test_unknown_derivative_depth_is_not_reported_as_one_sided_book():
+    derivative = {
+        **INSTRUMENT, "instrument_type": "linear_perpetual",
+        "settlement_asset": "USDT", "quantity_unit": "contracts",
+    }
+    identity = identity_key(derivative)
+    raw_book = {
+        "timestamp_ms": NOW - 100, "instrument_identity_key": identity,
+        "bids": [[99, 2]], "asks": [[101, 3]],
+    }
+    out = analyze_market_structure(
+        derivative, raw_book, None, observed_at_ms=NOW,
+    )
+    assert out["orderbook"]["status"] == "available"
+    assert out["orderbook"]["depth_status"] == "contract_multiplier_missing"
+    assert out["orderbook"]["single_side_depth"] is None
+    assert out["orderbook"]["size_imbalance"] is not None
+    assert out["orderbook"]["spread_bps"] is not None
+
+
+def test_spot_orderbook_reports_individual_depth_level_coverage():
+    raw = {
+        "timestamp_ms": NOW - 100, "instrument_identity_key": IDENTITY_KEY,
+        "bids": [[99, 1], [98, 1], [97, 1]],
+        "asks": [[101, 1]],
+    }
+    out = analyze_market_structure(INSTRUMENT, raw, None, observed_at_ms=NOW, depth_levels=3)
+    assert out["orderbook"]["depth_levels_requested"] == 3
+    assert out["orderbook"]["bid_depth_levels_used"] == 3
+    assert out["orderbook"]["ask_depth_levels_used"] == 1
+    assert out["orderbook"]["depth_levels_used"] == 1
