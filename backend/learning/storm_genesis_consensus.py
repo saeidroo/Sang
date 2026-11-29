@@ -221,12 +221,12 @@ def aggregate_genesis_evidence(
                          and normalized[lesson_id].get("time_valid") is True]
         partial_ids = [lesson_id for lesson_id in lesson_ids
                        if normalized[lesson_id]["status"] == "partial"]
-        supports = [lesson_id for lesson_id in lesson_ids
-                    if normalized[lesson_id]["status"] in ("available", "ok")
+        supports = [lesson_id for lesson_id in lesson_ids if lesson_id != 20
+                    and normalized[lesson_id]["status"] in ("available", "ok")
                     and normalized[lesson_id].get("time_valid") is True
                     and normalized[lesson_id]["stance"] == "supports"]
-        contradicts = [lesson_id for lesson_id in lesson_ids
-                       if normalized[lesson_id]["status"] in ("available", "ok")
+        contradicts = [lesson_id for lesson_id in lesson_ids if lesson_id != 20
+                       and normalized[lesson_id]["status"] in ("available", "ok")
                        and normalized[lesson_id].get("time_valid") is True
                        and normalized[lesson_id]["stance"] == "contradicts"]
         domains[domain] = {
