@@ -174,3 +174,35 @@ python -m pytest -q tests/test_storm_genesis_context.py -k volatility
 - ICE, *Average True Range*: تعریف True Range و کاربرد ATR برای سنجش شدت نوسان.
 - TTR package documentation: تعریف TR و ATR و وابستگی به High-Low-Close.
 - Fidelity, *Average True Range*: ATR به‌عنوان سنجهٔ دامنهٔ نوسان، نه جهت حرکت.
+
+
+## بازنگری اجرایی و تست‌شده — ۲۹ نوامبر ۲۰۲۶
+
+تابع واقعی درس ۶ در نسخه storm-genesis-context-v2 سخت‌گیرانه‌تر شد.
+
+### قرارداد ورودی
+- هر کندل باید close_time_ms مثبت، صحیح و حداکثر برابر observed_at_ms داشته باشد.
+- OHLC باید مثبت و از نظر ترتیب High/Low معتبر باشد. Volume در صورت ارائه باید finite و غیرمنفی باشد.
+- timestampها باید در ترتیب ورودی اکیداً صعودی و یکتا باشند. مرتب‌سازی خودکار و جایگزینی ردیف تکراری انجام نمی‌شود.
+- atr_period و history_period باید عدد صحیح معتبر و غیر Boolean باشند؛ atr_period حداقل ۲ و history_period حداقل برابر آن است.
+- expected_interval_ms اختیاری است. اگر داده شود، فاصلهٔ close timestampهای متوالی باید دقیقاً برابر آن باشد. در نبود آن، interval_spacing_verified برابر False خواهد بود.
+- ردیف بسته‌شدهٔ نامعتبر موجب invalid_data می‌شود؛ کندل آینده فقط از محاسبه کنار گذاشته شده و تعداد آن در quality گزارش می‌شود.
+
+### محاسبات واقعی
+True Range از سه مقدار High-Low، فاصلهٔ High تا Close قبلی و فاصلهٔ Low تا Close قبلی ساخته می‌شود. ATR از میانگین سادهٔ آخرین دوره‌های True Range به دست می‌آید؛ این نسخه Wilder smoothing نیست و در atr_method با عنوان simple_moving_average_true_range مشخص می‌شود.
+
+Realized volatility انحراف معیار نمونه‌ای بازده‌های لگاریتمی در آخرین history_period بازده است. مقدار annualized نیست و برای مقایسهٔ تایم‌فریم‌های مختلف باید هم‌مقیاس‌سازی شود.
+
+مرزهای رژیم از صدک‌های خطی ۲۵ و ۷۵ ATR درصدی rolling ساخته می‌شوند. حداقل ۱۰ مشاهدهٔ مرجع لازم است. اگر دادهٔ کافی نباشد، regime برابر unknown و status برابر insufficient_history خواهد بود.
+
+### خروجی و ایمنی
+خروجی quality شامل تعداد ورودی، تعداد کندل‌های پذیرفته‌شده، کندل‌های آیندهٔ حذف‌شده، شمارنده‌های ردشدن، زمان مشاهده و وضعیت اعتبار interval است. همهٔ مسیرها score برابر None و directional_implication برابر none را حفظ می‌کنند.
+
+### تست‌های افزوده‌شده
+- test_volatility_rejects_boolean_and_fractional_parameters
+- test_volatility_rejects_duplicate_and_unsorted_close_timestamps
+- test_volatility_checks_explicit_interval_spacing
+- test_volatility_reports_exact_simple_atr_and_unannualized_rv
+- test_volatility_does_not_silently_drop_invalid_closed_candles
+
+اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
