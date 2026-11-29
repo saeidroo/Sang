@@ -134,3 +134,29 @@ def test_full_pipeline_exposes_lessons_41_to_45_as_shadow_only():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+
+def test_lessons_41_and_44_reject_same_event_repeated_by_another_feed():
+    liquidation = [
+        {"source_id": "feed-a", "venue_id": "venue-a", "instrument_id": "BTC-PERP",
+         "event_time_ms": NOW-100, "available_at_ms": NOW-50, "event_id": "same-event",
+         "liquidated_side": "long", "notional": 10}
+    ]
+    liquidation.append(dict(liquidation[0], source_id="feed-b", venue_id="venue-b"))
+    liq_policy = {"instrument_id": "BTC-PERP", "candidate_side": "long",
+                  "available_at_ms": NOW-50, "max_age_ms": 1000, "min_sources": 2,
+                  "min_venues": 2, "max_adverse_notional": 100}
+    assert analyze_liquidation_pressure(liquidation, observed_at_ms=NOW,
+                                        policy=liq_policy)["status"] == "invalid_data"
+
+    trades = [
+        {"source_id": "tape-a", "instrument_id": "BTC", "trade_id": "same-trade",
+         "trade_time_ms": NOW-100, "available_at_ms": NOW-50,
+         "aggressor_side": "buy", "notional": 10}
+    ]
+    trades.append(dict(trades[0], source_id="tape-b"))
+    trade_policy = {"instrument_id": "BTC", "candidate_side": "long",
+                    "available_at_ms": NOW-50, "max_age_ms": 1000,
+                    "min_trades": 2, "min_abs_imbalance": 0.1}
+    assert analyze_aggressor_flow(trades, observed_at_ms=NOW,
+                                  policy=trade_policy)["status"] == "invalid_data"
