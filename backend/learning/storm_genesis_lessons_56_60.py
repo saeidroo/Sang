@@ -454,6 +454,20 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
                   and not mixed_domains and not (supporting_domains and contradicting_domains))
     if not vote_ready:
         rolled_vote = "ABSTAIN"
+    directional_lesson_ids = sorted({
+        int(lesson_id)
+        for row in domain_votes.values()
+        for field in ("supports", "contradicts")
+        for lesson_id in row.get(field, [])
+        if isinstance(lesson_id, int) and not isinstance(lesson_id, bool)
+    })
+    neutral_or_unknown_lesson_ids = sorted({
+        int(lesson_id)
+        for row in domain_votes.values()
+        for field in ("neutral", "unknown")
+        for lesson_id in row.get(field, [])
+        if isinstance(lesson_id, int) and not isinstance(lesson_id, bool)
+    })
     reasons = []
     if missing: reasons.append("LESSON_1_TO_59_MISSING")
     if partial: reasons.append("LESSON_1_TO_59_NOT_AVAILABLE")
@@ -478,8 +492,11 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             "lesson_40_vote_ready": l40_ready, "domain_votes": domain_votes,
             "supporting_domains": supporting_domains, "contradicting_domains": contradicting_domains,
             "mixed_domains": mixed_domains, "directional_domain_vote_count": directional_domain_count,
+            "directional_lesson_ids": directional_lesson_ids,
+            "neutral_or_unknown_lesson_ids": neutral_or_unknown_lesson_ids,
             "consensus_vote": rolled_vote, "vote_ready": vote_ready,
-            "voting_scope": "domain_balanced_lessons_1_to_39_plus_directional_41_43_44",
+            "consensus_semantics": "candidate_evidence_support_not_bullish_bearish_or_trade_approval",
+            "voting_scope": "lesson40_domain_ballots_plus_lessons_41_43_44",
             "non_voting_lessons": [12, 15, 20, 24, 25, 26, 30, 35, 40, 42, 45,
                                   46, 47, 48, 49, 50, 51, 52, 53, 54, 55,
                                   56, 57, 58, 59],
