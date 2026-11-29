@@ -331,3 +331,19 @@ def test_full_pipeline_preserves_caller_supplied_provenance_into_lesson40():
     assert out["lesson_40_vote_ready"] is False
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
+
+def test_consensus_preserves_nested_source_id_when_wrapper_source_id_is_null():
+    lessons = _lessons()
+    lessons["1"] = {
+        "result": {
+            "status": "available", "stance": "neutral",
+            "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+            "source_id": "nested-provider",
+        },
+        "status": "available", "stance": "neutral",
+        "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+        "source_id": None,
+    }
+    out = _aggregate(lessons=lessons)
+    assert out["lesson_statuses"]["1"]["source_id"] == "nested-provider"
+    assert out["lesson_statuses"]["1"]["source_ids"] == ["nested-provider"]
