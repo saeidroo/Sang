@@ -73,16 +73,16 @@ def test_lesson58_clusters_syndicated_duplicates_without_multiplying_events():
 def test_lesson59_measures_only_closed_bars_and_makes_no_causal_claim():
     article = {"article_id": "a1", "published_at_ms": NOW-2000}
     bars = [
-        {"close_time_ms": NOW-2000, "available_at_ms": NOW-1900, "close": 100,
+        {"instrument_id": "BTCUSDT", "close_time_ms": NOW-2000, "available_at_ms": NOW-1900, "close": 100,
          "source_id": "binance", "evidence_id": "c1", "is_closed": True},
-        {"close_time_ms": NOW-1000, "available_at_ms": NOW-900, "close": 101,
+        {"instrument_id": "BTCUSDT", "close_time_ms": NOW-1000, "available_at_ms": NOW-900, "close": 101,
          "source_id": "binance", "evidence_id": "c2", "is_closed": False},
-        {"close_time_ms": NOW-1000, "available_at_ms": NOW-900, "close": 102,
+        {"instrument_id": "BTCUSDT", "close_time_ms": NOW-1000, "available_at_ms": NOW-900, "close": 102,
          "source_id": "binance", "evidence_id": "c3", "is_closed": True},
     ]
     out = measure_closed_bar_news_reaction([article], bars, observed_at_ms=NOW,
-                                           policy={"interval_ms": 1000, "reaction_window_ms": 1000,
-                                                   "max_boundary_distance_ms": 1000})
+                                           policy={"instrument_id": "BTCUSDT", "interval_ms": 1000,
+                                                   "reaction_window_ms": 1000, "max_boundary_distance_ms": 1000})
     assert out["status"] == "available"
     assert abs(out["article_reactions"][0]["reaction_window_return_pct"] - 2.0) < 1e-9
     assert out["causal_impact_established"] is False
@@ -313,3 +313,50 @@ def test_lesson64_exposes_invalid_upstream_lesson_reasons():
     assert out["full_curriculum_ready"] is False
     assert 12 in out["invalid_upstream_lessons"]
     assert "UPSTREAM_LESSONS_1_TO_63_INVALID" in out["reason_codes"]
+
+def test_lesson59_rejects_closed_bars_for_another_instrument():
+    article = {"article_id": "a1", "published_at_ms": NOW-2000}
+    bars = [
+        {"instrument_id":"ETHUSDT", "close_time_ms":NOW-2000, "available_at_ms":NOW-1900,
+         "close":100, "source_id":"binance", "evidence_id":"eth-c1", "is_closed":True},
+        {"instrument_id":"ETHUSDT", "close_time_ms":NOW-1000, "available_at_ms":NOW-900,
+         "close":102, "source_id":"binance", "evidence_id":"eth-c2", "is_closed":True},
+    ]
+    out = measure_closed_bar_news_reaction(
+        [article], bars, observed_at_ms=NOW,
+        policy={"instrument_id":"BTCUSDT", "interval_ms":1000,
+                "reaction_window_ms":1000, "max_boundary_distance_ms":1000},
+    )
+    assert out["status"] == "invalid_data"
+    assert out["article_reactions"] == []
+
+def test_lesson59_runner_uses_only_asset_mapped_headlines():
+    from datetime import datetime, timezone
+    from_ms = NOW-60_000
+    published = datetime.fromtimestamp(from_ms/1000, timezone.utc).isoformat()
+    articles = [
+        {"source":"CoinDesk","title":"Bitcoin spot market update","url":"https://www.coindesk.com/markets/btc",
+         "published_at":published},
+        {"source":"CoinTelegraph","title":"Ethereum spot market update","url":"https://cointelegraph.com/news/eth",
+         "published_at":published},
+    ]
+    bars = [
+        {"instrument_id":"BTCUSDT","close_time_ms":NOW-61_000,"available_at_ms":NOW-60_900,
+         "close":100,"source_id":"binance","evidence_id":"btc-before","is_closed":True},
+        {"instrument_id":"BTCUSDT","close_time_ms":NOW-60_000,"available_at_ms":NOW-59_900,
+         "close":101,"source_id":"binance","evidence_id":"btc-mid","is_closed":True},
+        {"instrument_id":"BTCUSDT","close_time_ms":NOW-59_000,"available_at_ms":NOW-58_900,
+         "close":102,"source_id":"binance","evidence_id":"btc-after","is_closed":True},
+    ]
+    out = run_lessons_56_to_60({
+        "articles":articles, "feed_metadata":_feed_meta(),
+        "article_policy":{"max_age_ms":120_000,"max_future_skew_ms":5_000},
+        "target_asset":"BTCUSDT", "asset_alias_registry":{"BTCUSDT":["Bitcoin","BTC"]},
+        "syndication_policy":{"title_similarity_threshold":0.9,"max_publication_skew_ms":10_000},
+        "closed_bars":bars,
+        "reaction_policy":{"instrument_id":"BTCUSDT","interval_ms":1000,
+                           "reaction_window_ms":1000,"max_boundary_distance_ms":1000},
+    }, observed_at_ms=NOW)
+    reactions = out["lessons"]["59"]["article_reactions"]
+    assert len(reactions) == 1
+    assert reactions[0]["reaction_window_return_pct"] == 2.0
