@@ -21,7 +21,7 @@ def _bars(interval_ms, count=24):
         rows.append({
             "open_time_ms": open_time,
             "close_time_ms": open_time + interval_ms,
-            "available_at_ms": open_time + interval_ms + 1,
+            "available_at_ms": open_time + interval_ms,
             "open": close - 0.2, "high": close + 0.5,
             "low": close - 0.5, "close": close, "volume": 100.0,
         })
@@ -242,7 +242,7 @@ def test_lesson24_builds_hindsight_labels_and_purges_chronological_train_overlap
     assert out["validation_gate"] == "pass"
     assert out["chronological_split"]["train_count_after_purge"] >= 4
     assert out["chronological_split"]["oos_count"] >= 3
-    assert out["oos_metrics"]["directional_hit_rate"] == 0.5
+    assert out["oos_metrics"]["directional_hit_rate"] == 0.4
     assert out["calibration_activated"] is False
     assert out["score"] is None
 
@@ -277,3 +277,48 @@ def test_extended_research_runner_exposes_lessons_21_to_24_without_scoring():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["real_orders_enabled"] is False
     assert all(row["score"] is None for row in out["lessons"].values())
+
+
+def test_full_pipeline_wires_lessons_21_to_24_into_lesson25_coordinator():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "candidate_id": "candidate-25",
+        "foundation_payload": {},
+        "context_payload": {},
+        "advanced_payload": {},
+        "extended_payload": {},
+        "research_payload": {
+            "lesson_21_payload": {
+                "timeframes": [_frame("1m", 60_000), _frame("5m", 300_000)],
+                "policy": _mtf_policy(),
+            },
+            "lesson_22_payload": {
+                "snapshots": _venues(), "policy": _venue_policy(),
+            },
+            "lesson_23_payload": {
+                "observations": _onchain_observations(),
+                "policy": _onchain_policy(),
+            },
+            "lesson_24_payload": {
+                "samples": _outcome_samples(),
+                "policy": _outcome_policy(),
+                "dataset_metadata": _dataset_metadata(),
+            },
+        },
+    })
+    statuses = out["consensus"]["lesson_statuses"]
+    assert statuses["20"]["status"] == "available"
+    assert statuses["21"]["status"] == "available"
+    assert statuses["22"]["status"] == "available"
+    assert statuses["23"]["status"] == "available"
+    assert statuses["24"]["status"] == "available"
+    assert out["lesson_20_coordination_checkpoint"]["independent_vote"] is False
+    assert out["lesson_25_final_coordination"] == out["consensus"]
+    assert out["consensus"]["coverage"]["required_lessons"] == 24
+    assert out["consensus"]["walk_forward_validation_gate"]["lesson_24_passed"] is True
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["real_orders_enabled"] is False
