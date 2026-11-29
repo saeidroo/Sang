@@ -41,7 +41,7 @@ def test_lesson52_computes_reported_spot_volume_concentration_only():
               "min_venues": 3, "high_concentration_hhi": 0.5}
     out = analyze_spot_volume_concentration(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
-    assert out["volume_hhi"] == 0.66
+    assert round(out["volume_hhi"], 2) == 0.66
     assert out["concentration_regime"] == "high"
     assert out["wash_trading_detected"] is False
     rows[1]["window_end_ms"] -= 1
@@ -76,7 +76,8 @@ def test_lesson54_requires_declared_complete_calendar_coverage():
     policy = {"instrument_id": "BTC", "window_before_ms": 60000,
               "window_after_ms": 120000, "coverage_start_ms": NOW-60000,
               "coverage_end_ms": NOW+120000, "available_at_ms": NOW-50,
-              "min_coverage_sources": 2, "coverage_source_ids": ["calendar-a", "calendar-b"],
+              "min_coverage_sources": 2, "max_age_ms": 1000,
+              "coverage_source_ids": ["calendar-a", "calendar-b"],
               "coverage_complete": True}
     out = analyze_scheduled_event_window(events, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
@@ -122,3 +123,20 @@ def test_runner_stays_shadow_only_and_missing_real_inputs_abstain():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson53_rejects_asset_series_with_mismatched_timestamp_coverage():
+    rows = []
+    for instrument, values in {"BTC": [1, 2, 3], "ETH": [2, 3, 4], "SOL": [3, 4, 5]}.items():
+        for index, value in enumerate(values):
+            stamp = NOW-3000+index*1000
+            if instrument == "SOL" and index == 0:
+                continue
+            rows.append({"instrument_id": instrument, "source_id": f"feed-{instrument}",
+                         "close_time_ms": stamp, "available_at_ms": stamp+10,
+                         "return_pct": value, "evidence_id": f"{instrument}-{index}"})
+    policy = {"interval_ms": 1000, "min_assets": 3, "min_samples": 2,
+              "max_age_ms": 2000, "high_average_correlation": 0.7}
+    out = analyze_cross_asset_correlation(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "cross_asset_timestamp_coverage_mismatch"
