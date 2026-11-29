@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 
-VERSION = "storm-genesis-consensus-v6"
+VERSION = "storm-genesis-consensus-v7"
 
 LESSON_DOMAINS = {
     1: "microstructure",
@@ -817,6 +817,52 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     lessons55_payload = dict(lessons55_payload) if isinstance(lessons55_payload, dict) else {}
     lessons55_payload["lesson_results_1_to_50"] = upstream_50
     lessons55 = run_lessons_51_to_55(lessons55_payload, observed_at_ms=observed)
+
+    # Lessons 56-59 build independent news evidence and descriptive closed-bar
+    # reactions. Lesson 60 only audits stage completeness; it never votes.
+    upstream_55 = dict(upstream_50)
+    lessons55_results = lessons55.get("lessons", {})
+    for lesson_key in ("51", "52", "53", "54", "55"):
+        item = lessons55_results.get(lesson_key, {})
+        upstream_55[lesson_key] = {
+            "result": item, "status": item.get("status", "not_evaluated"),
+            "stance": item.get("stance", "unknown"),
+            "source_id": item.get("source_id"), "source_ids": item.get("source_ids", []),
+            "observed_at_ms": item.get("observed_at_ms"),
+            "available_at_ms": item.get("available_at_ms"),
+            "evidence_ids": item.get("evidence_ids", []),
+            "event_ids": item.get("event_ids", []),
+            "audit_ready": item.get("audit_ready"),
+        }
+    from backend.learning.storm_genesis_lessons_56_60 import run_lessons_56_to_60
+    lessons56_payload = payload.get("lessons_56_to_60_payload")
+    lessons56_payload = dict(lessons56_payload) if isinstance(lessons56_payload, dict) else {}
+    lessons56_payload["lesson_results_1_to_55"] = upstream_55
+    lessons56 = run_lessons_56_to_60(lessons56_payload, observed_at_ms=observed)
+
+    # Lesson 64 consumes the exact V23 News API payload when the caller supplies
+    # it. A panel-only packet is never mistaken for a complete L1-L64 audit.
+    upstream_60 = dict(upstream_55)
+    lessons56_results = lessons56.get("lessons", {})
+    for lesson_key in ("56", "57", "58", "59", "60"):
+        item = lessons56_results.get(lesson_key, {})
+        upstream_60[lesson_key] = {
+            "result": item, "status": item.get("status", "not_evaluated"),
+            "stance": item.get("stance", "unknown"),
+            "source_id": item.get("source_id"), "source_ids": item.get("source_ids", []),
+            "observed_at_ms": item.get("observed_at_ms"),
+            "available_at_ms": item.get("available_at_ms"),
+            "evidence_ids": item.get("evidence_ids", []),
+            "event_ids": item.get("event_ids", []),
+            "audit_ready": item.get("audit_ready"),
+        }
+    from backend.learning.storm_genesis_lessons_61_64 import run_lessons_61_to_64
+    lessons64_payload = payload.get("lessons_61_to_64_payload")
+    lessons64_payload = dict(lessons64_payload) if isinstance(lessons64_payload, dict) else {}
+    if "news_alert" not in lessons64_payload and isinstance(payload.get("news_alert"), dict):
+        lessons64_payload["news_alert"] = payload["news_alert"]
+    lessons64_payload["lesson_results_1_to_60"] = upstream_60
+    lessons64 = run_lessons_61_to_64(lessons64_payload, observed_at_ms=observed)
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -865,6 +911,20 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         },
         "lesson_55_final_audit": lessons55.get("lessons", {}).get("55", {}),
         "lesson_55_audit_ready": lessons55.get("audit_ready", False),
+        "lesson_56_to_59": {
+            key: value for key, value in lessons56.get("lessons", {}).items()
+            if key in {"56", "57", "58", "59"}
+        },
+        "lesson_60_stage_audit": lessons56.get("lessons", {}).get("60", {}),
+        "lesson_60_audit_ready": lessons56.get("audit_ready", False),
+        "lesson_61_to_63": {
+            key: value for key, value in lessons64.get("lessons", {}).items()
+            if key in {"61", "62", "63"}
+        },
+        "lesson_64_news_bridge": lessons64.get("lessons", {}).get("64", {}),
+        "lesson_64_news_packet_ready": lessons64.get("news_packet_ready", False),
+        "lesson_64_bridge_ready": lessons64.get("bridge_ready", False),
+        "lesson_64_full_curriculum_ready": lessons64.get("full_curriculum_ready", False),
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
