@@ -125,11 +125,13 @@ def test_lesson35_blocks_on_missing_lesson_or_evidence_overlap():
     del data["17"]
     out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
     assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
     assert 17 in out["missing_lessons"]
     data = _all_34()
     data["4"]["evidence_ids"] = data["1"]["evidence_ids"]
     out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
     assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
     assert out["overlap_audit"]["deduplication_required"] is True
 
 
@@ -147,6 +149,7 @@ def test_runner_never_invents_missing_evidence_or_turns_on_scoring():
     assert out["status"] == "shadow_only"
     assert out["lessons"]["31"]["status"] == "invalid_request"
     assert out["lessons"]["35"]["vote_ready"] is False
+    assert out["lessons"]["35"]["consensus_vote"] == "ABSTAIN"
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
 
