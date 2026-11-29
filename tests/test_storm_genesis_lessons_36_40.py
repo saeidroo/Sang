@@ -111,11 +111,13 @@ def test_lesson40_blocks_missing_or_overlapping_evidence():
     del data["17"]
     out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
     assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
     assert 17 in out["missing_lessons"]
     data = _all_39()
     data["4"]["evidence_ids"] = data["1"]["evidence_ids"]
     out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
     assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
     assert out["overlap_audit"]["deduplication_required"] is True
 
 
