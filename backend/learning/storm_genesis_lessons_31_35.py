@@ -425,7 +425,10 @@ def coordinate_lessons_1_to_34(
         and isinstance(lesson25_overlap, dict) and lesson25_overlap.get("deduplication_required") is False
         and isinstance(lesson25_conflicts, dict) and not lesson25_conflicts.get("domains_with_internal_conflict")
     )
-    complete = not missing and not partial and not invalid_time
+    missing_source_identity = [
+        lesson_id for lesson_id, item in normalized.items() if not item["source_ids"]
+    ]
+    complete = not missing and not partial and not invalid_time and not missing_source_identity
     overlap = bool(event_overlap or evidence_overlap)
     inter_domain_conflict = bool(support_domains and oppose_domains)
     # Never expose a directional consensus while any upstream gate is incomplete.
@@ -438,6 +441,7 @@ def coordinate_lessons_1_to_34(
     if missing: reasons.append("LESSON_1_TO_34_MISSING")
     if partial: reasons.append("LESSON_1_TO_34_NOT_AVAILABLE")
     if invalid_time: reasons.append("LESSON_EVIDENCE_TIME_INVALID")
+    if missing_source_identity: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
     if not lesson25_passed: reasons.append("LESSON_25_COORDINATOR_NOT_AVAILABLE")
     if not lesson30_passed: reasons.append("LESSON_30_AUDIT_NOT_PASSED")
     if overlap: reasons.append("CROSS_LESSON_EVIDENCE_DEDUP_REQUIRED")
@@ -473,9 +477,7 @@ def coordinate_lessons_1_to_34(
             }
             for lesson_id, item in normalized.items()
         },
-        "lessons_without_source_identity": [
-            lesson_id for lesson_id, item in normalized.items() if not item["source_ids"]
-        ],
+        "lessons_without_source_identity": missing_source_identity,
         "reason_codes": reasons,
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
         "mode": "SHADOW_ONLY", "affects_radar_membership": False,
