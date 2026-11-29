@@ -49,11 +49,11 @@
 | ۳ | بازده و ریسک تاریخی | `storm_genesis_foundation.py` / `analyze_return_risk` | کد و تست موجود؛ مستند درس ثبت شد؛ اجرای تست نیازمند تأیید |
 | ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | کد و تست موجود؛ تست رگرسیون منفی اضافه و باگ رد کردن spread/depth منفی اصلاح شد؛ کل مجموعهٔ تست Genesis: 55 passed |
 | ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | مستند درس ثبت شد؛ کد و تست موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: 55 passed؛ اعتبارسنجی مستقیم timestamp نیازمند تقویت |
-| ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ ATR ساده است نه Wilder و اعتبارسنجی interval/duplicate نیازمند تکمیل |
-| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ خوشه‌بندی greedy و شروط sweep محدود به آخرین کندل است |
-| ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | مستند درس ثبت شد؛ کد و تست موجود؛ اجرای تست نیازمند تأیید؛ معاملات ورودی age filter مستقل ندارند؛ فقط best level دفتر بررسی می‌شود؛ OFI کامل پیاده نیست |
-| ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | مستند درس ثبت شد؛ کد و ۳ تست موجود؛ اجرای تست نیازمند تأیید؛ تغییرات OI محاسبه نمی‌شود؛ قرارداد/واحد و liquidation side به‌طور کامل اعتبارسنجی نمی‌شوند |
-| ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | مستند درس ثبت شد؛ کد و ۴ تست موجود؛ اجرای تست نیازمند تأیید؛ completeness و provenance universe تاریخی تضمین نمی‌شود؛ نماد تکراری deduplicate نمی‌شود |
+| ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | کد v2 و ۹ تست اختصاصی مرتبط (۴ قبلی + ۵ جدید)؛ strict close-time/OHLC، ترتیب timestamp و interval اختیاری؛ ATR از SMA-TR و RV غیرسالانه؛ ۱۸۹ تست کل سه فایل در Actions موفق |
+| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | کد v2 و ۸ تست اختصاصی مرتبط (۴ قبلی + ۴ جدید)؛ pivot فقط پس از right-bar تأیید؛ زمان pivot و confirmation جدا؛ interval اختیاری و fail-closed؛ خوشه‌بندی greedy و sweep فقط روی آخرین کندل |
+| ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد v2 و ۱۳ تست اختصاصی مرتبط (۴ قبلی + ۹ جدید)؛ age filter، aggressor صریح، trade-ID dedup/conflict، sequence gaps، اعتبارسنجی همهٔ levelها، عمق چندسطحی و instrument check اختیاری؛ OFI کامل/cancellation flow پیاده نیست |
+| ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد v2 و ۹ تست اختصاصی مرتبط (۳ قبلی + ۶ جدید)؛ freshness/unit/instrument checks، OI delta فقط در واحد یکسان، liquidation side محدود، event-ID dedup/conflict و totals تفکیک‌شده؛ cascade/squeeze پیاده نیست |
+| ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | کد v2 و ۱۰ تست اختصاصی مرتبط (۴ قبلی + ۶ جدید)؛ snapshot مشترک، freshness و duplicate symbol checks؛ BTC dominance فقط با metadata ساختاری کامل و market cap تمام اعضا؛ اصالت provider یا universe تاریخی کامل هنوز اثبات نشده است |
 | ۱۱ | همبستگی بازار و ارتباط بین دارایی‌ها | تابع/کلید درس ۱۱ در فایل‌های ممیزی‌شده و `run_context` یافت نشد | سند آموزشی و مشخصات طراحی ثبت شد؛ پیاده‌سازی، اتصال و تست وجود ندارد |
 | ۱۲ | رژیم بازار و هم‌زمانی روندها | شواهد پایه در درس‌های ۵، ۶ و ۱۰؛ تابع تجمیع و کلید ۱۲ در `run_context` وجود ندارد | سند آموزشی/مشخصات طراحی ثبت شد؛ پیاده‌سازی و تست اختصاصی وجود ندارد
 | ۱۳ | فشار نقدشوندگی و جریان سرمایه | `analyze_volume_quality` و `analyze_market_structure`؛ بدون موتور جامع stress/capital flow | سند ممیزی ثبت شد؛ تست‌های مرتبط شناسایی شده‌اند ولی اجرا نشده‌اند؛ net exchange/on-chain flow پیاده‌سازی نشده |
@@ -215,3 +215,23 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - کد قابل مشاهده در این مخزن اتصال زندهٔ end-to-end از Radar تا UI برنامهٔ V23.0.334 را اثبات نمی‌کند؛ این موضوع تا دریافت/ممیزی سورس اصلی برنامه باز می‌ماند.
 - مدل ۱۳ ویژگی پایه، Radar، عضویت/ترتیب/رتبهٔ نامزدها دست‌نخورده‌اند؛ امتیاز نهایی `score_1_to_10=null`، اجرا `SHADOW_ONLY` و سفارش واقعی خاموش باقی می‌مانند.
 - درس ۵ هنوز BOS/CHoCH و MTF ندارد؛ درس ۳ هنوز هزینهٔ معامله، funding و slippage را مدل نمی‌کند.
+
+## گزارش اجرایی تکمیل کد درس‌های ۶ تا ۱۰ — ۲۹ نوامبر ۲۰۲۶
+
+### پیاده‌سازی
+- فایل مشترک پنج درس به نسخه storm-genesis-context-v2 ارتقا یافت: backend/learning/storm_genesis_context.py.
+- درس ۶: رژیم نوسان با SMA-ATR، realized volatility غیرسالانه، کنترل close timestamp، ترتیب زمانی و interval اختیاری.
+- درس ۷: pivotهای یکتا با زمان تأیید، نواحی حمایت/مقاومت، کنترل ترتیب و فاصلهٔ کندل‌ها.
+- درس ۸: جریان معاملات با aggressor صریح، freshness، deduplication شناسهٔ معامله، sequence gaps و اعتبارسنجی چندسطحی دفتر سفارش.
+- درس ۹: funding و OI همراه واحد و زمان، تغییر OI فقط بین واحدهای یکسان، پاک‌سازی رویداد liquidation تکراری/متعارض و تطبیق اختیاری ابزار.
+- درس ۱۰: breadth مقطعی با کنترل snapshot و نماد تکراری؛ BTC dominance بدون metadata کامل universe و market cap تمام اعضا null می‌ماند.
+- runner همچنان read-only و SHADOW_ONLY است؛ تغییر عضویت/ترتیب/رتبهٔ Radar و سفارش واقعی غیرفعال‌اند؛ امتیاز نهایی null است.
+
+### تست و نسخه‌ها
+- منبع اجراشده: blob 9136d1aa5fe124082fea7a1f456c293e8103886c.
+- تست اجراشده: blob d73e13bc97b18ca4a45ed4e0a6aea1746e19de18.
+- commit تست: 8cd510d8d2b9509a731ce0abd8d9ca4f7584be71.
+- GitHub Actions run 46240959361: 189 passed in 0.45s، Python 3.11؛ سه فایل تست Genesis مطابق workflow اجرا شدند.
+- لینک اجرا: https://github.com/saeidroo/Sang/actions/runs/46240959361
+
+این ۱۸۹ تست فقط سه فایل تست مشخص‌شده در workflow را پوشش می‌دهند و به معنی پوشش کامل برنامه، اتصال end-to-end به Radar/UI، دادهٔ زنده یا اعتبارسنجی آماری خارج از نمونه نیستند. اصالت provider با metadata ساختاری اثبات رمزنگاری‌شده نمی‌شود. محدودیت‌های هر درس در سند همان درس ثبت شده‌اند.
