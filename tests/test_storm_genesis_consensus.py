@@ -4,6 +4,7 @@ NOW = 1_800_000_000_000
 
 
 def _lessons():
+    lesson_ids = [*range(1, 25), *range(26, 30)]
     return {
         str(i): {
             "result": {
@@ -12,7 +13,9 @@ def _lessons():
                     "quality": {"interval_spacing_verified": True}}
                    if i == 15 else
                    {"validation_gate": "pass", "validation_ready": True,
-                    "calibration_activated": False} if i == 24 else {}),
+                    "calibration_activated": False} if i == 24 else
+                   {"training_and_market_evidence_separate": True,
+                    "daily_bar_count": 2} if i == 26 else {}),
             },
             "stance": "neutral",
             "source_id": f"provider-{i}",
@@ -21,7 +24,7 @@ def _lessons():
             "evidence_ids": [f"evidence-{i}"],
             "event_ids": [f"event-{i}"],
         }
-        for i in range(1, 25)
+        for i in lesson_ids
     }
 
 
@@ -60,7 +63,7 @@ def _aggregate(lessons=None, training=None, daily=None, **kwargs):
 def test_consensus_covers_all_24_lessons_and_mandatory_previous_day_candles():
     out = _aggregate(candidate_id="radar-123")
     assert out["status"] == "evidence_assembled_not_decision_ready"
-    assert out["coverage"]["available_lessons"] == 24
+    assert out["coverage"]["available_lessons"] == 28
     assert out["coverage"]["ratio"] == 1.0
     assert out["previous_day_candle_evidence"]["both_components_usable"] is True
     assert out["data_quality_gate"]["lesson_15_passed"] is True
@@ -167,7 +170,11 @@ def test_full_pipeline_runs_all_24_lessons_and_lesson25_vote_stays_unknown():
     assert out["lesson_25_final_coordination"] == out["consensus"]
     assert out["lesson_20_final_coordination"] == out["consensus"]
     assert out["lesson_20_coordination_checkpoint"]["independent_vote"] is False
-    assert set(out["consensus"]["lesson_statuses"]) == {str(i) for i in range(1, 25)}
+    assert set(out["consensus"]["lesson_statuses"]) == {
+        *(str(i) for i in range(1, 25)), *(str(i) for i in range(26, 30))
+    }
+    assert out["lesson_30_final_integration_audit"]["lesson"] == 30
+    assert out["lesson_30_final_integration_audit"]["independent_vote"] is False
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["badge"] == "neutral"
