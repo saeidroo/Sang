@@ -162,6 +162,38 @@
 - GitHub Actions: **۳۵۳ passed**؛ run `46296321396`؛ ZIP Audit run `46296321411`: success.
 
 
+
+## ممیزی تازهٔ adapterهای Bybit در ZIP برنامه — ۲۹ نوامبر ۲۰۲۶
+
+### یافتهٔ بحرانی دربارهٔ واحد قرارداد inverse
+
+در سورس V23.0.334، دو مسیر `backend/storm_orderbook_delta.py` و `backend/storm_flow_intelligence.py` پیش از patch، اندازهٔ سفارش را برای همهٔ categoryها به شکل `price × size` به quote notional تبدیل می‌کردند. این برای قرارداد inverse اشتباه است: Bybit صراحتاً مقدار order/contract size در inverse را USD contract value تعریف می‌کند؛ برای linear، اندازه برحسب coin پایه است. در API Open Interest نیز Bybit نمونهٔ BTCUSD inverse را USD و BTCUSDT linear را BTC اعلام می‌کند. منبع رسمی: https://bybit-exchange.github.io/docs/v5/market/open-interest و https://bybit-exchange.github.io/docs/v5/market/instrument
+
+### Patch محلی آماده‌شده و تست‌شده
+
+Artifact: `TradingSignalAIPro_V23.0.334_BYBIT_INVERSE_UNIT_AUDIT_PATCH.zip`؛ در این بسته:
+- inverse trade flow و book depth برحسب USD contract size محاسبه می‌شود، نه price × size.
+- spot/linear با base quantity به quote notional تبدیل می‌شوند؛ quote currency برای مسیر زنده از `instruments-info` خوانده می‌شود.
+- همان metadata برای baseCoin/quoteCoin/settleCoin و `fundingInterval` برحسب دقیقه استفاده می‌شود.
+- funding rate خام fractional از درصد جداست و funding interval hardcode نشده.
+- OI unit برای inverse = USD و برای linear = base coin quantity ثبت می‌شود.
+- اگر metadata نرسد، کیفیت داده partial است؛ اگر quote currency برای جفتی معلوم نباشد، depth number بدون واحد منتشر نمی‌شود.
+- midpoint با نیم‌جمع مقاوم در برابر overflow محاسبه می‌شود.
+- standard orderbook Bybit شامل RPI نیست؛ patch این محدودیت را اعلام می‌کند، ولی RPI stream جداگانه هنوز به این محاسبه وصل نشده است. منبع رسمی: https://bybit-exchange.github.io/docs/v5/websocket/public/orderbook و https://bybit-exchange.github.io/docs/v5/websocket/public/orderbook-rpi
+
+### آزمون محلی artifact
+
+| آزمون | نتیجه |
+|---|---:|
+| Bybit flow، depth concentration، orderbook delta، orderbook stream | 24 passed |
+| Cross-venue sequence/pattern، Genesis model/archive، news bridge | 36 passed |
+| Funding-cost engine و perpetual funding trainer | 25 passed |
+| **مجموع** | **85 passed** |
+
+`compileall` و `node --check frontend/app.js` نیز موفق شدند. ZIP با `unzip -t` و SHA-256 تأیید شد.
+
+**مرز انتشار:** این patch در ZIP قابل دانلود آماده شده، اما این چهار سورس/تست V23 در درخت عمومی GitHub فعلی به شکل فایل‌های مستقل موجود نبودند؛ بنابراین نباید ادعا کرد که patch کد V23 در commit شاخهٔ main ادغام شده است. بستهٔ فعلی هم full Genesis runner یا اجرای زندهٔ ۶۴ درس را به V23 متصل نمی‌کند.
+
 ## به‌روزرسانی ممیزی کد و رأی — آخرین دور بررسی
 
 ### اصلاحات اجراشده و تست‌شده در شاخهٔ main
