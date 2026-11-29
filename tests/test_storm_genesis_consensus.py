@@ -347,3 +347,21 @@ def test_consensus_preserves_nested_source_id_when_wrapper_source_id_is_null():
     out = _aggregate(lessons=lessons)
     assert out["lesson_statuses"]["1"]["source_id"] == "nested-provider"
     assert out["lesson_statuses"]["1"]["source_ids"] == ["nested-provider"]
+
+def test_consensus_falls_back_to_nested_timestamps_when_wrapper_values_are_null():
+    lessons = _lessons()
+    lessons["1"] = {
+        "result": {
+            "status": "available", "stance": "neutral",
+            "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+            "source_id": "nested-provider",
+        },
+        "status": "available", "stance": "neutral",
+        "observed_at_ms": None, "available_at_ms": None,
+        "source_id": None,
+    }
+    out = _aggregate(lessons=lessons)
+    assert out["lesson_statuses"]["1"]["time_valid"] is True
+    assert out["lesson_statuses"]["1"]["observed_at_ms"] == NOW-1000
+    assert out["lesson_statuses"]["1"]["available_at_ms"] == NOW-900
+    assert out["lesson_statuses"]["1"]["source_id"] == "nested-provider"
