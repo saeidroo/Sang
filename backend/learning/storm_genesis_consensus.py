@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 
-VERSION = "storm-genesis-consensus-v1"
+VERSION = "storm-genesis-consensus-v2"
 
 LESSON_DOMAINS = {
     1: "microstructure",
@@ -27,6 +27,10 @@ LESSON_DOMAINS = {
     13: "volume_liquidity",
     14: "risk",
     15: "data_quality",
+    16: "event_risk",
+    17: "market_sentiment",
+    18: "token_supply",
+    19: "execution_cost",
 }
 
 VALID_STATUSES = {"available", "ok", "partial", "insufficient_data",
@@ -133,7 +137,7 @@ def aggregate_genesis_evidence(
     candidate_id: str | None = None,
     calibration_registry: dict | None = None,
 ) -> dict:
-    """Coordinate lessons 1-15; return UNKNOWN until approved calibration exists."""
+    """Coordinate lessons 1-19; return UNKNOWN until approved calibration exists."""
     observed = _positive_int(observed_at_ms)
     base = {
         "engine": "storm_genesis",
@@ -156,7 +160,7 @@ def aggregate_genesis_evidence(
     missing = []
     invalid_statuses = []
     partial = []
-    for lesson_id in range(1, 16):
+    for lesson_id in range(1, 20):
         raw = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
         if raw is None:
             missing.append(lesson_id)
@@ -178,7 +182,10 @@ def aggregate_genesis_evidence(
             invalid_statuses.append(lesson_id)
         evidence_ids = _list_strings(wrapper.get("evidence_ids", result.get("evidence_ids", [])))
         event_ids = _list_strings(wrapper.get("event_ids", result.get("event_ids", [])))
+        source_ids = _list_strings(wrapper.get("source_ids", result.get("source_ids", [])))
         source = _string(wrapper.get("source_id", result.get("source_id")))
+        if source is None and len(source_ids) == 1:
+            source = source_ids[0]
         as_of = _positive_int(wrapper.get("observed_at_ms", result.get("observed_at_ms")))
         available = _positive_int(wrapper.get("available_at_ms", result.get("available_at_ms")))
         time_valid = (as_of is not None and available is not None
@@ -190,7 +197,8 @@ def aggregate_genesis_evidence(
             "status": status, "stance": stance,
             "evidence_ids": sorted(set(evidence_ids)),
             "event_ids": sorted(set(event_ids)),
-            "source_id": source, "observed_at_ms": as_of,
+            "source_id": source, "source_ids": sorted(set(source_ids)),
+            "observed_at_ms": as_of,
             "available_at_ms": available, "time_valid": time_valid,
             "result": result,
         }
@@ -304,8 +312,8 @@ def aggregate_genesis_evidence(
         "as_of_ms": observed,
         "coverage": {
             "available_lessons": available_count,
-            "required_lessons": 15,
-            "ratio": available_count / 15.0,
+            "required_lessons": 19,
+            "ratio": available_count / 19.0,
             "missing_lessons": missing,
             "partial_lessons": partial,
             "time_unverified_lessons": time_invalid,
@@ -348,6 +356,7 @@ def aggregate_genesis_evidence(
                 "evidence_count": len(item["evidence_ids"]),
                 "event_count": len(item["event_ids"]),
                 "source_id": item["source_id"],
+                "source_ids": item.get("source_ids", []),
                 "time_valid": item.get("time_valid", False),
             }
             for lesson_id, item in normalized.items()
@@ -366,7 +375,7 @@ def aggregate_genesis_evidence(
 
 
 def run_full_genesis_evidence(payload: dict) -> dict:
-    """Execute lessons 1-15 and assemble one auditable, still-UNKNOWN candidate sidecar.
+    """Execute lessons 1-19 and assemble one auditable, still-UNKNOWN candidate sidecar.
 
     Sub-payloads must carry real source data. This adapter does not invent feed
     timestamps, event ids, source ids, previous-day training, or candle history.
@@ -385,6 +394,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from .storm_genesis_foundation import run_foundation
     from .storm_genesis_context import run_context
     from .storm_genesis_advanced import run_advanced
+    from .storm_genesis_extended import run_lessons_16_to_19
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -420,6 +430,11 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         advanced_input["expected_interval_ms"] = foundation_input["interval_ms"]
     advanced = run_advanced(advanced_input)
 
+    extended_input = payload.get("extended_payload")
+    if not isinstance(extended_input, dict):
+        extended_input = {}
+    extended = run_lessons_16_to_19(extended_input, observed_at_ms=observed)
+
     results = {}
     for lesson_id, key in (
         (1, "lesson_1_market_structure"),
@@ -447,22 +462,30 @@ def run_full_genesis_evidence(payload: dict) -> dict:
             result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
         results[str(lesson_id)] = result
 
+    extended_lessons = extended.get("lessons", {}) if isinstance(extended, dict) else {}
+    for lesson_id in range(16, 20):
+        result = extended_lessons.get(str(lesson_id)) if isinstance(extended_lessons, dict) else None
+        if not isinstance(result, dict):
+            result = {"lesson": lesson_id, "status": "not_evaluated", "score": None}
+        results[str(lesson_id)] = result
+
     metadata = payload.get("lesson_evidence_metadata", {})
     if not isinstance(metadata, dict):
         metadata = {}
     wrapped_results = {}
-    for lesson_id in range(1, 16):
+    for lesson_id in range(1, 20):
         item_meta = metadata.get(str(lesson_id), metadata.get(lesson_id, {}))
         if not isinstance(item_meta, dict):
             item_meta = {}
         wrapped_results[str(lesson_id)] = {
             "result": results[str(lesson_id)],
-            "source_id": item_meta.get("source_id"),
-            "observed_at_ms": item_meta.get("observed_at_ms"),
-            "available_at_ms": item_meta.get("available_at_ms"),
-            "evidence_ids": item_meta.get("evidence_ids", []),
-            "event_ids": item_meta.get("event_ids", []),
-            "stance": item_meta.get("stance", "unknown"),
+            "source_id": item_meta.get("source_id", results[str(lesson_id)].get("source_id")),
+            "source_ids": item_meta.get("source_ids", results[str(lesson_id)].get("source_ids", [])),
+            "observed_at_ms": item_meta.get("observed_at_ms", results[str(lesson_id)].get("observed_at_ms")),
+            "available_at_ms": item_meta.get("available_at_ms", results[str(lesson_id)].get("available_at_ms")),
+            "evidence_ids": item_meta.get("evidence_ids", results[str(lesson_id)].get("evidence_ids", [])),
+            "event_ids": item_meta.get("event_ids", results[str(lesson_id)].get("event_ids", [])),
+            "stance": item_meta.get("stance", results[str(lesson_id)].get("stance", "unknown")),
         }
 
     consensus = aggregate_genesis_evidence(
@@ -482,6 +505,8 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_1_to_5": foundation,
         "lesson_6_to_10": context,
         "lesson_11_to_15": advanced,
+        "lesson_16_to_19": extended,
+        "lesson_20_final_coordination": consensus,
         "consensus": consensus,
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
     }
