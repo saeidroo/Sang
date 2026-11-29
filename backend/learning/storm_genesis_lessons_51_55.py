@@ -76,12 +76,15 @@ def analyze_futures_curve(rows: Any, *, observed_at_ms: int, policy: dict) -> di
     if max(times)-min(times) > skew or now-max(times) > age:
         return {**_base(51, "partial", now), "reason": "futures_curve_time_alignment_failed"}
     curve.sort(key=lambda x: x["expiry_time_ms"])
+    curve_slope = curve[-1]["annualized_basis_pct"] - curve[0]["annualized_basis_pct"]
+    if not math.isfinite(curve_slope):
+        return {**_base(51, "invalid_data", now), "reason": "non_finite_curve_slope"}
     return {**_base(51, "available", now), "stance": "neutral",
             "source_id": "dated_futures_curve", "source_ids": sorted(sources),
             "evidence_ids": sorted(ids), "available_at_ms": max(avs), "instrument_id": instrument,
             "contract_count": len(curve), "front_annualized_basis_pct": curve[0]["annualized_basis_pct"],
             "back_annualized_basis_pct": curve[-1]["annualized_basis_pct"],
-            "curve_slope_pct_points": curve[-1]["annualized_basis_pct"]-curve[0]["annualized_basis_pct"],
+            "curve_slope_pct_points": curve_slope,
             "curve_regime": "dislocated" if any(abs(x["annualized_basis_pct"]) > max_basis for x in curve) else "contained",
             "max_abs_annualized_basis_pct": max_basis, "curve": curve, "forecast_generated": False}
 
@@ -108,16 +111,24 @@ def analyze_spot_volume_concentration(rows: Any, *, observed_at_ms: int, policy:
                 or rs != start or re != end or av < end or av > now or venue in venues):
             return {**_base(52, "invalid_data", now), "reason": "invalid_or_duplicate_venue_volume"}
         venues.add(venue); sources.add(src); ids.add(evidence); volumes.append(volume); avs.append(av)
-    total = sum(volumes)
+    try:
+        total = math.fsum(volumes)
+    except (OverflowError, ValueError):
+        return {**_base(52, "invalid_data", now), "reason": "reported_volume_sum_overflow"}
+    if not math.isfinite(total):
+        return {**_base(52, "invalid_data", now), "reason": "non_finite_reported_volume_sum"}
     if len(venues) < minimum or total <= 0 or now-end > age:
         return {**_base(52, "partial", now), "reason": "venue_coverage_volume_or_freshness_failed"}
-    hhi = sum((v/total)**2 for v in volumes)
+    hhi = math.fsum((v/total)**2 for v in volumes)
+    effective_venues = 1.0/hhi if hhi > 0 else math.inf
+    if not math.isfinite(hhi) or not 0 < hhi <= 1 or not math.isfinite(effective_venues):
+        return {**_base(52, "invalid_data", now), "reason": "non_finite_volume_concentration_statistic"}
     return {**_base(52, "available", now), "stance": "neutral",
             "source_id": "reported_spot_volume_concentration", "source_ids": sorted(sources),
             "evidence_ids": sorted(ids), "available_at_ms": max(avs), "instrument_id": instrument,
             "window_start_ms": start, "window_end_ms": end, "venue_count": len(venues),
             "total_reported_base_volume": total, "volume_hhi": hhi,
-            "effective_venue_count": 1.0/hhi,
+            "effective_venue_count": effective_venues,
             "concentration_regime": "high" if hhi >= threshold else "distributed",
             "wash_trading_detected": False}
 
