@@ -722,7 +722,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
             "stance": result.get("stance", "unknown"),
             "source_id": (
                 result.get("source_id")
-                or ("storm_genesis_lesson_35_coordinator" if lesson_id == 35 else None)
+                or ("storm_genesis_lesson_35_coordinator" if lesson_id == "35" else None)
             ),
             "observed_at_ms": result.get("observed_at_ms"),
             "available_at_ms": result.get("available_at_ms") or observed,
