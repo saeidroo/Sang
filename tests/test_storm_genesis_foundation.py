@@ -970,3 +970,53 @@ def test_foundation_execution_status_includes_resampling_result():
     assert out["lesson_statuses"]["resampling"] == out["resampled"]["status"]
     assert out["real_orders_enabled"] is False
     assert out["score_1_to_10"] is None
+
+
+
+def test_resampler_rejects_forged_no_gap_metadata_when_source_timestamps_have_gap():
+    rows = make_bars(6, start=NOW - 6 * MINUTE)
+    rows.pop(2)
+    forged = {
+        "status": "available",
+        "bars": rows,
+        "quality": {
+            "observed_at_ms": NOW, "require_closed": True,
+            "expected_interval_ms": MINUTE, "gap_count": 0, "gaps": [],
+            "rejected": {},
+        },
+    }
+    out = resample_ohlcv(forged, base_interval_ms=MINUTE, target_interval_ms=3 * MINUTE)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "normalization_status_conflicts_with_quality_metadata" or (
+        out["reason"] == "normalization_gap_metadata_mismatch"
+    )
+
+
+def test_resampler_rejects_irregular_gap_not_multiple_of_base_interval():
+    rows = make_bars(5, start=NOW - 5 * MINUTE)
+    rows[3]["open_time_ms"] += 30_000
+    rows[3]["close_time_ms"] += 30_000
+    normalized_rows = normalize_ohlcv(
+        rows, observed_at_ms=NOW, expected_interval_ms=MINUTE,
+    )
+    assert normalized_rows["status"] == "partial"
+    out = resample_ohlcv(
+        normalized_rows, base_interval_ms=MINUTE, target_interval_ms=2 * MINUTE,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] in ("source_bar_3_failed_validation", "irregular_source_interval_gap")
+
+
+def test_candle_geometry_rejects_available_status_with_rejected_bar_metadata():
+    rows = make_bars(2)
+    normalized_rows = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    forged = {
+        **normalized_rows, "status": "available",
+        "quality": {
+            **normalized_rows["quality"],
+            "rejected": {**normalized_rows["quality"]["rejected"], "malformed": 1},
+        },
+    }
+    out = analyze_candles(forged)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "normalization_status_conflicts_with_quality_metadata"
