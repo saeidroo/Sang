@@ -37,3 +37,5 @@ jobs:
           tests/test_storm_genesis_foundation.py
           tests/test_storm_genesis_context.py
           tests/test_storm_genesis_market_structure.py
+          tests/test_storm_genesis_advanced.py
+          tests/test_storm_genesis_consensus.py
