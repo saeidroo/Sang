@@ -299,3 +299,43 @@ def test_extended_runner_exposes_all_four_lessons_read_only():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["real_orders_enabled"] is False
     assert all(item["score"] is None for item in out["lessons"].values())
+
+
+def test_full_pipeline_wires_lessons_16_to_19_into_lesson20_consensus():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "candidate_id": "candidate-20",
+        "foundation_payload": {},
+        "context_payload": {},
+        "advanced_payload": {},
+        "extended_payload": {
+            "news_payload": {
+                "events": [], "feed_metadata": _feed(), "feed_complete": True,
+            },
+            "sentiment_payload": {
+                "observations": _sentiment_observations(),
+                "feed_metadata": _feed(), "feed_complete": True,
+                "policy": _sentiment_policy(),
+            },
+            "supply_payload": {
+                "events": [], "feed_metadata": _feed(),
+                "schedule_complete": True, "policy": _supply_policy(),
+            },
+            "execution_payload": {
+                "book_snapshot": _book(), "policy": _execution_policy(),
+            },
+        },
+    })
+    statuses = out["consensus"]["lesson_statuses"]
+    assert statuses["16"]["status"] == "available"
+    assert statuses["17"]["status"] == "available"
+    assert statuses["18"]["status"] == "available"
+    assert statuses["19"]["status"] == "available"
+    assert out["lesson_20_final_coordination"] is out["consensus"]
+    assert out["consensus"]["coverage"]["required_lessons"] == 19
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["real_orders_enabled"] is False
