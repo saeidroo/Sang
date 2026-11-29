@@ -177,3 +177,14 @@ RobustZ_t=\frac{x_t-Median(x_{t-W:t-1})}{1.4826\times MAD(x_{t-W:t-1})}
 فقط وقتی هر سه جزء قابل محاسبه و شرط‌های policy برقرار باشند، خروجی `rule_supported_cascade_hypothesis` می‌دهد. این عبارت صرفاً عبور از قواعد تنظیم‌شده است؛ `causality_proven=False` همواره باقی می‌ماند. رویدادهای تکراری با event_id یکسان deduplicate و شناسه‌های متعارض کنار گذاشته می‌شوند.
 
 **محدودیت‌ها:** trigger واقعی liquidation، Mark Price اختصاصی venue، maintenance margin tier، funding/liquidation notional بین قراردادها و تأیید مستقل چندصرافی هنوز کامل نیستند. هیچ حد آستانهٔ جهانی برای همهٔ venueها فرض نشده است.
+
+
+
+### کنترل تکمیلی کامل‌بودن feed و هم‌ترازی رویدادها
+- هر liquidation event باید `event_id` یکتا، `source` منطبق با feed اعلام‌شده، instrument درست و unit برابر quote currency هدف داشته باشد.
+- `available_at_ms` نباید قبل از `timestamp_ms` باشد. رکورد آینده، source mismatch، هویت اشتباه، شناسهٔ متعارض یا شناسهٔ مفقود، ادعای کامل‌بودن feed را باطل می‌کند.
+- event ID تکراریِ همسان یک‌بار شمرده می‌شود؛ ID متعارض به‌طور کامل حذف می‌شود و feed برای محاسبهٔ burst دیگر complete محسوب نمی‌شود.
+- OI و snapshot نقدشوندگی به بازهٔ زمانی baseline + پنجرهٔ رخداد محدود شده‌اند؛ OI قدیمی خارج از پنجره نمی‌تواند تغییر چندروزه را به‌عنوان افت هم‌زمان با cascade جا بزند.
+- rejection counters در خروجی حفظ می‌شوند تا نامعتبر بودن feed پنهان نشود.
+
+تست‌های افزوده‌شده، شناسهٔ مفقود، source mismatch، OI خارج از lookback و availability نامعتبر را بررسی می‌کنند.
