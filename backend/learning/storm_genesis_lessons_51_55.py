@@ -161,6 +161,8 @@ def analyze_cross_asset_correlation(rows: Any, *, observed_at_ms: int, policy: d
     stamps = sorted(common)
     if len(stamps) < min_samples:
         return {**_base(53, "partial", now), "reason": "insufficient_synchronized_samples"}
+    if any(set(values) != common for values in series.values()):
+        return {**_base(53, "partial", now), "reason": "cross_asset_timestamp_coverage_mismatch"}
     if now-stamps[-1] > age or any(b-a != interval for a, b in zip(stamps, stamps[1:])):
         return {**_base(53, "partial", now), "reason": "correlation_history_stale_or_gapped"}
     instruments, correlations = sorted(series), []
@@ -189,10 +191,12 @@ def analyze_scheduled_event_window(events: Any, *, observed_at_ms: int, policy: 
     before, after, start, end, available, minimum = (_int(policy.get(k)) for k in
         ("window_before_ms", "window_after_ms", "coverage_start_ms", "coverage_end_ms",
          "available_at_ms", "min_coverage_sources"))
+    max_age = _int(policy.get("max_age_ms"))
     declared_raw = policy.get("coverage_source_ids")
     if (instrument is None or None in (before, after, start, end, available, minimum)
             or not isinstance(declared_raw, (list, tuple)) or policy.get("coverage_complete") is not True
-            or start > now-before or end < now+after or available > now or minimum < 2):
+            or start > now-before or end < now+after or available > now or max_age is None
+            or now-available > max_age or minimum < 2):
         return {**_base(54, "partial", now), "reason": "complete_multi_source_calendar_coverage_required"}
     declared = {_str(x) for x in declared_raw if _str(x)}
     if len(declared) < minimum:
@@ -207,7 +211,7 @@ def analyze_scheduled_event_window(events: Any, *, observed_at_ms: int, policy: 
         raw_sources = row.get("source_ids")
         sources = {_str(x) for x in raw_sources if _str(x)} if isinstance(raw_sources, (list, tuple)) else set()
         if (None in (event_id, scope, event_time, event_av, impact, status, evidence)
-                or event_id in seen or not sources or not sources.issubset(declared)
+                or event_id in seen or len(sources) < 2 or not sources.issubset(declared)
                 or event_av > now or impact not in {"low", "medium", "high"}
                 or status not in {"scheduled", "cancelled"}):
             return {**_base(54, "invalid_data", now), "reason": "invalid_or_duplicate_calendar_event"}
