@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 
-VERSION = "storm-genesis-consensus-v5"
+VERSION = "storm-genesis-consensus-v6"
 
 LESSON_DOMAINS = {
     1: "microstructure",
@@ -463,6 +463,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         coordinate_lessons_1_to_29,
     )
     from .storm_genesis_lessons_31_35 import run_lessons_31_to_35
+    from .storm_genesis_lessons_36_40 import run_lessons_36_to_40
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -685,6 +686,31 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     }
     lessons35_payload["lesson_results_1_to_30"] = upstream_34
     lessons35 = run_lessons_31_to_35(lessons35_payload, observed_at_ms=observed)
+
+    # Lesson 40 receives the actual upstream 1-35 result wrappers plus the
+    # four new evidence producers. Checkpoints remain non-voting.
+    upstream_39 = dict(upstream_34)
+    lesson35_results = lessons35.get("lessons", {})
+    for lesson_id in ("31", "32", "33", "34", "35"):
+        result = lesson35_results.get(lesson_id, {})
+        upstream_39[lesson_id] = {
+            "result": result,
+            "status": result.get("status", "not_evaluated"),
+            "stance": result.get("stance", "unknown"),
+            "source_id": result.get("source_id", f"storm_genesis_lesson_{lesson_id}"),
+            "observed_at_ms": result.get("observed_at_ms"),
+            "available_at_ms": result.get("available_at_ms"),
+            "evidence_ids": result.get("evidence_ids", []),
+            "event_ids": result.get("event_ids", []),
+        }
+    lessons40_payload = payload.get("lessons_36_to_40_payload")
+    if not isinstance(lessons40_payload, dict):
+        lessons40_payload = {}
+    else:
+        lessons40_payload = dict(lessons40_payload)
+    lessons40_payload["lesson_results_1_to_35"] = upstream_39
+    lessons40 = run_lessons_36_to_40(lessons40_payload, observed_at_ms=observed)
+
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -708,6 +734,13 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_35_final_consensus": lessons35.get("lessons", {}).get("35", {}),
         "lesson_35_consensus_vote": lessons35.get("consensus_vote", "ABSTAIN"),
         "lesson_35_vote_ready": lessons35.get("vote_ready", False),
+        "lesson_36_to_39": {
+            key: value for key, value in lessons40.get("lessons", {}).items()
+            if key in {"36", "37", "38", "39"}
+        },
+        "lesson_40_final_consensus": lessons40.get("lessons", {}).get("40", {}),
+        "lesson_40_consensus_vote": lessons40.get("consensus_vote", "ABSTAIN"),
+        "lesson_40_vote_ready": lessons40.get("vote_ready", False),
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
