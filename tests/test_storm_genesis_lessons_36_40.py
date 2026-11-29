@@ -103,6 +103,8 @@ def test_lesson40_requires_all_39_and_lesson35_ready_but_never_approves_trade():
     assert out["verdict"] == "UNKNOWN"
     assert out["independent_vote"] is False
     assert out["available_at_ms"] == NOW
+    assert out["source_id"] == "storm_genesis_lesson_40_coordinator"
+    assert out["source_ids"] == ["storm_genesis_lesson_40_coordinator"]
     assert out["real_orders_enabled"] is False
 
 
