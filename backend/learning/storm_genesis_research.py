@@ -183,6 +183,10 @@ def _analyze_timeframe_structure(
                 "reason": "timeframe_gap_or_irregular_spacing"}
     latest_close = bars[-1]["close_time_ms"]
     latest_available = bars[-1]["available_at_ms"]
+    if feed_available < latest_available or feed_observed < latest_close:
+        return {"status": "invalid_data", "bias": "unknown",
+                "timeframe_id": timeframe, "source_id": source,
+                "reason": "feed_metadata_precedes_latest_bar_availability"}
     if observed_at_ms - latest_close > max_age_ms:
         return {"status": "partial", "bias": "unknown",
                 "timeframe_id": timeframe, "source_id": source,
@@ -414,7 +418,11 @@ def analyze_cross_venue_integrity(
     if not all(math.isfinite(x) for x in (dispersion, worst_spread)):
         return {**_base(22, "invalid_data", now),
                 "reason": "non_finite_venue_integrity_metric"}
-    if not mark_values or mark_index_coverage < min_venues:
+    if any(rejected.values()):
+        status = "partial"
+        stance = "unknown"
+        integrity = "venue_rows_rejected_or_conflicted"
+    elif not mark_values or mark_index_coverage < min_venues:
         status = "partial"
         stance = "unknown"
         integrity = "insufficient_mark_index_coverage"
@@ -463,7 +471,9 @@ def analyze_onchain_network_activity(
             or any(not _text(item) for item in metrics)
             or len(set(metrics)) != len(metrics)
             or None in (current_count, baseline_count, max_age,
-                        positive_threshold, negative_threshold, min_samples)):
+                        positive_threshold, negative_threshold, min_samples)
+            or min_samples > min(current_count or 0, baseline_count or 0)
+            or positive_threshold <= 0 or negative_threshold <= 0):
         return {**_base(23, "invalid_request", now),
                 "reason": "explicit_metric_window_and_change_policy_required"}
 
@@ -471,6 +481,9 @@ def analyze_onchain_network_activity(
                 "stale": 0, "duplicate_period": 0,
                 "unit_or_identity_mismatch": 0, "period_gap": 0}
     grouped: dict[tuple, dict[int, dict]] = {}
+    conflicted_periods: set[tuple[str, str, int]] = set()
+    metric_units: dict[str, str] = {}
+    seen_observation_ids: set[str] = set()
     sources = set()
     asset_chain = None
     for row in observations:
@@ -502,11 +515,23 @@ def analyze_onchain_network_activity(
         if identity != asset_chain:
             rejected["unit_or_identity_mismatch"] += 1
             continue
+        prior_unit = metric_units.setdefault(metric, unit)
+        if prior_unit != unit:
+            rejected["unit_or_identity_mismatch"] += 1
+            continue
+        if observation_id in seen_observation_ids:
+            rejected["duplicate_period"] += 1
+            continue
+        seen_observation_ids.add(observation_id)
         key = (metric, unit)
+        period_key = (metric, unit, start)
+        if period_key in conflicted_periods:
+            continue
         periods = grouped.setdefault(key, {})
         if start in periods:
             rejected["duplicate_period"] += 1
             periods.pop(start, None)
+            conflicted_periods.add(period_key)
             continue
         periods[start] = {
             "observation_id": observation_id, "metric": metric,
@@ -523,7 +548,8 @@ def analyze_onchain_network_activity(
         if metric not in metrics:
             continue
         rows = [periods[key] for key in sorted(periods)]
-        if len(rows) < current_count + baseline_count:
+        if (len(rows) < current_count + baseline_count
+                or baseline_count < min_samples or current_count < min_samples):
             summaries[metric] = {"status": "insufficient_history", "unit": unit}
             continue
         chosen = rows[-(current_count + baseline_count):]
@@ -628,14 +654,17 @@ def evaluate_walk_forward_outcomes(
     embargo = _integer(policy.get("embargo_ms"), minimum=0)
     positive_label = _number(policy.get("positive_label_threshold_bps"), minimum=0.0)
     negative_label = _number(policy.get("negative_label_threshold_bps"), minimum=0.0)
+    min_oos_positive = _integer(policy.get("min_oos_positive"))
+    min_oos_negative = _integer(policy.get("min_oos_negative"))
     dataset_version = _text(dataset_metadata.get("dataset_version"))
     universe_snapshot = _text(dataset_metadata.get("universe_snapshot_id"))
     label_version = _text(dataset_metadata.get("label_policy_version"))
     universe_controlled = dataset_metadata.get("survivorship_controlled") is True
     dataset_available = _integer(dataset_metadata.get("available_at_ms"))
     if (None in (train_fraction, min_train, min_oos, embargo,
-                 positive_label, negative_label, dataset_available)
-            or train_fraction >= 1.0
+                 positive_label, negative_label, min_oos_positive,
+                 min_oos_negative, dataset_available)
+            or train_fraction >= 1.0 or positive_label <= 0 or negative_label <= 0
             or None in (dataset_version, universe_snapshot, label_version)
             or dataset_available > now):
         return {**_base(24, "invalid_request", now),
@@ -721,12 +750,19 @@ def evaluate_walk_forward_outcomes(
     purge_boundary = first_oos_decision - embargo if first_oos_decision is not None else None
     train = [
         row for row in raw_train
-        if purge_boundary is not None and row["exit_time_ms"] < purge_boundary
+        if purge_boundary is not None
+        and row["outcome_available_at_ms"] < purge_boundary
     ]
     purged_count = len(raw_train) - len(train)
     oos_instruments = sorted({row["instrument_id"] for row in oos})
     oos_returns = [row["net_return_bps"] for row in oos]
     directional_oos = [row for row in oos if row["label"] != "neutral"]
+    oos_positive_count = sum(1 for row in oos if row["label"] == "positive")
+    oos_negative_count = sum(1 for row in oos if row["label"] == "negative")
+    oos_class_covered = (
+        oos_positive_count >= min_oos_positive
+        and oos_negative_count >= min_oos_negative
+    )
     mean_oos = (math.fsum(oos_returns) / len(oos_returns)) if oos_returns else None
     hit_rate = (
         sum(1 for row in directional_oos if row["label"] == "positive") / len(directional_oos)
@@ -741,7 +777,7 @@ def evaluate_walk_forward_outcomes(
     outcome_clean = not any(rejected.values())
     validation_pass = (
         split_valid and outcome_clean and universe_controlled
-        and bool(ordered) and len(oos_instruments) >= 1
+        and bool(ordered) and len(oos_instruments) >= 1 and oos_class_covered
     )
     reasons = []
     if not split_valid:
@@ -750,6 +786,8 @@ def evaluate_walk_forward_outcomes(
         reasons.append("OUTCOME_ROWS_REJECTED_OR_CONFLICTED")
     if not universe_controlled:
         reasons.append("SURVIVORSHIP_CONTROL_NOT_VERIFIED")
+    if not oos_class_covered:
+        reasons.append("OOS_POSITIVE_AND_NEGATIVE_CLASS_COVERAGE_INSUFFICIENT")
     if not ordered:
         reasons.append("NO_VALID_HISTORICAL_OUTCOME_SAMPLES")
     status = "available" if validation_pass else "partial"
@@ -780,6 +818,7 @@ def evaluate_walk_forward_outcomes(
             "raw_train_count": len(raw_train),
             "purged_train_count": purged_count,
             "train_count_after_purge": len(train),
+            "train_purge_uses_outcome_available_time": True,
             "oos_count": len(oos),
             "first_oos_decision_time_ms": first_oos_decision,
             "purge_embargo_ms": embargo,
@@ -791,6 +830,10 @@ def evaluate_walk_forward_outcomes(
             "mean_net_return_bps": mean_oos,
             "directional_hit_rate": hit_rate,
             "directional_oos_count": len(directional_oos),
+            "positive_oos_count": oos_positive_count,
+            "negative_oos_count": oos_negative_count,
+            "required_positive_oos_count": min_oos_positive,
+            "required_negative_oos_count": min_oos_negative,
             "label_counts": {
                 label: sum(1 for row in oos if row["label"] == label)
                 for label in ("positive", "negative", "neutral")
