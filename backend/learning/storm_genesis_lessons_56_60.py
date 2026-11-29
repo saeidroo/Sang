@@ -369,6 +369,8 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if now is None or not isinstance(lesson_results, dict):
         return {**_base(60, "invalid_request", now), "reason": "lesson_results_and_time_required"}
     missing, partial, invalid, no_source, no_evidence = [], [], [], [], []
+    invalid_candidate_side_lessons: list[int] = []
+    candidate_sides: dict[int, str] = {}
     evidence_owners: dict[str, list[int]] = {}
     event_owners: dict[str, list[int]] = {}
     for lesson in range(1, 60):
@@ -398,6 +400,17 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
                 if isinstance(vals, (list, tuple)): target.update(_text(x) for x in vals if _text(x))
         if not sources: no_source.append(lesson)
         if not evidence: no_evidence.append(lesson)
+        # Side-aware lessons must describe the same candidate hypothesis.
+        if lesson in {31, 36, 41, 43, 44}:
+            outer_side = _text(raw.get("candidate_side"))
+            inner_side = _text(result.get("candidate_side"))
+            if outer_side is not None and inner_side is not None and outer_side != inner_side:
+                invalid_candidate_side_lessons.append(lesson)
+            side = inner_side if inner_side is not None else outer_side
+            if side not in {"long", "short"}:
+                invalid_candidate_side_lessons.append(lesson)
+            else:
+                candidate_sides[lesson] = side
         # Lessons 57-59 are declared derived transforms, not new market observations.
         if lesson not in {57, 58, 59, 60}:
             for value in evidence: evidence_owners.setdefault(value, []).append(lesson)
@@ -407,7 +420,12 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     raw55 = lesson_results.get("55", lesson_results.get(55, {}))
     r55 = raw55.get("result", raw55) if isinstance(raw55, dict) else {}
     l55_ready = isinstance(r55, dict) and r55.get("audit_ready") is True
-    ready = not (missing or partial or invalid or no_source or no_evidence or overlaps or event_overlaps) and l55_ready
+    candidate_side_mismatch = len(set(candidate_sides.values())) > 1
+    side_contract_ready = (not invalid_candidate_side_lessons and not candidate_side_mismatch
+                           and set(candidate_sides) == {31, 36, 41, 43, 44})
+    ready = (not (missing or partial or invalid or no_source or no_evidence or overlaps or event_overlaps
+                  or invalid_candidate_side_lessons or candidate_side_mismatch)
+             and side_contract_ready and l55_ready)
 
     # Roll up the L40 domain ballots and add the directional observations from
     # lessons 41, 43 and 44. The coordinator itself casts no independent vote.
@@ -482,6 +500,9 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if no_source: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
     if no_evidence: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if overlaps or event_overlaps: reasons.append("CROSS_LESSON_DOUBLE_COUNTING")
+    if invalid_candidate_side_lessons: reasons.append("CANDIDATE_SIDE_IDENTITY_MISSING_OR_CONFLICTED")
+    if candidate_side_mismatch: reasons.append("CANDIDATE_SIDE_MISMATCH_ACROSS_LESSONS")
+    if not side_contract_ready: reasons.append("CANDIDATE_SIDE_CONTRACT_INCOMPLETE")
     if not l55_ready: reasons.append("LESSON_55_AUDIT_NOT_READY")
     if not l40_ready: reasons.append("LESSON_40_DOMAIN_ROLLUP_NOT_READY")
     if non_neutral_domain_count < 3: reasons.append("INSUFFICIENT_NON_NEUTRAL_EVIDENCE_DOMAINS")
@@ -496,6 +517,10 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             "lessons_without_evidence_identity": no_evidence,
             "overlap_audit": {"evidence_overlaps": overlaps, "event_overlaps": event_overlaps},
             "lesson_55_audit_ready": l55_ready, "audit_ready": ready, "reason_codes": reasons,
+            "candidate_side": next(iter(set(candidate_sides.values()))) if len(set(candidate_sides.values())) == 1 else None,
+            "candidate_side_by_lesson": {str(k): v for k, v in sorted(candidate_sides.items())},
+            "invalid_candidate_side_lessons": sorted(set(invalid_candidate_side_lessons)),
+            "candidate_side_contract_ready": side_contract_ready,
             "lesson_40_vote_ready": l40_ready, "domain_votes": domain_votes,
             "supporting_domains": supporting_domains, "contradicting_domains": contradicting_domains,
             "mixed_domains": mixed_domains, "non_neutral_domain_count": non_neutral_domain_count,
