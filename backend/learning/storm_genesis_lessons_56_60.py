@@ -158,9 +158,13 @@ def audit_news_articles(
         if published > fetched + future_skew or published > now:
             rejected["future_or_stale"] += 1
             continue
-        article_observed = _int(raw.get("observed_at_ms")) or fetched
-        article_available = _int(raw.get("available_at_ms")) or available
-        if (published > fetched + future_skew or published > now
+        article_observed = (_int(raw.get("observed_at_ms"))
+                            if "observed_at_ms" in raw else fetched)
+        article_available = (_int(raw.get("available_at_ms"))
+                             if "available_at_ms" in raw else available)
+        if (article_observed is None or article_available is None
+                or article_observed != fetched or article_available != available
+                or published > fetched + future_skew or published > now
                 or article_observed > now or article_available > now
                 or article_available < article_observed
                 or now - article_observed > max_age):
