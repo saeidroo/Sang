@@ -1025,7 +1025,7 @@ def test_candle_geometry_rejects_available_status_with_rejected_bar_metadata():
 
 def test_return_risk_rejects_close_timestamp_after_observation_time():
     out = analyze_return_risk(
-        [100, 101], timestamps_ms=[NOW - MINUTE, NOW + 1],
+        [100, 101], timestamps_ms=[NOW, NOW + MINUTE],
         expected_interval_ms=MINUTE, observed_at_ms=NOW, min_returns=2,
     )
     assert out["status"] == "invalid_data"
@@ -1043,7 +1043,7 @@ def test_return_risk_requires_explicit_observation_time():
 
 def test_return_risk_reports_point_in_time_validation():
     out = analyze_return_risk(
-        [100, 101], timestamps_ms=[NOW - MINUTE, NOW],
+        [100, 101, 102], timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
         expected_interval_ms=MINUTE, observed_at_ms=NOW, min_returns=2,
     )
     assert out["status"] == "available"
