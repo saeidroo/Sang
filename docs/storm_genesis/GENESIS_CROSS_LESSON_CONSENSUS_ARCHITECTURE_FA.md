@@ -11,7 +11,7 @@
 
 ## ۱. اصل معماری
 
-Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. این کار شواهد هم‌پوشان را چند بار می‌شمارد و به یک مشاهدهٔ واحد وزن مصنوعی می‌دهد.
+Genesis نباید نمرهٔ درس‌ها را به‌سادگی جمع کند. این کار شواهد هم‌پوشان را چند بار می‌شمارد و به یک مشاهدهٔ واحد وزن مصنوعی می‌دهد.
 
 جریان نهایی پنج مرحله دارد:
 
@@ -38,7 +38,12 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 | احساسات بازار | ۱۷ | sentiment چندمنبعی با کنترل تمرکز و bot؛ نه رأی مستقل قیمت |
 | عرضه و توکنومیکس | ۱۸ | unlock، vesting، emission و burn با واحد و زمان منطبق |
 | هزینهٔ اجرا | ۱۹ | slippage، spread، کارمزد و عمق برای مبلغ فرضی؛ بدون سفارش واقعی |
-| هماهنگ‌کنندهٔ نهایی | ۲۰ | اجرای همهٔ درس‌ها، dedup، coverage، تعارض و قفل score/verdict |
+| checkpoint هماهنگی | ۲۰ | بسته‌بندی وضعیت درس‌های ۱ تا ۱۹؛ بدون رأی مستقل |
+| ساختار چندتایم‌فریمی | ۲۱ | BOS/CHoCH تأییدشده و هم‌سویی همهٔ تایم‌فریم‌ها |
+| سلامت بین‌صرافی | ۲۲ | پراکندگی mid، spread، mark/index و تازگی snapshot |
+| فعالیت شبکه | ۲۳ | رشد/افت metricهای on-chain با پنجره‌های پیوسته |
+| اعتبارسنجی پیامد تاریخی | ۲۴ | برچسب net outcome و جداسازی زمانی train/OOS با purge و embargo |
+| هماهنگ‌کنندهٔ نهایی | ۲۵ | جمع‌بندی درس‌های ۱ تا ۲۴؛ بدون رأی یا score مستقل |
 
 این جدول نقش تخصصی هر درس را مشخص می‌کند. وزن‌های عددی عمداً تعیین نشده‌اند. قبل از وزن‌دهی باید هم‌پوشانی ویژگی‌ها، کیفیت داده، تعداد نمونه و پایداری برون‌نمونه سنجیده شود.
 
@@ -46,7 +51,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 
 هر wrapper مربوط به یک درس باید تا حد امکان این فیلدها را داشته باشد:
 
-- \`lesson_id\`: شمارهٔ درس ۱ تا ۱۹؛
+- \`lesson_id\`: شمارهٔ درس ۱ تا ۲۴؛
 - \`source_id\`: منبع/فید و نسخهٔ آن؛
 - \`evidence_ids\`: شناسهٔ شواهد مشتق‌شده؛
 - \`event_ids\`: شناسهٔ رویداد خام برای جلوگیری از دوباره‌شماری؛
@@ -61,7 +66,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 ## ۴. قانون دوباره‌شماری
 
 نمونه‌های مهم:
-- یک کندل روزانه ممکن است در درس‌های ۲، ۳، ۴، ۵، ۶، ۷ و ۱۵ مصرف شود. این مصرف‌های مختلف، هفت رویداد مستقل نیستند.
+- یک کندل روزانه ممکن است در درس‌های ۲، ۳، ۴، ۵، ۶، ۷، ۱۵ و ۲۱ مصرف شود؛ شناسهٔ کندل خام باید بین تمام مصرف‌کنندگان حفظ شود. این مصرف‌های مختلف، هفت رویداد مستقل نیستند.
 - یک liquidation event ممکن است در درس ۹، ۱۳ و ۱۴ دیده شود؛ event_id اصلی باید حفظ شود.
 - قیمت/حجم معاملات در درس ۱، ۴ و ۸ نباید با یکدیگر به‌عنوان سه جریان مستقل سرمایه شمرده شوند.
 - درس ۱۲ باید به evidence IDهای درس‌های ۵، ۶، ۱۰ و ۱۱ ارجاع دهد و contribution امتیازی دوم نداشته باشد.
@@ -118,7 +123,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 ## ۹. آنچه اکنون در کد فعال است
 
 تابع \`aggregate_genesis_evidence\`:
-- وضعیت درس‌های ۱ تا ۱۹ را جمع می‌کند؛
+- وضعیت درس‌های ۱ تا ۲۴ را جمع می‌کند؛
 - پوشش هر حوزه را گزارش می‌کند؛
 - lesson 15 را به‌عنوان quality gate کنترل می‌کند؛
 - آموزش و مشاهدهٔ کندل‌های روز قبل را الزامی می‌کند؛
@@ -130,7 +135,10 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 - \`run_foundation\` برای درس‌های ۱ تا ۵؛
 - \`run_context\` برای درس‌های ۶ تا ۱۰؛
 - \`run_advanced\` برای درس‌های ۱۱ تا ۱۵؛
-- خروجی‌ها را در قرارداد مشترک کنار هم می‌گذارد و به consensus می‌دهد.
+- \`run_lessons_16_to_19\` برای خبر، sentiment، token supply و execution cost؛
+- \`run_lessons_21_to_24\` برای MTF structure، venue integrity، on-chain activity و walk-forward outcome؛
+- درس ۲۰ یک checkpoint داخلی و بدون رأی مستقل است؛
+- درس ۲۵ خروجی ۲۴ درس را در consensus نهایی جمع می‌کند.
 
 **محدودیت فعال و عمدی:** خروجی همچنان \`genesis_score=null\`، \`verdict=UNKNOWN\` و \`badge=neutral\` است. حتی calibration metadata ارسالی از caller نمی‌تواند scoring را فعال کند. فعال‌سازی نیازمند release جداگانه و بازبینی‌شده پس از OOS validation خواهد بود.
 
@@ -145,7 +153,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 
 ## ۱۱. تست‌های پذیرش
 
-- پوشش همهٔ درس‌های تحلیلی ۱ تا ۱۹؛
+- پوشش همهٔ درس‌های ورودی ۱ تا ۲۴؛
 - daily training و daily closed candles هر دو حاضر؛
 - کندل باز، دادهٔ آینده، timestamp و source نامعتبر؛
 - lesson 15 quality gate ناموفق؛
@@ -153,7 +161,7 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 - تعارض stance در یک حوزه؛
 - time-unverified lesson؛
 - calibration flag جعلی از caller و عدم فعال‌شدن score؛
-- runner یکپارچه با ۱۹ خروجی و lesson 20 به‌عنوان coordinator؛
+- runner یکپارچه با ۲۴ ورودی و lesson 25 به‌عنوان coordinator نهایی؛
 - تمام flagهای Radar mutation و real orders برابر False؛
 - score null و verdict UNKNOWN تا زمان release کالیبراسیون معتبر.
 
@@ -167,9 +175,9 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 دروازهٔ درس ۱۵ نیز فقط با ترکیب این شروط باز می‌شود: lesson status برابر available، metadata زمان/دسترسی معتبر، `evidence_gate=pass` و `quality.interval_spacing_verified=True`. صرفاً ارسال status=available کافی نیست.
 
 
-## ۱۲. نسخهٔ اجرایی هماهنگی ۱ تا ۲۰
+## ۱۲. نسخهٔ اجرایی هماهنگی ۱ تا ۲۵
 
-در نسخهٔ اجرایی توسعه‌یافته، درس‌های تحلیلی ۱ تا ۱۹ و درس هماهنگ‌کنندهٔ ۲۰ به این شکل به هم متصل‌اند:
+در نسخهٔ اجرایی توسعه‌یافته، lesson 20 یک checkpoint داخلی، درس‌های تحلیلی ۱ تا ۱۹ و ۲۱ تا ۲۴ شواهد را فراهم می‌کنند و lesson 25 هماهنگ‌کنندهٔ نهایی است:
 
 | شماره | نقش اجرایی | فایل/تابع |
 |---|---|---|
@@ -180,12 +188,32 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 | ۱۷ | crowd sentiment و کنترل source concentration/bot fraction | analyze_crowd_sentiment |
 | ۱۸ | برنامهٔ عرضه، unlock، vesting، emission و burn | analyze_token_supply_schedule |
 | ۱۹ | هزینهٔ اجرای فرضی و depth sweep دوطرفه | estimate_execution_cost |
-| ۲۰ | اجرای همهٔ runnerها و اجماع واحد | run_full_genesis_evidence / aggregate_genesis_evidence |
+| ۲۰ | checkpoint داخلی ۱ تا ۱۹؛ بدون stance و رأی مستقل | checkpoint در run_full_genesis_evidence |
+| ۲۱ | ساختار چندتایم‌فریمی BOS/CHoCH | analyze_multi_timeframe_structure |
+| ۲۲ | سلامت قیمت بین venueها | analyze_cross_venue_integrity |
+| ۲۳ | فعالیت شبکهٔ on-chain | analyze_onchain_network_activity |
+| ۲۴ | پیامد تاریخی و walk-forward | evaluate_walk_forward_outcomes |
+| ۲۵ | اجماع نهایی ۱ تا ۲۴ | aggregate_genesis_evidence / run_full_genesis_evidence |
 
-درس ۲۰ هیچ رأی مستقل اضافه نمی‌کند. تمام ۱۹ درس تحلیلی به قرارداد مشترک status/source/time/evidence/event/stance وارد می‌شوند. stance مربوط به درس نامعتبر یا دارای زمان نامعتبر در جمع‌بندی domain به‌عنوان رأی معتبر استفاده نمی‌شود. overlapهای event/evidence همچنان گزارش می‌شوند و تکرار یک داده contribution مستقل ایجاد نمی‌کند.
+درس ۲۰ فقط checkpoint داخلی است و stance آن در شمارش supports/contradicts کنار گذاشته می‌شود. درس‌های تحلیلی ۱ تا ۱۹ و ۲۱ تا ۲۴ به قرارداد مشترک status/source/time/evidence/event/stance وارد می‌شوند؛ درس ۲۵ آن‌ها را هماهنگ می‌کند. stance مربوط به درس نامعتبر یا دارای زمان نامعتبر در جمع‌بندی domain به‌عنوان رأی معتبر استفاده نمی‌شود. overlapهای event/evidence همچنان گزارش می‌شوند و تکرار یک داده contribution مستقل ایجاد نمی‌کند.
 
 Lesson 19 فقط هزینهٔ فرضی را از book تازه و دارای identity بررسی می‌کند؛ depth ناکافی، book stale، crossed یا نامرتب باعث partial/invalid می‌شود. سقف هزینه باید از policy صریح بیاید. ارسال سفارش ممنوع است.
 
 Lesson 16 تا 18 به metadata واقعی منبع و زمان وابسته‌اند. رویداد آینده فقط وقتی وارد می‌شود که از قبل اعلام و تا زمان تصمیم در دسترس بوده باشد. sentiment ورودی ساختاریافته است، نه fact-check پست خام. برنامهٔ unlock نیز اثبات فروش یا تحقق رویداد نیست.
 
 **وضعیت نهایی همچنان قفل است:** lesson 15 gate، آموزش کندل روز قبل، مشاهدات واقعی کندل‌های روزانهٔ بسته‌شده، پوشش و provenance معتبر و calibration خارج از نمونه پیش‌نیاز هستند. در این release، حتی با همهٔ درس‌های حاضر، genesis_score=null، verdict=UNKNOWN، badge=neutral و SHADOW_ONLY باقی می‌ماند. هیچ تغییر در Radar، مدل ۱۳ ویژگی یا سفارش واقعی انجام نمی‌شود.
+
+
+## ۱۳. کنترل‌های ویژهٔ درس‌های ۲۱ تا ۲۴
+
+- درس ۲۱: pivot فقط پس از تکمیل right bars تأیید می‌شود؛ همهٔ تایم‌فریم‌ها باید instrument/quote یکسان، کندل‌های بسته و spacing یکنواخت داشته باشند. تایم‌فریم neutral نمی‌تواند به‌عنوان رأی هم‌سو شمرده شود.
+- درس ۲۲: حداقل venue، حداکثر snapshot skew، freshness، spread، mid dispersion و mark/index deviation باید از policy صریح برسند. venue ناقص یا identity mismatch نتیجه را partial می‌کند.
+- درس ۲۳: metricهای on-chain باید unit یکسان، بازه‌های هم‌اندازه و پیوسته، observation ID یکتا و available time بعد از پایان دوره داشته باشند.
+- درس ۲۴: labelها بر مبنای بازده خالص پس از total_cost_bps هستند. تقسیم زمانی shuffle نمی‌شود؛ trainهایی که outcome_available_at_ms آن‌ها بعد از مرز OOS منهای embargo باشد purge می‌شوند. OOS باید حداقل پوشش مثبت و منفی موردنیاز را داشته باشد.
+- عبور درس ۲۴ به معنی فعال‌شدن score یا probability calibration نیست؛ فقط gate ساختاری یک مجموعهٔ تاریخی را گزارش می‌کند.
+
+## ۱۴. آخرین تأیید اجرایی درس‌های ۱ تا ۲۵
+
+GitHub Actions run 46248409210 در commit تست‌شده fb2e381286bca0437f84a3d2dc5863e8bcf2b727 با Python 3.11.18 نتیجهٔ **266 passed in 0.44s** را ثبت کرده است. این workflow هفت فایل تست Genesis را اجرا می‌کند: foundation، context، market_structure، advanced، consensus، extended و research.
+
+Lesson 25 همچنان با genesis_score=null، verdict=UNKNOWN، badge=neutral و SHADOW_ONLY خاتمه می‌یابد. Radar و مدل ۱۳ ویژگی پایه تغییر نمی‌کنند و سفارش واقعی غیرفعال است.
