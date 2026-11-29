@@ -83,6 +83,8 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
         return {**_base(36, "partial", now), "reason": "funding_coverage_or_freshness_failed"}
     rate = float(median(rows))
     adverse = rate if side == "long" else -rate
+    if not math.isfinite(rate) or not math.isfinite(adverse):
+        return {**_base(36, "invalid_data", now), "reason": "non_finite_funding_median"}
     stressed = adverse > threshold
     return {
         **_base(36, "available", now), "stance": "contradicts" if stressed else "neutral",
@@ -139,13 +141,18 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
             continue
         call = min(sides["call"], key=lambda x: abs(x[0]-0.25))[1]
         put = min(sides["put"], key=lambda x: abs(x[0]-0.25))[1]
+        skew_value = put - call
+        if not math.isfinite(skew_value):
+            return {**_base(37, "invalid_data", now), "reason": "non_finite_option_skew"}
         tenors.append({"expiry_time_ms": expiry, "call_25d_iv_pct": call,
-                       "put_25d_iv_pct": put, "put_call_skew_pct": put-call})
+                       "put_25d_iv_pct": put, "put_call_skew_pct": skew_value})
     if (len(sources) < min_sources or len(tenors) < min_tenors
             or now-max(row_times, default=0) > max_age):
         return {**_base(37, "partial", now), "reason": "options_surface_coverage_or_freshness_failed"}
     skew = float(median([x["put_call_skew_pct"] for x in tenors]))
     inversion = tenors[0]["call_25d_iv_pct"] - tenors[-1]["call_25d_iv_pct"]
+    if not math.isfinite(skew) or not math.isfinite(inversion):
+        return {**_base(37, "invalid_data", now), "reason": "non_finite_options_surface_statistic"}
     stressed = abs(skew) > max_skew or inversion > max_inversion
     return {
         **_base(37, "available", now), "stance": "contradicts" if stressed else "neutral",
@@ -185,7 +192,10 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
                 or av > now or av < recovered or before <= 0 or after < 0 or key in seen):
             return {**_base(38, "invalid_data", now), "reason": "invalid_or_duplicate_liquidity_shock"}
         seen.add(key); sources.add(src); row_av.append(av); recovery_times.append(recovered)
-        ratios.append(after/before); durations.append(recovered-shock)
+        ratio = after / before
+        if not math.isfinite(ratio):
+            return {**_base(38, "invalid_data", now), "reason": "non_finite_liquidity_recovery_ratio"}
+        ratios.append(ratio); durations.append(recovered-shock)
         ids.append(_string(row.get("evidence_id")) or f"resilience:{src}:{event}")
         events.append(event)
     if available < max(row_av, default=0):
@@ -194,6 +204,8 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
         return {**_base(38, "partial", now), "reason": "shock_sample_or_freshness_failed"}
     recovery = float(median(ratios))
     recovery_time = int(median(durations))
+    if not math.isfinite(recovery):
+        return {**_base(38, "invalid_data", now), "reason": "non_finite_liquidity_recovery_median"}
     stressed = recovery < min_recovery or recovery_time > max_recovery_ms
     return {
         **_base(38, "available", now), "stance": "contradicts" if stressed else "neutral",
@@ -230,8 +242,11 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
         if (None in (src, venue, inst, ts, av, spot, perp) or inst != instrument
                 or ts > now or av > now or av < ts or spot <= 0 or perp <= 0 or key in seen):
             return {**_base(39, "invalid_data", now), "reason": "invalid_or_duplicate_basis_observation"}
+        basis_value = (perp / spot - 1.0) * 10000.0
+        if not math.isfinite(basis_value):
+            return {**_base(39, "invalid_data", now), "reason": "non_finite_basis_observation"}
         seen.add(key); sources.add(src); venues.add(venue); row_av.append(av); row_times.append(ts)
-        bases.append((perp/spot-1.0)*10000.0)
+        bases.append(basis_value)
         ids.append(_string(row.get("evidence_id")) or f"basis:{src}:{venue}:{ts}")
     if available < max(row_av, default=0):
         return {**_base(39, "invalid_data", now), "reason": "policy_availability_predates_observations"}
@@ -239,6 +254,8 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
             or now-max(row_times, default=0) > max_age):
         return {**_base(39, "partial", now), "reason": "basis_coverage_or_freshness_failed"}
     basis = float(median(bases))
+    if not math.isfinite(basis):
+        return {**_base(39, "invalid_data", now), "reason": "non_finite_basis_median"}
     stressed = abs(basis) > limit
     return {
         **_base(39, "available", now), "stance": "contradicts" if stressed else "neutral",
