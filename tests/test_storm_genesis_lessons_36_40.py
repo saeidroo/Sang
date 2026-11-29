@@ -102,6 +102,7 @@ def test_lesson40_requires_all_39_and_lesson35_ready_but_never_approves_trade():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["independent_vote"] is False
+    assert out["available_at_ms"] == NOW
     assert out["real_orders_enabled"] is False
 
 
