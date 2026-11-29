@@ -334,19 +334,17 @@ def coordinate_lessons_1_to_34(
             partial.append(lesson_id)
         statuses[str(lesson_id)] = status
         containers = (raw, result) if result is not raw else (raw,)
-        source_ids = set()
+        source_ids, evidence_ids, event_ids = set(), set(), set()
         for container in containers:
             source_id = _text(container.get("source_id"))
             if source_id:
                 source_ids.add(source_id)
-            source_ids.update(_text(x) for x in container.get("source_ids", [])
-                              if isinstance(container.get("source_ids", []), (list, tuple)) and _text(x))
-        evidence_ids, event_ids = set(), set()
-        for container in containers:
-            evidence_ids.update(_text(x) for x in container.get("evidence_ids", [])
-                                if isinstance(container.get("evidence_ids", []), (list, tuple)) and _text(x))
-            event_ids.update(_text(x) for x in container.get("event_ids", [])
-                             if isinstance(container.get("event_ids", []), (list, tuple)) and _text(x))
+            for field, collected in (("source_ids", source_ids),
+                                     ("evidence_ids", evidence_ids),
+                                     ("event_ids", event_ids)):
+                values = container.get(field, [])
+                if isinstance(values, (list, tuple)):
+                    collected.update(text for value in values if (text := _text(value)))
         normalized[lesson_id] = {
             "status": status, "stance": stance, "time_ok": time_ok, "result": result,
             "source_ids": sorted(source_ids), "observed_at_ms": observed,
