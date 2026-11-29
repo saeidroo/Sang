@@ -749,10 +749,23 @@ def analyze_volume_quality(
             return {"status": status, "lesson": 4, "score": None,
                     "reason": "source_normalization_not_usable", "time_integrity": source_quality}
         upstream_gap_count = source_quality.get("gap_count", 0)
+        upstream_gaps = source_quality.get("gaps", [])
+        upstream_rejected = source_quality.get("rejected", {})
         if (isinstance(upstream_gap_count, bool) or not isinstance(upstream_gap_count, int)
-                or upstream_gap_count < 0):
+                or upstream_gap_count < 0 or not isinstance(upstream_gaps, list)
+                or len(upstream_gaps) != upstream_gap_count):
             return {"status": "invalid_data", "lesson": 4, "score": None,
-                    "reason": "invalid_normalization_gap_count", "time_integrity": source_quality}
+                    "reason": "invalid_normalization_gap_metadata", "time_integrity": source_quality}
+        if not isinstance(upstream_rejected, dict) or any(
+                isinstance(count, bool) or not isinstance(count, int) or count < 0
+                for count in upstream_rejected.values()):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "invalid_normalization_rejection_metadata", "time_integrity": source_quality}
+        if source_status == "available" and (
+                upstream_gap_count > 0 or any(upstream_rejected.values())):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "normalization_status_conflicts_with_quality_metadata",
+                    "time_integrity": source_quality}
         if upstream_gap_count:
             return {"status": "invalid_data", "lesson": 4, "score": None,
                     "reason": "upstream_candle_gap", "time_integrity": source_quality}
@@ -1011,6 +1024,7 @@ def analyze_volume_quality(
         "latest_quote_volume": last["quote_volume"],
         "median_prior_quote_volume": median_quote,
         "quote_baseline_sample_count": len(previous_quote),
+        "quote_baseline_complete": quote_baseline_complete,
         "relative_quote_volume": relative_quote_volume,
         "volume_change": volume_change, "price_volume_divergence": divergence,
         "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
