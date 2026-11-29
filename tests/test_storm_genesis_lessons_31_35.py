@@ -181,3 +181,25 @@ def test_lesson35_blocks_when_lesson25_data_quality_or_walk_forward_gate_fails()
     out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
     assert out["vote_ready"] is False
     assert out["lesson25_coordinator_present"] is False
+
+def test_lesson35_rejects_wrapper_result_conflicts_and_preserves_nested_ids():
+    data = _all_34()
+    data["1"]["status"] = "partial"
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert 1 in out["partial_lessons"]
+
+    data = _all_34()
+    data["1"]["observed_at_ms"] = NOW-90
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert 1 in out["time_invalid_lessons"]
+
+    data = _all_34()
+    data["1"]["evidence_ids"] = []
+    data["2"]["evidence_ids"] = ["evidence-1"]
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["overlap_audit"]["deduplication_required"] is True
+    assert out["consensus_vote"] == "ABSTAIN"
