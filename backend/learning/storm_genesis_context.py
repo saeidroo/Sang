@@ -627,8 +627,10 @@ def analyze_derivatives_context(
         return {**base, "status": "invalid_request", "funding": None,
                 "open_interest": None, "liquidations": []}
 
-    rejected = {"invalid": 0, "future": 0, "stale": 0, "instrument_mismatch": 0}
-    def valid_observations(value: Any, value_key: str, positive_only: bool = False) -> list[dict]:
+    rejected = {"invalid": 0, "future": 0, "stale": 0,
+                "instrument_mismatch": 0, "duplicate": 0}
+    def valid_observations(value: Any, value_key: str, positive_only: bool = False,
+                           nonnegative: bool = False) -> list[dict]:
         result = []
         for row in _rows(value):
             state = _time_state(row, observed, age)
@@ -641,7 +643,8 @@ def analyze_derivatives_context(
                 continue
             unit = _valid_unit(row.get("unit"))
             amount = _num(row.get(value_key))
-            if unit is None or amount is None or (positive_only and amount <= 0):
+            if (unit is None or amount is None or (positive_only and amount <= 0)
+                    or (nonnegative and amount < 0)):
                 rejected["invalid"] += 1
                 continue
             result.append({**row, "_timestamp": _ts(row),
@@ -658,7 +661,7 @@ def analyze_derivatives_context(
             "timestamp_ms": latest["_timestamp"],
         }
 
-    oi_rows = valid_observations(open_interest, "value")
+    oi_rows = valid_observations(open_interest, "value", nonnegative=True)
     oi_out = None
     if oi_rows:
         latest = oi_rows[-1]
@@ -716,6 +719,8 @@ def analyze_derivatives_context(
                 if seen_ids[key] != fingerprint:
                     conflicting_ids.add(key)
                     rejected["invalid"] += 1
+                else:
+                    rejected["duplicate"] += 1
                 continue
             seen_ids[key] = fingerprint
         liq_rows.append({
