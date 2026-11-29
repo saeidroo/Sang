@@ -196,3 +196,32 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - Cont, Kukanov & Stoikov (2014), *The Price Impact of Order Book Events*, Journal of Financial Econometrics 12(1), 47–88. مقاله نشان می‌دهد OFI رویدادمحور با تغییرات کوتاه‌مدت قیمت ارتباط دارد و ضریب اثر آن با عمق بازار رابطهٔ معکوس دارد.
 - Oxford Academic, صفحهٔ مقاله و مشخصات انتشار.
 - Sasha Stoikov, توضیح پژوهش و یافته‌های مربوط به سفارش‌های limit، market و cancellation.
+
+
+## بازنگری اجرایی و تست‌شده — ۲۹ نوامبر ۲۰۲۶
+
+تابع analyze_order_flow در نسخه storm-genesis-context-v2 قرارداد جریان معاملات و دفتر سفارش را تقویت کرد.
+
+### معاملات
+- timestamp هر معامله باید صحیح، مثبت، غیرآینده و حداکثر به اندازهٔ max_age_ms قدیمی باشد.
+- price و quantity باید مثبت و finite باشند.
+- aggressor_side باید صریحاً buy یا sell باشد. جهت معامله از رنگ کندل یا حرکت قیمت حدس زده نمی‌شود.
+- در صورت ارسال expected_instrument_id، هر معامله باید دقیقاً متعلق به همان ابزار باشد.
+- trade_id یکسان با محتوای یکسان فقط یک بار شمرده می‌شود. اگر یک شناسه با payload متعارض دیده شود، تمام نسخه‌های آن شناسه از محاسبه کنار گذاشته می‌شوند.
+- sequence در صورت ارائه باید integer دقیق باشد؛ تعداد sequenceهای مفقود در sequence_gap_count گزارش می‌شود.
+
+### دفتر سفارش
+- snapshot باید timestamp تازه و معتبر داشته باشد؛ در صورت ارائه expected_instrument_id، instrument_id آن نیز باید منطبق باشد.
+- تمام bid و ask levelهای ورودی بررسی می‌شوند. یک level خراب باعث کنار گذاشتن کل book می‌شود، چون ممکن است بهترین قیمت را پنهان کرده باشد.
+- price level تکراری و دفتر قفل‌شده یا متقاطع پذیرفته نمی‌شود.
+- levelها بر اساس قیمت مرتب می‌شوند؛ بهترین bid و ask برای spread استفاده می‌شوند.
+- imbalance از مجموع quantity تمام levelهای معتبر محاسبه می‌شود؛ top_level_imbalance فقط بهترین level هر سمت را می‌سنجد.
+- depth با واحد quantity خام ورودی گزارش می‌شود. تا وقتی قرارداد ابزار و تبدیل واحد اثبات نشده، quote notional از آن حدس زده نمی‌شود.
+
+### محدودیت استنباط
+این تابع OFI کامل بر اساس تغییرات متوالی book، cancellation flow یا absorption قطعی را پیاده‌سازی نمی‌کند. absorption همچنان فرضیه است، نه واقعیت مشاهده‌شده. score همیشه None است.
+
+### تست‌های افزوده‌شده
+تست age معاملات، trade ID تکراری و متعارض، sequence gap، جمع چند level، level نامعتبر، price تکراری، crossed book، تطبیق شناسهٔ ابزار و timestampهای Boolean یا اعشاری اضافه شد.
+
+اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
