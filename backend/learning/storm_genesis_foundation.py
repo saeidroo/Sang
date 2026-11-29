@@ -496,11 +496,11 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     """Compute historical risk only when prices and their chronological timestamps are valid."""
     if not isinstance(closes, (list, tuple)):
         return {"status": "invalid_input", "reason": "closes_must_be_a_sequence", "score": None}
-    if (isinstance(confidence, bool) or not isinstance(confidence, (int, float))
-            or not math.isfinite(float(confidence)) or not 0.5 < float(confidence) < 1.0
+    confidence_value = _number(confidence) if not isinstance(confidence, bool) else None
+    if (confidence_value is None or not 0.5 < confidence_value < 1.0
             or isinstance(min_returns, bool) or not isinstance(min_returns, int) or min_returns < 2):
         return {"status": "invalid_request", "reason": "invalid_confidence_or_minimum", "score": None}
-    confidence = float(confidence)
+    confidence = confidence_value
     expected_interval = _integer(expected_interval_ms)
     if expected_interval is None or expected_interval <= 0:
         return {"status": "invalid_request", "reason": "positive_expected_interval_required", "score": None}
@@ -525,7 +525,11 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     if any(value <= -1.0 for value in returns):
         return {"status": "invalid_data", "reason": "return_ratio_precision_underflow", "score": None}
     if not returns:
-        return {"status": "insufficient_data", "sample_size": 0, "score": None}
+        return {"status": "insufficient_data", "sample_size": 0, "score": None,
+                "timestamp_order_verified": True, "timestamp_spacing_verified": True,
+                "expected_interval_ms": expected_interval,
+                "first_timestamp_ms": stamps[0] if stamps else None,
+                "last_timestamp_ms": stamps[-1] if stamps else None}
 
     log_equity = 0.0
     peak_log_equity = 0.0
@@ -550,12 +554,19 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     if any(value == -math.inf for value in cumulative_logs):
         cumulative_return = -1.0
     else:
-        total_log_return = math.fsum(cumulative_logs)
-        if total_log_return > math.log(sys.float_info.max):
+        try:
+            total_log_return = math.fsum(cumulative_logs)
+            if total_log_return > math.log(sys.float_info.max):
+                cumulative_return = None
+                numeric_warnings.append("cumulative_return_out_of_float_range")
+            else:
+                cumulative_return = math.expm1(total_log_return)
+                if not math.isfinite(cumulative_return):
+                    cumulative_return = None
+                    numeric_warnings.append("cumulative_return_out_of_float_range")
+        except (OverflowError, ValueError):
             cumulative_return = None
-            numeric_warnings.append("cumulative_return_out_of_float_range")
-        else:
-            cumulative_return = math.expm1(total_log_return)
+            numeric_warnings.append("cumulative_return_numeric_failure")
 
     def stable_mean(items: list[float]) -> float | None:
         if not items:
@@ -577,6 +588,8 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
 
     losses = [-x for x in returns]
     var = _quantile(losses, confidence)
+    if var is None:
+        numeric_warnings.append("historical_var_numeric_failure")
     ordered_losses = sorted(losses, reverse=True)
     tail_mass = len(ordered_losses) * (1.0 - confidence)
     nearest_tail_mass = round(tail_mass)
@@ -594,6 +607,9 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
                 ordered_losses[full_tail_count] / tail_scale
             ) * fractional_tail_weight
         cvar = tail_scale * (weighted_tail_sum / tail_mass)
+        if not math.isfinite(cvar):
+            cvar = None
+            numeric_warnings.append("historical_cvar_numeric_failure")
     else:
         cvar = 0.0 if tail_mass > 0 else None
     downside = [min(0.0, r) for r in returns]
