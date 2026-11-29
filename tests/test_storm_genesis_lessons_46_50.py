@@ -1,0 +1,133 @@
+from backend.learning.storm_genesis_lessons_46_50 import (
+    analyze_realized_volatility_shock, analyze_funding_dispersion,
+    analyze_liquidation_oi_stress, analyze_cross_venue_depth_fragmentation,
+    coordinate_lessons_1_to_49, run_lessons_46_to_50,
+)
+
+NOW = 1_800_000_000_000
+
+
+def test_lesson46_uses_only_closed_bars_and_detects_volatility_shock():
+    closes = [100.0]
+    for i in range(5):
+        closes.append(closes[-1] * (1.001 if i % 2 else 0.999))
+    for i in range(4):
+        closes.append(closes[-1] * (1.02 if i % 2 else 0.98))
+    rows = [{"source_id": "ohlcv-a", "instrument_id": "BTC",
+             "close_time_ms": NOW-1000+idx, "available_at_ms": NOW-10,
+             "close": close, "is_closed": True, "evidence_id": f"bar-{idx}"}
+            for idx, close in enumerate(closes)]
+    policy = {"instrument_id": "BTC", "available_at_ms": NOW-10,
+              "max_age_ms": 1000, "recent_bars": 4, "baseline_bars": 5,
+              "shock_ratio_threshold": 2}
+    out = analyze_realized_volatility_shock(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["volatility_regime"] == "shock"
+    assert out["directional_vote"] is False
+    rows[-1]["is_closed"] = False
+    assert analyze_realized_volatility_shock(rows, observed_at_ms=NOW,
+                                             policy=policy)["status"] == "invalid_data"
+
+
+def test_lesson47_measures_funding_dispersion_not_direction():
+    rows = [
+        {"source_id": f"feed-{i}", "venue_id": f"venue-{i}", "instrument_id": "ETH-PERP",
+         "funding_time_ms": NOW-100, "available_at_ms": NOW-50,
+         "funding_rate": rate, "evidence_id": f"fund-{i}"}
+        for i, rate in enumerate([0.001, 0.004, -0.001])
+    ]
+    policy = {"instrument_id": "ETH-PERP", "funding_interval_minutes": 480,
+              "available_at_ms": NOW-50, "max_age_ms": 1000,
+              "min_venues": 3, "max_abs_dispersion": 0.002}
+    out = analyze_funding_dispersion(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["dispersion_regime"] == "dislocated"
+    assert out["stance"] == "neutral"
+
+
+def test_lesson48_is_derived_and_non_voting():
+    l41 = {"status": "available", "observed_at_ms": NOW-100,
+           "available_at_ms": NOW-50, "instrument_id": "BTC-PERP",
+           "long_liquidation_notional": 100, "short_liquidation_notional": 50,
+           "source_ids": ["liq-a"], "evidence_ids": ["liq-e"]}
+    l42 = {"status": "available", "observed_at_ms": NOW-100,
+           "available_at_ms": NOW-50, "instrument_id": "BTC-PERP",
+           "median_open_interest": 10000, "source_ids": ["oi-a"],
+           "evidence_ids": ["oi-e"]}
+    out = analyze_liquidation_oi_stress(l41, l42, observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert out["liquidation_to_open_interest_ratio"] == 0.015
+    assert out["independent_vote"] is False
+    assert out["new_market_observation"] is False
+
+
+def test_lesson49_measures_cross_venue_depth_fragmentation():
+    rows = [
+        {"source_id": f"feed-{i}", "venue_id": f"venue-{i}", "instrument_id": "BTC",
+         "snapshot_time_ms": NOW-100, "available_at_ms": NOW-50,
+         "bid_depth": depth/2, "ask_depth": depth/2, "evidence_id": f"depth-{i}"}
+        for i, depth in enumerate([100, 100, 500])
+    ]
+    policy = {"instrument_id": "BTC", "available_at_ms": NOW-50,
+              "max_age_ms": 1000, "min_venues": 3, "max_depth_cv": 0.5}
+    out = analyze_cross_venue_depth_fragmentation(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["fragmentation_regime"] == "fragmented"
+    assert out["directional_vote"] is False
+
+
+def _all_49():
+    results = {}
+    for lesson in range(1, 50):
+        item = {"lesson": lesson, "status": "available", "stance": "neutral",
+                "observed_at_ms": NOW-100, "available_at_ms": NOW-50,
+                "source_id": f"source-{lesson}", "source_ids": [f"source-{lesson}"],
+                "evidence_ids": [f"evidence-{lesson}"], "event_ids": []}
+        if lesson == 45:
+            item["audit_ready"] = True
+        results[str(lesson)] = item
+    return results
+
+
+def test_lesson50_requires_all_prior_lessons_and_lesson45_audit():
+    out = coordinate_lessons_1_to_49(_all_49(), observed_at_ms=NOW)
+    assert out["audit_ready"] is True
+    assert out["independent_vote"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+    results = _all_49()
+    results["7"]["evidence_ids"] = ["evidence-1"]
+    blocked = coordinate_lessons_1_to_49(results, observed_at_ms=NOW)
+    assert blocked["audit_ready"] is False
+
+    results = _all_49()
+    results["45"]["audit_ready"] = False
+    assert coordinate_lessons_1_to_49(results, observed_at_ms=NOW)["audit_ready"] is False
+
+
+def test_lesson48_derived_view_does_not_double_count_underlying_evidence():
+    results = _all_49()
+    results["41"]["evidence_ids"] = ["raw-41"]
+    results["42"]["evidence_ids"] = ["raw-42"]
+    results["48"]["evidence_ids"] = ["lesson48:derived:lessons41-42"]
+    assert coordinate_lessons_1_to_49(results, observed_at_ms=NOW)["audit_ready"] is True
+
+
+def test_runner_and_full_pipeline_remain_shadow_only():
+    result = run_lessons_46_to_50({}, observed_at_ms=NOW)
+    assert result["status"] == "shadow_only"
+    assert result["lessons"]["46"]["status"] == "invalid_request"
+    assert result["audit_ready"] is False
+    assert result["genesis_score"] is None
+    assert result["verdict"] == "UNKNOWN"
+    assert result["real_orders_enabled"] is False
+
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+    full = run_full_genesis_evidence({"observed_at_ms": NOW})
+    assert "46" in full["lesson_46_to_49"]
+    assert "49" in full["lesson_46_to_49"]
+    assert full["lesson_50_final_audit"]["lesson"] == 50
+    assert full["lesson_50_audit_ready"] is False
+    assert full["genesis_score"] is None
+    assert full["verdict"] == "UNKNOWN"
