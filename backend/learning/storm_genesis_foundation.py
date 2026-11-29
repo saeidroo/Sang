@@ -265,11 +265,14 @@ def analyze_candles(normalized: dict) -> dict:
     if not normalized["bars"]:
         return {**base, "status": "insufficient_data", "time_integrity": quality}
     gap_count = quality.get("gap_count", 0)
-    if isinstance(gap_count, bool) or not isinstance(gap_count, int) or gap_count < 0:
-        return {**base, "status": "invalid_data", "reason": "invalid_normalization_gap_count",
+    gaps_metadata = quality.get("gaps", [])
+    if (isinstance(gap_count, bool) or not isinstance(gap_count, int) or gap_count < 0
+            or not isinstance(gaps_metadata, list) or len(gaps_metadata) != gap_count):
+        return {**base, "status": "invalid_data", "reason": "invalid_normalization_gap_metadata",
                 "time_integrity": quality}
 
     output = []
+    actual_gap_count = 0
     previous_open_ts = None
     previous_close_ts = None
     for index, bar in enumerate(normalized["bars"]):
@@ -297,9 +300,15 @@ def analyze_candles(normalized: dict) -> dict:
             if previous_close_ts is not None and open_ts < previous_close_ts:
                 return {**base, "status": "invalid_data", "reason": "overlapping_candle_windows",
                         "time_integrity": quality}
-            if expected_interval is not None and delta < expected_interval:
-                return {**base, "status": "invalid_data", "reason": "candle_interval_overlap_or_irregularity",
-                        "time_integrity": quality}
+            if expected_interval is not None:
+                if delta < expected_interval:
+                    return {**base, "status": "invalid_data", "reason": "candle_interval_overlap_or_irregularity",
+                            "time_integrity": quality}
+                if delta > expected_interval:
+                    if delta % expected_interval != 0:
+                        return {**base, "status": "invalid_data", "reason": "candle_interval_irregularity",
+                                "time_integrity": quality}
+                    actual_gap_count += 1
         previous_open_ts, previous_close_ts = open_ts, close_ts
 
         span = hi - lo
@@ -327,6 +336,9 @@ def analyze_candles(normalized: dict) -> dict:
             "close_location": (cl - lo) / span if span > 0 else None,
             "volume": volume, "invalid_numeric_fields": invalid_numeric_fields,
         })
+    if expected_interval is not None and actual_gap_count != gap_count:
+        return {**base, "status": "invalid_data", "reason": "normalization_gap_metadata_mismatch",
+                "time_integrity": quality}
     result_status = "partial" if source_status == "partial" or gap_count else "available"
     return {**base, "status": result_status, "candle_count": len(output),
             "candles": output, "time_integrity": quality}
