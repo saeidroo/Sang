@@ -257,6 +257,6 @@ NetExchangeFlow=ExchangeInflows-ExchangeOutflows
 - مجموع‌ها جداگانه برای هر source و unit گزارش می‌شوند؛ واحدهای متفاوت با هم جمع نمی‌شوند.
 - این مسیر جریان انتقال گزارش‌شده را توصیف می‌کند و net exchange/on-chain flow را به خرید بازار تعبیر نمی‌کند.
 
-این دو مسیر از Order Flow و Volume جدا هستند: turnover و aggressive trade ليسا دليلًا على net capital inflow. خروجی صریح `capital_flow_is_not_order_flow=True` دارد.
+این دو مسیر از Order Flow و Volume جدا هستند: turnover و aggressive trade به‌تنهایی اثبات‌کنندهٔ ورود خالص سرمایه نیستند. خروجی صریح `capital_flow_is_not_order_flow=True` دارد.
 
 **محدودیت‌ها:** اجرای فرضی VWAP/slippage برای Q، شناسایی مالک نهایی، اثبات برچسب آدرس‌های صرافی و capital-flow cross-venue هنوز پیاده نشده‌اند. تشخیص stress صرفاً طبق policy caller است، نه آستانهٔ universal.
