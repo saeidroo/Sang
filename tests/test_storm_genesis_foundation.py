@@ -1103,3 +1103,15 @@ def test_volume_quality_validates_normalizer_rejection_metadata_and_quote_baseli
     rejected = analyze_volume_quality(forged, baseline_window=3)
     assert rejected["status"] == "invalid_data"
     assert rejected["reason"] == "normalization_status_conflicts_with_quality_metadata"
+
+
+
+def test_normalizer_without_interval_is_partial_and_never_claims_spacing_verified():
+    out = normalize_ohlcv(make_bars(4), observed_at_ms=NOW)
+    assert out["status"] == "partial"
+    assert out["quality"]["interval_spacing_verified"] is False
+    candles = analyze_candles(out)
+    assert candles["status"] == "partial"
+    volume = analyze_volume_quality(out, baseline_window=2)
+    assert volume["status"] == "partial"
+    assert volume["time_spacing_verified"] is False
