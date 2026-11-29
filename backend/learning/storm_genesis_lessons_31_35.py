@@ -428,7 +428,11 @@ def coordinate_lessons_1_to_34(
     missing_source_identity = [
         lesson_id for lesson_id, item in normalized.items() if not item["source_ids"]
     ]
-    complete = not missing and not partial and not invalid_time and not missing_source_identity
+    missing_evidence_identity = [
+        lesson_id for lesson_id, item in normalized.items() if not item["evidence_ids"]
+    ]
+    complete = (not missing and not partial and not invalid_time
+                and not missing_source_identity and not missing_evidence_identity)
     overlap = bool(event_overlap or evidence_overlap)
     inter_domain_conflict = bool(support_domains and oppose_domains)
     # Never expose a directional consensus while any upstream gate is incomplete.
@@ -442,6 +446,7 @@ def coordinate_lessons_1_to_34(
     if partial: reasons.append("LESSON_1_TO_34_NOT_AVAILABLE")
     if invalid_time: reasons.append("LESSON_EVIDENCE_TIME_INVALID")
     if missing_source_identity: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
+    if missing_evidence_identity: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if not lesson25_passed: reasons.append("LESSON_25_COORDINATOR_NOT_AVAILABLE")
     if not lesson30_passed: reasons.append("LESSON_30_AUDIT_NOT_PASSED")
     if overlap: reasons.append("CROSS_LESSON_EVIDENCE_DEDUP_REQUIRED")
@@ -452,6 +457,7 @@ def coordinate_lessons_1_to_34(
         **_base(35, "available" if complete else "partial", now),
         "source_id": "storm_genesis_lesson_35_coordinator",
         "source_ids": ["storm_genesis_lesson_35_coordinator"],
+        "evidence_ids": ["lesson35:aggregate"],
         "role": "non_voting_final_domain_consensus_coordinator",
         "independent_vote": False, "required_lessons": 34,
         "available_lessons": sum(1 for x in statuses.values() if x in OK),
@@ -480,6 +486,7 @@ def coordinate_lessons_1_to_34(
             for lesson_id, item in normalized.items()
         },
         "lessons_without_source_identity": missing_source_identity,
+        "lessons_without_evidence_identity": missing_evidence_identity,
         "reason_codes": reasons,
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
         "mode": "SHADOW_ONLY", "affects_radar_membership": False,
