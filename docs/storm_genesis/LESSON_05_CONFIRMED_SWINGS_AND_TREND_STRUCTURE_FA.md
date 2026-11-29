@@ -220,3 +220,15 @@ GitHub Actions با Python 3.11.18: **108 passed in 0.22s**، run **46199559533*
 ## آخرین اجرای تأییدشده
 
 GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529**. لینک: https://github.com/saeidroo/Sang/actions/runs/46200509529
+
+
+## قرارداد نهایی سوئینگ تأییدشده
+
+تابع سوئینگ فقط OHLCV کامل و بسته‌شده را می‌پذیرد. زمان باز و بستهٔ هر کندل باید با interval ثابت سازگار باشد؛ gap، overlap، bar ناقص یا close بعد از زمان مشاهده کل ارزیابی را fail-closed می‌کند. pivot فقط اگر extrema در پنجرهٔ چپ/راست یکتا باشد منتشر می‌شود؛ tie به‌عنوان pivot یکتا پذیرفته نمی‌شود.
+
+زمان تأیید pivot، close boundary کندل آخر سمت راست است؛ بنابراین pivot به زمان تشکیل خودش برچسب می‌خورد، اما تا پایان کندل تأیید در خروجی ظاهر نمی‌شود. وقتی نمونه برای دو سقف و دو کف کافی نیست، ساختار `insufficient_structure` می‌ماند. برچسب trend همچنان یک خلاصهٔ ساده از دو swing آخر است، نه BOS، CHoCH یا ساختار چندتایم‌فریمی.
+
+
+## ممیزی نهایی اجرایی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
+
+اجرای GitHub Actions با Python 3.11.18: **156 passed in 0.34s**. Run: [46240219050](https://github.com/saeidroo/Sang/actions/runs/46240219050). Commit تست: `1fa81d766999faa77e05a834fae12c64fdfa8d2d`.
