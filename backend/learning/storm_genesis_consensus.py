@@ -452,6 +452,8 @@ def aggregate_genesis_evidence(
                 "event_count": len(item["event_ids"]),
                 "source_id": item["source_id"],
                 "source_ids": item.get("source_ids", []),
+                "observed_at_ms": item.get("observed_at_ms"),
+                "available_at_ms": item.get("available_at_ms"),
                 "time_valid": item.get("time_valid", False),
             }
             for lesson_id, item in normalized.items()
