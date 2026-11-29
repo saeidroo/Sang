@@ -152,3 +152,11 @@ Genesis نباید نمرهٔ ۱۵ درس را به‌سادگی جمع کند. 
 - تمام flagهای Radar mutation و real orders برابر False؛
 - score null و verdict UNKNOWN تا زمان release کالیبراسیون معتبر.
 
+
+
+
+## کنترل نهایی Point-in-Time — ۲۹ نوامبر ۲۰۲۶
+
+برای evidence روزانه، علاوه بر اینکه کندل کاملاً بسته شده و close_time <= observed_at_ms باشد، `available_at_ms` باید >= close_time و <= observed_at_ms باشد. بنابراین داده‌ای که ادعا کند قبل از بسته‌شدن کندل قابل دسترسی بوده، برای رأی نهایی نامعتبر است.
+
+دروازهٔ درس ۱۵ نیز فقط با ترکیب این شروط باز می‌شود: lesson status برابر available، metadata زمان/دسترسی معتبر، `evidence_gate=pass` و `quality.interval_spacing_verified=True`. صرفاً ارسال status=available کافی نیست.
