@@ -1,0 +1,93 @@
+from backend.learning.storm_genesis_market_dynamics import (
+    evaluate_previous_day_candle_learning, analyze_volatility_clustering,
+    analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
+    coordinate_lessons_1_to_29, run_lessons_26_to_30,
+)
+
+NOW = 1_800_000_000_000
+
+
+def _training():
+    return {"status":"available","source_id":"training-v2","available_at_ms":NOW-500,
+            "trained_rules":[{"rule_id":"doji"},{"rule_id":"engulfing"}]}
+
+
+def _daily():
+    return {"status":"available","source_id":"daily-feed","available_at_ms":NOW-100,
+            "as_of_ms":NOW-100,"timezone":"UTC","fully_closed":True,
+            "bars":[{"evidence_id":"daily:1","open_time_ms":NOW-86_400_000,
+                     "close_time_ms":NOW-1_000,"available_at_ms":NOW-1_000,
+                     "open":100,"high":103,"low":99,"close":102}]}
+
+
+def test_lesson26_requires_training_and_closed_daily_bars():
+    out=evaluate_previous_day_candle_learning(_training(),_daily(),observed_at_ms=NOW)
+    assert out["status"]=="available" and out["trained_rule_count"]==2
+    assert out["pattern_profitability_inferred"] is False
+    bad=_daily(); bad["bars"][0]["close_time_ms"]=NOW+1
+    assert evaluate_previous_day_candle_learning(_training(),bad,observed_at_ms=NOW)["status"]=="invalid_data"
+
+
+def test_lesson27_measures_abs_return_persistence_without_forecast():
+    rows=[{"close_time_ms":NOW-5_000+i*1_000,"available_at_ms":NOW-5_000+i*1_000,
+           "return_pct":v} for i,v in enumerate([1,-1,2,-2,3,-3])]
+    out=analyze_volatility_clustering(rows,observed_at_ms=NOW,policy={
+        "source_id":"returns-feed","instrument_id":"BTC-USDT","interval_ms":1_000,
+        "min_samples":5,"max_age_ms":10_000,"high_persistence_threshold":0.1})
+    assert out["status"]=="available" and out["forecast_generated"] is False
+
+
+def test_lesson28_requires_survivorship_control_and_common_snapshot():
+    rows=[{"instrument_id":x,"source_id":"feed","snapshot_time_ms":NOW-100,
+           "available_at_ms":NOW-50,"return_pct":r}
+          for x,r in [("A",5),("B",1),("C",2)]]
+    policy={"min_assets":3,"max_age_ms":1_000,"relative_strength_threshold_pct":1,
+            "snapshot_time_ms":NOW-100,"candidate_instrument_id":"A",
+            "survivorship_controlled":True}
+    out=analyze_cross_sectional_strength(rows,observed_at_ms=NOW,policy=policy)
+    assert out["status"]=="available" and out["stance"]=="supports"
+    policy["survivorship_controlled"]=False
+    assert analyze_cross_sectional_strength(rows,observed_at_ms=NOW,policy=policy)["status"]=="partial"
+
+
+def test_lesson29_detects_concentration_and_rejects_overallocation():
+    policy={"source_id":"portfolio-snapshot","available_at_ms":NOW-10,
+            "max_single_bucket_weight":0.6,"max_concentration_hhi":0.5}
+    rows=[{"exposure_id":"e1","risk_bucket":"tech","weight":0.8},
+          {"exposure_id":"e2","risk_bucket":"other","weight":0.2}]
+    out=analyze_candidate_exposure_risk(rows,observed_at_ms=NOW,policy=policy)
+    assert out["status"]=="available" and out["stance"]=="contradicts"
+    rows[0]["weight"]=1.1
+    assert analyze_candidate_exposure_risk(rows,observed_at_ms=NOW,policy=policy)["status"]=="invalid_data"
+
+
+def test_lesson30_is_non_voting_and_fails_closed_on_missing_lessons():
+    results={str(i):{"status":"available","evidence_ids":[f"e{i}"],"event_ids":[f"v{i}"]}
+             for i in range(1,30)}
+    out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
+        previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
+    assert out["status"]=="available" and out["independent_vote"] is False
+    del results["13"]
+    out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
+        previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
+    assert out["integration_gate"]=="blocked" and out["verdict"]=="UNKNOWN"
+
+
+def test_lesson30_detects_duplicate_evidence_and_never_scores():
+    results={str(i):{"status":"available","evidence_ids":[f"e{i}"],"event_ids":[f"v{i}"]}
+             for i in range(1,30)}
+    results["4"]["evidence_ids"]=["shared"]
+    results["8"]["evidence_ids"]=["shared"]
+    out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
+        previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
+    assert out["cross_lesson_overlap"]["deduplication_required"] is True
+    assert out["integration_gate"]=="blocked"
+    assert out["genesis_score"] is None and out["verdict"]=="UNKNOWN"
+
+
+def test_runner_exposes_lessons_26_to_30_and_shadow_only():
+    out=run_lessons_26_to_30({"previous_day_training":_training(),"daily_candles":_daily(),
+        "lesson_results_1_to_25":{str(i):{"status":"available"} for i in range(1,26)}},
+        observed_at_ms=NOW)
+    assert set(out["lessons"])=={"26","27","28","29","30"}
+    assert out["mode"]=="SHADOW_ONLY" and out["genesis_score"] is None
