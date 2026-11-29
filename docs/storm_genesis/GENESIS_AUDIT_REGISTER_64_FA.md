@@ -243,3 +243,23 @@ Artifact: `TradingSignalAIPro_V23.0.334_BYBIT_INVERSE_UNIT_AUDIT_PATCH.zip`؛ د
 Lesson 62 اکنون فقط وقتی available می‌شود که برای همهٔ articleها lineage کافی وجود داشته باشد. در Lesson 64، هر article که توسط نسخهٔ اصلاحی supersede شده یا retracted شده، از packet فعال حذف می‌شود و فهرست شناسه‌های حذف‌شده نیز ثبت می‌شود. اگر provider اطلاعات lifecycle ندهد، headline می‌تواند برای نمایش باقی بماند اما news_packet_ready=false خواهد بود. این محدودیت برای RSS فعلی واقعی است و تا تعویض/تکمیل provider باز می‌ماند.
 
 **وضعیت نهایی این دور:** code-level audit ادامه دارد؛ ۳۷۷ تست CI و ZIP Audit موفق‌اند؛ live exchange integration، full app runner، lifecycle feed، unit normalization، historical OOS/paper trading و calibrated score هنوز تحویل نشده‌اند. پس رأی معاملاتی نهایی صادر نمی‌شود و سیستم باید UNKNOWN / ABSTAIN / SHADOW_ONLY بماند.
+
+
+## تکمیل ممیزی Funding و دفتر مالی V23 — ۲۹ نوامبر ۲۰۲۶
+
+یک ضعف ایمنی دیگر در مسیر PnL پیدا و در ZIP patch اصلاح شد: اگر تاریخچهٔ صرافی Mark Price لحظهٔ تسویه را ارائه نکند، نسخهٔ قبلی از entry price به‌عنوان entry_price_proxy استفاده می‌کرد و cashflow را در funding_total/net_pnl می‌گنجاند. قیمت ورود، Mark Price واقعی لحظهٔ تسویه نیست. اکنون funding_cashflow بدون settlement mark واقعی خطا می‌دهد؛ مسیر paper sync نیز در صورت نبودن mark هیچ funding event مالی درج نمی‌کند و موقعیت را ERROR/ناقص نگه می‌دارد. Overflow در محاسبهٔ notional/cashflow نیز رد می‌شود.
+
+نسخهٔ موتور Funding در patch: funding-engine-v4-settlement-mark-required.
+
+تست regression تازه: یک رویداد Funding با Mark Price مفقود به sync_open_funding_positions داده می‌شود؛ نتیجه باید failed، بدون درج رویداد در جدول و با funding_total صفر/وضعیت ERROR باشد. این تست موفق شد.
+
+### آخرین artifact برنامهٔ V23
+
+- بسته: TradingSignalAIPro_V23.0.334_BYBIT_INVERSE_UNIT_AUDIT_PATCH.zip
+- SHA-256: 1ad7560604de11108838b8ac9a98d9b2bac7243f8b43a840f4bf4579289236ff
+- آزمون‌های این بسته: ۶۰ تست در ۱۰ فایل app + ۲۷ تست Funding/trainer = **۸۷ passed**.
+- compileall و node --check frontend/app.js موفق؛ unzip -t و SHA-256 هم تأیید شدند.
+
+محدودیت دادهٔ واقعی: چند provider تاریخچهٔ نرخ/زمان تسویه می‌دهند اما Mark Price دقیق همان لحظه را در همان ردیف نمی‌دهند؛ تا زمان اتصال منبع mark-at-settlement برای هر صرافی، paper PnL آن رویداد را کامل اعلام نمی‌کند. موتور app نیز فعلاً شناسهٔ موقعیت Perp را به شکل <BASE>USDTPERP تعریف کرده؛ inverse trading به‌عنوان نوع موقعیت قابل‌اجرای PnL در این مسیر پشتیبانی نشده و نباید از تحلیل inverse flow به معنی پشتیبانی معاملهٔ inverse برداشت شود.
+
+Artifact محلی آماده است، اما V23 source files داخل ZIP مستقل از کد عمومی Storm Genesis هستند؛ این تغییرات هنوز به‌عنوان commit کد V23 در GitHub ثبت نشده‌اند. کد/تست‌های مستقل Genesis در main و دفتر ممیزی به‌روزرسانی‌شده‌اند.
