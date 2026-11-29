@@ -1,0 +1,391 @@
+from backend.learning.storm_genesis_advanced import (
+    analyze_data_integrity,
+    analyze_leverage_liquidation_cascade,
+    analyze_liquidity_stress_and_capital_flow,
+    analyze_market_correlation,
+    run_advanced,
+    synthesize_market_regime,
+)
+
+NOW = 1_800_000_000_000
+
+
+def _metadata():
+    return {
+        "asset": {"timeframe_ms": 86_400_000, "quote_currency": "USD",
+                  "return_unit": "log_return"},
+        "benchmark": {"timeframe_ms": 86_400_000, "quote_currency": "USD",
+                      "return_unit": "log_return"},
+    }
+
+
+def _returns(n=40, *, stale_latest=False):
+    asset, benchmark = [], []
+    for i in range(n):
+        stamp = NOW - (n-i) * 86_400_000
+        available = stamp if not (stale_latest and i == n-1) else stamp
+        x = (i % 7 - 3) / 1000
+        y = 2.0 * x + 0.0001
+        asset.append({"timestamp_ms": stamp, "available_at_ms": available,
+                      "return_value": y})
+        benchmark.append({"timestamp_ms": stamp, "available_at_ms": available,
+                          "return_value": x})
+    if stale_latest:
+        asset[-1]["available_at_ms"] = NOW - 5 * 86_400_000
+        benchmark[-1]["available_at_ms"] = NOW - 5 * 86_400_000
+    else:
+        asset[-1]["available_at_ms"] = NOW - 1000
+        benchmark[-1]["available_at_ms"] = NOW - 1000
+    return asset, benchmark
+
+
+def test_correlation_joins_exact_timestamps_and_reports_beta():
+    asset, benchmark = _returns()
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20, 30), min_samples=20,
+    )
+    assert out["status"] == "available"
+    assert out["correlation"] > 0.999999
+    assert abs(out["beta"] - 2.0) < 1e-8
+    assert out["rolling"]["20"]["sample_count"] == 20
+    assert out["score"] is None
+
+
+def test_correlation_does_not_zero_fill_missing_timestamps():
+    asset, benchmark = _returns()
+    benchmark.pop(10)
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20,), min_samples=20,
+    )
+    assert out["sample_count"] == 39
+    assert out["missing_join_count"] == 1
+    assert out["status"] == "partial"
+
+
+def test_correlation_historical_samples_are_not_misclassified_as_stale():
+    asset, benchmark = _returns(90)
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(30, 60, 90), min_samples=30, max_age_ms=120_000,
+    )
+    assert out["sample_count"] == 90
+    assert out["rolling"]["90"]["status"] == "available"
+
+
+def test_correlation_rejects_incompatible_quote_or_timeframe():
+    asset, benchmark = _returns()
+    bad = {"timeframe_ms": 60_000, "quote_currency": "EUR",
+           "return_unit": "log_return"}
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"], benchmark_metadata=bad,
+    )
+    assert out["status"] == "incompatible_market_metadata"
+    assert out["correlation"] is None
+
+
+def test_correlation_rejects_zero_variance_without_fake_zero():
+    asset = [{"timestamp_ms": NOW-5000+i, "available_at_ms": NOW-100,
+              "return_value": 0.0} for i in range(25)]
+    benchmark = [{"timestamp_ms": NOW-5000+i, "available_at_ms": NOW-100,
+                  "return_value": float(i)} for i in range(25)]
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20,), min_samples=20,
+    )
+    assert out["status"] == "unavailable_zero_variance"
+    assert out["correlation"] is None
+    assert out["beta"] is None
+
+
+def _structure():
+    return {
+        "status": "available", "structure": "uptrend_structure",
+        "observation_time_ms": NOW-1000, "lookahead_safe": True,
+        "score": None,
+    }
+
+
+def _volatility():
+    return {
+        "status": "available", "regime": "normal",
+        "quality": {"observed_at_ms": NOW-1000},
+        "score": None,
+    }
+
+
+def _breadth():
+    return {
+        "status": "available", "universe_complete": True,
+        "universe_timestamp_ms": NOW-1000, "advancers": 80, "decliners": 20,
+        "score": None,
+    }
+
+
+def test_regime_synchronization_is_aggregation_not_an_independent_score():
+    out = synthesize_market_regime(
+        _structure(), _volatility(), _breadth(), observed_at_ms=NOW
+    )
+    assert out["status"] == "available"
+    assert out["market_regime"] == "aligned_bullish"
+    assert out["source_lessons"] == [5, 6, 10, 11]
+    assert out["score"] is None
+    assert out["is_aggregation_not_independent_signal"] is True
+
+
+def test_regime_synchronization_marks_btc_structure_breadth_divergence():
+    breadth = {**_breadth(), "advancers": 15, "decliners": 70}
+    out = synthesize_market_regime(
+        _structure(), _volatility(), breadth, observed_at_ms=NOW
+    )
+    assert out["market_regime"] == "divergent"
+
+
+def test_regime_synchronization_rejects_stale_and_incomplete_breadth():
+    breadth = {**_breadth(), "status": "partial", "universe_complete": False}
+    out = synthesize_market_regime(
+        _structure(), _volatility(), breadth, observed_at_ms=NOW
+    )
+    assert out["market_regime"] == "unknown"
+    assert out["status"] == "partial"
+
+
+def _liquidity_snapshots():
+    rows = []
+    spreads = [1.0, 1.1, 0.9, 1.0, 3.0, 3.2]
+    depths = [100.0, 105.0, 95.0, 100.0, 40.0, 35.0]
+    for i, (spread, depth) in enumerate(zip(spreads, depths)):
+        stamp = NOW - (len(spreads)-i) * 1000
+        rows.append({
+            "timestamp_ms": stamp, "available_at_ms": stamp,
+            "instrument_id": "BTC-PERP", "quote_currency": "USD",
+            "depth_levels": 10, "spread_bps": spread,
+            "bid_depth_quote": depth/2, "ask_depth_quote": depth/2,
+        })
+    return rows
+
+
+def test_liquidity_stress_requires_prior_baseline_and_persistence():
+    out = analyze_liquidity_stress_and_capital_flow(
+        _liquidity_snapshots(), [],
+        observed_at_ms=NOW, instrument_id="BTC-PERP",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2.0, "depth_ratio_max": 0.6},
+        baseline_window=4, min_baseline_samples=3, persistence_count=2,
+        max_age_ms=20_000,
+    )
+    assert out["status"] == "partial"
+    stress = out["liquidity_stress"]
+    assert stress["rule_result"] == "stress_persistent_by_configured_rule"
+    assert stress["persistence_observations"] == 2
+    assert stress["latest"]["spread_ratio"] > 2
+
+
+def test_capital_flow_is_separate_and_sums_only_matching_source_and_unit():
+    flows = [
+        {"timestamp_ms": NOW-1000, "available_at_ms": NOW-1000,
+         "instrument_id": "BTC", "direction": "inflow", "amount": 10,
+         "unit": "BTC", "source": "exchange-labels", "event_id": "a"},
+        {"timestamp_ms": NOW-900, "available_at_ms": NOW-900,
+         "instrument_id": "BTC", "direction": "outflow", "amount": 4,
+         "unit": "BTC", "source": "exchange-labels", "event_id": "b"},
+        {"timestamp_ms": NOW-800, "available_at_ms": NOW-800,
+         "instrument_id": "BTC", "direction": "inflow", "amount": 100,
+         "unit": "USD", "source": "issuer-feed", "event_id": "c"},
+    ]
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], flows, observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+        max_age_ms=5000,
+    )
+    groups = out["capital_flow"]["groups"]
+    assert len(groups) == 2
+    btc = next(row for row in groups if row["unit"] == "BTC")
+    assert btc["net_flow"] == 6
+    assert out["capital_flow_is_not_order_flow"] is True
+
+
+def test_liquidity_rejects_instrument_mismatch():
+    rows = _liquidity_snapshots()
+    rows[0] = {**rows[0], "instrument_id": "ETH-PERP"}
+    out = analyze_liquidity_stress_and_capital_flow(
+        rows, [], observed_at_ms=NOW, instrument_id="BTC-PERP",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+        baseline_window=4, min_baseline_samples=3, max_age_ms=20_000,
+    )
+    assert out["liquidity_stress"]["status"] == "insufficient_baseline"
+
+
+def _cascade_inputs():
+    events = []
+    baseline_amounts = [8, 9, 10, 11, 12]
+    for i, amount in enumerate(baseline_amounts):
+        events.append({
+            "timestamp_ms": NOW-(i+1)*1000-500,
+            "available_at_ms": NOW-(i+1)*1000-400,
+            "instrument_id": "BTC-PERP", "notional": amount,
+            "unit": "USD", "side": "long", "source": "venue-liquidation",
+            "event_id": f"base-{i}",
+        })
+    events.extend([
+        {"timestamp_ms": NOW-800, "available_at_ms": NOW-700,
+         "instrument_id": "BTC-PERP", "notional": 80, "unit": "USD",
+         "side": "long", "source": "venue-liquidation", "event_id": "burst-1"},
+        {"timestamp_ms": NOW-500, "available_at_ms": NOW-400,
+         "instrument_id": "BTC-PERP", "notional": 70, "unit": "USD",
+         "side": "short", "source": "venue-liquidation", "event_id": "burst-2"},
+    ])
+    oi = [
+        {"timestamp_ms": NOW-5000, "available_at_ms": NOW-4900,
+         "instrument_id": "BTC-PERP", "value": 1000, "unit": "contracts"},
+        {"timestamp_ms": NOW-500, "available_at_ms": NOW-400,
+         "instrument_id": "BTC-PERP", "value": 800, "unit": "contracts"},
+    ]
+    liquidity = []
+    for i, (spread, depth) in enumerate([
+        (1.0, 100.0), (1.1, 95.0), (0.9, 105.0), (3.0, 30.0)
+    ]):
+        stamp = NOW-(4-i)*1000
+        liquidity.append({
+            "timestamp_ms": stamp, "available_at_ms": stamp,
+            "instrument_id": "BTC-PERP", "quote_currency": "USD",
+            "spread_bps": spread, "depth_quote": depth,
+        })
+    return events, oi, liquidity
+
+
+def test_liquidation_cascade_requires_all_three_independent_components():
+    events, oi, liquidity = _cascade_inputs()
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2,
+            "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "available"
+    assert out["rule_supported"] is True
+    assert out["cascade_hypothesis"] == "rule_supported_cascade_hypothesis"
+    assert out["causality_proven"] is False
+    assert out["score"] is None
+
+
+def test_liquidation_cascade_stays_unknown_without_complete_event_feed():
+    events, oi, liquidity = _cascade_inputs()
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={"is_complete": False},
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2,
+            "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["cascade_hypothesis"] == "unknown_insufficient_cross_source_evidence"
+    assert out["rule_supported"] is None
+
+
+def test_liquidation_event_conflicting_duplicate_id_is_excluded():
+    events, oi, liquidity = _cascade_inputs()
+    events.append({**events[-1], "notional": 999})
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2,
+            "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5, min_oi_drop_pct=5,
+        max_age_ms=10_000,
+    )
+    assert out["liquidation_window"]["conflicting_event_ids_excluded"] == 1
+
+
+def _ohlcv():
+    rows = []
+    for i in range(4):
+        start = NOW - (4-i)*60_000
+        close = 100.0 + i
+        rows.append({
+            "open_time_ms": start, "close_time_ms": start+60_000,
+            "open": close-0.5, "high": close+1.0,
+            "low": close-1.0, "close": close, "volume": 10.0+i,
+        })
+    return rows
+
+
+def test_data_integrity_reuses_canonical_normalizer_and_never_fills_gaps():
+    out = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        source_id="test-feed", instrument_id="BTC-USD",
+    )
+    assert out["status"] == "available"
+    assert out["evidence_gate"] == "pass"
+    assert out["coverage"]["accepted_count"] == 4
+    assert out["synthetic_bars_created"] is False
+    assert out["provider_authenticity_verified"] is False
+
+
+def test_data_integrity_propagates_gap_and_resampling_metadata():
+    rows = _ohlcv()
+    rows[2] = {**rows[2], "open_time_ms": rows[2]["open_time_ms"] + 60_000,
+               "close_time_ms": rows[2]["close_time_ms"] + 60_000}
+    out = analyze_data_integrity(
+        rows, observed_at_ms=NOW, expected_interval_ms=60_000,
+        target_interval_ms=120_000,
+    )
+    assert out["status"] == "partial"
+    assert out["evidence_gate"] == "partial"
+    assert out["score"] is None
+
+
+def test_data_integrity_rejects_invalid_close_semantics_and_interval():
+    assert analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=0
+    )["status"] == "invalid_request"
+    assert analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        close_time_semantics="unknown",
+    )["status"] == "invalid_request"
+
+
+def test_advanced_runner_is_shadow_only_and_does_not_issue_final_decision():
+    out = run_advanced({
+        "observed_at_ms": NOW, "bars": _ohlcv(), "expected_interval_ms": 60_000,
+    })
+    assert out["status"] == "shadow_only"
+    assert out["read_only"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
+    assert out["score_1_to_10"] is None
+    assert out["verdict"] == "NOT_EVALUATED"
+    assert set(out["lessons"]) == {"11", "12", "13", "14", "15"}
