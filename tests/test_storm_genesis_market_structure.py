@@ -303,6 +303,7 @@ def test_derivative_without_quantity_contract_spec_withholds_quote_notional():
     assert out["trade_flow"]["status"] == "contract_multiplier_missing"
     assert out["trade_flow"]["valid_trade_count"] == 1
     assert out["trade_flow"]["total_quote_notional"] is None
+    assert out["status"] == "partial"
     assert out["score"] is None
 
 
