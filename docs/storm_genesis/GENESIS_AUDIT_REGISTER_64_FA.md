@@ -1,0 +1,148 @@
+# دفتر ممیزی اجرایی Storm Genesis — نسخهٔ اولیه ۶۴ درس
+
+**مبنای سورس:** مخزن `saeidroo/Sang`، شاخهٔ `main`، runner و ماژول‌های فعلی تا commit `d54e458dae27b2b59fe4febc5d1fdde3c04bca1b`؛ اصلاحات قبلی کد/تست در commitهای `539d4bd2af4627c79fc2d0470a5f36ee3033243f` و `5d2347061cf3dbfe4ef5b18e17cec48dfa421baf` نیز در این نسخه ادغام شده‌اند.
+
+**وضعیت کلی:** کد هر ۶۴ درس در شاخهٔ فعلی GitHub قابل مشاهده است و runner مرکزی آن‌ها را به‌ترتیب اجرا می‌کند؛ اما موتور کامل هنوز داخل ZIP قابل نصب V23.0.334 قرار نگرفته و به مسیر دادهٔ زندهٔ برنامه متصل نشده است. بنابراین «کد موجود + تست واحد» به‌معنی «سیستم معاملاتی کامل و آمادهٔ معامله» نیست.
+
+## اصلاح اختلاف نسخهٔ قبلی
+
+ارزیابی «درس ۱ نیمه‌کاره» که در مرحلهٔ قبلی مطرح شد، فقط دربارهٔ بستهٔ قدیمی `Curriculum_CodeBuild.zip` بود. در سورس فعلی `main`، درس ۱ با `analyze_market_structure` در فایل `storm_genesis_market_structure.py` پیاده‌سازی کامل‌تری دارد و ۲۷ تابع تست در فایل تست آن ثبت شده است. مبنای ممیزی حاضر سورس جدید `main` است؛ بستهٔ قدیمی نباید به‌عنوان نسخهٔ معتبر نهایی استفاده شود.
+
+## وضعیت تست
+
+- GitHub Actions، workflow با ۱۴ فایل تست، run `46295787434` روی commit `d54e458`: **۳۵۲ تست pytest موفق** در ۰٫۶۹ ثانیه با Python 3.11.18. ZIP Audit run `46295787469` نیز موفق است.
+- در ۱۴ فایل تست، **۳۴۰ تابع تست صریح** با نام `test_...` قابل شمارش است؛ تفاوت تا ۳۵۲ به caseهای پارامتری‌شده مربوط است.
+- این CI اجرای unit/regression با fixture را اثبات می‌کند؛ دادهٔ زندهٔ اینترنت/صرافی، نصب V23، اجرای Flask/API، UI و مسیر Radar تا Genesis را اثبات نمی‌کند. تست تازهٔ regression تضمین می‌کند که نبود `available_at_ms` در خروجی upstream درس ۳۱ با زمان runner پر نشود و درس ۴۰ رأی را ABSTAIN کند.
+- ZIP برنامهٔ V23.0.334 به‌صورت محلی ۴۳ تست مرتبط با stream و news bridge را پاس کرده است؛ این تست‌ها نیز fixture/mocked هستند و route کامل Genesis را اجرا نمی‌کنند.
+
+## ثبت درس‌به‌درس
+
+| درس | موضوع | کد/تابع فعلی | نقش در رأی | منبع برنامه و محدودیت کلیدی |
+|---:|---|---|---|---|
+| 1 | هویت ابزار و ریزساختار بازار | `storm_genesis_market_structure.py · analyze_market_structure` | شواهد بازار؛ به‌تنهایی رأی مستقل معامله نیست | استریم Binance/Bybit در V23 موجود؛ adapter به runner وصل نیست؛ تطبیق دستهٔ Spot/Derivatives، contract multiplier و هویت trade batch باید دقیق بماند. |
+| 2 | هندسهٔ کندل | `storm_genesis_foundation.py · analyze_candles` | ویژگی/شواهد قیمت؛ نه رأی مستقل | کندل‌های تاریخی V23 از Binance و زنجیرهٔ جایگزین؛ فقط کندل نرمال‌شده، بسته و زمان‌دار قابل استفاده است. |
+| 3 | بازده و ریسک تاریخی | `storm_genesis_foundation.py · analyze_return_risk` | شواهد ریسک؛ نه پیش‌بینی سود | همان تاریخچهٔ OHLCV برنامه؛ هزینهٔ معامله، Funding و لغزش باید در ارزیابی پیامد تاریخی جداگانه لحاظ شوند. |
+| 4 | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py · analyze_volume_quality` | شواهد حجم/نقدشوندگی | OHLCV و snapshot نقدشوندگی در صورت ارائه؛ نبود provenance و timestamp معتبر باید partial بماند؛ حجم کندل جای دفتر سفارش را نمی‌گیرد. |
+| 5 | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py · detect_swings` | شواهد ساختار قیمت | کندل تاریخی چندتایم‌فریم؛ pivot فقط پس از بسته‌شدن right bars؛ BOS/CHoCH چندتایم‌فریم در درس ۲۱ است. |
+| 6 | رژیم نوسان | `storm_genesis_context.py · analyze_volatility_regime` | زمینهٔ نوسان؛ غیرجهت‌دار | کندل‌های تاریخی/زنده پس از adapter؛ ATR و RV توصیفی‌اند؛ پیش‌بینی آینده نیستند. |
+| 7 | نواحی حمایت و مقاومت | `storm_genesis_context.py · build_support_resistance_zones` | زمینهٔ ساختار قیمت | کندل‌های بسته‌شده؛ pivot تأییدنشده/آینده نباید وارد ناحیه شود. |
+| 8 | جریان سفارش و دفتر سفارش | `storm_genesis_context.py · analyze_order_flow` | شواهد جریان سفارش؛ stance جهت‌دار مستقل در همهٔ حالت‌ها ندارد | Binance/Bybit book + trades موجود در V23؛ OFI کامل/cancellation flow هنوز پیاده نیست؛ payload stream به runner وصل نیست. |
+| 9 | زمینهٔ مشتقات | `storm_genesis_context.py · analyze_derivatives_context` | زمینهٔ Funding/OI/Liquidation؛ رأی خودکار جهت‌دار نیست | Funding history چندصرافی و Bybit flow endpoints در V23؛ واحد OI، دستهٔ ابزار و هویت منبع باید یکسان؛ داده به Genesis تحویل نمی‌شود. |
+| 10 | پهنای بازار | `storm_genesis_context.py · analyze_market_breadth` | زمینهٔ بازار/گروه | Binance exchangeInfo نمادهای فعال، اما snapshot تاریخی universe تأیید نشده؛ BTC dominance فقط با همهٔ market capها و universe کامل/هم‌زمان معتبر است. |
+| 11 | همبستگی بازار و ارتباط بین دارایی‌ها | `storm_genesis_advanced.py · analyze_market_correlation` | زمینهٔ هم‌حرکتی، بدون رأی مستقل الزامی | سری قیمت چنددارایی در history؛ Pearson و beta؛ Spearman/residual correlation هنوز نیست؛ snapshot باید هم‌زمان باشد. |
+| 12 | رژیم بازار و هم‌زمانی روندها | `storm_genesis_advanced.py · synthesize_market_regime` | تجمیع داخلی؛ غیررأی‌دهنده | خروجی درس‌های ۵،۶،۱۰،۱۱؛ HMM و regime persistence پیاده نشده؛ رأی دوم نمی‌سازد. |
+| 13 | فشار نقدشوندگی و جریان سرمایه | `storm_genesis_advanced.py · analyze_liquidity_stress_and_capital_flow` | ریسک/زمینه؛ جریان سرمایه اثبات خرید/فروش نیست | Orderbook/trade/transfer inputs؛ انتقال On-chain live در برنامه اثبات نشده؛ VWAP/slippage و اصالت برچسب جریان on-chain محدود است. |
+| 14 | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `storm_genesis_advanced.py · analyze_leverage_liquidation_cascade` | ریسک آبشاری؛ hypothesis rule-based | Bybit derivatives data برخی زمینه‌ها؛ feed کامل liquidation اثبات نشده؛ علت‌ومعلول یا trigger رسمی venue را اثبات نمی‌کند؛ به Mark Price و feed معتبر نیاز دارد. |
+| 15 | سلامت داده، نرمال‌سازی OHLCV و بازنمونه‌گیری امن | `storm_genesis_advanced.py · analyze_data_integrity + foundation normalizer` | دروازهٔ کیفیت؛ رأی جهت قیمت نیست | تاریخچهٔ کندل و داده‌های provider؛ دروازه باید برای کل زنجیره pass باشد؛ metadata self-reported، اصالت رمزنگاری‌شده نیست. |
+| 16 | اخبار و ریسک رویدادهای کلان | `storm_genesis_extended.py · analyze_news_event_risk` | ریسک رویداد؛ source/time dependent | CoinDesk, Cointelegraph, Forex Factory در V23؛ طبقه‌بندی حقیقت/جهت خبر به‌طور خودکار انجام نمی‌شود؛ payload این درس به runner یکپارچه نیست. |
+| 17 | احساسات جمعی و کیفیت منبع | `storm_genesis_extended.py · analyze_crowd_sentiment` | زمینهٔ sentiment؛ نه رأی Long/Short خودکار | منبع اجتماعی معتبر و live برای V23 تأیید نشده؛ bot/concentration/source groups وابسته به provider و metadata واقعی است. |
+| 18 | عرضه، unlock و emission توکن | `storm_genesis_extended.py · analyze_token_supply_schedule` | ریسک عرضه؛ نه اثبات فروش | تقویم unlock/supply چندمنبعی در V23 تأیید نشده؛ اعلام unlock به‌تنهایی فروش واقعی را ثابت نمی‌کند. |
+| 19 | هزینهٔ اجرای فرضی و اثر دفتر سفارش | `storm_genesis_extended.py · estimate_execution_cost` | امکان‌پذیری اجرا/ریسک هزینه؛ نه جهت بازار | snapshot دفتر سفارش در V23 موجود؛ fee tier، اندازه سفارش، عمق و لغزش باید از venue و حساب واقعی تغذیه شود؛ سفارش ارسال نمی‌شود. |
+| 20 | نقطهٔ کنترل هماهنگی ۱ تا ۱۹ | `storm_genesis_consensus.py · checkpoint داخل run_full_genesis_evidence` | checkpoint؛ independent_vote=False | خروجی داخلی runner؛ نباید به‌عنوان رأی بیستم شمرده شود. |
+| 21 | ساختار چندتایم‌فریمی، BOS/CHoCH | `storm_genesis_research.py · analyze_multi_timeframe_structure` | شواهد ساختار/جهت در چند بازه | کندل‌های چندتایم‌فریم در history؛ همهٔ کندل‌ها باید بسته، هم‌فاصله و دارای زمان تأیید باشند. |
+| 22 | یکپارچگی قیمت بین صرافی‌ها | `storm_genesis_research.py · analyze_cross_venue_integrity` | کیفیت/ریسک venue؛ نه لزوماً جهت | V23 Binance/Bybit Spot confirmation؛ دامنه محدود؛ دو venue مستقل، instrument/quote مشابه و skew/freshness لازم؛ Genesis اتصال ندارد. |
+| 23 | فعالیت شبکه و دادهٔ On-chain | `storm_genesis_research.py · analyze_onchain_network_activity` | زمینهٔ شبکه؛ غیرمعادل جریان صرافی | Provider معتبر On-chain در V23 تأیید نشده؛ شناسهٔ observation، chain، unit، period و زمان قابل ممیزی لازم است. |
+| 24 | اعتبارسنجی پیامد تاریخی و Walk-forward | `storm_genesis_research.py · evaluate_walk_forward_outcomes` | دروازهٔ اعتبارسنجی؛ نه رأی جهت بازار | OHLCV/نتایج تاریخی و هزینهٔ معامله؛ تابع labels/split/purge/embargo را می‌سنجد؛ مدل fit یا score را کالیبره نمی‌کند. |
+| 25 | هماهنگ‌کنندهٔ نهایی ۱ تا ۲۴ و ۲۶ تا ۲۹ | `storm_genesis_consensus.py · aggregate_genesis_evidence` | هماهنگ‌کننده؛ رأی مستقل ندارد | خروجی واقعی تمام زیرموتورها + previous-day candle data؛ L15/L24/L26 gates، provenance، timestamp، overlap و conflict باید پاس شوند. |
+| 26 | یادگیری الگوهای کندل روز قبل | `storm_genesis_market_dynamics.py · evaluate_previous_day_candle_learning` | دروازه/زمینهٔ آموزشی؛ نه رأی مستقل بازار | آموزش الگو + کندل روزانهٔ بسته‌شده از دیتای برنامه؛ هر دو ورودی training و daily observations الزامی؛ اتصال واقعی مدل/رکوردهای app به runner تأیید نشده. |
+| 27 | خوشه‌بندی و ماندگاری نوسان | `storm_genesis_market_dynamics.py · analyze_volatility_clustering` | زمینهٔ نوسان؛ غیرجهت‌دار | بازده کندل‌های تاریخی؛ خودهمبستگی قدرمطلق بازده؛ forecast نیست. |
+| 28 | قدرت نسبی مقطعی نامزد در گروه همتا | `storm_genesis_market_dynamics.py · analyze_cross_sectional_strength` | شاهد supports/contradicts وابسته به cohort | قیمت چنددارایی + universe تاریخی؛ snapshot مشترک و کنترل survivorship لازم؛ تاریخچهٔ top-100 فعلاً وجود ندارد. |
+| 29 | ریسک تمرکز مواجهه و bucketها | `storm_genesis_market_dynamics.py · analyze_candidate_exposure_risk` | ریسک سبد/Exposure؛ معمولاً gate/زمینه | موقعیت‌ها/سبد؛ اتصال دادهٔ پرتفوی به Genesis اثبات نشده؛ منع دوباره‌شماری و exposure bucket/HHI؛ سفارش اجرا نمی‌کند. |
+| 30 | ممیزی یکپارچگی درس‌های ۱ تا ۲۹ | `storm_genesis_market_dynamics.py · coordinate_lessons_1_to_29` | ممیز غیررأی‌دهنده | خروجی L1–29؛ گزارش audit؛ جایگزین کیفیت واقعی upstream نیست. |
+| 31 | ارزش حراج و VWAP حجمی | `storm_genesis_lessons_31_35.py · analyze_auction_value` | side-aware evidence بر پایه candidate_side | کندل/معاملات/حجم بازار؛ منبع trade-level به runner وصل نیست؛ VWAP باید از معاملات هم‌منبع و هم‌پنجره باشد؛ candle-derived ≠ exact trade VWAP. |
+| 32 | ریسک دنبالهٔ نزولی VaR/ES | `storm_genesis_lessons_31_35.py · analyze_downside_tail_risk` | ریسک نزولی/مانع؛ نه رأی فروش | تاریخچهٔ بازده؛ تاریخی است، forecast نیست؛ هزینه/اهرم وابسته به ورودی. |
+| 33 | سلامت peg استیبل‌کوین | `storm_genesis_lessons_31_35.py · analyze_stablecoin_peg_integrity` | ریسک peg/quality؛ not bullish/bearish | قیمت stablecoin چند venue؛ قیمت بازار ≠ اثبات ذخایر؛ feed مستقل/venue diversity لازم. |
+| 34 | سلامت عملیاتی venue | `storm_genesis_lessons_31_35.py · analyze_venue_operational_health` | ریسک اجرا/کیفیت venue | heartbeat/sequence از streamهای app بالقوه؛ باید raw stream telemetry به runner داده شود؛ API integration موجود نیست. |
+| 35 | اجماع متوازن دامنه‌های شواهد ۱ تا ۳۴ | `storm_genesis_lessons_31_35.py · coordinate_lessons_1_to_34` | تجمیع رأی evidence؛ رأی مستقل جدید نیست | خروجی upstream 1–34؛ حداقل ۳ دامنه، پوشش، L15/L24/L26 gates، نبود conflict/overlap؛ approval معامله نیست. |
+| 36 | فشار Funding قراردادهای دائمی | `storm_genesis_lessons_36_40.py · analyze_funding_pressure` | side-aware هزینهٔ carry؛ نه رأی جهت خام | Funding V23 از ۶ venue پشتیبانی می‌شود؛ interval، mark/settlement time، instrument و سمت نامزد باید match شوند؛ هیچ adapter خودکار ندارد. |
+| 37 | سطح نوسان ضمنی اختیار معامله | `storm_genesis_lessons_36_40.py · analyze_options_volatility_surface` | زمینهٔ options؛ غیرجهت‌دار | Options provider/IV surface در برنامه تأیید نشده؛ call/put delta و maturities هم‌زمان و قابل‌اعتماد نیاز دارد. |
+| 38 | تاب‌آوری نقدشوندگی و بازیابی عمق | `storm_genesis_lessons_36_40.py · analyze_liquidity_resilience` | ریسک/زمینه؛ نیازمند شوک یکتا | دفتر سفارش ذخیره‌شده، اما shock/recovery feed pipeline تأیید نشده؛ قبل/بعد شوک و event_id یکتا الزامی. |
+| 39 | Basis نقدی/دائمی | `storm_genesis_lessons_36_40.py · analyze_spot_perpetual_basis` | زمینهٔ basis؛ به‌تنهایی رأی جهت نیست | Spot/perpetual قیمت‌های هم‌زمان؛ instrument، venue و زمان مستقل باید align شوند. |
+| 40 | هماهنگ‌کنندهٔ نهایی ۱ تا ۳۹ | `storm_genesis_lessons_36_40.py · coordinate_lessons_1_to_39` | تجمیع دامنه‌ها؛ رأی مستقل ندارد | L1–39 واقعی؛ پوشش و provenance کامل + L35 ready؛ SUPPORTS evidence ≠ long. |
+| 41 | فشار لیکوییدیشن اجباری | `storm_genesis_lessons_41_45.py · analyze_liquidation_pressure` | شاهد side-aware؛ adverse pressure می‌تواند contradict کند | Liquidation feed exchange برای app end-to-end تأیید نشده؛ event ID، venue، side، timestamp و notional باید دقیق باشند. |
+| 42 | رژیم تغییر Open Interest | `storm_genesis_lessons_41_45.py · analyze_open_interest_regime` | زمینه؛ neutral/non-directional | Bybit flow endpoint OI exists; data contract to Genesis missing؛ OI rising/falling به‌تنهایی Long/Short یا جهت قیمت نیست. |
+| 43 | فشار عدم‌تعادل دفتر سفارش | `storm_genesis_lessons_41_45.py · analyze_order_book_pressure` | side-aware pressure | V23 Binance/Bybit order books؛ snapshotهای مستقل و زمان‌دار؛ باید sequence integrity و instrument key وارد شود. |
+| 44 | جریان معاملات تهاجمی | `storm_genesis_lessons_41_45.py · analyze_aggressor_flow` | side-aware taker flow | V23 Binance aggTrade و Bybit publicTrade streams؛ trade IDs یکتا، taker side، source identity و age؛ stream to Genesis not wired. |
+| 45 | ممیزی نهایی ۱ تا ۴۴ | `storm_genesis_lessons_41_45.py · coordinate_lessons_1_to_44` | ممیز non-voting | نتایج L1–44 + L40؛ همهٔ source/evidence/time IDs، overlap، L40 ready. |
+| 46 | شوک نوسان تحقق‌یافته | `storm_genesis_lessons_46_50.py · analyze_realized_volatility_shock` | زمینهٔ نوسان؛ non-directional | OHLCV history؛ کندل بسته، منبع واحد و timestamp یکتا/فاصله‌دار. |
+| 47 | پراکندگی Funding بین صرافی‌ها | `storm_genesis_lessons_46_50.py · analyze_funding_dispersion` | زمینهٔ Funding؛ non-directional | Funding APIs شش venue در app؛ interval یکسان، instrument و max time skew اجباری. |
+| 48 | نسبت فشار لیکوییدیشن به OI | `storm_genesis_lessons_46_50.py · analyze_liquidation_oi_stress` | شاخص مشتق‌شده؛ no independent vote | خروجی L41 و L42؛ منبع/رویداد بازار تازه نیست؛ double-counting ممنوع. |
+| 49 | پراکندگی عمق دفتر سفارش بین venueها | `storm_genesis_lessons_46_50.py · analyze_cross_venue_depth_fragmentation` | زمینهٔ نقدشوندگی؛ non-directional | Orderbook snapshots Binance/Bybit available؛ هم‌زمانی، venue مستقل و time skew لازم. |
+| 50 | ممیزی نهایی ۱ تا ۴۹ | `storm_genesis_lessons_46_50.py · coordinate_lessons_1_to_49` | ممیز non-voting | L1–49 + L45؛ audit_ready only with complete provenance and no unresolved overlap. |
+| 51 | ساختار منحنی سررسید قراردادهای آتی | `storm_genesis_lessons_51_55.py · analyze_futures_curve` | زمینهٔ ساختار futures؛ non-directional | دادهٔ تاریخی Spot/Perpetual موجود؛ dated futures curve feed تأیید نشده؛ contract ID، expiry، spot reference و زمان هم‌خوان لازم. |
+| 52 | تمرکز حجم Spot بین venueها | `storm_genesis_lessons_51_55.py · analyze_spot_volume_concentration` | زمینهٔ تمرکز؛ non-directional | کندل/معاملهٔ چند venue؛ پنجرهٔ start/end یکسان و حجم معتبر؛ تمرکز به‌تنهایی wash trading نیست. |
+| 53 | همبستگی بازده بین دارایی‌ها | `storm_genesis_lessons_51_55.py · analyze_cross_asset_correlation` | زمینهٔ correlation؛ non-directional | OHLCV چند نماد؛ timestamp مشترک و interval منظم؛ همبستگی causal نیست. |
+| 54 | پنجرهٔ رویدادهای زمان‌بندی‌شده | `storm_genesis_lessons_51_55.py · analyze_scheduled_event_window` | زمینهٔ تقویمی؛ non-directional | Forex Factory calendar in V23؛ coverage_complete به policy/caller اعلام می‌شود؛ complete بودن تقویم مستقل تأیید نشده. |
+| 55 | ممیزی نهایی ۱ تا ۵۴ | `storm_genesis_lessons_51_55.py · coordinate_lessons_1_to_54` | ممیز non-voting | L1–54 + L50؛ source/evidence/time/overlap + L50 readiness. |
+| 56 | هویت و منشأ خبر | `storm_genesis_lessons_56_60.py · audit_news_articles` | کیفیت خبر؛ non-voting | CoinDesk و Cointelegraph RSS؛ SHA256 برای trace/dedup است، امضای ناشر یا حقیقت خبر نیست. |
+| 57 | نگاشت خبر به دارایی | `storm_genesis_lessons_56_60.py · map_news_assets` | نگاشت context؛ non-voting | Alias registry V23؛ فقط alias صریح؛ نماد ناشناخته باید abstain/partial بماند. |
+| 58 | خوشه‌بندی خبرهای بازنشرشده | `storm_genesis_lessons_56_60.py · cluster_syndicated_articles` | dedup خبر؛ non-voting | CoinDesk/Cointelegraph RSS؛ چند رسانه برای یک داستان چند رأی مستقل نیستند. |
+| 59 | واکنش توصیفی قیمت پس از خبر | `storm_genesis_lessons_56_60.py · measure_closed_bar_news_reaction` | توصیف واکنش؛ non-voting | کندل‌های بسته‌شدهٔ market history؛ رابطهٔ زمانی، علیت/احتمال سود را ثابت نمی‌کند. |
+| 60 | ممیزی مرحله‌ای ۱ تا ۵۹ و تجمیع ballotهای دامنه‌ای | `storm_genesis_lessons_56_60.py · coordinate_lessons_1_to_59` | هماهنگ‌کننده non-voting؛ ballotها را roll-up می‌کند | L1–59 و L40/L55؛ حداقل ۳ دامنهٔ غیرخنثی و نبود conflict؛ semantics فقط حمایت/مخالفت از بستهٔ شواهد است، نه جهت Long/Short. |
+| 61 | سلامت و تازگی فید خبر | `storm_genesis_lessons_61_64.py · audit_news_feed_health` | کیفیت feed؛ non-voting | CoinDesk/Cointelegraph/Forex Factory feed metadata؛ stale fallback، unavailable و provider cache state باید جدا باشند. |
+| 62 | اصلاحیه، به‌روزرسانی و پس‌گرفتن خبر | `storm_genesis_lessons_61_64.py · audit_article_lifecycle` | چرخهٔ عمر خبر؛ non-voting | Metadata lineage ناشر/RSS؛ در V23 فعلاً ناقص؛ RSS فعلی lineage کامل اصلاحیه/ابطال ندارد؛ Lesson62 به‌درستی partial. |
+| 63 | Snapshot خبری بدون نگاه به آینده | `storm_genesis_lessons_61_64.py · build_point_in_time_news_snapshot` | audit point-in-time؛ non-voting | genesis_news_feed actual payload؛ SHA256 + cutoff زمانی؛ provider authenticity cryptographic نیست. |
+| 64 | پل اخبار V23 به Genesis | `storm_genesis_lessons_61_64.py · bridge_news_to_genesis` | bridge metadata؛ non-voting، بدون ایجاد سیگنال | `/api/news/impact` returns news packet only؛ V23 route does not invoke runner; this lesson cannot make `full_curriculum_ready` by itself. |
+
+## معماری رأی و نمره
+
+- درس‌های ۲۰، ۲۵، ۳۰، ۳۵، ۴۰، ۴۵، ۵۰، ۵۵ و ۶۰ هماهنگ‌کننده/ممیزند؛ نباید هرکدام را به‌عنوان یک رأی مستقل اضافه شمرد. درس ۱۲ نیز aggregation داخلی است؛ درس ۱۵ گیت کیفیت، ۲۴ گیت Walk-forward، ۲۶ گیت یادگیری/کندل روز قبل است. درس ۴۲ neutral است و درس ۴۸ از ۴۱ و ۴۲ مشتق می‌شود، پس مشاهده/رأی تازه نیست.
+- رأی‌های سمت‌دار در همهٔ درس‌ها یکسان نیستند. درس‌های ۳۱، ۳۶، ۴۱، ۴۳ و ۴۴ می‌توانند با سمت نامزد ارتباط صریح داشته باشند؛ بسیاری از درس‌ها فقط ریسک، کیفیت، context یا داده می‌سنجند. `supports/contradicts` بدون تفسیر role نمی‌تواند به Long/Short تبدیل شود.
+- لایهٔ نهایی در Lesson 60 رأی دامنه‌ای درس ۴۰ را با خروجی‌های direction-aware درس‌های ۴۱، ۴۳ و ۴۴ roll-up می‌کند. شرط حداقل سه دامنهٔ غیرخنثی و نبود تعارض برقرار نشود، نتیجه `ABSTAIN` است. `SUPPORTS_EVIDENCE` به معنی صعودی/خرید نیست؛ یعنی شواهد از بستهٔ نامزد پشتیبانی می‌کنند.
+- runner فعلی به‌صورت صریح `genesis_score=null`، `verdict=UNKNOWN`، `mode=SHADOW_ONLY` و `real_orders_enabled=false` را حفظ می‌کند. هیچ نمرهٔ معتبر ۱ تا ۱۰ و هیچ تأیید خرید/فروش کالیبره‌شده‌ای در production فعال نیست.
+
+## ماتریس منابع و اتصال به برنامهٔ V23.0.334
+
+| حوزه | منبع/فایل برنامه | شواهد واقعی موجود | اتصال به runner کامل Genesis |
+|---|---|---|---|
+| OHLCV و تاریخچه | `backend/historical.py` و `backend/data.py` | Binance Spot primary، fallback زنجیرهٔ provider، SQLite با source-specific rows و gap/conflict audit | **متصل نشده**؛ payload درس‌های ۲–۷، ۱۱، ۲۱، ۲۶–۲۸، ۳۲، ۴۶، ۵۳ باید adapter بخورد |
+| Funding | `backend/funding.py` | Binance، Bybit، OKX، MEXC، Gate.io، Bitget؛ تابع `fetch_funding_history` | **متصل نشده**؛ درس‌های ۹، ۳۶، ۴۷ ورودی جدا می‌خواهند |
+| Order book و معاملات زنده | `backend/storm_binance_spot_orderbook_stream.py` و `backend/storm_bybit_orderbook_stream.py` | Binance Spot depth/aggTrade؛ Bybit Spot/Linear/Inverse orderbook/publicTrade | **متصل نشده**؛ ورودی‌های درس‌های ۱، ۸، ۱۹، ۳۴، ۴۳، ۴۴، ۴۹ |
+| Cross-venue و Bybit flow | `backend/storm_live_venue_confirmation.py`، `backend/storm_cross_venue_sequence.py`، `backend/storm_flow_intelligence.py` | مقایسهٔ Binance/Bybit Spot؛ تحلیل Bybit flow، OI، Funding و basis on-demand | **متصل نشده**؛ بخشی از داده برای ۹، ۱۴، ۲۲، ۳۹، ۴۲–۴۴ بالقوه قابل استفاده است |
+| News | `backend/news.py` | CoinDesk RSS، Cointelegraph RSS، Alternative.me Fear & Greed، Forex Factory calendar | فقط بستهٔ خبر از `/api/news/impact`؛ خود این route `run_full_genesis_evidence` را صدا نمی‌زند |
+| On-chain | هیچ provider زندهٔ تأییدشده در V23 پیدا نشد | کد L23 قرارداد داده را می‌سنجد؛ منبع واقعی در app مشخص نیست | **متصل نشده** |
+| Social sentiment | provider live مشخص نشده | L17 adapter دارد؛ داده/منبع اجتماعی قابل ممیزی در V23 ثابت نشده | **متصل نشده** |
+| Token unlock/supply | تقویم عرضهٔ چندمنبعی مشخص نشده | L18 adapter دارد؛ feed برنامه اثبات نشده | **متصل نشده** |
+| Options volatility surface | feed اختیار معاملهٔ قابل استفاده در V23 مشخص نشده | L37 adapter دارد؛ call/put/expiry input نیازمند منبع | **متصل نشده** |
+| Macro calendar | Forex Factory در `backend/news.py` | رویدادهای USD همراه first-seen metadata؛ تقویم کامل مستقل را اثبات نمی‌کند | L54 نیازمند multi-source coverage؛ ورودی کامل runner ندارد |
+
+## دادهٔ آموزش کندل و مدل‌های موجود
+
+بستهٔ `StormGenesis_Candles_Training_2026-11-27.zip` گزارش آموزش و ۷ مدل shadow را دارد، اما خود فایل خام `candles.sqlite3` داخل این بسته نیست؛ تنها نام، SHA-256 و گزارش آماری دیتاست درج شده است. گزارش داده را ۳۹۰٬۵۴۶ ردیف، ۱۹ نماد، ۵۵ سری منبع و بازهٔ ۲۹ آوریل ۲۰۲۲ تا ۲۷ نوامبر ۲۰۲۶ اعلام می‌کند. این دیتاست top-100 تاریخی نیست و تعدادی سری `legacy_unknown` دارند؛ ۲۰۱۵ تا ۲۰۲۱ هم پوشش ندارد.
+
+این مدل‌ها فقط با ۱۳ ویژگی کندلی/بازده/نوسان ساخته شده‌اند و در گزارش `trained_shadow_candidate` هستند؛ نه مدل کامل ۶۴درسی. balanced accuracy تست در گزارش برای هفت مدل حدود ۰٫۳۴۵ تا ۰٫۳۸۷ است؛ این شاخص به‌تنهایی سودآوری پس از fee/slippage، drawdown، turnover، calibration یا robustness across regimes را نمی‌سنجد. برای نمونهٔ 5m→1h، accuracy تست ۰٫۳۶۸۴ است درحالی‌که majority baseline accuracy برابر ۰٫۳۷۸۶ است؛ پس تکیه به accuracy به‌عنوان تضمین برتری مجاز نیست.
+
+## موانع تحویل P0/P1
+
+1. **P0 — ادغام واقعی:** انتقال تمام ۱۴ ماژول Genesis (از جمله L1–55) و runner مرکزی از مخزن به بستهٔ نصب V23؛ ایجاد API مشخص برای اجرای نامزد Radar؛ اتصال ورودی‌های واقعی و خروجی audit به UI. در حال حاضر app ZIP فقط ماژول‌های audit/import و Lesson56–64 را دارد؛ هیچ runner کامل در آن نیست.
+2. **P0 — adapters و provenance:** ساخت adapters واحد برای هر feed، شامل instrument identity، venue، source ID، evidence/event ID، observed/available timestamps، timeframe/interval، sequence continuity، cache/freshness و normalization. حذف یا قرنطینهٔ `legacy_unknown` قبل از آموزش/رأی.
+3. **P0 — کندل روز قبل:** اتصال مدل آموزش pattern و مشاهدهٔ روزانهٔ بسته‌شدهٔ خود برنامه به Lesson26 و aggregator؛ دروازهٔ فعلی عمداً بدون هر دو باز نمی‌شود.
+4. **P0 — اعتبارسنجی Walk-forward و هزینه:** ساخت outcome label واقعی با fee، spread، slippage، funding، borrow/impact در سمت نامزد، chronological split، purge/embargo، و گزارش economic metrics (expectancy، max drawdown، turnover، calibration، coverage، confidence intervals)؛ Lesson24 اکنون فقط validator است و score را fit نمی‌کند.
+5. **P1 — منابع تکمیلی:** منبع مستقل برای on-chain، options، social sentiment، token unlock، stablecoin reserves/peg، lifecycle اصلاح/ابطال خبر و calendar multi-source. در صورت نبود feed باید abstain/partial بماند، نه مقدارسازی شود.
+6. **P1 — مستندات:** مستند فردی برای درس‌های ۳۶ تا ۶۴ بسازیم؛ فعلاً فایل‌های lesson-by-lesson فقط تا ۳۵ وجود دارند و ۳۶–۶۴ صرفاً گروهی شرح داده شده‌اند.
+7. **P1 — کنترل نسخه:** بستهٔ قدیمی `Curriculum_CodeBuild.zip` و lesson map قدیمی را از مسیر تحویل خارج کنیم تا فایل stale با branch `main` اشتباه نشود؛ برای هر build manifest و SHA ثبت شود.
+
+## شروط آزادسازی برای معاملهٔ واقعی
+
+هیچ‌کدام از این شروط با ۳۵۱ تست واحد به‌تنهایی تأیید نمی‌شود. آزادسازی فقط پس از موفقیت همهٔ موارد زیر: (الف) اجرای نصب‌شدهٔ V23 روی دادهٔ live؛ (ب) feed outage/stale/sequence gap/duplicate/clock-skew stress tests؛ (ج) full L1–64 audit trace per candidate؛ (د) historical replay با دادهٔ بدون lookahead؛ (هـ) walk-forward OOS چند پنجره و regime؛ (و) هزینهٔ معاملاتی واقعی و نتایج net-of-cost؛ (ز) paper trading و کنترل توقف/kill-switch؛ (ح) مانیتورینگ drift و rollback. پیش از آن خروجی باید `UNKNOWN/ABSTAIN` و paper-only بماند.
+
+## منابع رسمی API که در مرحلهٔ بعدی adapterها باید دقیقاً با آن‌ها تطبیق داده شوند
+
+- Binance Spot WebSocket diff-depth و ترتیب snapshot/update IDs: https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md
+- Binance USD-M Funding History: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
+- Bybit V5 Orderbook WebSocket snapshot/delta/update IDs: https://bybit-exchange.github.io/docs/v5/websocket/public/orderbook
+- Bybit V5 public trade stream و taker side/trade ID: https://bybit-exchange.github.io/docs/v5/websocket/public/trade
+- Bybit V5 Funding History: https://bybit-exchange.github.io/docs/v5/market/history-fund-rate
+
+این دفتر «ممیزی اولیهٔ ساختار و اتصال» است، نه تأیید آماده‌به‌معامله بودن. وضعیت رأی نهایی فعلی: **BLOCKED — `genesis_score=null`, `verdict=UNKNOWN`, `SHADOW_ONLY`.**
+
+## اصلاح ممیزی provenance — ۲۹ نوامبر ۲۰۲۶
+
+در بازبینی مسیر ساخت wrapper بین خروجی درس‌های ۳۱–۳۵ و ممیزی درس ۴۰، یک fallback ناامن پیدا شد: `available_at_ms` مفقود برای هر خروجی upstream با زمان اجرای runner جایگزین می‌شد. این مقدار می‌توانست یک مشاهدهٔ بی‌زمان را ظاهراً زمان‌دار نشان دهد. اصلاح انجام شد: زمان upstream فقط از همان نتیجهٔ upstream برداشته می‌شود؛ مقدار محاسبهٔ داخلی runner فقط برای coordinator خودساختهٔ درس ۳۵ مجاز است. برای درس ۳۱ تست منفی اضافه شد که نبود زمان دسترس‌پذیری را حفظ می‌کند و انتظار دارد درس ۴۰ `vote_ready=false` و `consensus_vote=ABSTAIN` بدهد.
+
+- commit اصلاح runner: `539d4bd2af4627c79fc2d0470a5f36ee3033243f`
+- commit regression test: `5d2347061cf3dbfe4ef5b18e17cec48dfa421baf`
+- commit اصلاح توضیح نقش درس ۶۰ و جمع‌بندی: `d54e458dae27b2b59fe4febc5d1fdde3c04bca1b`
+- GitHub Actions: **۳۵۲ passed**؛ run `46295787434`؛ نتیجهٔ ZIP Audit: success، run `46295787469`.
+
+این اصلاح به معنی تکمیل اتصال برنامه نیست؛ فقط یک مسیر پنهان‌کردن کمبود timestamp را می‌بندد. وضعیت کلی رأی همچنان `BLOCKED / UNKNOWN / SHADOW_ONLY` است.
