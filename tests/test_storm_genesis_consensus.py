@@ -189,3 +189,15 @@ def test_consensus_rejects_daily_candle_available_before_its_close():
     out = _aggregate(daily=daily)
     assert out["previous_day_candle_evidence"]["observations"]["usable"] is False
     assert "PREVIOUS_DAY_CANDLE_TRAINING_AND_OBSERVATIONS_REQUIRED" in out["reason_codes"]
+
+
+def test_invalid_lesson_stance_cannot_create_a_false_domain_conflict():
+    lessons = _lessons()
+    lessons["2"]["result"]["status"] = "invalid_data"
+    lessons["2"]["stance"] = "supports"
+    lessons["5"]["stance"] = "contradicts"
+    out = _aggregate(lessons=lessons)
+    assert "price_action" not in out["conflicts"]["domains_with_internal_conflict"]
+    assert 2 in out["coverage"]["partial_lessons"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
