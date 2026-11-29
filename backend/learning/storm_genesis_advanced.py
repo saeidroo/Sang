@@ -187,7 +187,11 @@ def analyze_market_correlation(
         return {**base, "status": "stale_latest_observation",
                 "correlation": None, "beta": None,
                 "sample_count": len(common),
-                "latest_observation_age_ms": observed - latest_available}
+                "timestamp_end_ms": common[-1] if common else None,
+                "latest_observation_age_ms": observed - latest_available,
+                "missing_join_count": len(set(a_by_time).symmetric_difference(b_by_time)),
+                "asset_rejected": asset_rejected,
+                "benchmark_rejected": benchmark_rejected}
     if len(common) < minimum:
         return {**base, "status": "insufficient_data", "correlation": None,
                 "beta": None, "sample_count": len(common),
