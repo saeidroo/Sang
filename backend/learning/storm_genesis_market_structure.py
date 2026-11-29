@@ -342,6 +342,7 @@ def analyze_market_structure(
         "duplicate_trade_id": 0, "conflicting_duplicate_trade_id": 0,
     }
     parsed_trades: list[tuple[str, float, int]] = []
+    valid_trade_timestamps: list[int] = []
     trade_status = "not_supplied" if trades is None else "insufficient_data"
     if trades is not None and not isinstance(trades, (list, tuple)):
         trade_status = "invalid_input"
@@ -349,6 +350,9 @@ def analyze_market_structure(
         trade_rows: list[Any] = []
     else:
         trade_rows = list(trades) if trades is not None else []
+        if not trade_rows:
+            trade_rows_requested = False
+            trade_status = "not_supplied"
 
     batch_identity = trade_instrument_identity_key
     if trade_rows:
@@ -408,6 +412,7 @@ def analyze_market_structure(
         if age > trade_age_limit:
             ignored["stale"] += 1
             continue
+        valid_trade_timestamps.append(stamp)
         notional = _quote_notional(price, size, identity)
         if notional is None:
             if identity["notional_spec_status"] == "available":
@@ -426,7 +431,9 @@ def analyze_market_structure(
             buy_quote = sell_quote = total_quote = None
         if (buy_quote is not None and sell_quote is not None and total_quote is not None
                 and all(math.isfinite(x) for x in (buy_quote, sell_quote, total_quote))):
-            trade_status = "available"
+            trade_status = "partial" if any(ignored[key] for key in
+                                               ("invalid", "stale", "future", "numeric_overflow",
+                                                "conflicting_duplicate_trade_id")) else "available"
             taker_imbalance = (buy_quote - sell_quote) / total_quote if total_quote > 0 else None
             buy_share = buy_quote / total_quote if total_quote > 0 else None
         else:
@@ -442,14 +449,14 @@ def analyze_market_structure(
 
     trade_flow = {
         "status": trade_status,
-        "valid_trade_count": len(parsed_trades),
+        "valid_trade_count": len(valid_trade_timestamps),
         "buy_quote_notional": round(buy_quote, 8) if buy_quote is not None else None,
         "sell_quote_notional": round(sell_quote, 8) if sell_quote is not None else None,
         "total_quote_notional": round(total_quote, 8) if total_quote is not None else None,
         "taker_imbalance": round(taker_imbalance, 8) if taker_imbalance is not None else None,
         "buy_share": round(buy_share, 8) if buy_share is not None else None,
-        "first_trade_timestamp_ms": min((item[2] for item in parsed_trades), default=None),
-        "last_trade_timestamp_ms": max((item[2] for item in parsed_trades), default=None),
+        "first_trade_timestamp_ms": min(valid_trade_timestamps, default=None),
+        "last_trade_timestamp_ms": max(valid_trade_timestamps, default=None),
         "ignored": ignored, "max_age_ms": trade_age_limit,
         "side_semantics": "exchange_reported_aggressor_side",
         "trade_id_deduplication": "applied_when_trade_id_is_supplied",
