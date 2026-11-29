@@ -646,79 +646,166 @@ def analyze_volume_quality(
     instrument_identity_key: str | None = None,
     liquidity_evidence: dict | None = None,
     max_liquidity_age_ms: int = 5_000,
+    expected_interval_ms: int | None = None,
 ) -> dict:
-    """Describe volume and use book liquidity only with fresh, matched provenance."""
+    """Describe volume without skipping bad bars or hiding temporal uncertainty."""
+    if (isinstance(baseline_window, bool) or not isinstance(baseline_window, int)
+            or baseline_window < 2):
+        return {"status": "invalid_request", "lesson": 4, "score": None,
+                "reason": "baseline_window_must_be_integer_at_least_2"}
+    expected_interval = _integer(expected_interval_ms) if expected_interval_ms is not None else None
+    if expected_interval_ms is not None and (expected_interval is None or expected_interval <= 0):
+        return {"status": "invalid_request", "lesson": 4, "score": None,
+                "reason": "expected_interval_must_be_positive_integer"}
+    if (isinstance(max_liquidity_age_ms, bool) or not isinstance(max_liquidity_age_ms, int)
+            or max_liquidity_age_ms < 0):
+        return {"status": "invalid_request", "lesson": 4, "score": None,
+                "reason": "max_liquidity_age_must_be_nonnegative_integer"}
+
     source_status = "available"
-    source_quality = {}
-    if isinstance(bars, dict):
+    source_quality: dict = {}
+    is_normalized_input = isinstance(bars, dict)
+    if is_normalized_input:
         source_status = bars.get("status", "invalid_input")
-        source_quality = bars.get("quality", {})
+        source_quality = bars.get("quality")
+        if not isinstance(source_quality, dict):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "normalization_quality_must_be_object"}
         if source_status not in ("available", "partial", "insufficient_data"):
-            status = source_status if source_status in ("invalid_input", "invalid_request") else "invalid_input"
+            status = source_status if source_status in ("invalid_input", "invalid_request", "invalid_data") else "invalid_input"
             return {"status": status, "lesson": 4, "score": None,
                     "reason": "source_normalization_not_usable", "time_integrity": source_quality}
-        if isinstance(source_quality, dict) and source_quality.get("gap_count", 0):
+        upstream_gap_count = source_quality.get("gap_count", 0)
+        if (isinstance(upstream_gap_count, bool) or not isinstance(upstream_gap_count, int)
+                or upstream_gap_count < 0):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "invalid_normalization_gap_count", "time_integrity": source_quality}
+        if upstream_gap_count:
             return {"status": "invalid_data", "lesson": 4, "score": None,
                     "reason": "upstream_candle_gap", "time_integrity": source_quality}
-        bars = bars.get("bars", [])
+        source_interval = source_quality.get("expected_interval_ms")
+        if source_interval is not None:
+            source_interval = _integer(source_interval)
+            if source_interval is None or source_interval <= 0:
+                return {"status": "invalid_data", "lesson": 4, "score": None,
+                        "reason": "invalid_upstream_expected_interval", "time_integrity": source_quality}
+            if expected_interval is not None and expected_interval != source_interval:
+                return {"status": "invalid_request", "lesson": 4, "score": None,
+                        "reason": "expected_interval_conflicts_with_normalizer", "time_integrity": source_quality}
+            expected_interval = source_interval
         if source_status == "insufficient_data":
             return {"status": "insufficient_data", "lesson": 4, "score": None,
                     "time_integrity": source_quality}
-    if (not isinstance(bars, (list, tuple)) or isinstance(baseline_window, bool)
-            or not isinstance(baseline_window, int) or baseline_window < 2):
-        return {"status": "invalid_request", "lesson": 4, "score": None}
-    parsed = []
-    invalid_bar_count = 0
-    has_time_fields = any(isinstance(row, dict) and
-                          (row.get("open_time_ms") is not None or row.get("close_time_ms") is not None)
-                          for row in bars)
+        if source_quality.get("require_closed") is not True:
+            return {"status": "invalid_input", "lesson": 4, "score": None,
+                    "reason": "closed_bar_proof_required", "time_integrity": source_quality}
+        observed_from_source = _integer(source_quality.get("observed_at_ms"))
+        if observed_from_source is None or observed_from_source <= 0:
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "normalization_observation_time_missing", "time_integrity": source_quality}
+        if observed_at_ms is not None and _integer(observed_at_ms) != observed_from_source:
+            return {"status": "invalid_request", "lesson": 4, "score": None,
+                    "reason": "observation_time_conflicts_with_normalizer", "time_integrity": source_quality}
+        observed_at_ms = observed_from_source
+        bars = bars.get("bars", [])
+
+    if not isinstance(bars, (list, tuple)):
+        return {"status": "invalid_input", "lesson": 4, "score": None,
+                "reason": "bars_must_be_a_sequence"}
+    if not bars:
+        return {"status": "insufficient_data", "lesson": 4, "valid_bars": 0, "score": None,
+                "time_integrity": source_quality}
+
+    has_time_fields = any(
+        isinstance(row, dict) and
+        (row.get("open_time_ms") is not None or row.get("close_time_ms") is not None)
+        for row in bars
+    )
     time_order_verified = False
+    time_spacing_verified = False
+    timestamps: list[int] = []
     if has_time_fields:
         if any(not isinstance(row, dict) for row in bars):
             return {"status": "invalid_data", "lesson": 4, "score": None,
-                    "reason": "timestamped_bars_must_be_objects"}
-        has_close_times = [row.get("close_time_ms") is not None for row in bars]
-        if any(has_close_times) and not all(has_close_times):
+                    "reason": "timestamped_bars_must_be_objects", "time_integrity": source_quality}
+        open_presence = [row.get("open_time_ms") is not None for row in bars]
+        close_presence = [row.get("close_time_ms") is not None for row in bars]
+        if any(open_presence) and not all(open_presence):
             return {"status": "invalid_data", "lesson": 4, "score": None,
-                    "reason": "mixed_close_timestamp_availability"}
-        time_key = "close_time_ms" if all(has_close_times) else "open_time_ms"
-        stamps = []
-        for row in bars:
-            stamp = _integer(row.get(time_key))
-            if stamp is None or stamp <= 0:
-                return {"status": "invalid_data", "lesson": 4, "score": None,
-                        "reason": "bar_timestamps_must_be_positive_integers"}
-            stamps.append(stamp)
-        if any(current <= previous for previous, current in zip(stamps, stamps[1:])):
+                    "reason": "mixed_open_timestamp_availability", "time_integrity": source_quality}
+        if any(close_presence) and not all(close_presence):
             return {"status": "invalid_data", "lesson": 4, "score": None,
-                    "reason": "bar_timestamps_must_be_strictly_increasing"}
+                    "reason": "mixed_close_timestamp_availability", "time_integrity": source_quality}
+        if not any(open_presence) and not all(close_presence):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "timestamp_fields_inconsistent", "time_integrity": source_quality}
+        time_key = "close_time_ms" if all(close_presence) else "open_time_ms"
+        timestamps = [_integer(row.get(time_key)) for row in bars]
+        if any(stamp is None or stamp <= 0 for stamp in timestamps):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "bar_timestamps_must_be_positive_integers", "time_integrity": source_quality}
+        if any(current <= previous for previous, current in zip(timestamps, timestamps[1:])):
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": "bar_timestamps_must_be_strictly_increasing", "time_integrity": source_quality}
         time_order_verified = True
-    for row in bars:
+        if expected_interval is not None:
+            if any(current - previous != expected_interval
+                   for previous, current in zip(timestamps, timestamps[1:])):
+                return {"status": "invalid_data", "lesson": 4, "score": None,
+                        "reason": "bar_timestamps_must_match_expected_interval",
+                        "time_integrity": source_quality}
+            time_spacing_verified = True
+        if all(open_presence) and all(close_presence):
+            for index, row in enumerate(bars):
+                open_stamp = _integer(row.get("open_time_ms"))
+                close_stamp = _integer(row.get("close_time_ms"))
+                if (open_stamp is None or close_stamp is None or close_stamp <= open_stamp
+                        or (expected_interval is not None
+                            and close_stamp - open_stamp != expected_interval)):
+                    return {"status": "invalid_data", "lesson": 4, "score": None,
+                            "reason": f"bar_{index}_invalid_open_close_interval",
+                            "time_integrity": source_quality}
+        if observed_at_ms is not None:
+            now = _integer(observed_at_ms)
+            if now is None or now <= 0 or timestamps[-1] > now:
+                return {"status": "invalid_data", "lesson": 4, "score": None,
+                        "reason": "bar_timestamp_after_observation", "time_integrity": source_quality}
+
+    parsed = []
+    invalid_quote_volume_count = 0
+    for index, row in enumerate(bars):
         if not isinstance(row, dict):
-            invalid_bar_count += 1
-            continue
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": f"bar_{index}_must_be_object", "time_integrity": source_quality}
         price = _number(row.get("close"))
         volume = _number(row.get("volume"))
-        quote = _number(row.get("quote_volume")) if row.get("quote_volume") is not None else None
-        if quote is not None and quote < 0:
-            quote = None
         if price is None or price <= 0 or volume is None or volume < 0:
-            invalid_bar_count += 1
-            continue
+            return {"status": "invalid_data", "lesson": 4, "score": None,
+                    "reason": f"bar_{index}_failed_value_validation",
+                    "invalid_bar_count": 1, "time_integrity": source_quality}
+        quote_raw = row.get("quote_volume")
+        quote = _number(quote_raw) if quote_raw is not None else None
+        if quote_raw is not None and (quote is None or quote < 0):
+            quote = None
+            invalid_quote_volume_count += 1
         parsed.append({"close": price, "volume": volume, "quote_volume": quote})
-    if has_time_fields and invalid_bar_count:
-        return {"status": "invalid_data", "lesson": 4, "score": None,
-                "reason": "timestamped_bar_failed_value_validation",
-                "invalid_bar_count": invalid_bar_count, "time_integrity": source_quality}
+
     if len(parsed) < 2:
-        return {"status": "insufficient_data", "lesson": 4, "valid_bars": len(parsed), "score": None}
+        return {"status": "insufficient_data", "lesson": 4, "valid_bars": len(parsed),
+                "score": None, "time_order_verified": time_order_verified,
+                "time_spacing_verified": time_spacing_verified, "time_integrity": source_quality}
     last = parsed[-1]
     previous = parsed[max(0, len(parsed) - baseline_window - 1):-1]
     volumes = [x["volume"] for x in previous]
-    median_volume = statistics.median(volumes) if volumes else None
+    median_volume = _safe_median(volumes)
+    baseline_sample_count = len(volumes)
+    baseline_complete = baseline_sample_count >= baseline_window
+
     invalid_numeric_outputs = []
-    def safe_ratio(numerator: float, denominator: float, field_name: str) -> float | None:
-        if denominator <= 0:
+
+    def safe_ratio(numerator: float | None, denominator: float | None,
+                   field_name: str) -> float | None:
+        if numerator is None or denominator is None or denominator <= 0:
             return None
         value = numerator / denominator
         if not math.isfinite(value):
@@ -726,20 +813,29 @@ def analyze_volume_quality(
             return None
         return value
 
-    relative_volume = safe_ratio(last["volume"], median_volume, "relative_volume") if median_volume and median_volume > 0 else None
+    relative_volume = safe_ratio(last["volume"], median_volume, "relative_volume")
     previous_quote = [x["quote_volume"] for x in previous if x["quote_volume"] is not None]
-    median_quote = statistics.median(previous_quote) if previous_quote else None
-    relative_quote_volume = safe_ratio(last["quote_volume"], median_quote, "relative_quote_volume") if last["quote_volume"] is not None and median_quote and median_quote > 0 else None
+    median_quote = _safe_median(previous_quote)
+    relative_quote_volume = safe_ratio(last["quote_volume"], median_quote, "relative_quote_volume")
     price_ratio = safe_ratio(last["close"], parsed[-2]["close"], "latest_price_return")
     price_return = price_ratio - 1.0 if price_ratio is not None else None
-    volume_ratio = safe_ratio(last["volume"], parsed[-2]["volume"], "volume_change") if parsed[-2]["volume"] > 0 else None
+    if price_return is not None and not math.isfinite(price_return):
+        invalid_numeric_outputs.append("latest_price_return")
+        price_return = None
+    volume_ratio = safe_ratio(last["volume"], parsed[-2]["volume"], "volume_change")
     volume_change = volume_ratio - 1.0 if volume_ratio is not None else None
+    if volume_change is not None and not math.isfinite(volume_change):
+        invalid_numeric_outputs.append("volume_change")
+        volume_change = None
+
     divergence = None
     if (price_return is not None and volume_change is not None
             and price_return != 0 and volume_change != 0):
         divergence = "price_up_volume_down" if price_return > 0 and volume_change < 0 else (
             "price_down_volume_up" if price_return < 0 and volume_change > 0 else None)
+
     invalid_liquidity_fields = []
+
     def nonnegative_optional(value: Any, field_name: str) -> float | None:
         if value is None:
             return None
@@ -756,61 +852,91 @@ def analyze_volume_quality(
     provenance_status = "not_supplied"
     provenance_summary = None
     if supplied_liquidity:
-        evidence = liquidity_evidence if isinstance(liquidity_evidence, dict) else {}
-        now = _integer(observed_at_ms)
-        evidence_ts = _integer(evidence.get("timestamp_ms"))
-        received_ts = _integer(evidence.get("received_at_ms"))
-        source = str(evidence.get("source") or "").strip()
-        evidence_identity = str(evidence.get("instrument_identity_key") or "").strip()
-        if not evidence:
+        if liquidity_evidence is None:
             provenance_status = "missing"
-        elif now is None or now <= 0 or not instrument_identity_key:
-            provenance_status = "missing_context"
-        elif not source or evidence_ts is None or received_ts is None or not evidence_identity:
+        elif not isinstance(liquidity_evidence, dict):
             provenance_status = "invalid_metadata"
-        elif evidence_identity != instrument_identity_key:
-            provenance_status = "instrument_mismatch"
-        elif evidence_ts > now:
-            provenance_status = "future"
-        elif received_ts > now:
-            provenance_status = "receive_time_future"
-        elif received_ts < evidence_ts:
-            provenance_status = "clock_inconsistent"
-        elif isinstance(max_liquidity_age_ms, bool) or not isinstance(max_liquidity_age_ms, int) or max_liquidity_age_ms < 0:
-            provenance_status = "invalid_age_limit"
-        elif now - evidence_ts > max_liquidity_age_ms:
-            provenance_status = "stale"
+        elif (_integer(observed_at_ms) is None or _integer(observed_at_ms) <= 0
+              or not isinstance(instrument_identity_key, str) or not instrument_identity_key.strip()):
+            provenance_status = "missing_context"
         else:
-            provenance_status = "validated"
-            provenance_summary = {"source": source, "timestamp_ms": evidence_ts,
-                                   "received_at_ms": received_ts, "age_ms": now-evidence_ts,
-                                   "instrument_identity_key": evidence_identity}
+            evidence = liquidity_evidence
+            source = evidence.get("source")
+            evidence_identity = evidence.get("instrument_identity_key")
+            evidence_ts = _integer(evidence.get("timestamp_ms"))
+            received_ts = _integer(evidence.get("received_at_ms"))
+            if (not isinstance(source, str) or not source.strip()
+                    or not isinstance(evidence_identity, str) or not evidence_identity.strip()
+                    or evidence_ts is None or received_ts is None):
+                provenance_status = "invalid_metadata"
+            elif evidence_identity.strip() != instrument_identity_key.strip():
+                provenance_status = "instrument_mismatch"
+            elif evidence_ts > _integer(observed_at_ms):
+                provenance_status = "future"
+            elif received_ts > _integer(observed_at_ms):
+                provenance_status = "receive_time_future"
+            elif received_ts < evidence_ts:
+                provenance_status = "clock_inconsistent"
+            elif _integer(observed_at_ms) - evidence_ts > max_liquidity_age_ms:
+                provenance_status = "stale"
+            else:
+                provenance_status = "validated"
+                provenance_summary = {
+                    "source": source.strip(), "timestamp_ms": evidence_ts,
+                    "received_at_ms": received_ts,
+                    "age_ms": _integer(observed_at_ms) - evidence_ts,
+                    "instrument_identity_key": evidence_identity.strip(),
+                }
         if provenance_status != "validated":
             spread = bid_depth = ask_depth = None
+
     depth_imbalance = None
-    if bid_depth is not None and ask_depth is not None and bid_depth >= 0 and ask_depth >= 0:
+    if bid_depth is not None and ask_depth is not None:
         depth_scale = max(bid_depth, ask_depth)
         if depth_scale > 0:
             bid_scaled, ask_scaled = bid_depth / depth_scale, ask_depth / depth_scale
             depth_imbalance = (bid_scaled - ask_scaled) / (bid_scaled + ask_scaled)
-    return {"version": VERSION, "lesson": 4,
-            "status": "partial" if source_status == "partial" else "available",
-            "valid_bars": len(parsed), "invalid_bar_count": invalid_bar_count,
-            "time_integrity": source_quality, "latest_price_return": price_return,
-            "latest_base_volume": last["volume"], "median_prior_base_volume": median_volume,
-            "relative_volume": relative_volume, "latest_quote_volume": last["quote_volume"],
-            "median_prior_quote_volume": median_quote, "relative_quote_volume": relative_quote_volume,
-            "volume_change": volume_change, "price_volume_divergence": divergence,
-            "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
-            "depth_imbalance": depth_imbalance, "invalid_liquidity_fields": invalid_liquidity_fields,
-            "liquidity_provenance_status": provenance_status,
-            "liquidity_evidence": provenance_summary,
-            "time_order_verified": time_order_verified,
-            "invalid_numeric_outputs": invalid_numeric_outputs,
-            "score": None,
-            "limitations": ["Base volume is not comparable across different instruments without unit normalization.",
-                            "Displayed depth is not guaranteed executable liquidity.",
-                            "OHLCV cannot identify wash trading or the beneficial owner of trades."]}
+
+    quality_is_partial = (
+        source_status == "partial" or invalid_quote_volume_count > 0
+        or not time_order_verified or (has_time_fields and not time_spacing_verified)
+        or not baseline_complete
+    )
+    status = "partial" if quality_is_partial else "available"
+    return {
+        "version": VERSION, "lesson": 4, "status": status,
+        "valid_bars": len(parsed), "invalid_bar_count": 0,
+        "invalid_quote_volume_count": invalid_quote_volume_count,
+        "time_integrity": source_quality,
+        "time_order_verified": time_order_verified,
+        "time_spacing_verified": time_spacing_verified,
+        "expected_interval_ms": expected_interval,
+        "latest_price_return": price_return,
+        "latest_base_volume": last["volume"], "median_prior_base_volume": median_volume,
+        "baseline_window_requested": baseline_window,
+        "baseline_sample_count": baseline_sample_count,
+        "baseline_complete": baseline_complete,
+        "relative_volume": relative_volume,
+        "latest_quote_volume": last["quote_volume"],
+        "median_prior_quote_volume": median_quote,
+        "quote_baseline_sample_count": len(previous_quote),
+        "relative_quote_volume": relative_quote_volume,
+        "volume_change": volume_change, "price_volume_divergence": divergence,
+        "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
+        "depth_imbalance": depth_imbalance,
+        "invalid_liquidity_fields": invalid_liquidity_fields,
+        "liquidity_provenance_status": provenance_status,
+        "liquidity_evidence": provenance_summary,
+        "invalid_numeric_outputs": invalid_numeric_outputs,
+        "score": None,
+        "limitations": [
+            "Base volume is not comparable across different instruments without unit normalization.",
+            "A partial historical baseline is explicitly identified; its ratios are less stable.",
+            "Displayed depth is not guaranteed executable liquidity.",
+            "OHLCV cannot identify wash trading or the beneficial owner of trades.",
+        ],
+    }
+
 
 
 def detect_swings(bars: Any, *, left_bars: int = 2, right_bars: int = 2,
