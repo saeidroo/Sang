@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/storm-genesis-zip-audit.yml"
+      - "backend/learning/storm_genesis_*.py"
+      - "tests/test_storm_genesis_*.py"
   workflow_dispatch:
 permissions:
   contents: read
