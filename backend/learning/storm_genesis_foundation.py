@@ -280,9 +280,13 @@ def analyze_candles(normalized: dict) -> dict:
             gap_count > 0 or any(rejected_metadata.values())):
         return {**base, "status": "invalid_data", "reason": "normalization_status_conflicts_with_quality_metadata",
                 "time_integrity": quality}
+    if gap_count and expected_interval is None:
+        return {**base, "status": "invalid_data", "reason": "gap_metadata_requires_expected_interval",
+                "time_integrity": quality}
 
     output = []
     actual_gap_count = 0
+    actual_gap_metadata = []
     previous_open_ts = None
     previous_close_ts = None
     for index, bar in enumerate(normalized["bars"]):
@@ -319,6 +323,11 @@ def analyze_candles(normalized: dict) -> dict:
                         return {**base, "status": "invalid_data", "reason": "candle_interval_irregularity",
                                 "time_integrity": quality}
                     actual_gap_count += 1
+                    actual_gap_metadata.append({
+                        "after_ms": previous_open_ts, "before_ms": open_ts,
+                        "delta_ms": delta, "missing_intervals": delta // expected_interval - 1,
+                        "reason": "missing_intervals",
+                    })
         previous_open_ts, previous_close_ts = open_ts, close_ts
 
         span = hi - lo
@@ -346,7 +355,8 @@ def analyze_candles(normalized: dict) -> dict:
             "close_location": (cl - lo) / span if span > 0 else None,
             "volume": volume, "invalid_numeric_fields": invalid_numeric_fields,
         })
-    if expected_interval is not None and actual_gap_count != gap_count:
+    if expected_interval is not None and (
+            actual_gap_count != gap_count or actual_gap_metadata != gaps_metadata):
         return {**base, "status": "invalid_data", "reason": "normalization_gap_metadata_mismatch",
                 "time_integrity": quality}
     result_status = "partial" if source_status == "partial" or gap_count else "available"
@@ -403,6 +413,9 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
     if source_status == "available" and (gap_count > 0 or any(rejected_metadata.values())):
         return {"status": "invalid_data", "bars": [],
                 "reason": "normalization_status_conflicts_with_quality_metadata"}
+    if gap_count and source_expected is None:
+        return {"status": "invalid_data", "bars": [],
+                "reason": "gap_metadata_requires_expected_interval"}
     source = normalized["bars"]
     if not source:
         return {"status": "insufficient_data", "bars": [], "quality": {
@@ -414,6 +427,7 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
     previous_open_ts = None
     previous_close_ts = None
     actual_gap_count = 0
+    actual_gap_metadata = []
     for index, bar in enumerate(source):
         if not isinstance(bar, dict):
             return {"status": "invalid_data", "bars": [],
@@ -442,6 +456,11 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
                     return {"status": "invalid_data", "bars": [],
                             "reason": "irregular_source_interval_gap"}
                 actual_gap_count += 1
+                actual_gap_metadata.append({
+                    "after_ms": previous_open_ts, "before_ms": stamp,
+                    "delta_ms": delta, "missing_intervals": delta // base - 1,
+                    "reason": "missing_intervals",
+                })
             elif delta != base:
                 return {"status": "invalid_data", "bars": [],
                         "reason": "source_interval_overlap_or_irregularity"}
@@ -479,7 +498,7 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
         members[stamp] = row
         previous_open_ts, previous_close_ts = stamp, close_stamp
 
-    if actual_gap_count != gap_count:
+    if actual_gap_count != gap_count or actual_gap_metadata != gaps_metadata:
         return {"status": "invalid_data", "bars": [],
                 "reason": "normalization_gap_metadata_mismatch"}
 
