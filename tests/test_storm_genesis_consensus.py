@@ -279,6 +279,8 @@ def test_consensus_rejects_wrapper_result_status_and_timestamp_conflicts():
     assert out["verdict"] == "UNKNOWN"
 
     lessons = _lessons()
+    lessons["1"]["result"]["observed_at_ms"] = NOW-1000
+    lessons["1"]["result"]["available_at_ms"] = NOW-900
     lessons["1"]["observed_at_ms"] = NOW-800
     out = _aggregate(lessons=lessons)
     assert 1 in out["coverage"]["time_unverified_lessons"]
