@@ -418,7 +418,8 @@ def _book_level(level: Any) -> tuple[float | None, float | None]:
     return price, quantity
 
 
-def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int) -> dict:
+def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int,
+                     expected_instrument_id: str | None = None) -> dict:
     unavailable = {
         "status": "unavailable", "imbalance": None, "spread_bps": None,
         "bid_depth_quantity": None, "ask_depth_quantity": None,
@@ -426,6 +427,9 @@ def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int) ->
     }
     if not isinstance(orderbook, dict):
         return unavailable
+    if (expected_instrument_id is not None
+            and orderbook.get("instrument_id") != expected_instrument_id):
+        return {**unavailable, "status": "instrument_mismatch"}
     time_state = _time_state(orderbook, observed_at_ms, max_age_ms)
     if time_state != "valid":
         return {**unavailable, "status": "stale" if time_state == "stale" else time_state}
@@ -476,6 +480,7 @@ def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int) ->
         "top_level_imbalance": top_imbalance, "spread_bps": spread_bps,
         "bid_depth_quantity": bid_depth, "ask_depth_quantity": ask_depth,
         "depth_level_count": min(len(bids), len(asks)),
+        "bid_level_count": len(bids), "ask_level_count": len(asks),
         "best_bid": best_bid, "best_ask": best_ask,
         "timestamp_ms": _ts(orderbook),
     }
@@ -557,8 +562,6 @@ def analyze_order_flow(
 
     if conflicting_ids:
         valid = [row for row in valid if row["trade_id"] not in conflicting_ids]
-        rejected["conflicting_duplicate"] += sum(
-            1 for row in valid if row["trade_id"] in conflicting_ids)
 
     buy = _safe_sum([row["notional"] for row in valid if row["side"] == "buy"])
     sell = _safe_sum([row["notional"] for row in valid if row["side"] == "sell"])
@@ -572,7 +575,9 @@ def analyze_order_flow(
                               for previous, current in
                               zip(unique_sequences, unique_sequences[1:]))
                           if unique_sequences else None)
-    book = _parse_orderbook(orderbook, observed_at_ms=observed, max_age_ms=age)
+    book = _parse_orderbook(
+        orderbook, observed_at_ms=observed, max_age_ms=age,
+        expected_instrument_id=expected_instrument_id)
     usable = bool(valid) or book["status"] == "available"
     has_rejections = any(rejected.values())
     status = ("insufficient_data" if not usable else
@@ -667,6 +672,7 @@ def analyze_derivatives_context(
         timestamps = [row["_timestamp"] for row in same_unit]
         if len(set(timestamps)) != len(timestamps):
             rejected["invalid"] += 1
+            oi_out["history_points"] = len(same_unit)
         elif len(same_unit) >= 2:
             first = same_unit[0]
             change = latest["_amount"] - first["_amount"]
@@ -734,7 +740,8 @@ def analyze_derivatives_context(
         })
 
     available = any((funding_out is not None, oi_out is not None, liq_rows))
-    status = "available" if available else "insufficient_data"
+    status = ("insufficient_data" if not available else
+              ("partial" if any(rejected.values()) else "available"))
     return {
         **base, "status": status, "funding": funding_out,
         "open_interest": oi_out, "liquidations": liq_rows,
@@ -829,8 +836,15 @@ def analyze_market_breadth(
         and meta_time == newest
         and available_time is not None and available_time <= observed
         and universe_id is not None and source is not None
-        and rejected["invalid"] == 0 and duplicate_symbols == 0
+        and rejected["invalid"] == 0 and rejected["future_availability"] == 0
+        and rejected["future"] == 0 and rejected["stale"] == 0
+        and duplicate_symbols == 0
     )
+
+    if len(selected) < 2:
+        return {**base, "status": "insufficient_universe",
+                "asset_count": len(selected), "rejected": rejected,
+                "universe_complete": False, "universe_timestamp_ms": newest}
 
     ratio = None
     advancers = sum(value > 0 for value in returns)
@@ -858,6 +872,7 @@ def analyze_market_breadth(
         "universe_timestamp_ms": newest,
         "universe_id": universe_id, "universe_source": source,
         "universe_complete": universe_complete,
+        "universe_metadata_validation": "structural_only_not_provider_authentication",
         "expected_member_count": expected_count,
         "rejected": rejected, "duplicate_symbol_count": 0,
         "score": None,
