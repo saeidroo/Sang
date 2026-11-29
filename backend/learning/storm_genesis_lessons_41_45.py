@@ -118,6 +118,7 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
             return {**_base(42, "invalid_data", now), "reason": "invalid_or_duplicate_oi_snapshot"}
         seen.add(key); sources.add(src); times.append(ts); avs.append(av)
         changes.append((current/previous-1.0)*100.0)
+        current_values.append(current)
         ids.append(_str(row.get("evidence_id")) or f"open-interest:{src}:{ts}")
     if available < max(avs, default=0):
         return {**_base(42, "invalid_data", now), "reason": "policy_availability_predates_rows"}
@@ -129,6 +130,7 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
             "source_id": "multi_source_open_interest", "source_ids": sorted(sources),
             "available_at_ms": available, "evidence_ids": sorted(set(ids)),
             "instrument_id": instrument, "median_open_interest_change_pct": change,
+            "median_open_interest": float(median(current_values)),
             "open_interest_regime": regime, "source_count": len(sources),
             "directional_vote": False}
 
