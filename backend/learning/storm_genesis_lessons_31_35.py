@@ -298,7 +298,13 @@ def coordinate_lessons_1_to_34(
     for lesson_id in required:
         raw = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
         if not isinstance(raw, dict):
-            missing.append(lesson_id); statuses[str(lesson_id)] = "missing"; continue
+            missing.append(lesson_id); statuses[str(lesson_id)] = "missing"
+            normalized[lesson_id] = {
+                "status": "missing", "stance": "unknown", "time_ok": False,
+                "source_ids": [], "observed_at_ms": None, "available_at_ms": None,
+                "evidence_ids": [], "event_ids": [],
+            }
+            continue
         result = raw.get("result") if isinstance(raw.get("result"), dict) else raw
         outer_status, inner_status = raw.get("status"), result.get("status")
         status_conflict = (result is not raw and outer_status is not None
@@ -327,8 +333,26 @@ def coordinate_lessons_1_to_34(
         if status not in OK:
             partial.append(lesson_id)
         statuses[str(lesson_id)] = status
-        normalized[lesson_id] = {"status": status, "stance": stance, "time_ok": time_ok,
-                                 "result": result}
+        containers = (raw, result) if result is not raw else (raw,)
+        source_ids = set()
+        for container in containers:
+            source_id = _text(container.get("source_id"))
+            if source_id:
+                source_ids.add(source_id)
+            source_ids.update(_text(x) for x in container.get("source_ids", [])
+                              if isinstance(container.get("source_ids", []), (list, tuple)) and _text(x))
+        evidence_ids, event_ids = set(), set()
+        for container in containers:
+            evidence_ids.update(_text(x) for x in container.get("evidence_ids", [])
+                                if isinstance(container.get("evidence_ids", []), (list, tuple)) and _text(x))
+            event_ids.update(_text(x) for x in container.get("event_ids", [])
+                             if isinstance(container.get("event_ids", []), (list, tuple)) and _text(x))
+        normalized[lesson_id] = {
+            "status": status, "stance": stance, "time_ok": time_ok, "result": result,
+            "source_ids": sorted(source_ids), "observed_at_ms": observed,
+            "available_at_ms": available, "evidence_ids": sorted(evidence_ids),
+            "event_ids": sorted(event_ids),
+        }
         for field, owner in (("evidence_ids", evidence_owner), ("event_ids", event_owner)):
             values = []
             containers = (raw, result) if result is not raw else (raw,)
@@ -441,6 +465,19 @@ def coordinate_lessons_1_to_34(
         "overlap_audit": {"event_overlaps": event_overlap,
                           "evidence_overlaps": evidence_overlap,
                           "deduplication_required": overlap},
+        "provenance_by_lesson": {
+            str(lesson_id): {
+                "source_ids": item["source_ids"],
+                "observed_at_ms": item["observed_at_ms"],
+                "available_at_ms": item["available_at_ms"],
+                "evidence_ids": item["evidence_ids"],
+                "event_ids": item["event_ids"],
+            }
+            for lesson_id, item in normalized.items()
+        },
+        "lessons_without_source_identity": [
+            lesson_id for lesson_id, item in normalized.items() if not item["source_ids"]
+        ],
         "reason_codes": reasons,
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
         "mode": "SHADOW_ONLY", "affects_radar_membership": False,
