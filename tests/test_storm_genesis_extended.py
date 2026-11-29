@@ -340,3 +340,16 @@ def test_full_pipeline_wires_lessons_16_to_19_into_lesson20_consensus():
     assert out["verdict"] == "UNKNOWN"
     assert out["mode"] == "SHADOW_ONLY"
     assert out["real_orders_enabled"] is False
+
+def test_lesson19_rejects_orderbook_level_quote_notional_overflow():
+    book = _book()
+    book["bids"] = [{"price": 9e307, "quantity_base": 1e308}]
+    book["asks"] = [{"price": 1e308, "quantity_base": 1e308}]
+    out = estimate_execution_cost(
+        book, observed_at_ms=NOW, policy=_execution_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["execution_gate"] == "blocked_insufficient_or_invalid_depth"
+    assert out["buy_depth_status"] == "invalid_book"
+    assert out["sell_depth_status"] == "invalid_book"
+
