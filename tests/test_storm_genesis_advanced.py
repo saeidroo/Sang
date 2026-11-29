@@ -225,7 +225,8 @@ def test_liquidity_rejects_instrument_mismatch():
         stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
         baseline_window=4, min_baseline_samples=3, max_age_ms=20_000,
     )
-    assert out["liquidity_stress"]["status"] == "insufficient_baseline"
+    assert out["liquidity_stress"]["status"] == "partial"
+    assert out["liquidity_stress"]["rejected"]["identity_mismatch"] == 1
 
 
 def _cascade_inputs():
@@ -257,7 +258,7 @@ def _cascade_inputs():
     for i, (spread, depth) in enumerate([
         (1.0, 100.0), (1.1, 95.0), (0.9, 105.0), (3.0, 30.0)
     ]):
-        stamp = NOW-(4-i)*1000
+        stamp = NOW-900 if i == 3 else NOW-(4-i)*1000
         liquidity.append({
             "timestamp_ms": stamp, "available_at_ms": stamp,
             "instrument_id": "BTC-PERP", "quote_currency": "USD",
