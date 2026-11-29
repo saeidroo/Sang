@@ -351,7 +351,8 @@ def analyze_crowd_sentiment(
         summaries[asset] = {
             "status": "available" if valid else "partial",
             "source_group_count": group_count,
-            "unique_author_count_total": total_authors,
+            "reported_source_unique_author_count_sum": total_authors,
+            "cross_source_author_deduplicated": False,
             "sample_count_total": total_samples,
             "median_source_balanced_sentiment": sentiment,
             "source_concentration": concentration,
@@ -613,7 +614,8 @@ def estimate_execution_cost(
     if not math.isfinite(round_trip):
         return {**_base(19, "invalid_data", now), "reason": "execution_cost_overflow"}
     return {
-        **_base(19, "available", stamp),
+        **{**_base(19, "available", stamp),
+           "stance": "supports" if round_trip <= max_cost else "contradicts"},
         "available_at_ms": available, "source_id": source, "source_ids": [source],
         "evidence_ids": [f"orderbook:{snapshot_id}"],
         "instrument_id": instrument, "quote_currency": quote,
@@ -627,6 +629,7 @@ def estimate_execution_cost(
         "max_round_trip_cost_bps": max_cost,
         "execution_gate": "within_configured_cost" if round_trip <= max_cost else "exceeds_configured_cost",
         "round_trip_within_policy": round_trip <= max_cost,
+        "stance_semantics": "execution_feasibility_only",
         "hypothetical_only": True, "order_submitted": False,
     }
 
