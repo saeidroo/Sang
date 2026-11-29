@@ -390,3 +390,112 @@ def test_advanced_runner_is_shadow_only_and_does_not_issue_final_decision():
     assert out["score_1_to_10"] is None
     assert out["verdict"] == "NOT_EVALUATED"
     assert set(out["lessons"]) == {"11", "12", "13", "14", "15"}
+
+
+def test_capital_flow_ignores_events_outside_configured_rolling_window():
+    old_flow = {
+        "timestamp_ms": NOW-3*86_400_000,
+        "available_at_ms": NOW-100,
+        "instrument_id": "BTC", "direction": "inflow", "amount": 1000,
+        "unit": "BTC", "source": "exchange-labels", "event_id": "old-event",
+    }
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], [old_flow], observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+        flow_window_ms=86_400_000, max_age_ms=5000,
+    )
+    assert out["capital_flow"]["status"] == "insufficient_data"
+    assert out["capital_flow"]["groups"] == []
+    assert out["capital_flow"]["rejected"]["out_of_window"] == 1
+
+
+def test_capital_flow_without_event_id_is_partial_not_complete():
+    flow = {
+        "timestamp_ms": NOW-1000, "available_at_ms": NOW-900,
+        "instrument_id": "BTC", "direction": "inflow", "amount": 5,
+        "unit": "BTC", "source": "exchange-labels",
+    }
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], [flow], observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+    )
+    assert out["capital_flow"]["status"] == "partial"
+    assert out["capital_flow"]["rejected"]["missing_event_id"] == 1
+    assert out["capital_flow"]["groups"][0]["net_flow"] == 5
+
+
+def test_capital_flow_rejects_availability_before_event_time():
+    flow = {
+        "timestamp_ms": NOW-1000, "available_at_ms": NOW-2000,
+        "instrument_id": "BTC", "direction": "inflow", "amount": 5,
+        "unit": "BTC", "source": "exchange-labels", "event_id": "bad-time",
+    }
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], [flow], observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+    )
+    assert out["capital_flow"]["status"] == "insufficient_data"
+    assert out["capital_flow"]["rejected"]["invalid"] == 1
+
+
+def test_liquidation_cascade_requires_event_ids_and_matching_feed_source():
+    events, oi, liquidity = _cascade_inputs()
+    events[0] = {key: value for key, value in events[0].items() if key != "event_id"}
+    events[1] = {**events[1], "source": "different-provider"}
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidation_window"]["feed_complete"] is False
+    assert out["liquidation_window"]["rejected"]["missing_event_id"] == 1
+    assert out["liquidation_window"]["rejected"]["source_mismatch"] == 1
+    assert out["cascade_hypothesis"] == "unknown_insufficient_cross_source_evidence"
+
+
+def test_liquidation_cascade_does_not_compare_oi_outside_declared_lookback():
+    events, oi, liquidity = _cascade_inputs()
+    oi[0] = {**oi[0], "timestamp_ms": NOW-60_000, "available_at_ms": NOW-59_000}
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["open_interest"]["sample_count"] == 1
+    assert out["open_interest"]["change_pct"] is None
+    assert out["status"] == "partial"
+
+
+def test_liquidity_snapshots_reject_availability_before_snapshot_time():
+    snapshots = _liquidity_snapshots()
+    snapshots[0] = {**snapshots[0], "available_at_ms": snapshots[0]["timestamp_ms"]-1}
+    out = analyze_liquidity_stress_and_capital_flow(
+        snapshots, [], observed_at_ms=NOW, instrument_id="BTC-PERP",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.6},
+        baseline_window=4, min_baseline_samples=3, max_age_ms=20_000,
+    )
+    assert out["liquidity_stress"]["status"] == "partial"
+    assert out["liquidity_stress"]["rejected"]["invalid"] == 1
