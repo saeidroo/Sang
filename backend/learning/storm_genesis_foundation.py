@@ -919,6 +919,8 @@ def analyze_volume_quality(
     relative_volume = safe_ratio(last["volume"], median_volume, "relative_volume")
     previous_quote = [x["quote_volume"] for x in previous if x["quote_volume"] is not None]
     median_quote = _safe_median(previous_quote)
+    quote_baseline_sample_count = len(previous_quote)
+    quote_baseline_complete = quote_baseline_sample_count >= baseline_window
     relative_quote_volume = safe_ratio(last["quote_volume"], median_quote, "relative_quote_volume")
     price_ratio = safe_ratio(last["close"], parsed[-2]["close"], "latest_price_return")
     price_return = price_ratio - 1.0 if price_ratio is not None else None
@@ -1023,7 +1025,7 @@ def analyze_volume_quality(
         "relative_volume": relative_volume,
         "latest_quote_volume": last["quote_volume"],
         "median_prior_quote_volume": median_quote,
-        "quote_baseline_sample_count": len(previous_quote),
+        "quote_baseline_sample_count": quote_baseline_sample_count,
         "quote_baseline_complete": quote_baseline_complete,
         "relative_quote_volume": relative_quote_volume,
         "volume_change": volume_change, "price_volume_divergence": divergence,
