@@ -354,3 +354,30 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 
 ### ایمنی و محدودیت اتصال
 هیچ تغییری در Radar membership/order/rank، تعداد نامزدها یا مدل پایهٔ ۱۳ ویژگی انجام نشده است. هیچ سفارش واقعی ایجاد یا ارسال نمی‌شود. runner همچنان read-only و SHADOW_ONLY است.
+
+
+## ثبت درس‌های ۲۶ تا ۳۰ — ۲۹ نوامبر ۲۰۲۶
+
+| درس | موضوع | تابع | وضعیت کد |
+|---:|---|---|---|
+| ۲۶ | اتصال دانش الگوهای کندل روز قبل به کندل‌های واقعی بسته‌شده | `evaluate_previous_day_candle_learning` | کد و تست مستقل؛ سودآوری الگو استنباط نمی‌شود |
+| ۲۷ | ماندگاری/خوشه‌بندی نوسان | `analyze_volatility_clustering` | خودهمبستگی بازده قدرمطلق؛ بدون forecast |
+| ۲۸ | قدرت نسبی مقطعی گروه همتا | `analyze_cross_sectional_strength` | snapshot مشترک و کنترل survivorship الزامی |
+| ۲۹ | تمرکز مواجهه و ریسک bucketها | `analyze_candidate_exposure_risk` | وزن bucket و HHI؛ بدون اجرای سفارش |
+| ۳۰ | ممیزی هماهنگی درس‌های ۱ تا ۲۹ | `coordinate_lessons_1_to_29` | هماهنگ‌کنندهٔ غیررأی‌دهنده؛ UNKNOWN و SHADOW_ONLY |
+
+### اتصال موتور
+- `run_full_genesis_evidence` اکنون خروجی درس‌های ۲۶ تا ۲۹ را به تجمیع درس ۲۵ می‌دهد و سپس درس ۳۰ را برای ممیزی یکپارچگی اجرا می‌کند.
+- درس ۲۵ تجمیع‌کننده و درس ۳۰ ممیز نهایی است؛ هیچ‌کدام رأی مستقل نیستند.
+- شمار درس‌های تحلیلی موردنیاز در aggregate برابر ۲۸ است (درس ۲۰ checkpoint و درس ۲۵ coordinator رأی تحلیلی مستقل ندارند).
+- درس ۲۶ علاوه بر دروازهٔ قبلی کندل، باید آموزش ruleها و دادهٔ روزانهٔ بسته‌شده را با منشأ و timestamp معتبر ببیند.
+- هر نقص یا تداخل evidence/event، امتیاز را null و verdict را UNKNOWN نگه می‌دارد.
+
+### فایل‌ها
+- `backend/learning/storm_genesis_market_dynamics.py`
+- `backend/learning/storm_genesis_consensus.py`
+- `tests/test_storm_genesis_market_dynamics.py`
+- `tests/test_storm_genesis_consensus.py`
+- `.github/workflows/storm-genesis-tests.yml`
+
+تست GitHub Actions پس از commitهای کد/تست باید اجرا و نتیجهٔ واقعی آن ثبت شود؛ تا پیش از مشاهدهٔ run موفق، وضعیت CI را «تأییدشده» اعلام نمی‌کنیم.
