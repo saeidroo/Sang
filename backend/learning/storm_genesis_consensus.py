@@ -212,8 +212,11 @@ def aggregate_genesis_evidence(
             invalid_statuses.append(lesson_id)
         evidence_ids = _merged_ids(wrapper.get("evidence_ids"), result.get("evidence_ids"))
         event_ids = _merged_ids(wrapper.get("event_ids"), result.get("event_ids"))
-        source_ids = _merged_ids(wrapper.get("source_ids"), result.get("source_ids"))
-        source = _string(wrapper.get("source_id", result.get("source_id")))
+        source = _string(wrapper.get("source_id")) or _string(result.get("source_id"))
+        source_ids = _merged_ids(
+            wrapper.get("source_ids"), result.get("source_ids"),
+            [wrapper.get("source_id")], [result.get("source_id")],
+        )
         if source is None and len(source_ids) == 1:
             source = source_ids[0]
         as_of = _positive_int(wrapper.get("observed_at_ms", result.get("observed_at_ms")))
