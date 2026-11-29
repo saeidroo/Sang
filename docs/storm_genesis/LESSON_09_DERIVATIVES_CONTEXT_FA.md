@@ -183,3 +183,27 @@ python -m pytest -q tests/test_storm_genesis_context.py -k derivatives
 - Binance Academy, *What Is Open Interest?*: تفاوت OI با volume و تصریح اینکه افزایش OI به‌تنهایی جهت قیمت را مشخص نمی‌کند.
 - OKX, *Funding Fee Mechanism*: پرداخت بین Long و Short و تفاوت نرخ تخمینی با نرخ تسویه‌شده.
 
+
+
+## بازنگری اجرایی و تست‌شده — ۲۹ نوامبر ۲۰۲۶
+
+تابع analyze_derivatives_context در نسخه storm-genesis-context-v2 جریان Funding، Open Interest و Liquidations را با قرارداد point-in-time بررسی می‌کند.
+
+- timestamp همهٔ رکوردها باید صحیح، مثبت، غیرآینده و در محدودهٔ max_age_ms باشد.
+- unit باید رشتهٔ غیرخالی باشد؛ واحد گمشده یا نامعتبر حدس زده نمی‌شود.
+- در صورت تنظیم expected_instrument_id، رکوردهای هر سه جریان باید به همان ابزار تعلق داشته باشند.
+- Funding فقط آخرین rate معتبر را همراه unit و timestamp گزارش می‌کند؛ پرداخت واقعی، annualization یا funding پیش‌بینی‌شده محاسبه نمی‌شود.
+- OI منفی رد می‌شود. تغییر OI فقط بین مشاهدات دارای واحد یکسان محاسبه می‌شود؛ change و change_pct همراه تعداد نمونه و زمان آغاز پنجره گزارش می‌شوند.
+- OI به‌تنهایی جهت خالص Long یا Short را مشخص نمی‌کند؛ open_interest_direction برابر not_inferable_from_oi_alone است.
+- liquidation quantity باید مثبت و unit معتبر داشته باشد. side فقط long، short یا unknown پذیرفته می‌شود.
+- liquidation_id تکراری با payload برابر deduplicate می‌شود؛ شناسهٔ دارای payload متعارض به‌طور کامل حذف می‌شود.
+- مجموع liquidationها فقط در گروه‌های جداگانهٔ unit و side جمع می‌شود؛ واحدهای متفاوت با یکدیگر جمع نمی‌شوند.
+- اگر بخشی از رکوردهای ارائه‌شده نامعتبر، stale، future یا متعلق به ابزار دیگر باشد، status دادهٔ موجود را به partial تنزل می‌دهد.
+
+### مواردی که هنوز پیاده‌سازی نشده‌اند
+این درس liquidation cascade، leverage ratio، liquidation price، تخمین اهرم بازار یا احتمال squeeze تولید نمی‌کند. افزایش OI نیز به معنی افزایش خالص Longها نیست.
+
+### تست‌های افزوده‌شده
+تغییر OI با واحد یکسان و متفاوت، dedup و تعارض liquidation ID، OI منفی، side نامعتبر، instrument mismatch و پارامترهای زمانی نامعتبر آزموده شدند.
+
+اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
