@@ -192,6 +192,7 @@ def aggregate_genesis_evidence(
             "event_ids": sorted(set(event_ids)),
             "source_id": source, "observed_at_ms": as_of,
             "available_at_ms": available, "time_valid": time_valid,
+            "result": result,
         }
 
     training = _previous_day_component(
@@ -255,7 +256,16 @@ def aggregate_genesis_evidence(
     ]
     domain_conflicts = [name for name, item in domains.items() if item["conflict"]]
 
-    data_gate = normalized[15]["status"] == "available"
+    lesson15_result = normalized[15].get("result", {})
+    lesson15_quality = lesson15_result.get("quality", {}) if isinstance(lesson15_result, dict) else {}
+    data_gate = (
+        normalized[15]["status"] == "available"
+        and normalized[15].get("time_valid") is True
+        and isinstance(lesson15_result, dict)
+        and lesson15_result.get("evidence_gate") == "pass"
+        and isinstance(lesson15_quality, dict)
+        and lesson15_quality.get("interval_spacing_verified") is True
+    )
     candle_gate = training["usable"] and daily["usable"]
     all_lessons_present = not missing
     all_domains_covered = all(item["coverage_count"] > 0 for item in domains.values())
@@ -312,6 +322,15 @@ def aggregate_genesis_evidence(
         "data_quality_gate": {
             "lesson_15_passed": data_gate,
             "lesson_15_status": normalized[15]["status"],
+            "evidence_gate_passed": (
+                isinstance(lesson15_result, dict)
+                and lesson15_result.get("evidence_gate") == "pass"
+            ),
+            "interval_spacing_verified": (
+                isinstance(lesson15_quality, dict)
+                and lesson15_quality.get("interval_spacing_verified") is True
+            ),
+            "time_metadata_valid": normalized[15].get("time_valid") is True,
         },
         "cross_lesson_overlap": {
             "event_overlaps": overlaps,
