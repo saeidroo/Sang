@@ -63,7 +63,7 @@ def _aggregate(lessons=None, training=None, daily=None, **kwargs):
 def test_consensus_covers_all_24_lessons_and_mandatory_previous_day_candles():
     out = _aggregate(candidate_id="radar-123")
     assert out["status"] == "evidence_assembled_not_decision_ready"
-    assert out["version"] == "storm-genesis-consensus-v4"
+    assert out["version"] == "storm-genesis-consensus-v5"
     assert out["coverage"]["available_lessons"] == 28
     assert out["coverage"]["ratio"] == 1.0
     assert out["previous_day_candle_evidence"]["both_components_usable"] is True
