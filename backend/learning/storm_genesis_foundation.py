@@ -26,25 +26,63 @@ def _number(value: Any) -> float | None:
 
 
 def _integer(value: Any) -> int | None:
-    number = _number(value)
-    if number is None or not number.is_integer():
+    """Parse an exact integer without routing large Python integers through float."""
+    if isinstance(value, bool):
         return None
-    return int(number)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return int(text, 10)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    return None
 
 
 def _quantile(values: Sequence[float], probability: float) -> float | None:
     if not values:
         return None
+    if isinstance(probability, bool) or not isinstance(probability, (int, float)):
+        return None
+    p = float(probability)
+    if not math.isfinite(p) or not 0.0 <= p <= 1.0:
+        return None
     ordered = sorted(values)
     if len(ordered) == 1:
         return ordered[0]
-    position = (len(ordered) - 1) * probability
+    position = (len(ordered) - 1) * p
     lo = int(math.floor(position))
     hi = int(math.ceil(position))
     if lo == hi:
         return ordered[lo]
     weight = position - lo
-    return ordered[lo] * (1.0 - weight) + ordered[hi] * weight
+    left, right = ordered[lo], ordered[hi]
+    scale = max(abs(left), abs(right))
+    if scale == 0.0:
+        return 0.0
+    value = scale * math.fsum(((left / scale) * (1.0 - weight),
+                               (right / scale) * weight))
+    return value if math.isfinite(value) else None
+
+
+def _safe_median(values: Sequence[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    left, right = ordered[middle - 1], ordered[middle]
+    scale = max(abs(left), abs(right))
+    if scale == 0.0:
+        return 0.0
+    result = scale * math.fsum((left / scale, right / scale)) / 2.0
+    return result if math.isfinite(result) else None
 
 
 def normalize_ohlcv(
@@ -53,27 +91,35 @@ def normalize_ohlcv(
     observed_at_ms: int,
     expected_interval_ms: int | None = None,
     require_closed: bool = True,
+    close_time_semantics: str = "exclusive",
 ) -> dict:
-    """Validate, deduplicate and time-order OHLCV bars without filling any gaps.
+    """Normalize OHLCV into UTC millisecond bars with an exclusive close boundary.
 
-    Input keys: open_time_ms, open, high, low, close, volume; optional close_time_ms,
-    quote_volume, trade_count and taker_buy_base_volume. If a close time is absent and
-    an expected interval is supplied, close_time_ms is derived as open_time+interval.
-    Bars whose close time is later than observed_at_ms are excluded when require_closed.
-    Conflicting duplicates at the same open_time invalidate that timestamp entirely.
+    Input close_time_ms may be explicitly declared inclusive or exclusive. Inclusive
+    provider timestamps are converted to the canonical exclusive boundary by +1 ms.
+    If close_time_ms is absent, it is derived only when an exact interval is supplied.
+    No gaps are filled and no unclosed candle is accepted when require_closed=True.
     """
     now = _integer(observed_at_ms)
     interval = _integer(expected_interval_ms) if expected_interval_ms is not None else None
-    if now is None or now <= 0 or (expected_interval_ms is not None and (interval is None or interval <= 0)):
-        return {"status": "invalid_request", "bars": [], "quality": {"reason": "invalid_time_or_interval"}}
+    if (now is None or now <= 0
+            or (expected_interval_ms is not None and (interval is None or interval <= 0))
+            or not isinstance(require_closed, bool)
+            or close_time_semantics not in ("exclusive", "inclusive")):
+        return {"status": "invalid_request", "bars": [],
+                "quality": {"reason": "invalid_time_interval_or_close_time_semantics"}}
     if not isinstance(bars, (list, tuple)):
-        return {"status": "invalid_input", "bars": [], "quality": {"reason": "bars_must_be_a_sequence"}}
+        return {"status": "invalid_input", "bars": [],
+                "quality": {"reason": "bars_must_be_a_sequence"}}
 
     parsed: dict[int, dict] = {}
     conflicts: set[int] = set()
-    rejected = {"malformed": 0, "invalid_ohlc": 0, "invalid_volume": 0, "future_open": 0,
-                "unclosed": 0, "conflicting_duplicate": 0, "exact_duplicate": 0,
-                "close_time_unknown": 0, "invalid_quote_volume": 0, "invalid_trade_count": 0, "invalid_taker_buy_volume": 0}
+    rejected = {
+        "malformed": 0, "invalid_ohlc": 0, "invalid_volume": 0, "future_open": 0,
+        "unclosed": 0, "conflicting_duplicate": 0, "exact_duplicate": 0,
+        "close_time_unknown": 0, "invalid_quote_volume": 0,
+        "invalid_trade_count": 0, "invalid_taker_buy_volume": 0,
+    }
     for raw in bars:
         if not isinstance(raw, dict):
             rejected["malformed"] += 1
@@ -90,26 +136,29 @@ def normalize_ohlcv(
         if vol is None or vol < 0:
             rejected["invalid_volume"] += 1
             continue
-        close_time_raw = raw.get("close_time_ms")
-        close_time_supplied = close_time_raw is not None
-        close_time = _integer(close_time_raw) if close_time_supplied else None
-        if close_time_supplied and close_time is None:
-            rejected["malformed"] += 1
-            continue
-        if close_time is None and interval is not None:
-            close_time = stamp + interval
         if stamp > now:
             rejected["future_open"] += 1
             continue
-        if require_closed and close_time is None:
-            rejected["close_time_unknown"] += 1
-            continue
-        if require_closed and close_time > now:
-            rejected["unclosed"] += 1
-            continue
-        if close_time is not None and (close_time <= stamp
-                or (interval is not None and close_time - stamp != interval)):
+
+        close_raw = raw.get("close_time_ms")
+        if close_raw is None:
+            close_time = stamp + interval if interval is not None else None
+        else:
+            supplied_close = _integer(close_raw)
+            if supplied_close is None:
+                rejected["malformed"] += 1
+                continue
+            close_time = supplied_close + (1 if close_time_semantics == "inclusive" else 0)
+
+        if close_time is None:
+            if require_closed:
+                rejected["close_time_unknown"] += 1
+                continue
+        elif close_time <= stamp or (interval is not None and close_time - stamp != interval):
             rejected["malformed"] += 1
+            continue
+        if require_closed and close_time is not None and close_time > now:
+            rejected["unclosed"] += 1
             continue
 
         quote_raw = raw.get("quote_volume")
@@ -127,10 +176,13 @@ def normalize_ohlcv(
         if taker_raw is not None and (taker_buy is None or taker_buy < 0 or taker_buy > vol):
             rejected["invalid_taker_buy_volume"] += 1
             taker_buy = None
-        row = {"open_time_ms": stamp, "close_time_ms": close_time,
-               "open": op, "high": hi, "low": lo, "close": cl, "volume": vol,
-               "quote_volume": quote_volume, "trade_count": trade_count,
-               "taker_buy_base_volume": taker_buy}
+
+        row = {
+            "open_time_ms": stamp, "close_time_ms": close_time,
+            "open": op, "high": hi, "low": lo, "close": cl, "volume": vol,
+            "quote_volume": quote_volume, "trade_count": trade_count,
+            "taker_buy_base_volume": taker_buy,
+        }
         previous = parsed.get(stamp)
         if previous is None and stamp not in conflicts:
             parsed[stamp] = row
@@ -143,22 +195,47 @@ def normalize_ohlcv(
 
     ordered = [parsed[k] for k in sorted(parsed)]
     gaps = []
-    if interval:
+    if interval is not None:
         for previous, current in zip(ordered, ordered[1:]):
             delta = current["open_time_ms"] - previous["open_time_ms"]
-            if delta > interval:
-                gaps.append({"after_ms": previous["open_time_ms"], "before_ms": current["open_time_ms"],
-                             "missing_intervals": max(0, delta // interval - 1)})
-            elif delta < interval:
-                gaps.append({"after_ms": previous["open_time_ms"], "before_ms": current["open_time_ms"],
-                             "missing_intervals": 0, "reason": "overlapping_or_irregular_interval"})
-    status = "available" if ordered and not any(rejected.values()) and not gaps else (
-        "partial" if ordered else "insufficient_data")
-    return {"status": status, "bars": ordered,
-            "quality": {"input_count": len(bars), "accepted_count": len(ordered), "rejected": rejected,
-                        "gaps": gaps, "gap_count": len(gaps), "expected_interval_ms": interval,
-                        "observed_at_ms": now, "require_closed": bool(require_closed),
-                        "no_synthetic_fill": True}}
+            if delta != interval:
+                gap = {
+                    "after_ms": previous["open_time_ms"],
+                    "before_ms": current["open_time_ms"],
+                    "delta_ms": delta,
+                }
+                if delta > interval and delta % interval == 0:
+                    gap["missing_intervals"] = delta // interval - 1
+                    gap["reason"] = "missing_intervals"
+                else:
+                    gap["missing_intervals"] = None
+                    gap["reason"] = "irregular_or_overlapping_interval"
+                gaps.append(gap)
+
+    any_rejections = any(rejected.values())
+    if ordered:
+        status = "available" if not any_rejections and not gaps else "partial"
+    elif not bars:
+        status = "insufficient_data"
+    else:
+        status = "invalid_data"
+    return {
+        "status": status, "bars": ordered,
+        "quality": {
+            "input_count": len(bars), "accepted_count": len(ordered),
+            "rejected": rejected, "gaps": gaps, "gap_count": len(gaps),
+            "expected_interval_ms": interval, "observed_at_ms": now,
+            "require_closed": require_closed,
+            "close_time_semantics_input": close_time_semantics,
+            "close_time_semantics_output": "exclusive",
+            "first_open_time_ms": ordered[0]["open_time_ms"] if ordered else None,
+            "last_open_time_ms": ordered[-1]["open_time_ms"] if ordered else None,
+            "first_close_time_ms": ordered[0]["close_time_ms"] if ordered else None,
+            "last_close_time_ms": ordered[-1]["close_time_ms"] if ordered else None,
+            "no_synthetic_fill": True,
+        },
+    }
+
 
 
 def analyze_candles(normalized: dict) -> dict:
