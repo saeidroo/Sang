@@ -536,6 +536,7 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
 
 def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
                         expected_interval_ms: int | None = None,
+                        observed_at_ms: int | None = None,
                         confidence: float = 0.95, min_returns: int = 100) -> dict:
     """Compute historical risk only when prices and their chronological timestamps are valid."""
     if not isinstance(closes, (list, tuple)):
@@ -550,6 +551,9 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     expected_interval = _integer(expected_interval_ms)
     if expected_interval is None or expected_interval <= 0:
         return {"status": "invalid_request", "reason": "positive_expected_interval_required", "score": None}
+    observation_time = _integer(observed_at_ms)
+    if observation_time is None or observation_time <= 0:
+        return {"status": "invalid_request", "reason": "positive_observation_time_required", "score": None}
     if not isinstance(timestamps_ms, (list, tuple)) or len(timestamps_ms) != len(closes):
         return {"status": "invalid_request", "reason": "matching_timestamps_required", "score": None}
     stamps = [_integer(x) for x in timestamps_ms]
@@ -559,6 +563,8 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
         return {"status": "invalid_data", "reason": "timestamps_must_be_strictly_increasing", "score": None}
     if any(current - previous != expected_interval for previous, current in zip(stamps, stamps[1:])):
         return {"status": "invalid_data", "reason": "timestamps_must_match_expected_interval", "score": None}
+    if stamps and stamps[-1] > observation_time:
+        return {"status": "invalid_data", "reason": "timestamp_after_observation", "score": None}
     values = [_number(x) for x in closes]
     if any(x is None or x <= 0 for x in values):
         return {"status": "invalid_data", "reason": "close_must_be_positive_finite", "score": None}
@@ -574,6 +580,7 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
         return {"status": "insufficient_data", "sample_size": 0, "score": None,
                 "timestamp_order_verified": True, "timestamp_spacing_verified": True,
                 "expected_interval_ms": expected_interval,
+                "observation_time_ms": observation_time, "point_in_time_verified": True,
                 "first_timestamp_ms": stamps[0] if stamps else None,
                 "last_timestamp_ms": stamps[-1] if stamps else None}
 
@@ -673,6 +680,7 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
             "confidence": confidence, "minimum_returns_required": min_returns,
             "timestamp_order_verified": True, "timestamp_spacing_verified": True,
             "expected_interval_ms": expected_interval,
+            "observation_time_ms": observation_time, "point_in_time_verified": True,
             "first_timestamp_ms": stamps[0], "last_timestamp_ms": stamps[-1],
             "numeric_warnings": numeric_warnings,
             "score": None, "trade_instruction": None,
@@ -1190,7 +1198,7 @@ def run_foundation(payload: dict) -> dict:
     close_timestamps = [row["close_time_ms"] for row in normalized["bars"]]
     risk = analyze_return_risk(
         closes, timestamps_ms=close_timestamps,
-        expected_interval_ms=normalized_interval,
+        expected_interval_ms=normalized_interval, observed_at_ms=observed,
         confidence=risk_confidence,
         min_returns=payload.get("minimum_returns", 100),
     )
