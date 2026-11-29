@@ -274,12 +274,17 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     }
     missing, partial, bad_time = [], [], []
     evidence_owner, event_owner = {}, {}
+    provenance = {}
     votes = {name: {"supports": [], "contradicts": [], "neutral": []}
              for name in sorted(set(domains.values()))}
     for lesson in range(1, 40):
         raw = lesson_results.get(str(lesson), lesson_results.get(lesson))
         if not isinstance(raw, dict):
             missing.append(lesson)
+            provenance[str(lesson)] = {
+                "source_ids": [], "observed_at_ms": None, "available_at_ms": None,
+                "evidence_ids": [], "event_ids": [],
+            }
             continue
         result = raw.get("result") if isinstance(raw.get("result"), dict) else raw
         outer_status, inner_status = raw.get("status"), result.get("status")
@@ -302,16 +307,30 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
             partial.append(lesson)
         elif not time_ok:
             bad_time.append(lesson)
+        containers = (raw, result) if result is not raw else (raw,)
+        source_ids, evidence_ids, event_ids = set(), set(), set()
+        for container in containers:
+            source_id = _string(container.get("source_id"))
+            if source_id:
+                source_ids.add(source_id)
+            raw_sources = container.get("source_ids", [])
+            if isinstance(raw_sources, (list, tuple)):
+                source_ids.update(x.strip() for x in raw_sources
+                                  if isinstance(x, str) and x.strip())
+            for field, collected in (("evidence_ids", evidence_ids), ("event_ids", event_ids)):
+                raw_values = container.get(field, [])
+                if isinstance(raw_values, (list, tuple)):
+                    collected.update(x.strip() for x in raw_values
+                                     if isinstance(x, str) and x.strip())
+        provenance[str(lesson)] = {
+            "source_ids": sorted(source_ids), "observed_at_ms": observed,
+            "available_at_ms": available, "evidence_ids": sorted(evidence_ids),
+            "event_ids": sorted(event_ids),
+        }
         for field, owners in (("evidence_ids", evidence_owner), ("event_ids", event_owner)):
-            values = []
-            containers = (raw, result) if result is not raw else (raw,)
-            for container in containers:
-                current = container.get(field, [])
-                if isinstance(current, (list, tuple)):
-                    values.extend(current)
-            for value in values:
-                if isinstance(value, str) and value.strip():
-                    owners.setdefault(value.strip(), []).append(lesson)
+            collected = evidence_ids if field == "evidence_ids" else event_ids
+            for value in collected:
+                owners.setdefault(value, []).append(lesson)
         domain = domains.get(lesson)
         if domain and status in OK and time_ok and stance in {"supports", "contradicts", "neutral"}:
             votes[domain][stance].append(lesson)
@@ -367,6 +386,10 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
         "lesson_35_coordinator_ready": l35_ready,
         "overlap_audit": {"evidence_overlaps": evidence_overlap,
                           "event_overlaps": event_overlap, "deduplication_required": overlaps},
+        "provenance_by_lesson": provenance,
+        "lessons_without_source_identity": [
+            int(lesson_id) for lesson_id, item in provenance.items() if not item["source_ids"]
+        ],
         "reason_codes": reasons, "genesis_score": None, "verdict": "UNKNOWN",
         "badge": "neutral", "affects_radar_membership": False,
         "affects_radar_order": False, "affects_radar_rank": False,
