@@ -130,6 +130,7 @@ def analyze_news_event_risk(
     rejected = {"malformed": 0, "future_or_unavailable": 0,
                 "stale": 0, "conflicting_event_id": 0}
     events_by_id: dict[str, dict] = {}
+    conflicted_event_ids: set[str] = set()
     source_ids = {feed["source_id"]}
     source_groups_by_event: dict[str, set[str]] = {}
     for raw in events:
@@ -150,19 +151,24 @@ def analyze_news_event_risk(
                 or published is None or available is None or event_time is None):
             rejected["malformed"] += 1
             continue
-        if published > available or available > now or published > now:
+        if (published > available or available > now or published > now
+                or published > feed["observed_at_ms"]
+                or available > feed["available_at_ms"]):
             rejected["future_or_unavailable"] += 1
             continue
         if age_limit is not None and now - published > age_limit:
             rejected["stale"] += 1
             continue
         signature = (tuple(asset_ids), category, direction, severity, event_time)
+        if event_id in conflicted_event_ids:
+            continue
         previous = events_by_id.get(event_id)
         if previous is not None:
             if previous["signature"] != signature:
                 rejected["conflicting_event_id"] += 1
                 events_by_id.pop(event_id, None)
                 source_groups_by_event.pop(event_id, None)
+                conflicted_event_ids.add(event_id)
                 continue
             if event_id in source_groups_by_event:
                 source_groups_by_event[event_id].add(source_group)
@@ -195,7 +201,7 @@ def analyze_news_event_risk(
     complete = feed_complete and not any(rejected.values())
     status = "available" if complete else "partial"
     result = {
-        **_base(16, status, now),
+        **_base(16, status, feed["observed_at_ms"]),
         "feed_complete": feed_complete, "feed_metadata_valid": True,
         "available_at_ms": feed["available_at_ms"],
         "source_id": feed["source_id"], "source_ids": sorted(source_ids),
@@ -254,6 +260,7 @@ def analyze_crowd_sentiment(
     rejected = {"malformed": 0, "future_or_unavailable": 0,
                 "stale": 0, "duplicate_conflict": 0}
     rows_by_id: dict[str, dict] = {}
+    conflicted_observation_ids: set[str] = set()
     source_ids = {feed["source_id"]}
     for raw in observations:
         if not isinstance(raw, dict):
@@ -273,18 +280,23 @@ def analyze_crowd_sentiment(
                      samples, authors, bots) or authors > samples):
             rejected["malformed"] += 1
             continue
-        if stamp > available or available > now or stamp > now:
+        if (stamp > available or available > now or stamp > now
+                or stamp > feed["observed_at_ms"]
+                or available > feed["available_at_ms"]):
             rejected["future_or_unavailable"] += 1
             continue
         if now - stamp > required["max_age_ms"]:
             rejected["stale"] += 1
             continue
         signature = (asset, group, stamp, available, sentiment, samples, authors, bots)
+        if obs_id in conflicted_observation_ids:
+            continue
         previous = rows_by_id.get(obs_id)
         if previous is not None:
             if previous["signature"] != signature:
                 rejected["duplicate_conflict"] += 1
                 rows_by_id.pop(obs_id, None)
+                conflicted_observation_ids.add(obs_id)
             continue
         rows_by_id[obs_id] = {
             "observation_id": obs_id, "asset_id": asset, "source_id": source,
@@ -354,7 +366,7 @@ def analyze_crowd_sentiment(
         item["status"] == "available" for item in summaries.values())
     status = "available" if feed_complete and not any(rejected.values()) and all_assets_valid else "partial"
     return {
-        **_base(17, status, now),
+        **_base(17, status, feed["observed_at_ms"]),
         "available_at_ms": feed["available_at_ms"],
         "source_id": feed["source_id"], "source_ids": sorted(source_ids),
         "feed_complete": feed_complete, "asset_summaries": summaries,
@@ -389,6 +401,7 @@ def analyze_token_supply_schedule(
     rejected = {"malformed": 0, "future_or_unavailable": 0,
                 "outside_window": 0, "conflicting_event_id": 0}
     normalized: dict[str, dict] = {}
+    conflicted_event_ids: set[str] = set()
     source_ids = {feed["source_id"]}
     for raw in events:
         if not isinstance(raw, dict):
@@ -410,7 +423,9 @@ def analyze_token_supply_schedule(
                 or amount_unit is None or amount_unit != supply_unit):
             rejected["malformed"] += 1
             continue
-        if published > available or available > now or published > now:
+        if (published > available or available > now or published > now
+                or published > feed["observed_at_ms"]
+                or available > feed["available_at_ms"]):
             rejected["future_or_unavailable"] += 1
             continue
         if event_time < now - lookback or event_time > now + lookahead:
@@ -421,13 +436,17 @@ def analyze_token_supply_schedule(
             rejected["malformed"] += 1
             continue
         signature = (asset, event_type, event_time, amount, circulating, amount_unit)
+        if event_id in conflicted_event_ids:
+            continue
         previous = normalized.get(event_id)
         if previous is not None:
             if previous["signature"] != signature:
                 rejected["conflicting_event_id"] += 1
                 normalized.pop(event_id, None)
+                conflicted_event_ids.add(event_id)
             else:
                 previous["source_ids"].add(source)
+                source_ids.add(source)
             continue
         normalized[event_id] = {
             "event_id": event_id, "asset_id": asset, "source_id": source,
@@ -465,7 +484,7 @@ def analyze_token_supply_schedule(
         for _, row in sorted(normalized.items())
     ]
     return {
-        **_base(18, status, now),
+        **_base(18, status, feed["observed_at_ms"]),
         "available_at_ms": feed["available_at_ms"],
         "source_id": feed["source_id"], "source_ids": sorted(source_ids),
         "schedule_complete": schedule_complete, "events": rows,
@@ -532,7 +551,10 @@ def estimate_execution_cost(
     target = _num(policy.get("target_notional_quote"), minimum=0.0)
     fee = _num(policy.get("taker_fee_bps"), minimum=0.0)
     max_cost = _num(policy.get("max_round_trip_cost_bps"), minimum=0.0)
-    if target is None or target <= 0 or fee is None or max_cost is None:
+    max_age = _int(policy.get("max_age_ms"))
+    expected_instrument = _text(policy.get("expected_instrument_id"))
+    expected_quote = _text(policy.get("expected_quote_currency"))
+    if target is None or target <= 0 or fee is None or max_cost is None or max_age is None:
         return {**_base(19, "invalid_request", now),
                 "reason": "explicit_positive_notional_and_cost_policy_required"}
 
@@ -544,7 +566,10 @@ def estimate_execution_cost(
     available = _int(book_snapshot.get("available_at_ms"))
     if (source is None or snapshot_id is None or instrument is None or quote is None
             or stamp is None or available is None or stamp > now
-            or available > now or available < stamp):
+            or available > now or available < stamp
+            or now - stamp > max_age
+            or (expected_instrument is not None and instrument != expected_instrument)
+            or (expected_quote is not None and quote != expected_quote)):
         return {**_base(19, "invalid_data", now),
                 "reason": "book_identity_or_point_in_time_metadata_invalid"}
     bids, asks = book_snapshot.get("bids"), book_snapshot.get("asks")
@@ -588,7 +613,7 @@ def estimate_execution_cost(
     if not math.isfinite(round_trip):
         return {**_base(19, "invalid_data", now), "reason": "execution_cost_overflow"}
     return {
-        **_base(19, "available", now),
+        **_base(19, "available", stamp),
         "available_at_ms": available, "source_id": source, "source_ids": [source],
         "evidence_ids": [f"orderbook:{snapshot_id}"],
         "instrument_id": instrument, "quote_currency": quote,
