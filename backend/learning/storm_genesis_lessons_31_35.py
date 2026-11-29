@@ -86,20 +86,35 @@ def analyze_auction_value(
         if valid and ts != valid[-1]["open_time_ms"] + interval:
             return {**_base(31, "partial", now), "reason": "bar_interval_gap"}
         seen.add(ts)
+        typical = h / 3.0 + low / 3.0 + close / 3.0
+        if not math.isfinite(typical) or typical <= 0:
+            return {**_base(31, "invalid_data", now), "reason": "non_finite_typical_price"}
         valid.append({"open_time_ms": ts, "close_time_ms": end,
-                      "available_at_ms": av, "typical": (h+low+close)/3.0,
+                      "available_at_ms": av, "typical": typical,
                       "close": close, "volume": volume})
         ids.append(_text(row.get("evidence_id")) or f"auction:{source}:{ts}")
     if len(valid) < minimum or not valid or now-valid[-1]["close_time_ms"] > max_age:
         return {**_base(31, "insufficient_data", now), "reason": "bar_coverage_or_freshness_failed"}
-    total_volume = math.fsum(x["volume"] for x in valid)
-    if total_volume <= 0:
-        return {**_base(31, "invalid_data", now), "reason": "zero_total_volume"}
-    vwap = math.fsum(x["typical"]*x["volume"] for x in valid)/total_volume
-    variance = math.fsum(x["volume"]*(x["typical"]-vwap)**2 for x in valid)/total_volume
-    sigma = math.sqrt(max(0.0, variance))
-    last = valid[-1]["close"]
-    deviation = (last/vwap-1.0)*100.0
+    try:
+        total_volume = math.fsum(x["volume"] for x in valid)
+        weighted_prices = [x["typical"] * x["volume"] for x in valid]
+        if not math.isfinite(total_volume) or any(not math.isfinite(x) for x in weighted_prices):
+            raise OverflowError("non-finite volume-weighted price")
+        if total_volume <= 0:
+            return {**_base(31, "invalid_data", now), "reason": "zero_total_volume"}
+        vwap = math.fsum(weighted_prices) / total_volume
+        variance_terms = [x["volume"] * (x["typical"] - vwap) ** 2 for x in valid]
+        if any(not math.isfinite(x) for x in variance_terms):
+            raise OverflowError("non-finite volume-weighted variance")
+        variance = math.fsum(variance_terms) / total_volume
+        sigma = math.sqrt(max(0.0, variance))
+        last = valid[-1]["close"]
+        deviation = (last / vwap - 1.0) * 100.0
+    except (OverflowError, ValueError, ZeroDivisionError):
+        return {**_base(31, "invalid_data", now), "reason": "auction_statistic_overflow"}
+    if (not all(math.isfinite(x) for x in (vwap, variance, sigma, last, deviation))
+            or vwap <= 0):
+        return {**_base(31, "invalid_data", now), "reason": "non_finite_auction_statistic"}
     aligned = deviation if side == "long" else -deviation
     stance = "supports" if aligned >= threshold and aligned > 0 else (
         "contradicts" if aligned <= -threshold and aligned < 0 else "neutral")
@@ -150,8 +165,11 @@ def analyze_downside_tail_risk(
     ordered = sorted(returns)
     var = ordered[tail_count-1]
     tail = ordered[:tail_count]
-    es = math.fsum(tail)/len(tail)
-    if not math.isfinite(es+var):
+    try:
+        es = math.fsum(tail) / len(tail)
+    except (OverflowError, ValueError):
+        return {**_base(32, "invalid_data", now), "reason": "tail_statistic_overflow"}
+    if not math.isfinite(es) or not math.isfinite(var):
         return {**_base(32, "invalid_data", now), "reason": "non_finite_tail_statistic"}
     stressed = abs(min(0.0, es)) > limit
     return {
@@ -202,8 +220,12 @@ def analyze_stablecoin_peg_integrity(
             or now-min(x[2] for x in seen) > max_age):
         return {**_base(33, "partial", now), "reason": "peg_source_venue_or_freshness_coverage_failed"}
     center = float(median(prices))
-    deviation_bps = abs(center/target-1.0)*10000.0
-    dispersion_bps = (max(prices)-min(prices))/center*10000.0
+    if not math.isfinite(center) or center <= 0:
+        return {**_base(33, "invalid_data", now), "reason": "non_finite_peg_center"}
+    deviation_bps = abs(center / target - 1.0) * 10000.0
+    dispersion_bps = (max(prices) - min(prices)) / center * 10000.0
+    if not math.isfinite(deviation_bps) or not math.isfinite(dispersion_bps):
+        return {**_base(33, "invalid_data", now), "reason": "non_finite_peg_statistic"}
     stressed = deviation_bps > max_dev or dispersion_bps > max_disp
     return {
         **_base(33, "available", now), "stance": "contradicts" if stressed else "neutral",
