@@ -137,3 +137,25 @@ def test_runner_does_not_invent_lesson36_to_39_data_or_enable_decisions():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+def test_lesson40_rejects_wrapper_result_conflicts_and_preserves_nested_ids():
+    data = _all_39()
+    data["1"]["status"] = "partial"
+    out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert 1 in out["partial_lessons"]
+
+    data = _all_39()
+    data["1"]["available_at_ms"] = NOW-40
+    out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert 1 in out["time_invalid_lessons"]
+
+    data = _all_39()
+    data["1"]["evidence_ids"] = []
+    data["2"]["evidence_ids"] = ["evidence-1"]
+    out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+    assert out["overlap_audit"]["deduplication_required"] is True
+    assert out["consensus_vote"] == "ABSTAIN"
