@@ -219,8 +219,16 @@ def aggregate_genesis_evidence(
         )
         if source is None and len(source_ids) == 1:
             source = source_ids[0]
-        as_of = _positive_int(wrapper.get("observed_at_ms", result.get("observed_at_ms")))
-        available = _positive_int(wrapper.get("available_at_ms", result.get("available_at_ms")))
+        # Empty wrapper metadata must not mask valid timestamps on the lesson result.
+        # If both layers provide values, _timestamp_conflict below still rejects disagreement.
+        as_of_raw = wrapper.get("observed_at_ms")
+        if as_of_raw is None:
+            as_of_raw = result.get("observed_at_ms")
+        available_raw = wrapper.get("available_at_ms")
+        if available_raw is None:
+            available_raw = result.get("available_at_ms")
+        as_of = _positive_int(as_of_raw)
+        available = _positive_int(available_raw)
         time_conflict = (_timestamp_conflict(wrapper, result, "observed_at_ms")
                          or _timestamp_conflict(wrapper, result, "available_at_ms"))
         time_valid = (not metadata_conflict and not time_conflict
