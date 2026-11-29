@@ -474,7 +474,21 @@ GitHub Actions با Python 3.11.18: **156 passed in 0.34s**، run **46240219050*
 - درس‌های ۳۵ و ۴۰ اکنون `provenance_by_lesson` را برای هر درس شامل source IDs، زمان مشاهده، زمان دسترس‌پذیری، evidence IDs و event IDs منتشر می‌کنند.
 - نبود source identity برای حتی یک درس، کامل بودن هماهنگ‌کنندهٔ ۳۵/۴۰ را رد می‌کند؛ خروجی `lessons_without_source_identity` دقیقاً شمارهٔ درس‌های فاقد منشأ را نشان می‌دهد.
 - برای درس ۳۵ فقط شناسهٔ داخلی صریح `storm_genesis_lesson_35_coordinator` به‌عنوان منشأ خود هماهنگ‌کننده ثبت می‌شود؛ این شناسه جای source ID داده‌های بازار درس‌های ۳۱ تا ۳۴ را نمی‌گیرد.
-- برای درس‌های ۱ تا ۵ و ۶ تا ۱۰ که خروجی فعلی‌شان source ID مستقل تولید نمی‌کند، caller باید metadata واقعی را از طریق `lesson_evidence_metadata` تأمین کند. این metadata نباید حدس زده یا با نام درس جایگزین شود.
+- در سورس فعلی، ماژول‌های درس‌های ۱ تا ۵ و ۶ تا ۱۰ هیچ `source_id` تولید نمی‌کنند؛ در ماژول درس‌های ۱۱ تا ۱۵ نیز فقط درس ۱۵ مسیر صریح `source_id` دارد. بنابراین برای درس‌های ۱ تا ۱۴، caller باید metadata واقعی را از طریق `lesson_evidence_metadata` تأمین کند. این metadata نباید حدس زده یا با نام درس جایگزین شود.
+- شکل ورودی metadata برای هر درس:
+  ```python
+  "lesson_evidence_metadata": {
+      "1": {
+          "source_id": "actual-provider-id",
+          "source_ids": ["actual-provider-id"],
+          "observed_at_ms": 1800000000000,
+          "available_at_ms": 1800000000010,
+          "evidence_ids": ["provider-record-id"],
+          "event_ids": ["market-event-id"]
+      }
+  }
+  ```
+  مقادیر نمونه فقط ساختار را نشان می‌دهند؛ در اجرای واقعی باید شناسه‌ها و timestampهای واقعی feed وارد شوند.
 - این کنترل‌ها فقط کیفیت و قابلیت ممیزی provenance را می‌سنجند؛ اصالت رمزنگاری‌شدهٔ provider را اثبات نمی‌کنند.
 
 ### کد کلیدی اعتبارسنجی
