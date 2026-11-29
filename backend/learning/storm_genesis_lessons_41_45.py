@@ -73,8 +73,14 @@ def analyze_liquidation_pressure(rows: Any, *, observed_at_ms: int, policy: dict
                 or ts > now or av > now or av < ts or notional <= 0 or key in seen):
             return {**_base(41, "invalid_data", now), "reason": "invalid_or_duplicate_liquidation"}
         seen.add(key); sources.add(src); venues.add(venue); times.append(ts); avs.append(av)
-        if liquidation_side == "long": long_total += notional
-        else: short_total += notional
+        if liquidation_side == "long":
+            long_total += notional
+            if not math.isfinite(long_total):
+                return {**_base(41, "invalid_data", now), "reason": "liquidation_notional_sum_overflow"}
+        else:
+            short_total += notional
+            if not math.isfinite(short_total):
+                return {**_base(41, "invalid_data", now), "reason": "liquidation_notional_sum_overflow"}
         ids.append(_str(row.get("evidence_id")) or f"liquidation:{src}:{event}")
         events.append(event)
     if available < max(avs, default=0):
@@ -117,7 +123,10 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
                 or ts > now or av > now or av < ts or previous <= 0 or current <= 0 or key in seen):
             return {**_base(42, "invalid_data", now), "reason": "invalid_or_duplicate_oi_snapshot"}
         seen.add(key); sources.add(src); times.append(ts); avs.append(av)
-        changes.append((current/previous-1.0)*100.0)
+        change_value = (current / previous - 1.0) * 100.0
+        if not math.isfinite(change_value):
+            return {**_base(42, "invalid_data", now), "reason": "non_finite_open_interest_change"}
+        changes.append(change_value)
         current_values.append(current)
         ids.append(_str(row.get("evidence_id")) or f"open-interest:{src}:{ts}")
     if available < max(avs, default=0):
@@ -125,12 +134,15 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
     if len(sources) < min_sources or not changes or now-max(times) > age:
         return {**_base(42, "partial", now), "reason": "oi_coverage_or_freshness_failed"}
     change = float(median(changes))
+    median_oi = float(median(current_values))
+    if not math.isfinite(change) or not math.isfinite(median_oi):
+        return {**_base(42, "invalid_data", now), "reason": "non_finite_open_interest_median"}
     regime = "expanding" if change >= threshold else "contracting" if change <= -threshold else "stable"
     return {**_base(42, "available", now), "stance": "neutral",
             "source_id": "multi_source_open_interest", "source_ids": sorted(sources),
             "available_at_ms": available, "evidence_ids": sorted(set(ids)),
             "instrument_id": instrument, "median_open_interest_change_pct": change,
-            "median_open_interest": float(median(current_values)),
+            "median_open_interest": median_oi,
             "open_interest_regime": regime, "source_count": len(sources),
             "directional_vote": False}
 
@@ -157,10 +169,13 @@ def analyze_order_book_pressure(rows: Any, *, observed_at_ms: int, policy: dict)
         key = (src, ts)
         if (None in (src, inst, ts, av, bid, ask) or inst != instrument
                 or ts > now or av > now or av < ts or bid < 0 or ask < 0
-                or bid+ask <= 0 or key in seen):
+                or not math.isfinite(bid + ask) or bid + ask <= 0 or key in seen):
             return {**_base(43, "invalid_data", now), "reason": "invalid_or_duplicate_book_snapshot"}
         seen.add(key); sources.add(src); times.append(ts); avs.append(av)
-        values.append((bid-ask)/(bid+ask))
+        imbalance_value = (bid - ask) / (bid + ask)
+        if not math.isfinite(imbalance_value):
+            return {**_base(43, "invalid_data", now), "reason": "non_finite_order_book_imbalance"}
+        values.append(imbalance_value)
         ids.append(_str(row.get("evidence_id")) or f"book-pressure:{src}:{ts}")
     if available < max(avs, default=0):
         return {**_base(43, "invalid_data", now), "reason": "policy_availability_predates_rows"}
@@ -202,15 +217,26 @@ def analyze_aggressor_flow(rows: Any, *, observed_at_ms: int, policy: dict) -> d
                 or av < ts or notional <= 0 or key in seen):
             return {**_base(44, "invalid_data", now), "reason": "invalid_or_duplicate_trade"}
         seen.add(key); sources.add(src); times.append(ts); avs.append(av)
-        if aggressor == "buy": buy += notional
-        else: sell += notional
+        if aggressor == "buy":
+            buy += notional
+            if not math.isfinite(buy):
+                return {**_base(44, "invalid_data", now), "reason": "aggressor_notional_sum_overflow"}
+        else:
+            sell += notional
+            if not math.isfinite(sell):
+                return {**_base(44, "invalid_data", now), "reason": "aggressor_notional_sum_overflow"}
         ids.append(_str(row.get("evidence_id")) or f"aggressor:{src}:{trade}")
     if available < max(avs, default=0):
         return {**_base(44, "invalid_data", now), "reason": "policy_availability_predates_rows"}
     if len(seen) < minimum or now-max(times) > age:
         return {**_base(44, "partial", now), "reason": "trade_sample_or_freshness_failed"}
-    imbalance = (buy-sell)/(buy+sell)
+    total = buy + sell
+    if not math.isfinite(total) or total <= 0:
+        return {**_base(44, "invalid_data", now), "reason": "aggressor_notional_total_overflow"}
+    imbalance = (buy - sell) / total
     aligned = imbalance if side == "long" else -imbalance
+    if not math.isfinite(imbalance) or not math.isfinite(aligned):
+        return {**_base(44, "invalid_data", now), "reason": "non_finite_aggressor_imbalance"}
     stance = "supports" if aligned >= threshold else "contradicts" if aligned <= -threshold else "neutral"
     return {**_base(44, "available", now), "stance": stance,
             "source_id": "observed_aggressor_trade_flow", "source_ids": sorted(sources),
