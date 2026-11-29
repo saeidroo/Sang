@@ -139,7 +139,8 @@ def test_lesson22_requires_same_instrument_and_quote_currency():
         rows, observed_at_ms=NOW, policy=_venue_policy()
     )
     assert out["status"] == "partial"
-    assert out["venue_count"] == 0
+    assert out["venue_count"] == 1
+    assert out["required_venue_count"] == 2
 
 
 def _onchain_observations():
