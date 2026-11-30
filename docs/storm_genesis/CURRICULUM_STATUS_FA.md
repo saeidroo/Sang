@@ -871,3 +871,12 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - ZIP Audit run 46416429602: موفق.
 - Foundation run 46416429759 برای نسخهٔ ca1d7ffa در زمان این ثبت هنوز در حال اجرا بود؛ نتیجه نهایی آن را جداگانه ثبت می‌کنیم.
 - تست‌های replay شامل update group چندردیفی، anchor filtering، sequence gap، زمان معکوس، حذف سطح، pruning و حفظ shadow-only هستند. هنوز داده تاریخی L2 واقعی در CI استفاده نشده است.
+
+
+### پیشرفت درس ۸: adapter آرشیو و ممیزی محدودیت‌های L2
+
+- adapter مخصوص schema مستندشدهٔ Goooddy crypto-lob-stream و مسیر `run_context(order_flow_archive)` افزوده شد؛ side معامله از buyer_maker استخراج می‌شود.
+- `timestamp_ms` (receive clock) از `exchange_ts` (exchange event clock) جدا نگه داشته شد؛ null برای exchange_ts مجاز و ستون/مقدار نامعتبر fail-closed/partial است.
+- Coinbase و Kraken به علت نداشتن update ID واقعی exchange-assigned از مسیر replay ترتیبی رد می‌شوند؛ فقط شش venue دارای sequence واقعی پذیرفته می‌شوند.
+- وقتی best bid/ask از مرز پنجره snapshot خارج شود، status برابر `depth_window_exhausted` می‌شود و OFI منتشر نمی‌شود.
+- بررسی منبع: دوره Binance BTC/ETH/SOL ژوئن-اوت ۲۰۲۶ در dataset دارای نقص ثبت‌شده است؛ پوشه snapshot BTCUSDT روی شاخه فعلی فقط سه ماه ژوئن-اوت را نشان می‌دهد. فایل خام Parquet در این اجرا دانلود و پردازش نشده؛ پس هنوز آزمون تاریخی L2 واقعی ادعا نمی‌شود.
