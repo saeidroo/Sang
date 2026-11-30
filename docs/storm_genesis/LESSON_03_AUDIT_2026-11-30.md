@@ -180,3 +180,25 @@ Verification:
 - Walk-forward test code commit: `20dca419c3575a7f4878f5d1b20cbbf2a67eb7f4`.
 
 Scope limitation: this is a chronological data-boundary and descriptive-risk-input walk-forward integrity test. It does not evaluate a strategy, generate forecasts, tune thresholds, establish predictive edge, or authorize trading. The 2024 six-month span is a limited sample and must be extended across more years, symbols and timeframes before making broader stability claims.
+
+
+## Three-year historical expanding-window walk-forward — passed
+Added `tests/test_storm_genesis_lesson3_multiyear.py` and extended the Foundation CI workflow to retrieve 36 consecutive monthly BTCUSDT Spot daily archives covering 2022-01 through 2024-12. Every ZIP is paired with Binance's official `.CHECKSUM` file and verified with `sha256sum -c` before tests.
+
+Archive-level assertions:
+- Exactly 36 monthly files and the expected calendar row count in every month.
+- 1,096 daily candles in chronological order (including leap day 2024).
+- No duplicate timestamps and no missing/irregular daily intervals.
+- Raw archive rows are read directly; no missing observations are filled or synthesized.
+
+Four expanding historical training folds were tested (365, 545, 725 and 905 candles), each followed by a separate 90-return holdout window. For every fold the risk calculation receives only the training prefix, requires at least 100 returns, verifies timestamp order/spacing and point-in-time cutoff, and emits no score or trade instruction. Holdout returns are computed separately and are never passed into the risk calculation. A separate future-mutation regression changes all prices after a historical cutoff and verifies that the earlier fold's risk metrics remain identical.
+
+Verification:
+- Foundation run: `46373835749`
+- Workflow commit: `ecae64f9037a72d7adc53d4605796955dbbcf292`
+- Result: `completed / success`
+- **129 passed in 0.41s**
+- **46 archive checksum verifications reported OK** across the complete job (the prior regime and six-month walk-forward archives plus the 36-month 2022–2024 set).
+- Multi-year test code commit: `bc618031a39dd7cfac84561bf0ddec99635af481`.
+
+This materially expands chronological integrity coverage but remains a single-symbol, daily-timeframe, three-calendar-year descriptive risk audit. It is not a strategy backtest, forecast evaluation, profitability test, or evidence of a predictive edge. Multi-symbol and intraday-timeframe historical coverage remains open. The Lesson 3 audit therefore remains open.
