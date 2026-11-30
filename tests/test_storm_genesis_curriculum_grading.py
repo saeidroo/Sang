@@ -162,12 +162,12 @@ def test_approved_lesson_4_grade_is_included_in_current_mean():
     assert lesson4["verification_status"] == "passed"
 
     result = build_curriculum_grading()
-    assert result["consensus_grade_0_to_10"] == 9.5
-    assert result["eligible_lesson_ids"] == [3, 4, 5, 6]
+    assert result["consensus_grade_0_to_10"] == 9.4
+    assert result["eligible_lesson_ids"] == [3, 4, 5, 6, 7]
     assert 4 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["4"]["grade_0_to_10"] == 9.0
-    assert result["coverage"]["graded_lesson_count"] == 4
-    assert result["coverage"]["ungraded_lesson_count"] == 60
+    assert result["coverage"]["graded_lesson_count"] == 5
+    assert result["coverage"]["ungraded_lesson_count"] == 59
 
 
 
@@ -183,12 +183,12 @@ def test_approved_lesson_5_grade_is_included_in_curriculum_mean():
     assert lesson5["verification_status"] == "passed"
 
     result = build_curriculum_grading()
-    assert result["consensus_grade_0_to_10"] == 9.5
-    assert result["eligible_lesson_ids"] == [3, 4, 5, 6]
+    assert result["consensus_grade_0_to_10"] == 9.4
+    assert result["eligible_lesson_ids"] == [3, 4, 5, 6, 7]
     assert 5 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["5"]["grade_0_to_10"] == 9.0
-    assert result["coverage"]["graded_lesson_count"] == 4
-    assert result["coverage"]["ungraded_lesson_count"] == 60
+    assert result["coverage"]["graded_lesson_count"] == 5
+    assert result["coverage"]["ungraded_lesson_count"] == 59
 
 
 
@@ -224,9 +224,9 @@ def test_approved_lesson_6_grade_is_included_in_curriculum_mean():
     assert lesson6["verification_status"] == "passed"
 
     result = build_curriculum_grading()
-    assert result["consensus_grade_0_to_10"] == 9.5
-    assert result["eligible_lesson_ids"] == [3, 4, 5, 6]
+    assert result["consensus_grade_0_to_10"] == 9.4
+    assert result["eligible_lesson_ids"] == [3, 4, 5, 6, 7]
     assert 6 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["6"]["grade_0_to_10"] == 10.0
-    assert result["coverage"]["graded_lesson_count"] == 4
-    assert result["coverage"]["ungraded_lesson_count"] == 60
+    assert result["coverage"]["graded_lesson_count"] == 5
+    assert result["coverage"]["ungraded_lesson_count"] == 59
