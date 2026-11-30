@@ -1999,3 +1999,65 @@ def test_cryptostruct_missing_exchange_timestamp_never_creates_execution_match()
     assert attribution["depth_reduction_without_exchange_timestamp"] == 1
     assert attribution["trade_fill_without_exchange_timestamp"] == 1
     assert attribution["execution_match_is_causal_proof"] is False
+
+
+def test_cryptostruct_execution_attribution_deduplicates_exact_trade_ids():
+    exchange_ts = NOW*1_000_000-800_000_000
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_trade_message(
+            "trade-event-1",
+            [[0, "101", "1", "duplicate-trade", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_trade_message(
+            "trade-event-2",
+            [[0, "101", "1", "duplicate-trade", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert attribution["status"] == "available"
+    assert attribution["duplicate_trade_fill_count"] == 1
+    assert attribution["trade_fill_observation_count"] == 1
+    assert attribution["matched_execution_quantity"] == 1
+
+
+def test_cryptostruct_execution_attribution_withholds_metrics_on_conflicting_trade_ids():
+    exchange_ts = NOW*1_000_000-800_000_000
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_trade_message(
+            "trade-event-1",
+            [[0, "101", "1", "conflicted-trade", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_trade_message(
+            "trade-event-2",
+            [[0, "101", "2", "conflicted-trade", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert attribution["status"] == "unverified_conflicting_trade_ids"
+    assert attribution["conflicting_trade_fill_id_count"] == 1
+    assert attribution["matched_execution_quantity"] is None
+    assert attribution["unattributed_depth_reduction_quantity"] is None
