@@ -237,7 +237,7 @@ ExpectedBars=\frac{TargetInterval}{BaseInterval}
 - `test_cli_accepts_json_and_outputs_json`
 - `test_candle_geometry_fields_are_bounded`
 
-**وضعیت اجرا:** این نام‌ها و assertionها از فایل تست خوانده شده‌اند؛ در این مرحله هیچ‌کدام اجرا نشده‌اند و نتیجهٔ PASS/FAIL گزارش نمی‌شود.
+**وضعیت اجرا در CI:** روی commit `95baea91587830a15df3841320dbfbfc13bbe888`، اجرای جامع `tests/test_storm_genesis_advanced.py` همراه با مجموعهٔ اصلی Genesis در workflow شمارهٔ `46524514638` انجام شد؛ کل مجموعه **۶۲۷ passed و ۲۴ skipped** بود. همچنین تست تاریخی مستقل درس ۱۵ در workflow شمارهٔ `46524514750` با نتیجهٔ **۱ passed** اجرا شد. این نتایج، اجرای تست‌های موجود را تأیید می‌کنند؛ اما به‌تنهایی محدودیت‌های provenance، اعتبار ناشر و اتصال همهٔ feedها را برطرف نمی‌کنند.
 
 ## ۱۰. تست‌های تکمیلی لازم
 
@@ -269,7 +269,7 @@ ExpectedBars=\frac{TargetInterval}{BaseInterval}
 - [x] اتصال آن‌ها به `run_foundation` از روی سورس بررسی شد.
 - [x] تست‌های موجود فهرست شدند؛ اجرای تست ادعا نشده است.
 - [x] رفتار gap و duplicate و کندل بسته‌نشده مستند شد.
-- [ ] اجرای واقعی تست‌های foundation و ثبت خروجی.
+- [x] اجرای تست‌های foundation در CI و ثبت خروجی؛ مجموعهٔ جامع Genesis نیز روی commit فوق سبز بوده است.
 - [ ] تقویت اعتبارسنجی optional fields و timestamp unit.
 - [ ] ثبت venue/symbol/provider/ingestion time در قرارداد ورودی.
 - [ ] آزمون replay تاریخی و عدم look-ahead.
@@ -301,3 +301,12 @@ ExpectedBars=\frac{TargetInterval}{BaseInterval}
 این درس **دروازهٔ کیفیت داده** برای مصرف سایر درس‌هاست؛ به خودی خود رأی مثبت/منفی یا امتیاز معاملاتی تولید نمی‌کند. status partial، gap، rejected یا interval نامشخص باید در coverage و readiness کل Genesis منعکس شود.
 
 تست‌های درس ۱۵ در فایل تست advanced افزوده شدند: نرمال‌سازی با interval معتبر، حفظ وضعیت gap، عدم ساخت کندل مصنوعی، رد semantics/interval نامعتبر و runner حالت shadow-only.
+
+
+## ثبت اجرای تأییدشدهٔ درس ۱۵ — ۳۰ نوامبر ۲۰۲۶
+
+- Commit آزمایش‌شده: `95baea91587830a15df3841320dbfbfc13bbe888`.
+- مجموعهٔ جامع شامل `tests/test_storm_genesis_advanced.py` و `tests/test_storm_genesis_consensus.py`: **۶۲۷ passed، ۲۴ skipped**.
+- بازپخش تاریخی OHLCV مستقل درس ۱۵: **۱ passed**.
+- بازپخش ICPUSDT روزانه: **۱ passed**؛ ۳۶۵ کندل و بدون gap در آرشیو آزمایش‌شده. این آزمایش به‌تنهایی اعتبار همهٔ درس‌ها یا کل تاریخ بازار را ثابت نمی‌کند.
+- وضعیت خروجی همچنان `SHADOW_ONLY`، `genesis_score=null` و `verdict=UNKNOWN` است.
