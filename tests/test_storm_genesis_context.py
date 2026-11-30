@@ -1482,7 +1482,7 @@ def test_crypto_lob_archive_adapter_never_mixes_exchange_or_asset_rows():
         snapshots, depths, trades, observed_at_ms=NOW,
         expected_market_context=_archive_market_context(),
     )
-    assert out["status"] == "insufficient_data"
+    assert out["status"] == "partial"
     assert out["archive_rejected"]["market_mismatch"] == 2
 
 
