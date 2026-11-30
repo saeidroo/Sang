@@ -712,13 +712,7 @@ def analyze_order_flow(
             book_trade_alignment = "future_relative_to_latest_trade"
         else:
             book_age_at_latest_trade_ms = latest_trade_timestamp_ms - book_timestamp_ms
-            if book_age_at_latest_trade_ms > age:
-                book = {**book, "status": "stale_at_latest_trade",
-                        "imbalance": None, "spread_bps": None,
-                        "bid_depth_quantity": None, "ask_depth_quantity": None}
-                book_trade_alignment = "too_old_at_latest_trade"
-            else:
-                book_trade_alignment = "snapshot_at_or_before_latest_trade"
+            book_trade_alignment = "snapshot_at_or_before_latest_trade"
     elif book["status"] == "available":
         book_trade_alignment = "no_accepted_trades"
     usable = bool(valid) or book["status"] == "available"
