@@ -260,17 +260,17 @@
           "evidence_scope": "Checksum-verified Binance BTCUSDT and ETHUSDT daily, hourly, and 15-minute archive validation; bounded zone-width assertions and future-prefix invariance."
         },
         "genesis": {
-          "run_id": "46393641779",
+          "run_id": "46394166077",
           "status": "success",
-          "commit": "45344d2879c0830496e548439a6d117302807530",
-          "tests_passed": 453,
+          "commit": "c8d7561fe40f1106746e857458fffb564b252095",
+          "tests_passed": 454,
           "tests_skipped": 24,
-          "note": "24 archive-dependent tests skip in unit workflow; Lesson 7 historical tests ran in Foundation workflow."
+          "note": "Final Genesis suite includes the Lesson 7 grade registry and updated aggregate expectations. Archive-dependent tests run in Foundation."
         },
         "zip_audit": {
-          "run_id": "46393641742",
+          "run_id": "46394166063",
           "status": "success",
-          "commit": "45344d2879c0830496e548439a6d117302807530"
+          "commit": "c8d7561fe40f1106746e857458fffb564b252095"
         }
       },
       "evidence_refs": [
