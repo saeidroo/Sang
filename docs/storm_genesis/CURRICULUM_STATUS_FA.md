@@ -1033,3 +1033,12 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - خروجی market_bias از stance نامزد جدا شد؛ برای ballot جهت‌دار باید candidate_side صریح long/short باشد، در غیر این صورت stance unknown می‌ماند.
 - GitHub Actions run `46509054604`: **600 passed, 24 skipped**.
 - آرشیو تاریخی چندتایم‌فریمی مستقل برای Lesson 21 هنوز اجرا نشده؛ بنابراین این درس فعلاً code/test verified است، نه historical/OOS approved و نمرهٔ رسمی ندارد.
+
+
+## ممیزی آغازین درس‌های ۲۲ تا ۲۴ — ۳۰ نوامبر ۲۰۲۶
+
+- Lesson 22: کنترل overflow mark/index و mid، dedup شناسهٔ venue به‌صورت case-insensitive و حذف sourceهای snapshotهای ردشده اضافه شد.
+- Lesson 23: feed دارای هرگونه rejection دیگر رأی نمی‌دهد؛ پنجره‌های زمانی metricها باید یکسان، source هر metric ثابت و observation ID در محدودهٔ metric/source یکتا باشد. metricهای خارج از required list از evidence حذف شدند.
+- Lesson 24: side-aware outcome برای long/short، الزام حداقل instrumentهای OOS با policy صریح و محدودیت spot/linear ثبت شد؛ inverse/funding/leverage هنوز پشتیبانی نمی‌شود.
+- GitHub Actions run `46511409583`: **610 passed, 24 skipped**.
+- برای Lessons 21–24 هنوز replay تاریخی مستقل و چندنمادی وجود ندارد؛ این درس‌ها فعلاً unit/fixture verified هستند و نمرهٔ رسمی نگرفته‌اند.
