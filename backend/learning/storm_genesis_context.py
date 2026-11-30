@@ -2262,7 +2262,8 @@ def analyze_market_breadth(
             continue
         availability_supplied = row.get("available_at_ms") is not None
         available_at = _valid_time(row.get("available_at_ms")) if availability_supplied else None
-        if availability_supplied and available_at is None:
+        if availability_supplied and (
+                available_at is None or available_at < _ts(row)):
             rejected["invalid"] += 1
             continue
         if available_at is not None and available_at > observed:
@@ -2310,7 +2311,7 @@ def analyze_market_breadth(
         meta.get("is_complete") is True
         and expected_count is not None and expected_count == len(selected)
         and meta_time == newest
-        and available_time is not None and available_time <= observed
+        and available_time is not None and newest <= available_time <= observed
         and universe_id is not None and source is not None
         and rejected["invalid"] == 0 and rejected["future_availability"] == 0
         and rejected["future"] == 0 and rejected["stale"] == 0
