@@ -87,6 +87,23 @@ def _time_metadata(feed: Any, observed_at_ms: int) -> dict:
     }
 
 
+def _timeframe_interval_ms(value: Any) -> int | None:
+    """Parse fixed-duration timeframe IDs; calendar months are intentionally unsupported."""
+    label = _text(value)
+    if not label or len(label) < 2:
+        return None
+    amount = _integer(label[:-1])
+    unit = label[-1]
+    multipliers = {
+        "s": 1_000, "m": 60_000, "h": 3_600_000,
+        "d": 86_400_000, "w": 604_800_000,
+    }
+    multiplier = multipliers.get(unit)
+    if amount is None or multiplier is None:
+        return None
+    return amount * multiplier
+
+
 def _confirmed_pivots(bars: list[dict], left: int, right: int) -> tuple[list[dict], list[dict]]:
     highs: list[dict] = []
     lows: list[dict] = []
@@ -136,6 +153,11 @@ def _analyze_timeframe_structure(
         return {"status": "insufficient_data", "bias": "unknown",
                 "timeframe_id": timeframe, "source_id": source,
                 "reason": "timeframe_identity_interval_and_sufficient_bars_required"}
+    expected_interval = _timeframe_interval_ms(timeframe)
+    if expected_interval is None or interval != expected_interval:
+        return {"status": "invalid_data", "bias": "unknown",
+                "timeframe_id": timeframe, "source_id": source,
+                "reason": "timeframe_id_interval_mismatch_or_unsupported"}
     if (feed_observed > observed_at_ms or feed_available > observed_at_ms
             or feed_available < feed_observed):
         return {"status": "invalid_data", "bias": "unknown",
@@ -267,7 +289,8 @@ def analyze_multi_timeframe_structure(
     identities = {
         (row["instrument_id"], row["quote_currency"]) for row in valid
     }
-    duplicate_frames = len({row["timeframe_id"] for row in valid}) != len(valid)
+    # Aliases such as 1h and 60m are the same timeframe, not two independent frames.
+    duplicate_frames = len({row["interval_ms"] for row in valid}) != len(valid)
     if len(identities) > 1 or duplicate_frames:
         return {
             **_base(21, "invalid_data", now),
