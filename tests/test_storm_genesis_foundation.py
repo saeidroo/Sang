@@ -1520,6 +1520,8 @@ def test_volume_quality_zero_quote_baseline_is_not_reported_as_quote_available()
     for row in rows:
         row["volume"] = 0.0
         row["quote_volume"] = 0.0
+        row["trade_count"] = 0
+        row["taker_buy_base_volume"] = 0.0
 
     out = analyze_volume_quality(
         rows,
@@ -1654,6 +1656,7 @@ def test_volume_quality_accepts_zero_base_and_zero_quote_volume_together():
     rows = make_bars(22)
     rows[-1]["volume"] = 0.0
     rows[-1]["quote_volume"] = 0.0
+    rows[-1]["trade_count"] = 0
     rows[-1]["taker_buy_base_volume"] = 0.0
 
     out = analyze_volume_quality(
@@ -1750,6 +1753,7 @@ def test_volume_quality_zero_volume_and_zero_taker_buy_has_no_flow_ratio():
     rows = make_bars(22)
     rows[-1]["volume"] = 0.0
     rows[-1]["quote_volume"] = 0.0
+    rows[-1]["trade_count"] = 0
     rows[-1]["taker_buy_base_volume"] = 0.0
 
     out = analyze_volume_quality(
@@ -1787,5 +1791,45 @@ def test_volume_quality_rejects_trade_count_outside_exact_numeric_range():
         {"bar_index": 21, "reason": "trade_count_exceeds_exact_float_integer_range"}
     ]
     assert out["latest_trade_count"] is None
+    assert out["trade_count_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_rejects_trade_count_with_inconsistent_zero_volume_state():
+    rows = make_bars(22)
+    rows[-1]["volume"] = 0.0
+    rows[-1]["quote_volume"] = 0.0
+    rows[-1]["trade_count"] = 1
+    rows[-1]["taker_buy_base_volume"] = 0.0
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["invalid_trade_count_count"] == 1
+    assert out["invalid_trade_count_reasons"] == [
+        {"bar_index": 21, "reason": "trade_count_volume_zero_mismatch"}
+    ]
+    assert out["latest_trade_count"] is None
+    assert out["trade_count_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_trade_count_change_with_zero_previous_count_is_partial():
+    rows = make_bars(22)
+    rows[-2]["volume"] = 0.0
+    rows[-2]["quote_volume"] = 0.0
+    rows[-2]["trade_count"] = 0
+    rows[-2]["taker_buy_base_volume"] = 0.0
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["trade_count_baseline_complete"] is True
+    assert out["relative_trade_count"] is not None
+    assert out["trade_count_change"] is None
     assert out["trade_count_component_status"] == "partial"
     assert out["status"] == "partial"
