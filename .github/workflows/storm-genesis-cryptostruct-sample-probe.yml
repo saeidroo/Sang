@@ -27,7 +27,7 @@ jobs:
           print("TOP_LEVEL_TYPE", type(data).__name__)
           if isinstance(data, dict):
               print("TOP_LEVEL_KEYS", sorted(data.keys()))
-              rows = data.get("samples", data.get("results", data.get("items", [])))
+              rows = data.get("files", data.get("samples", data.get("results", data.get("items", []))))
           else:
               rows = data
           print("SAMPLE_ROW_COUNT", len(rows) if isinstance(rows, list) else "not-list")
