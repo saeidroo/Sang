@@ -450,7 +450,9 @@ def analyze_token_supply_schedule(
             rejected["outside_window"] += 1
             continue
         pct = amount / circulating * 100.0
-        if not math.isfinite(pct):
+        if not math.isfinite(pct) or pct <= 0:
+            # A positive event that rounds/underflows to zero is not a valid
+            # measured percentage; abstain instead of silently hiding supply risk.
             rejected["malformed"] += 1
             continue
         signature = (asset, event_type, event_time, amount, circulating, amount_unit)
@@ -515,6 +517,10 @@ def analyze_token_supply_schedule(
         "future_announced_events_allowed": True,
         "unlock_or_vesting_is_not_proof_of_selling": True,
         "event_execution_is_not_verified": True,
+        "asset_total_percentage_semantics": (
+            "sum_of_event_level_percentages_each_using_its_own_pre_event_circulating_supply;"
+            "not_a_single_cumulative_supply_ratio"
+        ),
     }
 
 
