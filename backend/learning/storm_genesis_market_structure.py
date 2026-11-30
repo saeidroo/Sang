@@ -420,6 +420,18 @@ def analyze_market_structure(
             ignored["conflicting_duplicate_trade_id"] += len(rows)
 
     for row in deduplicated_rows:
+        # A matching batch identity is not enough when an individual trade
+        # carries its own instrument identity: never mix an explicitly foreign
+        # row into this instrument's aggressor-flow totals.
+        row_identity = row.get("instrument_identity_key")
+        if row_identity is not None:
+            if not isinstance(row_identity, str) or not row_identity.strip():
+                ignored["identity_missing"] += 1
+                continue
+            if row_identity.strip() != identity["identity_key"]:
+                ignored["instrument_mismatch"] += 1
+                continue
+
         price, size = _finite(row.get("price")), _finite(row.get("size"))
         stamp = _strict_int(row.get("timestamp_ms"))
         side = row.get("side")
@@ -467,6 +479,7 @@ def analyze_market_structure(
                 and all(math.isfinite(x) for x in (buy_quote, sell_quote, total_quote))):
             trade_status = "partial" if any(ignored[key] for key in
                                                ("invalid", "stale", "future", "numeric_overflow",
+                                                "identity_missing", "instrument_mismatch",
                                                 "conflicting_duplicate_trade_id")) else "available"
             taker_imbalance = (buy_quote - sell_quote) / total_quote if total_quote > 0 else None
             buy_share = buy_quote / total_quote if total_quote > 0 else None
