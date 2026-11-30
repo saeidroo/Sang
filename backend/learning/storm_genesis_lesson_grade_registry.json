@@ -179,6 +179,61 @@
         "Historical archive validation covers BTCUSDT and ETHUSDT at daily, hourly, and 15-minute intervals. No ICP-specific archive validation is claimed.",
         "Grade measures implementation and audit quality, not price-direction accuracy, profitability, or permission to trade."
       ]
+    },
+    "6": {
+      "lesson_id": 6,
+      "grade_0_to_10": 10,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-11-30",
+      "rubric": {
+        "scope_and_output_contract": 2,
+        "implementation_and_point_in_time_validation": 2,
+        "edge_case_and_regression_tests": 2,
+        "checksum_verified_historical_daily_hourly_15m_validation": 2,
+        "read_only_context_integration_and_no_trade_side_effects": 2
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46389582131",
+          "status": "success",
+          "tests_passed": 265,
+          "commit": "d283d9b51b2751124c1e10f9370262e8422e9a8b",
+          "evidence_scope": "BTCUSDT and ETHUSDT daily 2023, hourly May-June 2022, 15-minute May-June 2022; checksum-verified archives, interval integrity, ATR/RV metrics, prior-only percentile baseline, and future-cutoff prefix invariance."
+        },
+        "genesis": {
+          "run_id": "46389582130",
+          "status": "success",
+          "tests_passed": 446,
+          "tests_skipped": 17,
+          "commit": "d283d9b51b2751124c1e10f9370262e8422e9a8b",
+          "note": "The 17 skipped tests are archive-dependent tests not provisioned in this unit-test workflow; Lesson 6 archives were independently downloaded, checksum-verified, and exercised in the Foundation workflow."
+        },
+        "zip_audit": {
+          "run_id": "46389582113",
+          "status": "success",
+          "commit": "d283d9b51b2751124c1e10f9370262e8422e9a8b"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_06_VOLATILITY_REGIME_FA.md",
+        "backend/learning/storm_genesis_context.py",
+        "tests/test_storm_genesis_context.py",
+        "tests/test_storm_genesis_lesson6_historical.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        ".github/workflows/storm-genesis-tests.yml"
+      ],
+      "grading_note": "Approved at 10/10. The lesson's documented scope is complete: explicit timeframe validation, closed-bar/time-order enforcement, SMA-ATR and unannualized realized volatility contracts, prior-only percentile reference, low/normal/high regime classification, fail-closed handling, context sidecar integration, and checksum-verified historical testing across daily/hourly/15-minute BTC/ETH archives. All calculation-method limitations are explicit and covered by tests; they are design choices in this lesson, not undocumented defects.",
+      "non_blocking_limitations": [
+        "ATR uses simple moving average of True Range rather than Wilder smoothing; output names the method explicitly.",
+        "Realized volatility is not annualized and must not be compared across intervals without appropriate rescaling.",
+        "Percentile thresholds are empirical, overlapping-window descriptive references and are not predictive or profit-calibrated.",
+        "Historical archive validation covers BTCUSDT and ETHUSDT; no ICP-specific historical validation is claimed.",
+        "This grade measures implementation and audit quality, not price-direction accuracy, profitability, or permission to trade."
+      ]
     }
   },
   "aggregate_policy": {
@@ -211,16 +266,17 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.33,
-    "approved_lesson_count": 3,
-    "excluded_ungraded_lesson_count": 61,
+    "score_0_to_10": 9.5,
+    "approved_lesson_count": 4,
+    "excluded_ungraded_lesson_count": 60,
     "eligible_lessons": [
       "3",
       "4",
-      "5"
+      "5",
+      "6"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9) / 3, 2) = 9.33",
-    "note": "Lessons 3, 4, and 5 are approved and verified. The remaining 61 curriculum lessons are ungraded and remain excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10) / 4, 2) = 9.5",
+    "note": "Lessons 3, 4, 5, and 6 are approved and verified. The remaining 60 curriculum lessons are ungraded and remain excluded, never treated as zero."
   }
 }
