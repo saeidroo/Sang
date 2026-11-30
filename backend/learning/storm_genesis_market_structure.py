@@ -412,7 +412,8 @@ def analyze_market_structure(
             continue
         normalized_payloads = [
             (row.get("price"), row.get("size"), str(row.get("side") or "").strip().lower(),
-             _strict_int(row.get("timestamp_ms")))
+             _strict_int(row.get("timestamp_ms")),
+             row.get("instrument_identity_key"))
             for row in rows
         ]
         if all(item == normalized_payloads[0] for item in normalized_payloads[1:]):
