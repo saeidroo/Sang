@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import statistics
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -481,12 +482,14 @@ def synthesize_market_regime(
 def _prepare_liquidity_snapshots(
     snapshots: Any, *, observed_at_ms: int, max_age_ms: int,
     instrument_id: str, quote_currency: str, depth_levels: int,
+    max_gap_ms: int,
 ) -> tuple[list[dict], dict]:
+    """Validate comparable L2/BBO snapshots and split discontinuous sequences."""
     rows, malformed = _rows(snapshots)
     rejected = {"malformed": malformed, "invalid": 0, "future": 0,
-                "stale": 0, "identity_mismatch": 0, "unit_mismatch": 0}
-    parsed = []
-    previous = None
+                "stale": 0, "identity_mismatch": 0, "unit_mismatch": 0,
+                "sequence_gaps": 0}
+    parsed, previous, previous_available, segment_id = [], None, None, 0
     for row in rows:
         stamp, available = _time(row.get("timestamp_ms")), _time(row.get("available_at_ms"))
         if stamp is None or available is None:
@@ -511,19 +514,27 @@ def _prepare_liquidity_snapshots(
             rejected["unit_mismatch"] += 1
             continue
         spread = _num(row.get("spread_bps"))
-        bid = _num(row.get("bid_depth_quote"))
-        ask = _num(row.get("ask_depth_quote"))
+        bid, ask = _num(row.get("bid_depth_quote")), _num(row.get("ask_depth_quote"))
         if spread is None or bid is None or ask is None or spread <= 0 or bid <= 0 or ask <= 0:
             rejected["invalid"] += 1
             continue
-        if previous is not None and stamp <= previous:
-            return [], {**rejected, "ordering_error": True}
+        total_depth = bid + ask
+        if not math.isfinite(total_depth) or total_depth <= 0:
+            rejected["invalid"] += 1
+            continue
+        if previous is not None:
+            if stamp <= previous or available < previous_available:
+                return [], {**rejected, "ordering_error": True}
+            if stamp - previous > max_gap_ms:
+                segment_id += 1
+                rejected["sequence_gaps"] += 1
         parsed.append({
             "timestamp_ms": stamp, "available_at_ms": available,
             "spread_bps": spread, "bid_depth_quote": bid,
-            "ask_depth_quote": ask, "total_depth_quote": bid + ask,
+            "ask_depth_quote": ask, "total_depth_quote": total_depth,
+            "sequence_id": segment_id,
         })
-        previous = stamp
+        previous, previous_available = stamp, available
     return parsed, rejected
 
 
@@ -531,13 +542,12 @@ def _flow_events(
     flows: Any, *, observed_at_ms: int, max_age_ms: int,
     instrument_id: str,
 ) -> tuple[list[dict], dict]:
+    """Validate transfer events; event identifiers are scoped to their provider."""
     rows, malformed = _rows(flows)
     rejected = {"malformed": malformed, "invalid": 0, "future": 0, "stale": 0,
                 "identity_mismatch": 0, "duplicate": 0, "conflicting_duplicate": 0,
                 "missing_event_id": 0, "out_of_window": 0}
-    parsed = []
-    seen = {}
-    conflicting = set()
+    parsed, seen, conflicting = [], {}, set()
     for row in rows:
         stamp, available = _time(row.get("timestamp_ms")), _time(row.get("available_at_ms"))
         if stamp is None or available is None:
@@ -555,8 +565,7 @@ def _flow_events(
         if row.get("instrument_id") != instrument_id:
             rejected["identity_mismatch"] += 1
             continue
-        direction = row.get("direction")
-        amount = _num(row.get("amount"))
+        direction, amount = row.get("direction"), _num(row.get("amount"))
         unit, source = _unit(row.get("unit")), _unit(row.get("source"))
         if direction not in ("inflow", "outflow") or amount is None or amount <= 0 or unit is None or source is None:
             rejected["invalid"] += 1
@@ -564,12 +573,14 @@ def _flow_events(
         event_id = row.get("event_id")
         if event_id is None:
             rejected["missing_event_id"] += 1
+            normalized_event_id = None
         else:
             if not isinstance(event_id, (str, int)) or isinstance(event_id, bool) or not str(event_id).strip():
                 rejected["invalid"] += 1
                 continue
-            key = str(event_id)
-            fingerprint = (stamp, direction, amount, unit, source)
+            normalized_event_id = str(event_id)
+            key = (source, normalized_event_id)
+            fingerprint = (stamp, direction, amount, unit)
             if key in seen:
                 if seen[key] == fingerprint:
                     rejected["duplicate"] += 1
@@ -579,45 +590,224 @@ def _flow_events(
                 continue
             seen[key] = fingerprint
         parsed.append({
-            "event_id": str(event_id) if event_id is not None else None,
-            "timestamp_ms": stamp, "direction": direction,
+            "event_id": normalized_event_id, "timestamp_ms": stamp,
+            "available_at_ms": available, "direction": direction,
             "amount": amount, "unit": unit, "source": source,
         })
     if conflicting:
-        parsed = [row for row in parsed if row["event_id"] not in conflicting]
+        parsed = [row for row in parsed if (row["source"], row["event_id"]) not in conflicting]
+    parsed.sort(key=lambda row: (row["timestamp_ms"], row["source"], row["event_id"] or ""))
     return parsed, rejected
 
 
-def analyze_liquidity_stress_and_capital_flow(
-    snapshots: Any,
-    capital_flows: Any,
-    *,
-    observed_at_ms: int,
-    instrument_id: str,
-    quote_currency: str,
-    depth_levels: int,
-    stress_policy: dict,
-    baseline_window: int = 20,
-    min_baseline_samples: int = 5,
-    persistence_count: int = 2,
-    max_age_ms: int = 300000,
-    flow_window_ms: int = 86400000,
+def _bookdepth_timestamp_ms(value: Any) -> int | None:
+    """Parse Binance bookDepth UTC timestamps; numeric inputs are milliseconds."""
+    numeric = _int(value)
+    if numeric is not None:
+        return numeric if numeric > 0 else None
+    if not isinstance(value, str) or not value.strip():
+        return None
+    candidate = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(candidate)
+    except ValueError:
+        try:
+            parsed = datetime.strptime(candidate, "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    try:
+        result = int(parsed.timestamp() * 1000)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return result if result > 0 else None
+
+
+def analyze_binance_bookdepth_depth_stress(
+    rows: Any, *, observed_at_ms: int, instrument_id: str,
+    quote_currency: str, source_id: str, archive_available_at_ms: int,
+    band_pct: float = 1.0, baseline_window: int = 120,
+    min_baseline_samples: int = 30, persistence_count: int = 3,
+    depth_ratio_max: float = 0.60, max_age_ms: int = 172800000,
+    max_gap_ms: int = 60000,
 ) -> dict:
-    """Lesson 13: comparable liquidity baselines and separately sourced capital flows."""
+    """Replay Binance percentage-band depth; never fabricate best bid/ask spread."""
+    base = {
+        "version": VERSION, "lesson": 13, "score": None,
+        "directional_vote": False, "independent_score_contribution": False,
+        "spread_status": "not_present_in_binance_bookdepth_archive",
+        "spread_bps": None, "combined_spread_depth_stress": "unknown",
+    }
+    observed, age = _valid_age(observed_at_ms, max_age_ms)
+    available = _time(archive_available_at_ms)
+    window, minimum = _int(baseline_window), _int(min_baseline_samples)
+    persistence, gap_limit = _int(persistence_count), _int(max_gap_ms)
+    band, depth_limit = _num(band_pct), _num(depth_ratio_max)
+    if (observed is None or available is None or available > observed
+            or not isinstance(instrument_id, str) or not instrument_id.strip()
+            or not isinstance(quote_currency, str) or not quote_currency.strip()
+            or not isinstance(source_id, str) or not source_id.strip()
+            or window is None or window < 2 or minimum is None or minimum < 2
+            or minimum > window or persistence is None or persistence < 1
+            or gap_limit is None or gap_limit < 1 or band not in (0.2, 1.0, 2.0, 3.0, 4.0, 5.0)
+            or depth_limit is None or not 0 < depth_limit < 1):
+        return {**base, "status": "invalid_request", "depth_stress": {"status": "not_evaluated"}}
+
+    source_rows, malformed = _rows(rows)
+    rejected = {"malformed": malformed, "invalid": 0, "future": 0, "stale": 0,
+                "missing_band_pair": 0, "duplicate_band": 0, "sequence_gaps": 0}
+    all_timestamps, selected = set(), {}
+    for row in source_rows:
+        stamp = _bookdepth_timestamp_ms(row.get("timestamp"))
+        if stamp is None:
+            rejected["invalid"] += 1
+            continue
+        all_timestamps.add(stamp)
+        if stamp > observed or available > observed:
+            rejected["future"] += 1
+            continue
+        if available < stamp:
+            rejected["invalid"] += 1
+            continue
+        if observed - stamp > age:
+            rejected["stale"] += 1
+            continue
+        percentage = _num(row.get("percentage"))
+        if percentage is None:
+            rejected["invalid"] += 1
+            continue
+        if not (math.isclose(percentage, -band, abs_tol=1e-9)
+                or math.isclose(percentage, band, abs_tol=1e-9)):
+            continue
+        depth, notional = _num(row.get("depth")), _num(row.get("notional"))
+        if depth is None or notional is None or depth <= 0 or notional <= 0:
+            rejected["invalid"] += 1
+            continue
+        side = "bid" if percentage < 0 else "ask"
+        snapshot = selected.setdefault(stamp, {})
+        if side in snapshot:
+            rejected["duplicate_band"] += 1
+            snapshot[side] = None
+        else:
+            snapshot[side] = {"depth": depth, "notional": notional}
+
+    accepted, segment_id, previous_timestamp = [], 0, None
+    for stamp in sorted(all_timestamps):
+        sides = selected.get(stamp, {})
+        if not isinstance(sides.get("bid"), dict) or not isinstance(sides.get("ask"), dict):
+            rejected["missing_band_pair"] += 1
+            if previous_timestamp is not None:
+                segment_id += 1
+            previous_timestamp = stamp
+            continue
+        if previous_timestamp is not None and stamp - previous_timestamp > gap_limit:
+            segment_id += 1
+            rejected["sequence_gaps"] += 1
+        bid_notional, ask_notional = sides["bid"]["notional"], sides["ask"]["notional"]
+        total_notional = bid_notional + ask_notional
+        if not math.isfinite(total_notional) or total_notional <= 0:
+            rejected["invalid"] += 1
+            if previous_timestamp is not None:
+                segment_id += 1
+            previous_timestamp = stamp
+            continue
+        accepted.append({
+            "timestamp_ms": stamp, "available_at_ms": available,
+            "bid_depth_quote": bid_notional, "ask_depth_quote": ask_notional,
+            "total_depth_quote": total_notional,
+            "bid_depth_base": sides["bid"]["depth"], "ask_depth_base": sides["ask"]["depth"],
+            "depth_imbalance": (bid_notional - ask_notional) / total_notional,
+            "sequence_id": segment_id,
+        })
+        previous_timestamp = stamp
+
+    evaluations, segment_start = [], 0
+    for index, current in enumerate(accepted):
+        if index == 0 or current["sequence_id"] != accepted[index-1]["sequence_id"]:
+            segment_start = index
+        prior = accepted[max(segment_start, index-window):index]
+        if len(prior) < minimum:
+            continue
+        baseline = _median([item["total_depth_quote"] for item in prior])
+        ratio = current["total_depth_quote"] / baseline if baseline is not None and baseline > 0 else None
+        if ratio is None or not math.isfinite(ratio):
+            continue
+        evaluations.append({
+            "timestamp_ms": current["timestamp_ms"], "available_at_ms": current["available_at_ms"],
+            "depth_ratio": ratio, "depth_stress_by_configured_rule": ratio <= depth_limit,
+            "depth_imbalance": current["depth_imbalance"],
+            "baseline_samples": len(prior), "sequence_id": current["sequence_id"],
+        })
+
+    stress_run = 0
+    if evaluations:
+        latest_sequence = evaluations[-1]["sequence_id"]
+        for item in reversed(evaluations):
+            if item["sequence_id"] != latest_sequence:
+                break
+            if item["depth_stress_by_configured_rule"]:
+                stress_run += 1
+            else:
+                break
+    quality_problem = any(rejected.values())
+    if evaluations:
+        stress_status, latest = ("partial" if quality_problem else "available"), evaluations[-1]
+        rule_result = (
+            "depth_stress_persistent_by_configured_rule" if stress_run >= persistence else
+            ("depth_stress_not_persistent" if not latest["depth_stress_by_configured_rule"]
+             else "depth_persistence_not_yet_met")
+        )
+    else:
+        stress_status, latest, rule_result = (
+            "insufficient_baseline" if accepted else "insufficient_data",
+            None, "unknown_insufficient_baseline"
+        )
+    return {
+        **base, "status": stress_status, "instrument_id": instrument_id,
+        "quote_currency": quote_currency, "source_id": source_id,
+        "archive_available_at_ms": available, "band_pct": band,
+        "band_semantics": "Binance percentage-band depth/notional; not raw L2 price levels",
+        "depth_snapshot_count": len(accepted), "evaluation_count": len(evaluations),
+        "latest": latest, "persistence_observations": stress_run,
+        "configured_persistence_required": persistence, "depth_ratio_max": depth_limit,
+        "baseline_window": window, "minimum_baseline_samples": minimum,
+        "maximum_sequence_gap_ms": gap_limit, "sequence_gap_count": rejected["sequence_gaps"],
+        "rejected": rejected, "rule_result": rule_result,
+        "spread_status": "not_present_in_binance_bookdepth_archive",
+        "spread_bps": None, "combined_spread_depth_stress": "unknown", "score": None,
+    }
+
+
+
+def analyze_liquidity_stress_and_capital_flow(
+    snapshots: Any, capital_flows: Any, *, observed_at_ms: int,
+    instrument_id: str, quote_currency: str, depth_levels: int,
+    stress_policy: dict, baseline_window: int = 20,
+    min_baseline_samples: int = 5, persistence_count: int = 2,
+    max_age_ms: int = 300000, flow_window_ms: int = 86400000,
+    flow_max_age_ms: int | None = None, max_snapshot_gap_ms: int | None = None,
+) -> dict:
+    """Lesson 13: prior-only liquidity stress and provider-scoped transfer flow."""
     base = {"version": VERSION, "lesson": 13, "score": None,
-            "capital_flow_is_not_order_flow": True}
+            "capital_flow_is_not_order_flow": True,
+            "capital_flow_is_not_proof_of_market_buying_or_selling": True}
     observed, age = _valid_age(observed_at_ms, max_age_ms)
     window, minimum, persistence, levels = (
         _int(baseline_window), _int(min_baseline_samples),
         _int(persistence_count), _int(depth_levels))
     capital_window = _int(flow_window_ms)
+    flow_age = _int(flow_max_age_ms) if flow_max_age_ms is not None else capital_window
+    gap_limit = _int(max_snapshot_gap_ms) if max_snapshot_gap_ms is not None else age
     spread_min = _num(stress_policy.get("spread_ratio_min")) if isinstance(stress_policy, dict) else None
     depth_max = _num(stress_policy.get("depth_ratio_max")) if isinstance(stress_policy, dict) else None
     if (observed is None or not isinstance(instrument_id, str) or not instrument_id.strip()
             or not isinstance(quote_currency, str) or not quote_currency.strip()
             or levels is None or levels < 1 or window is None or window < 2
+            or minimum is None or minimum < 2 or minimum > window
             or capital_window is None or capital_window <= 0
-            or minimum is None or minimum < 2 or persistence is None or persistence < 1
+            or flow_age is None or flow_age < 0 or gap_limit is None or gap_limit < 1
+            or persistence is None or persistence < 1
             or spread_min is None or spread_min <= 1
             or depth_max is None or not 0 < depth_max < 1):
         return {**base, "status": "invalid_request", "liquidity_stress": None,
@@ -625,59 +815,75 @@ def analyze_liquidity_stress_and_capital_flow(
 
     liquidity, rejected = _prepare_liquidity_snapshots(
         snapshots, observed_at_ms=observed, max_age_ms=age,
-        instrument_id=instrument_id, quote_currency=quote_currency, depth_levels=levels)
+        instrument_id=instrument_id, quote_currency=quote_currency,
+        depth_levels=levels, max_gap_ms=gap_limit)
     if rejected.get("ordering_error"):
         return {**base, "status": "invalid_data", "liquidity_stress": None,
-                "reason": "liquidity_snapshot_timestamps_must_increase"}
-    if rejected["malformed"] or any(value for key, value in rejected.items() if key != "malformed"):
-        liquidity_status = "partial" if liquidity else "invalid_data"
-    else:
-        liquidity_status = "available"
+                "reason": "liquidity_snapshot_timestamps_or_availability_must_increase"}
+    liquidity_quality_problem = any(rejected.values())
 
-    evaluations = []
-    for index in range(minimum, len(liquidity)):
-        prior = liquidity[max(0, index-window):index]
+    evaluations, segment_start = [], 0
+    for index, current in enumerate(liquidity):
+        if index == 0 or current["sequence_id"] != liquidity[index-1]["sequence_id"]:
+            segment_start = index
+        prior = liquidity[max(segment_start, index-window):index]
         if len(prior) < minimum:
             continue
         spread_base = _median([row["spread_bps"] for row in prior])
         depth_base = _median([row["total_depth_quote"] for row in prior])
-        current = liquidity[index]
-        spread_ratio = current["spread_bps"] / spread_base if spread_base and spread_base > 0 else None
-        depth_ratio = current["total_depth_quote"] / depth_base if depth_base and depth_base > 0 else None
-        stressed = (spread_ratio is not None and depth_ratio is not None
-                    and spread_ratio >= spread_min and depth_ratio <= depth_max)
+        spread_ratio = current["spread_bps"] / spread_base if spread_base is not None and spread_base > 0 else None
+        depth_ratio = current["total_depth_quote"] / depth_base if depth_base is not None and depth_base > 0 else None
+        spread_stressed = spread_ratio is not None and spread_ratio >= spread_min
+        depth_stressed = depth_ratio is not None and depth_ratio <= depth_max
+        stressed = spread_stressed and depth_stressed
         evaluations.append({
-            "timestamp_ms": current["timestamp_ms"],
+            "timestamp_ms": current["timestamp_ms"], "available_at_ms": current["available_at_ms"],
             "spread_ratio": spread_ratio, "depth_ratio": depth_ratio,
-            "stress_by_configured_rule": stressed,
+            "spread_stress_by_configured_rule": spread_stressed,
+            "depth_stress_by_configured_rule": depth_stressed,
+            "stress_by_configured_rule": stressed, "baseline_samples": len(prior),
+            "sequence_id": current["sequence_id"],
         })
+
     stress_run = 0
-    for item in reversed(evaluations):
-        if item["stress_by_configured_rule"]:
-            stress_run += 1
-        else:
-            break
-    liquidity_out = None
     if evaluations:
+        latest_sequence = evaluations[-1]["sequence_id"]
+        for item in reversed(evaluations):
+            if item["sequence_id"] != latest_sequence:
+                break
+            if item["stress_by_configured_rule"]:
+                stress_run += 1
+            else:
+                break
+    if evaluations:
+        latest = evaluations[-1]
         liquidity_out = {
-            "status": liquidity_status, "latest": evaluations[-1],
-            "persistence_observations": stress_run,
+            "status": "partial" if liquidity_quality_problem else "available",
+            "latest": latest, "persistence_observations": stress_run,
             "configured_persistence_required": persistence,
-            "rule_result": ("stress_persistent_by_configured_rule"
-                            if stress_run >= persistence else
-                            ("stress_not_persistent" if not evaluations[-1]["stress_by_configured_rule"]
-                             else "persistence_not_yet_met")),
-            "baseline_window": window, "baseline_samples": min(len(liquidity)-1, window),
+            "rule_result": (
+                "stress_persistent_by_configured_rule" if stress_run >= persistence else
+                ("stress_not_persistent" if not latest["stress_by_configured_rule"]
+                 else "persistence_not_yet_met")
+            ),
+            "baseline_window": window, "baseline_samples": latest["baseline_samples"],
             "instrument_id": instrument_id, "quote_currency": quote_currency,
             "depth_levels": levels, "rejected": rejected,
+            "sequence_gap_count": rejected["sequence_gaps"],
+            "latest_snapshot_timestamp_ms": latest["timestamp_ms"],
+            "latest_available_at_ms": latest["available_at_ms"],
+            "spread_stress_is_not_a_trade_signal": True,
         }
     else:
-        liquidity_out = {"status": "insufficient_baseline",
-                         "baseline_required": minimum, "accepted_snapshots": len(liquidity),
-                         "rejected": rejected}
+        liquidity_out = {
+            "status": "insufficient_baseline", "baseline_required": minimum,
+            "accepted_snapshots": len(liquidity), "rejected": rejected,
+            "sequence_gap_count": rejected["sequence_gaps"],
+        }
 
     flow_rows, flow_rejected = _flow_events(
-        capital_flows, observed_at_ms=observed, max_age_ms=age, instrument_id=instrument_id)
+        capital_flows, observed_at_ms=observed, max_age_ms=flow_age,
+        instrument_id=instrument_id)
     capital_window_start = observed - capital_window
     recent_flow_rows = []
     for row in flow_rows:
@@ -685,93 +891,68 @@ def analyze_liquidity_stress_and_capital_flow(
             flow_rejected["out_of_window"] += 1
         else:
             recent_flow_rows.append(row)
+
     groups = {}
     for row in recent_flow_rows:
         key = (row["source"], row["unit"])
-        groups.setdefault(key, {"inflows": [], "outflows": [], "event_count": 0})
-        target = "inflows" if row["direction"] == "inflow" else "outflows"
-        groups[key][target].append(row["amount"])
-        groups[key]["event_count"] += 1
+        groups.setdefault(key, {
+            "inflows": [], "outflows": [], "event_count": 0,
+            "timestamps_ms": [], "available_at_ms": [],
+        })
+        group = groups[key]
+        group["inflows" if row["direction"] == "inflow" else "outflows"].append(row["amount"])
+        group["event_count"] += 1
+        group["timestamps_ms"].append(row["timestamp_ms"])
+        group["available_at_ms"].append(row["available_at_ms"])
+
     flow_summary = []
     for (source, unit), group in sorted(groups.items()):
         inflow, outflow = _safe_sum(group["inflows"]), _safe_sum(group["outflows"])
         net = inflow - outflow if inflow is not None and outflow is not None else None
         flow_summary.append({
-            "source": source, "unit": unit, "inflow": inflow,
-            "outflow": outflow, "net_flow": net if net is None or math.isfinite(net) else None,
+            "source": source, "unit": unit, "inflow": inflow, "outflow": outflow,
+            "net_flow": net if net is None or math.isfinite(net) else None,
             "event_count": group["event_count"],
+            "first_event_timestamp_ms": min(group["timestamps_ms"]),
+            "latest_event_timestamp_ms": max(group["timestamps_ms"]),
+            "latest_available_at_ms": max(group["available_at_ms"]),
         })
-    flow_status = ("insufficient_data" if not recent_flow_rows else
-                   ("partial" if any(flow_rejected.values()) else "available"))
-    flow_out = {"status": flow_status, "groups": flow_summary,
-                "rejected": flow_rejected, "window_ms": capital_window,
-                "window_start_ms": capital_window_start,
-                "interpretation": "provider-defined transfer flow; not proof of market buying or selling"}
+
+    flow_quality_problem = any(flow_rejected[key] for key in (
+        "malformed", "invalid", "future", "stale", "identity_mismatch",
+        "conflicting_duplicate", "missing_event_id",
+    ))
+    flow_status = "partial" if flow_quality_problem else (
+        "available" if recent_flow_rows else "insufficient_data"
+    )
+    flow_out = {
+        "status": flow_status, "groups": flow_summary,
+        "rejected": flow_rejected, "window_ms": capital_window,
+        "window_start_ms": capital_window_start, "max_event_age_ms": flow_age,
+        "interpretation": "provider-defined transfer flow; not proof of market buying or selling",
+        "deduplication_scope": "source_id_plus_event_id",
+        "exact_duplicates_are_deduplicated_without_invalidating_otherwise_complete_flow": True,
+    }
 
     overall = "available"
-    if not evaluations and not flow_rows:
+    if not evaluations and not recent_flow_rows:
         overall = "insufficient_data"
     elif liquidity_out.get("status") != "available" or flow_status != "available":
         overall = "partial"
     return {
-        **base, "status": overall, "liquidity_stress": liquidity_out,
-        "capital_flow": flow_out,
+        **base, "status": overall,
+        "liquidity_stress": liquidity_out, "capital_flow": flow_out,
         "stress_policy": {
             "spread_ratio_min": spread_min, "depth_ratio_max": depth_max,
-            "persistence_count": persistence,
-            "capital_flow_window_ms": capital_window,
+            "persistence_count": persistence, "capital_flow_window_ms": capital_window,
+            "flow_max_age_ms": flow_age, "max_snapshot_gap_ms": gap_limit,
             "thresholds_are_caller_configured_not_universal": True,
+            "baseline_uses_prior_snapshots_only": True,
+            "sequence_gaps_reset_baseline_and_persistence": True,
         },
         "real_capital_flow_authentication": False, "score": None,
     }
 
-
-def _validate_ordered_series(
-    value: Any, *, observed_at_ms: int, max_age_ms: int,
-    instrument_id: str, value_key: str, unit_key: str,
-    allow_zero: bool = False,
-) -> tuple[list[dict], dict]:
-    rows, malformed = _rows(value)
-    rejected = {"malformed": malformed, "invalid": 0, "future": 0,
-                "stale": 0, "identity_mismatch": 0, "unit_mismatch": 0}
-    parsed = []
-    previous = None
-    for row in rows:
-        stamp, available = _time(row.get("timestamp_ms")), _time(row.get("available_at_ms"))
-        val, unit = _num(row.get(value_key)), _unit(row.get(unit_key))
-        if stamp is None or available is None or val is None or unit is None:
-            rejected["invalid"] += 1
-            continue
-        if available < stamp:
-            rejected["invalid"] += 1
-            continue
-        if stamp > observed_at_ms or available > observed_at_ms:
-            rejected["future"] += 1
-            continue
-        if row.get("instrument_id") != instrument_id:
-            rejected["identity_mismatch"] += 1
-            continue
-        if (val < 0 if allow_zero else val <= 0):
-            rejected["invalid"] += 1
-            continue
-        if previous is not None and stamp <= previous:
-            return [], {**rejected, "ordering_error": True}
-        parsed.append({"timestamp_ms": stamp, "available_at_ms": available,
-                       "value": val, "unit": unit})
-        previous = stamp
-    if len({row["unit"] for row in parsed}) > 1:
-        return [], {**rejected, "unit_change": True}
-    return parsed, rejected
-
-
-def _robust_z(value: float, baseline: list[float]) -> tuple[float | None, float | None, float | None]:
-    median = _median(baseline)
-    deviations = [abs(item - median) for item in baseline] if median is not None else []
-    mad = _median(deviations)
-    if median is None or mad is None or mad <= 0:
-        return None, median, mad
-    result = (value - median) / (1.4826 * mad)
-    return (result if math.isfinite(result) else None), median, mad
 
 
 def analyze_leverage_liquidation_cascade(
@@ -1086,7 +1267,32 @@ def run_advanced(payload: dict) -> dict:
         persistence_count=payload.get("liquidity_persistence_count", 2),
         max_age_ms=payload.get("liquidity_max_age_ms", 300000),
         flow_window_ms=payload.get("capital_flow_window_ms", 86400000),
+        flow_max_age_ms=payload.get("capital_flow_max_age_ms"),
+        max_snapshot_gap_ms=payload.get("max_liquidity_snapshot_gap_ms"),
     )
+    if payload.get("bookdepth_rows") is None:
+        bookdepth = {
+            "version": VERSION, "lesson": 13, "status": "not_supplied",
+            "score": None, "spread_status": "not_present_in_binance_bookdepth_archive",
+            "spread_bps": None, "combined_spread_depth_stress": "unknown",
+            "directional_vote": False,
+        }
+    else:
+        bookdepth = analyze_binance_bookdepth_depth_stress(
+            payload.get("bookdepth_rows"), observed_at_ms=observed,
+            instrument_id=payload.get("bookdepth_instrument_id", payload.get("instrument_id", "")),
+            quote_currency=payload.get("bookdepth_quote_currency", payload.get("quote_currency", "")),
+            source_id=payload.get("bookdepth_source_id", ""),
+            archive_available_at_ms=payload.get("bookdepth_archive_available_at_ms"),
+            band_pct=payload.get("bookdepth_band_pct", 1.0),
+            baseline_window=payload.get("bookdepth_baseline_window", 120),
+            min_baseline_samples=payload.get("bookdepth_min_baseline_samples", 30),
+            persistence_count=payload.get("bookdepth_persistence_count", 3),
+            depth_ratio_max=payload.get("bookdepth_depth_ratio_max", 0.60),
+            max_age_ms=payload.get("bookdepth_max_age_ms", 172800000),
+            max_gap_ms=payload.get("bookdepth_max_gap_ms", 60000),
+        )
+    liquidity = {**liquidity, "book_depth_archive": bookdepth}
     cascade = analyze_leverage_liquidation_cascade(
         payload.get("liquidation_events"), payload.get("open_interest"),
         payload.get("cascade_liquidity_snapshots"),
