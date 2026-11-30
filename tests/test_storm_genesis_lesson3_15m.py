@@ -106,6 +106,12 @@ def test_lesson_3_15m_archived_month_normalizes_with_complete_closed_bars(symbol
     assert math.isfinite(volume["relative_volume"])
     assert volume["quote_component_status"] == "available"
     assert volume["relative_quote_volume"] is not None
+    assert volume["trade_count_component_status"] == "available"
+    assert volume["relative_trade_count"] is not None
+    assert math.isfinite(volume["relative_trade_count"])
+    assert volume["taker_flow_component_status"] == "available"
+    assert 0.0 <= volume["taker_buy_ratio"] <= 1.0
+    assert -1.0 <= volume["taker_buy_imbalance"] <= 1.0
     assert math.isfinite(volume["relative_quote_volume"])
     assert volume["liquidity_component_status"] == "not_supplied"
 
