@@ -313,12 +313,12 @@ def analyze_cross_sectional_strength(
     )
     if candidate_side is None:
         stance = "unknown"
-    elif abs(relative) < threshold:
-        stance = "neutral"
     elif candidate_side == "long":
-        stance = "supports" if relative > 0 else "contradicts"
+        stance = ("supports" if relative > 0 and relative >= threshold else
+                  "contradicts" if relative < 0 and relative <= -threshold else "neutral")
     else:
-        stance = "supports" if relative < 0 else "contradicts"
+        stance = ("supports" if relative < 0 and relative <= -threshold else
+                  "contradicts" if relative > 0 and relative >= threshold else "neutral")
     if policy.get("survivorship_controlled") is not True:
         return {
             **_base(28, "partial", now),
