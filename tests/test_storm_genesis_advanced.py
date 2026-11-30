@@ -1,5 +1,6 @@
 from backend.learning.storm_genesis_advanced import (
     analyze_data_integrity,
+    analyze_binance_bookdepth_depth_stress,
     analyze_leverage_liquidation_cascade,
     analyze_liquidity_stress_and_capital_flow,
     analyze_market_correlation,
@@ -788,3 +789,238 @@ def test_full_genesis_runner_exposes_lesson12_in_the_read_only_candidate_sidecar
     assert out["affects_radar_rank"] is False
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
+
+
+def _flow_event(*, event_id, source="provider-a", amount=5, timestamp_ms=None,
+                available_at_ms=None, direction="inflow", unit="BTC"):
+    stamp = NOW-60_000 if timestamp_ms is None else timestamp_ms
+    available = stamp+100 if available_at_ms is None else available_at_ms
+    return {
+        "timestamp_ms": stamp, "available_at_ms": available,
+        "instrument_id": "BTC", "direction": direction, "amount": amount,
+        "unit": unit, "source": source, "event_id": event_id,
+    }
+
+
+def test_lesson13_flow_age_is_independent_from_short_lived_book_snapshot_age():
+    flow = _flow_event(event_id="older-transfer", timestamp_ms=NOW-20*60_000,
+                       available_at_ms=NOW-19*60_000)
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], [flow], observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+        max_age_ms=10_000, flow_window_ms=3_600_000,
+        flow_max_age_ms=3_600_000,
+    )
+    assert out["capital_flow"]["status"] == "available"
+    assert out["capital_flow"]["groups"][0]["event_count"] == 1
+    assert out["capital_flow"]["groups"][0]["latest_available_at_ms"] == NOW-19*60_000
+    assert out["stress_policy"]["flow_max_age_ms"] == 3_600_000
+
+
+def test_lesson13_event_ids_are_scoped_to_provider_source():
+    flows = [
+        _flow_event(event_id="reused-id", source="provider-a", amount=5),
+        _flow_event(event_id="reused-id", source="provider-b", amount=7),
+    ]
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], flows, observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+    )
+    assert out["capital_flow"]["status"] == "available"
+    assert {(row["source"], row["inflow"]) for row in out["capital_flow"]["groups"]} == {
+        ("provider-a", 5), ("provider-b", 7)
+    }
+
+
+def test_lesson13_exact_duplicates_and_out_of_window_rows_do_not_poison_current_window():
+    current = _flow_event(event_id="current")
+    duplicate = dict(current)
+    old = _flow_event(event_id="older", timestamp_ms=NOW-2*86_400_000,
+                      available_at_ms=NOW-60_000)
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], [current, duplicate, old], observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+        flow_window_ms=3_600_000, flow_max_age_ms=3*86_400_000,
+    )
+    assert out["capital_flow"]["status"] == "available"
+    assert out["capital_flow"]["groups"][0]["event_count"] == 1
+    assert out["capital_flow"]["rejected"]["duplicate"] == 1
+    assert out["capital_flow"]["rejected"]["out_of_window"] == 1
+
+
+def test_lesson13_conflicting_duplicate_is_excluded_and_marks_flow_partial():
+    first = _flow_event(event_id="conflict", amount=5)
+    conflict = {**first, "amount": 9}
+    out = analyze_liquidity_stress_and_capital_flow(
+        [], [first, conflict], observed_at_ms=NOW, instrument_id="BTC",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+    )
+    assert out["capital_flow"]["status"] == "partial"
+    assert out["capital_flow"]["groups"] == []
+    assert out["capital_flow"]["rejected"]["conflicting_duplicate"] == 1
+
+
+def test_lesson13_liquidity_gap_resets_baseline_and_persistence():
+    rows = []
+    groups = [(NOW-20_000, [100, 100, 100]), (NOW-7_000, [100, 100, 100, 30, 25])]
+    for start, depths in groups:
+        for i, depth in enumerate(depths):
+            stamp = start+i*1000
+            stressed = depth < 50
+            rows.append({
+                "timestamp_ms": stamp, "available_at_ms": stamp+10,
+                "instrument_id": "BTC-PERP", "quote_currency": "USD",
+                "depth_levels": 10, "spread_bps": 3.0 if stressed else 1.0,
+                "bid_depth_quote": depth/2, "ask_depth_quote": depth/2,
+            })
+    out = analyze_liquidity_stress_and_capital_flow(
+        rows, [], observed_at_ms=NOW, instrument_id="BTC-PERP",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.6},
+        baseline_window=3, min_baseline_samples=3, persistence_count=2,
+        max_age_ms=30_000, max_snapshot_gap_ms=2_000,
+    )
+    assert out["liquidity_stress"]["sequence_gap_count"] == 1
+    assert out["liquidity_stress"]["baseline_samples"] == 3
+    assert out["liquidity_stress"]["persistence_observations"] == 2
+    assert out["liquidity_stress"]["rule_result"] == "stress_persistent_by_configured_rule"
+    assert out["liquidity_stress"]["status"] == "partial"
+
+
+def test_lesson13_rejects_non_monotonic_availability_for_liquidity_snapshots():
+    rows = _liquidity_snapshots()
+    rows[0]["available_at_ms"] = rows[0]["timestamp_ms"]+2_000
+    rows[1]["available_at_ms"] = rows[1]["timestamp_ms"]+100
+    out = analyze_liquidity_stress_and_capital_flow(
+        rows, [], observed_at_ms=NOW, instrument_id="BTC-PERP",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+        baseline_window=4, min_baseline_samples=3, max_age_ms=20_000,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["liquidity_stress"] is None
+    assert out["reason"] == "liquidity_snapshot_timestamps_or_availability_must_increase"
+
+
+def test_lesson13_rejects_baseline_minimum_larger_than_window():
+    out = analyze_liquidity_stress_and_capital_flow(
+        _liquidity_snapshots(), [], observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+        baseline_window=3, min_baseline_samples=4,
+    )
+    assert out["status"] == "invalid_request"
+    assert out["liquidity_stress"] is None
+
+
+def test_lesson13_rejects_overflowed_bid_ask_total_depth():
+    row = {
+        "timestamp_ms": NOW-1000, "available_at_ms": NOW-900,
+        "instrument_id": "BTC-PERP", "quote_currency": "USD",
+        "depth_levels": 10, "spread_bps": 1.0,
+        "bid_depth_quote": 1e308, "ask_depth_quote": 1e308,
+    }
+    out = analyze_liquidity_stress_and_capital_flow(
+        [row], [], observed_at_ms=NOW, instrument_id="BTC-PERP",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
+    )
+    assert out["liquidity_stress"]["status"] == "insufficient_baseline"
+    assert out["liquidity_stress"]["rejected"]["invalid"] == 1
+
+
+def _bookdepth_rows(n=5, *, start_ms=None):
+    start = NOW-10_000 if start_ms is None else start_ms
+    totals = [200.0, 198.0, 202.0, 60.0, 50.0][:n]
+    rows = []
+    for i, total in enumerate(totals):
+        stamp = start+i*1000
+        for percentage in (-1.0, 1.0):
+            notional = total/2
+            rows.append({
+                "timestamp": str(stamp), "percentage": percentage,
+                "depth": notional/100, "notional": notional,
+            })
+    return rows
+
+
+def test_lesson13_bookdepth_band_replay_reports_depth_only_and_never_fabricates_spread():
+    out = analyze_binance_bookdepth_depth_stress(
+        _bookdepth_rows(), observed_at_ms=NOW, instrument_id="BTCUSDT",
+        quote_currency="USDT", source_id="binance-vision:BTCUSDT:bookDepth:unit-fixture",
+        archive_available_at_ms=NOW-100, baseline_window=3,
+        min_baseline_samples=3, persistence_count=2, depth_ratio_max=0.6,
+        max_age_ms=60_000, max_gap_ms=2_000,
+    )
+    assert out["status"] == "available"
+    assert out["depth_snapshot_count"] == 5
+    assert out["evaluation_count"] == 2
+    assert out["latest"]["depth_ratio"] < 0.6
+    assert out["rule_result"] == "depth_stress_persistent_by_configured_rule"
+    assert out["spread_bps"] is None
+    assert out["spread_status"] == "not_present_in_binance_bookdepth_archive"
+    assert out["combined_spread_depth_stress"] == "unknown"
+    assert out["score"] is None
+    assert out["directional_vote"] is False
+
+
+def test_lesson13_bookdepth_fails_closed_when_archive_not_yet_available():
+    available = NOW-100
+    out = analyze_binance_bookdepth_depth_stress(
+        _bookdepth_rows(), observed_at_ms=available-1,
+        instrument_id="BTCUSDT", quote_currency="USDT",
+        source_id="archive-fixture", archive_available_at_ms=available,
+        baseline_window=3, min_baseline_samples=3, max_age_ms=60_000,
+    )
+    assert out["status"] == "invalid_request"
+    assert out["spread_bps"] is None
+    assert out["score"] is None
+
+
+def test_lesson13_bookdepth_detects_missing_or_duplicate_side_band():
+    rows = _bookdepth_rows()
+    missing_side = [row for row in rows if not (
+        row["timestamp"] == rows[0]["timestamp"] and row["percentage"] == 1.0
+    )]
+    out = analyze_binance_bookdepth_depth_stress(
+        missing_side, observed_at_ms=NOW, instrument_id="BTCUSDT",
+        quote_currency="USDT", source_id="archive-fixture",
+        archive_available_at_ms=NOW-100, baseline_window=3,
+        min_baseline_samples=3, max_age_ms=60_000,
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["missing_band_pair"] == 1
+
+    duplicated = rows+[dict(rows[0])]
+    dup_out = analyze_binance_bookdepth_depth_stress(
+        duplicated, observed_at_ms=NOW, instrument_id="BTCUSDT",
+        quote_currency="USDT", source_id="archive-fixture",
+        archive_available_at_ms=NOW-100, baseline_window=3,
+        min_baseline_samples=3, max_age_ms=60_000,
+    )
+    assert dup_out["rejected"]["duplicate_band"] == 1
+    assert dup_out["status"] == "partial"
+
+
+def test_advanced_runner_routes_lesson13_bookdepth_without_side_effects():
+    out = run_advanced({
+        "observed_at_ms": NOW, "instrument_id": "BTCUSDT",
+        "quote_currency": "USDT", "bookdepth_rows": _bookdepth_rows(),
+        "bookdepth_source_id": "binance-vision:BTCUSDT:bookDepth:fixture",
+        "bookdepth_archive_available_at_ms": NOW-100,
+        "bookdepth_baseline_window": 3, "bookdepth_min_baseline_samples": 3,
+        "bookdepth_persistence_count": 2, "bookdepth_max_age_ms": 60_000,
+        "bookdepth_max_gap_ms": 2_000,
+    })
+    lesson = out["lessons"]["13"]
+    assert lesson["book_depth_archive"]["status"] == "available"
+    assert lesson["book_depth_archive"]["spread_bps"] is None
+    assert lesson["score"] is None
+    assert out["status"] == "shadow_only"
+    assert out["read_only"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False

@@ -18,6 +18,7 @@ on:
       - "tests/test_storm_genesis_lesson6_historical.py"
       - "tests/test_storm_genesis_lesson7_historical.py"
       - "tests/test_storm_genesis_lesson12_historical.py"
+      - "tests/test_storm_genesis_lesson13_historical.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
   pull_request:
     paths:
@@ -30,6 +31,7 @@ on:
       - "tests/test_storm_genesis_lesson3_intraday.py"
       - "tests/test_storm_genesis_lesson3_15m.py"
       - "tests/test_storm_genesis_lesson12_historical.py"
+      - "tests/test_storm_genesis_lesson13_historical.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
 
 permissions:
@@ -142,6 +144,39 @@ jobs:
               (cd /tmp && sha256sum -c "$file.CHECKSUM")
             done
           done
+      - name: Download and checksum-verify historical Binance USD-M bookDepth archive (BTCUSDT 2024-03-01)
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://data.binance.vision/data/futures/um/daily/bookDepth/BTCUSDT"
+          file="BTCUSDT-bookDepth-2024-03-01.zip"
+          curl --fail --location --retry 3 --dump-header /tmp/bookdepth.headers "$base/$file" -o "/tmp/$file"
+          curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+          (cd /tmp && sha256sum -c "$file.CHECKSUM")
+          python - <<'PY'
+          import os
+          from datetime import timezone
+          from email.utils import parsedate_to_datetime
+          from pathlib import Path
+
+          headers = Path("/tmp/bookdepth.headers").read_text(
+              encoding="iso-8859-1", errors="replace"
+          ).splitlines()
+          values = [
+              line.split(":", 1)[1].strip()
+              for line in headers
+              if line.lower().startswith("last-modified:")
+          ]
+          if not values:
+              raise SystemExit("Missing archive Last-Modified availability metadata")
+          parsed = parsedate_to_datetime(values[-1])
+          if parsed.tzinfo is None:
+              parsed = parsed.replace(tzinfo=timezone.utc)
+          available_ms = int(parsed.timestamp() * 1000)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"STORM_GENESIS_BOOKDEPTH_AVAILABLE_AT_MS={available_ms}\n")
+          print("BOOKDEPTH_ARCHIVE_AVAILABLE_AT_MS", available_ms)
+          PY
       - name: Run Storm Genesis foundation regression suite
         env:
           STORM_GENESIS_BTCUSDT_OHLCV_ZIP: /tmp/BTCUSDT-1d-2021-05.zip
@@ -230,4 +265,6 @@ jobs:
           STORM_GENESIS_ETHUSDT_15M_2022_05_ZIP: /tmp/ETHUSDT-15m-2022-05.zip
           STORM_GENESIS_ETHUSDT_15M_2022_06_ZIP: /tmp/ETHUSDT-15m-2022-06.zip
           STORM_GENESIS_ETHUSDT_15M_2024_03_ZIP: /tmp/ETHUSDT-15m-2024-03.zip
-        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py tests/test_storm_genesis_lesson3_intraday.py tests/test_storm_genesis_lesson3_15m.py tests/test_storm_genesis_lesson5_historical.py tests/test_storm_genesis_context.py tests/test_storm_genesis_lesson6_historical.py tests/test_storm_genesis_lesson7_historical.py tests/test_storm_genesis_lesson12_historical.py -q
+          STORM_GENESIS_BTCUSDT_BOOKDEPTH_2024_03_01_ZIP: /tmp/BTCUSDT-bookDepth-2024-03-01.zip
+          STORM_GENESIS_BOOKDEPTH_AVAILABLE_AT_MS: ${{ env.STORM_GENESIS_BOOKDEPTH_AVAILABLE_AT_MS }}
+        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py tests/test_storm_genesis_lesson3_intraday.py tests/test_storm_genesis_lesson3_15m.py tests/test_storm_genesis_lesson5_historical.py tests/test_storm_genesis_context.py tests/test_storm_genesis_lesson6_historical.py tests/test_storm_genesis_lesson7_historical.py tests/test_storm_genesis_lesson12_historical.py tests/test_storm_genesis_lesson13_historical.py -q
