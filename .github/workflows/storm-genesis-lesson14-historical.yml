@@ -1,0 +1,71 @@
+name: Storm Genesis Lesson 14 Historical Archive Replay
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_lesson14_historical_archive.py"
+      - ".github/workflows/storm-genesis-lesson14-historical.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_lesson14_historical_archive.py"
+      - ".github/workflows/storm-genesis-lesson14-historical.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lesson14-historical-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      STORM_GENESIS_L14_ARCHIVE_DIR: /tmp/storm-genesis-lesson14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install historical Parquet test dependencies
+        run: python -m pip install --upgrade pip pytest pyarrow
+
+      - name: Download fixed historical Binance Futures sample archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$STORM_GENESIS_L14_ARCHIVE_DIR"
+          endpoint="https://api.cryptohftdata.com/download"
+          for kind in liquidations open_interest orderbook; do
+            file="BTCUSDT_${kind}.parquet"
+            object="binance_futures/2026-09-02/12/$file"
+            curl --fail --location --retry 3 --retry-all-errors --max-time 600 \
+              --dump-header "$STORM_GENESIS_L14_ARCHIVE_DIR/$file.headers" \
+              --get --data-urlencode "file=$object" "$endpoint" \
+              --output "$STORM_GENESIS_L14_ARCHIVE_DIR/$file"
+            test -s "$STORM_GENESIS_L14_ARCHIVE_DIR/$file"
+            sha256sum "$STORM_GENESIS_L14_ARCHIVE_DIR/$file" \
+              | tee -a "$STORM_GENESIS_L14_ARCHIVE_DIR/SHA256SUMS.local"
+          done
+          {
+            echo "### Lesson 14 historical archive inputs"
+            echo "Source: CryptoHFTData public Binance USD-M Futures archive, UTC hour 2026-09-02 12:00."
+            echo "The SHA-256 values below are locally calculated after HTTPS download; they are not publisher-signed checksums."
+            echo ' `sha256sum`'
+            cat "$STORM_GENESIS_L14_ARCHIVE_DIR/SHA256SUMS.local"
+            echo ' ```'
+            for file in "$STORM_GENESIS_L14_ARCHIVE_DIR"/*.headers; do
+              echo "**$(basename "$file") response metadata**"
+              grep -iE '^(etag|last-modified|content-length):' "$file" | tail -n 6 || true
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Replay actual liquidation, OI and sequence-checked L2 archives
+        run: python -m pytest -q -s tests/test_storm_genesis_lesson14_historical_archive.py
