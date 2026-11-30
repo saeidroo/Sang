@@ -547,7 +547,6 @@ def analyze_order_flow(
                 "duplicate": 0, "conflicting_duplicate": 0}
     ids: dict[str, tuple] = {}
     conflicting_ids = set()
-    sequence_ids = []
     if trades is not None:
         if isinstance(trades, (list, tuple)):
             rejected["invalid"] += sum(not isinstance(row, dict) for row in trades)
@@ -598,8 +597,6 @@ def analyze_order_flow(
             "notional": notional, "trade_id": str(trade_id) if trade_id is not None else None,
             "sequence": sequence,
         })
-        if sequence is not None:
-            sequence_ids.append(sequence)
 
     if conflicting_ids:
         valid = [row for row in valid if row["trade_id"] not in conflicting_ids]
@@ -611,7 +608,11 @@ def analyze_order_flow(
     if delta is not None and not math.isfinite(delta):
         delta, numeric_ok = None, False
 
-    unique_sequences = sorted(set(sequence_ids))
+    # Build sequence diagnostics only from trades that survived all deduplication
+    # and conflict exclusion. A conflicted trade ID must not create fake gaps.
+    unique_sequences = sorted({
+        row["sequence"] for row in valid if row["sequence"] is not None
+    })
     sequence_gap_count = (sum(max(0, current - previous - 1)
                               for previous, current in
                               zip(unique_sequences, unique_sequences[1:]))
