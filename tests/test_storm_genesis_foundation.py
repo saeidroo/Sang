@@ -2,6 +2,7 @@ import json
 import math
 import subprocess
 import sys
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import pytest
@@ -1207,3 +1208,36 @@ def test_return_risk_reports_partial_when_any_required_metric_is_unavailable():
     assert out["trade_instruction"] is None
     assert out["cumulative_return"] is None
     assert out["numeric_warnings"]
+
+
+
+def test_lesson_3_historical_btc_may_2021_selloff_sample():
+    # Daily UTC BTC/USD closes for May 1-31, 2021.
+    # Source: OpenBitcoin historical May 2021 price calendar.
+    closes = [
+        57852, 56623, 57222, 53237, 57510, 56447, 57382, 58985,
+        58305, 55881, 56764, 49387, 49695, 49880, 46709, 46445,
+        43593, 42878, 36780, 40641, 37335, 37501, 34707, 38840,
+        38398, 39310, 38503, 35692, 34632, 35678, 37341,
+    ]
+    day_ms = 86_400_000
+    first_close = int(datetime(2021, 5, 2, tzinfo=timezone.utc).timestamp() * 1000)
+    timestamps = [first_close + i * day_ms for i in range(len(closes))]
+
+    out = analyze_return_risk(
+        closes,
+        timestamps_ms=timestamps,
+        expected_interval_ms=day_ms,
+        observed_at_ms=timestamps[-1],
+        min_returns=2,
+    )
+
+    assert out["status"] == "available"
+    assert out["sample_size"] == 30
+    assert out["timestamp_order_verified"] is True
+    assert out["timestamp_spacing_verified"] is True
+    assert out["point_in_time_verified"] is True
+    assert math.isclose(out["cumulative_return"], -0.3545426260, rel_tol=0, abs_tol=1e-9)
+    assert math.isclose(out["max_drawdown"], 0.4128676782, rel_tol=0, abs_tol=1e-9)
+    assert out["score"] is None
+    assert out["trade_instruction"] is None
