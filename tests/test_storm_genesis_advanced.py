@@ -397,7 +397,7 @@ def test_liquidation_cascade_allows_old_baseline_with_fresh_current_snapshot():
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
-            "is_sampled": True, "covers_all_market_liquidations": False,
+            "is_sampled": False, "covers_all_market_liquidations": True,
         },
         cascade_policy={
             "liquidation_robust_z_min": 3,
@@ -411,8 +411,9 @@ def test_liquidation_cascade_allows_old_baseline_with_fresh_current_snapshot():
     assert out["status"] == "available"
     assert out["rule_supported"] is True
     assert out["liquidation_window"]["feed_capture_complete"] is True
-    assert out["liquidation_window"]["source_feed_is_sampled"] is True
-    assert out["liquidation_window"]["covers_all_market_liquidations"] is False
+    assert out["liquidation_window"]["source_feed_is_sampled"] is False
+    assert out["liquidation_window"]["covers_all_market_liquidations"] is True
+    assert out["liquidation_window"]["market_census_complete"] is True
     assert out["liquidity"]["baseline_sample_count"] == 3
     assert out["liquidity"]["integrity_ok"] is True
 
