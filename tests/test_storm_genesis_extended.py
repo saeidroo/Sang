@@ -227,6 +227,24 @@ def test_lesson18_rejects_unannounced_or_future_available_supply_events():
     assert out["rejected"]["future_or_unavailable"] == 1
 
 
+def test_lesson18_rejects_overflow_when_aggregating_supply_percentages():
+    events = _supply_events()
+    events[0]["amount"] = 1e306
+    events[0]["circulating_supply_before"] = 1
+    second = dict(events[0])
+    second["event_id"] = "unlock-q2"
+    second["event_time_ms"] += 1
+    events.append(second)
+    out = analyze_token_supply_schedule(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=True, policy=_supply_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert out["asset_totals"]["XYZ"]["announced_release_pct"] == 1e308
+    assert out["asset_totals"]["XYZ"]["event_ids"] == ["unlock-q1"]
+
+
 def test_lesson18_requires_matching_supply_units_and_complete_schedule():
     events = _supply_events()
     events[0]["supply_unit"] = "USD"
