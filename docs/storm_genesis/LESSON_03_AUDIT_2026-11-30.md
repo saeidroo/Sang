@@ -354,3 +354,30 @@ Verification:
 - ZIP audit run: `46376608503` — `completed / success`.
 
 This confirms both partial and invalid-data failure paths are fail-closed through the downstream coordinators.
+
+
+## 15-minute historical OHLCV and expanding walk-forward — passed
+
+The 15-minute archive suite now covers BTCUSDT and ETHUSDT in two separated monthly regimes:
+- June 2022 (bear-market regime).
+- March 2024 (bull-market regime).
+
+Each archive is verified against its official Binance checksum, checked for the exact calendar row count (96 bars per day), the expected 12 kline columns, exact 15-minute spacing, and duplicate timestamps. All four monthly datasets pass the existing normalizer and Lesson 3 risk path with complete status, zero gaps/rejected fields and the exclusive close-observation boundary.
+
+A separate consecutive May–June 2022 test runs a two-symbol expanding walk-forward:
+- **5,856 hourly-equivalent 15-minute candles per symbol** across 61 calendar days.
+- Training prefixes: **1,344, 2,688 and 4,032 candles**.
+- Each fold has a disjoint **672-return (seven-day) holdout**.
+- The risk function receives only the chronological training prefix and its close-observation timestamps; holdout returns are computed separately.
+- Mutating observations after the 2,688-candle cutoff leaves all tested prefix risk metrics unchanged.
+
+### Verification
+
+- 15-minute test and archive workflow commit: `a89f7d8e14c6c36ecde45e0dbfcc0bd35b9b9dce`.
+- CI invocation fix (added the 15-minute test module to the pytest command): `2feceb7437292841475b7c017e045fe258113fb3`.
+- Foundation run: `46377014625` — `completed / success`, **159 passed in 1.04s**.
+- Official archive checksums: **94 OK** (52 BTCUSDT and 42 ETHUSDT archive instances across daily, hourly and 15-minute data).
+- Full Genesis unit run: `46376848374` — `completed / success`, **389 passed, 4 skipped in 0.56s**.
+- ZIP audit run: `46376848387` — `completed / success`.
+
+Scope remains historical ingestion, chronological walk-forward isolation, and descriptive risk integrity. The test suite is not a strategy backtest and does not establish directional predictive accuracy, an edge, or profitability. Genesis remains SHADOW_ONLY / NOT TRADE-READY.
