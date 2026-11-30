@@ -6,10 +6,12 @@ Implementation: `backend/learning/storm_genesis_foundation.py` — `analyze_retu
 Tests: `tests/test_storm_genesis_foundation.py`
 
 ## وضعیت آخرین تأیید CI
-- Foundation: run `46377014625` — **159 passed**, 94 checksum OK، completed/success.
-- Full Genesis: run `46376848374` — **389 passed, 4 skipped**, completed/success.
-- ZIP Audit: run `46376848387` — completed/success.
+- Foundation: run `46377425033` — **159 passed in 1.00s**, 94 checksum OK، completed/success.
+- Full Genesis: run `46377425063` — **389 passed, 4 skipped in 1.05s**, completed/success.
+- ZIP Audit: run `46377425004` — completed/success.
 - Current safety state: `SHADOW_ONLY / NOT TRADE-READY`; `genesis_score=null`, `trade_instruction=null`, real orders disabled.
+
+تمام متریک‌های Lesson 3 بر حسب **هر مشاهده/کندل** هستند و سالانه‌سازی نشده‌اند. بنابراین نوسان، VaR و CVaR پانزده‌دقیقه‌ای، یک‌ساعته و روزانه مستقیماً قابل مقایسه نیستند؛ خروجی `expected_interval_ms` افق محاسبه را مشخص می‌کند. تست‌های walk-forward اکنون این مقدار را برای هر تایم‌فریم صریحاً کنترل می‌کنند.
 
 ## Scope inspected
 - Positive finite close prices and exact timestamp count.
@@ -382,7 +384,7 @@ The 15-minute archive suite now covers BTCUSDT and ETHUSDT in two separated mont
 Each archive is verified against its official Binance checksum, checked for the exact calendar row count (96 bars per day), the expected 12 kline columns, exact 15-minute spacing, and duplicate timestamps. All four monthly datasets pass the existing normalizer and Lesson 3 risk path with complete status, zero gaps/rejected fields and the exclusive close-observation boundary.
 
 A separate consecutive May–June 2022 test runs a two-symbol expanding walk-forward:
-- **5,856 hourly-equivalent 15-minute candles per symbol** across 61 calendar days.
+- **5,856 15-minute candles per symbol** across 61 calendar days.
 - Training prefixes: **1,344, 2,688 and 4,032 candles**.
 - Each fold has a disjoint **672-return (seven-day) holdout**.
 - The risk function receives only the chronological training prefix and its close-observation timestamps; holdout returns are computed separately.
@@ -398,3 +400,11 @@ A separate consecutive May–June 2022 test runs a two-symbol expanding walk-for
 - ZIP audit run: `46376848387` — `completed / success`.
 
 Scope remains historical ingestion, chronological walk-forward isolation, and descriptive risk integrity. The test suite is not a strategy backtest and does not establish directional predictive accuracy, an edge, or profitability. Genesis remains SHADOW_ONLY / NOT TRADE-READY.
+
+
+## Observation-interval metadata — passed
+
+The daily, hourly and 15-minute walk-forward tests now explicitly assert that the risk result preserves the exact `expected_interval_ms` supplied by its historical candles. This prevents a downstream caller from silently treating a 15-minute risk estimate as hourly or daily risk. No annualization or cross-timeframe normalization is currently applied.
+- Test commit: `007713d6f8adaf3b3696dfbe13ef2eb8a4c4c6c6`.
+- Foundation run: `46377425033` — `completed / success`, **159 passed in 1.00s**.
+- Archive verification: **94 checksums OK** (52 BTCUSDT and 42 ETHUSDT).
