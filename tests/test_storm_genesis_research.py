@@ -293,6 +293,18 @@ def test_lesson23_rejects_extra_malformed_observation_even_when_windows_are_comp
     assert out["rejected"]["malformed"] == 1
 
 
+def test_lesson23_rejects_source_switch_inside_one_metric_series():
+    rows = _onchain_observations()
+    transaction_rows = [row for row in rows if row["metric"] == "transaction_count"]
+    transaction_rows[-1]["source_id"] = "indexer-b"
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["rejected"]["source_mismatch"] == 1
+
+
 def test_lesson23_requires_identical_period_windows_across_required_metrics():
     rows = _onchain_observations()
     for row in rows:
