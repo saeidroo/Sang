@@ -2480,3 +2480,27 @@ def test_breadth_rejects_universe_metadata_available_before_snapshot():
     assert out["status"] == "partial"
     assert out["universe_complete"] is False
     assert out["btc_dominance_pct"] is None
+
+
+def test_run_context_passes_binance_btc_pair_symbol_to_lesson10():
+    assets = [
+        {"timestamp_ms": NOW, "available_at_ms": NOW, "symbol": "BTCUSDT",
+         "return_pct": 2.5, "is_listed": True},
+        {"timestamp_ms": NOW, "available_at_ms": NOW, "symbol": "ETHUSDT",
+         "return_pct": 1.0, "is_listed": True},
+    ]
+    meta = _universe_metadata(2)
+    out = run_context({
+        "observed_at_ms": NOW,
+        "assets": assets,
+        "breadth_btc_symbol": "BTCUSDT",
+        "universe_metadata": meta,
+    })
+    lesson = out["lessons"]["10"]
+    assert lesson["status"] == "available"
+    assert lesson["btc_return_pct"] == 2.5
+    assert lesson["relative_breadth_vs_btc_pct"] == -1.0
+    assert lesson["score"] is None
+    assert out["read_only"] is True
+    assert out["radar_mutation"] is False
+    assert out["real_orders_enabled"] is False
