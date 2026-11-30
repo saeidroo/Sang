@@ -31,5 +31,17 @@ jobs:
           python-version: "3.11"
       - name: Install test dependency
         run: python -m pip install --upgrade pytest
+      - name: Download and verify archived Binance BTCUSDT daily OHLCV (May 2021)
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1d"
+          file="BTCUSDT-1d-2021-05.zip"
+          curl --fail --location --retry 3 "$base/$file" -o "/tmp/$file"
+          curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+          cd /tmp
+          sha256sum -c "$file.CHECKSUM"
       - name: Run Storm Genesis foundation regression suite
+        env:
+          STORM_GENESIS_BTCUSDT_OHLCV_ZIP: /tmp/BTCUSDT-1d-2021-05.zip
         run: python -m pytest tests/test_storm_genesis_foundation.py -q
