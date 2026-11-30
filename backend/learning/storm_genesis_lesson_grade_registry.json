@@ -126,6 +126,58 @@
         "Third-party historical L2 providers remain unadopted until sample files, coverage, snapshot/delta sequencing, timestamp semantics, and provenance are independently verified.",
         "This grade measures lesson implementation and audit quality, not prediction accuracy, trading profitability, or permission to trade."
       ]
+    },
+    "5": {
+      "lesson_id": 5,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-11-30",
+      "rubric": {
+        "scope_and_output_contract": 2,
+        "implementation_review_and_fail_closed_validation": 2,
+        "edge_case_and_regression_tests": 2,
+        "historical_daily_hourly_and_15m_archives": 2,
+        "trend_structure_depth_and_advanced_validation": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46387399872",
+          "status": "success",
+          "tests_passed": 197,
+          "commit": "26a2207dc2595dd9ea076c7d432a7b169c0cae20",
+          "evidence_scope": "BTCUSDT and ETHUSDT daily 2023, hourly May-June 2022, and 15-minute May-June 2022 archive histories; confirmed swing timing and future-mutation prefix invariance."
+        },
+        "genesis": {
+          "run_id": "46387548200",
+          "status": "success",
+          "tests_passed": 438,
+          "tests_skipped": 10,
+          "commit": "da6a63a03ad5c92e994427f36306a1a72d04325f"
+        },
+        "zip_audit": {
+          "run_id": "46387386695",
+          "status": "success",
+          "commit": "4cbce2a0c371119b485061cfb2502d0a2c6e4da9"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_05_CONFIRMED_SWINGS_AND_TREND_STRUCTURE_FA.md",
+        "backend/learning/storm_genesis_foundation.py",
+        "tests/test_storm_genesis_foundation.py",
+        "tests/test_storm_genesis_lesson5_historical.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        ".github/workflows/storm-genesis-tests.yml"
+      ],
+      "grading_note": "Approved at 9/10. The confirmed-swing detector, strict OHLCV/time/interval validation, right-bar confirmation timing, simple HH/HL and LH/LL trend classification, regression coverage, and BTC/ETH historical archive validation are complete. One point is withheld because richer structure interpretation such as BOS/CHoCH and multi-timeframe confirmation is not implemented; these remain explicitly out of this lesson's current engine contract.",
+      "non_blocking_limitations": [
+        "Trend classification compares the last two confirmed swing highs and lows; it does not calculate BOS, CHoCH, liquidity sweeps, or multi-timeframe structure.",
+        "Historical archive validation covers BTCUSDT and ETHUSDT at daily, hourly, and 15-minute intervals. No ICP-specific archive validation is claimed.",
+        "Grade measures implementation and audit quality, not price-direction accuracy, profitability, or permission to trade."
+      ]
     }
   },
   "aggregate_policy": {
@@ -158,15 +210,16 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.5,
-    "approved_lesson_count": 2,
-    "excluded_ungraded_lesson_count": 0,
+    "score_0_to_10": 9.33,
+    "approved_lesson_count": 3,
+    "excluded_ungraded_lesson_count": 61,
     "eligible_lessons": [
       "3",
-      "4"
+      "4",
+      "5"
     ],
     "excluded_lessons": [],
-    "calculation": "(10 + 9) / 2 = 9.5",
-    "note": "Lessons 3 and 4 are approved and verified. Other lessons without approved grades remain excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9) / 3, 2) = 9.33",
+    "note": "Lessons 3, 4, and 5 are approved and verified. The remaining 61 curriculum lessons are ungraded and remain excluded, never treated as zero."
   }
 }
