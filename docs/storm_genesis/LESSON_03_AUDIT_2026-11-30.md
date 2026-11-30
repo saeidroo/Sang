@@ -68,3 +68,9 @@ CI verification was queried for this commit. The GitHub connector returned no wo
 A follow-up review caught that the newly added runner-level test initially placed its final candle close one interval after the observation timestamp. That would make the fixture invalid for point-in-time normalization and would test the wrong gate. The candle timestamps were corrected so the three candles are contiguous and the final close equals `observed_at_ms`.
 - Correction commit: `3a3a5c19cf07f4622081c88331129b7e6a625f5f`.
 - The test still requires execution in CI or a local test environment; it is not claimed as passing.
+
+
+### Aggregate-gate test isolation
+A second review found that the runner-level regression could pass because other lessons (especially the short volume baseline / swing sample) were partial, even if the Lesson 3 gate were broken. The test now stubs Lessons 2, 4, and 5 as available and asserts those statuses explicitly; Lesson 3 is the only partial lesson in the fixture. This isolates the exact fail-closed condition under test.
+- Test isolation commit: `e187be5df3e54bcce1d6ee4299dd14096574231a`.
+- CI and local execution remain unverified.
