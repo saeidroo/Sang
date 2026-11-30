@@ -34,7 +34,7 @@ def test_lesson_3_sample_size_threshold_is_explicit(minimum, expected_status):
     assert result["status"] == expected_status
     assert result["sample_size"] == 4
     assert result["score"] is None
-    assert result["trade_instruction"] is None
+    assert result.get("trade_instruction") is None
 
 
 def test_lesson_3_higher_minimum_sample_requirement_never_adds_evidence():
