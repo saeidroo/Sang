@@ -2565,6 +2565,22 @@ def run_context(payload: dict) -> dict:
             expected_instrument_id=instrument_id,
             expected_market_context=payload.get("order_flow_market_context"),
             depth_events=payload.get("order_flow_depth_events"))
+    derivatives_archive_payload = payload.get("derivatives_cryptostruct_native_archive")
+    if isinstance(derivatives_archive_payload, dict):
+        derivatives_result = analyze_cryptostruct_derivatives_archive(
+            derivatives_archive_payload.get("header"),
+            derivatives_archive_payload.get("events"),
+            observed_at_ns=derivatives_archive_payload.get("observed_at_ns"),
+            max_age_ns=derivatives_archive_payload.get(
+                "max_age_ns", 300_000_000_000),
+        )
+    else:
+        derivatives_result = analyze_derivatives_context(
+            payload.get("funding"), payload.get("open_interest"),
+            payload.get("liquidations"), observed_at_ms=observed,
+            max_age_ms=payload.get("derivatives_max_age_ms", 300000),
+            expected_instrument_id=instrument_id,
+            expected_market_context=payload.get("derivatives_market_context"))
     return {
         "version": VERSION, "status": "shadow_only", "read_only": True,
         "real_orders_enabled": False, "radar_mutation": False,
@@ -2578,12 +2594,7 @@ def run_context(payload: dict) -> dict:
                 payload.get("bars", []), observed_at_ms=observed,
                 expected_interval_ms=expected_interval),
             "8": order_flow_result,
-            "9": analyze_derivatives_context(
-                payload.get("funding"), payload.get("open_interest"),
-                payload.get("liquidations"), observed_at_ms=observed,
-                max_age_ms=payload.get("derivatives_max_age_ms", 300000),
-                expected_instrument_id=instrument_id,
-                expected_market_context=payload.get("derivatives_market_context")),
+            "9": derivatives_result,
             "10": analyze_market_breadth(
                 payload.get("assets"), observed_at_ms=observed,
                 max_age_ms=payload.get("breadth_max_age_ms", 86400000),
