@@ -73,7 +73,7 @@ def test_lesson_3_hourly_binance_archive_is_complete_and_point_in_time(symbol, y
     risk = result["lesson_3_returns_risk"]
 
     assert normalization["status"] == "available"
-    assert normalization["candle_count"] == expected_bars
+    assert len(normalization["bars"]) == expected_bars
     assert normalization["quality"]["gap_count"] == 0
     assert all(value == 0 for value in normalization["quality"]["rejected"].values())
     assert risk["status"] == "available"
