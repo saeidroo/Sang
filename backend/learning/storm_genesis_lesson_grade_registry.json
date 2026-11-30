@@ -152,16 +152,17 @@
           "evidence_scope": "BTCUSDT and ETHUSDT daily 2023, hourly May-June 2022, and 15-minute May-June 2022 archive histories; confirmed swing timing and future-mutation prefix invariance."
         },
         "genesis": {
-          "run_id": "46387548200",
+          "run_id": "46388063925",
           "status": "success",
-          "tests_passed": 438,
+          "tests_passed": 440,
           "tests_skipped": 10,
-          "commit": "da6a63a03ad5c92e994427f36306a1a72d04325f"
+          "commit": "80215dff6ee4af0592fdc2c74404009448e005fc",
+          "note": "Final Genesis suite includes the approved Lesson 5 registry entry, aggregate rounding, and registry/curriculum consistency tests."
         },
         "zip_audit": {
-          "run_id": "46387386695",
+          "run_id": "46388064012",
           "status": "success",
-          "commit": "4cbce2a0c371119b485061cfb2502d0a2c6e4da9"
+          "commit": "80215dff6ee4af0592fdc2c74404009448e005fc"
         }
       },
       "evidence_refs": [
