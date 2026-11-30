@@ -1064,9 +1064,10 @@ def analyze_leverage_liquidation_cascade(
     # A provider file can be completely captured while its exchange stream is
     # still sampled. A sampled feed that does not cover all market liquidations
     # must never be used to confirm a market-wide liquidation burst.
-    event_feed_complete = (
-        feed_capture_complete and covers_all_market_liquidations
+    market_census_complete = (
+        covers_all_market_liquidations and not source_feed_is_sampled
     )
+    event_feed_complete = feed_capture_complete and market_census_complete
     events, malformed_event_rows = _rows(liquidation_events)
     event_rejected = {
         "malformed": malformed_event_rows, "invalid": 0, "future": 0,
@@ -1255,7 +1256,7 @@ def analyze_leverage_liquidation_cascade(
             "feed_source": feed_source, "valid_event_count": len(valid_events),
             "archive_capture_complete": feed_capture_complete,
             "feed_capture_complete": event_feed_complete,
-            "market_census_complete": covers_all_market_liquidations,
+            "market_census_complete": market_census_complete,
             "source_feed_is_sampled": source_feed_is_sampled,
             "covers_all_market_liquidations": covers_all_market_liquidations,
             "rejected": event_rejected,
