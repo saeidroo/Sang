@@ -440,8 +440,46 @@ def _book_level(level: Any) -> tuple[float | None, float | None]:
     return price, quantity
 
 
+def _validated_market_context(value: Any) -> dict | None:
+    """Require a complete, canonical contract before combining price and quantity."""
+    if not isinstance(value, dict):
+        return None
+    venue = _valid_unit(value.get("venue"))
+    instrument_id = _valid_unit(value.get("instrument_id"))
+    quote_currency = _valid_unit(value.get("quote_currency"))
+    quantity_unit = _valid_unit(value.get("quantity_unit"))
+    multiplier = _num(value.get("contract_multiplier"))
+    if not all((venue, instrument_id, quote_currency, quantity_unit)):
+        return None
+    if multiplier is None or multiplier <= 0:
+        return None
+    return {
+        "venue": venue.upper(),
+        "instrument_id": instrument_id,
+        "quote_currency": quote_currency.upper(),
+        "quantity_unit": quantity_unit,
+        "contract_multiplier": multiplier,
+    }
+
+
+def _row_matches_market_context(row: dict, context: dict) -> bool:
+    venue = _valid_unit(row.get("venue"))
+    instrument_id = _valid_unit(row.get("instrument_id"))
+    quote_currency = _valid_unit(row.get("quote_currency"))
+    quantity_unit = _valid_unit(row.get("quantity_unit"))
+    multiplier = _num(row.get("contract_multiplier"))
+    return (
+        venue is not None and venue.upper() == context["venue"]
+        and instrument_id == context["instrument_id"]
+        and quote_currency is not None and quote_currency.upper() == context["quote_currency"]
+        and quantity_unit == context["quantity_unit"]
+        and multiplier is not None and multiplier == context["contract_multiplier"]
+    )
+
+
 def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int,
-                     expected_instrument_id: str | None = None) -> dict:
+                     expected_instrument_id: str | None = None,
+                     expected_market_context: dict | None = None) -> dict:
     unavailable = {
         "status": "unavailable", "imbalance": None, "spread_bps": None,
         "bid_depth_quantity": None, "ask_depth_quantity": None,
@@ -449,6 +487,10 @@ def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int,
     }
     if not isinstance(orderbook, dict):
         return unavailable
+    if expected_market_context is None:
+        return {**unavailable, "status": "market_context_missing"}
+    if not _row_matches_market_context(orderbook, expected_market_context):
+        return {**unavailable, "status": "market_context_mismatch"}
     if (expected_instrument_id is not None
             and orderbook.get("instrument_id") != expected_instrument_id):
         return {**unavailable, "status": "instrument_mismatch"}
@@ -528,23 +570,38 @@ def analyze_order_flow(
     observed_at_ms: int,
     max_age_ms: int = 5000,
     expected_instrument_id: str | None = None,
+    expected_market_context: dict | None = None,
 ) -> dict:
-    """Lesson 8: explicit aggressor-side flow plus validated orderbook snapshots."""
+    """Lesson 8: explicit aggressor-side flow under one verified contract context."""
     base = {"version": VERSION, "lesson": 8, "score": None,
             "aggressor_side_source": "explicit_input_only",
             "absorption_is_hypothesis_not_fact": True}
     observed = _valid_time(observed_at_ms)
     age = _valid_nonnegative_int(max_age_ms)
+    market_context = _validated_market_context(expected_market_context)
     if (observed is None or age is None
             or (expected_instrument_id is not None
                 and (not isinstance(expected_instrument_id, str)
                      or not expected_instrument_id.strip()))):
         return {**base, "status": "invalid_request", "trade_count": 0,
                 "book": {"status": "unavailable"}}
+    if market_context is None:
+        return {**base, "status": "insufficient_data", "trade_count": 0,
+                "buy_notional": None, "sell_notional": None,
+                "delta_notional": None,
+                "book": {"status": "market_context_missing"},
+                "rejected": {"market_context_missing": 1},
+                "market_context_status": "missing_or_invalid",
+                "score": None}
+    if (expected_instrument_id is not None
+            and expected_instrument_id != market_context["instrument_id"]):
+        return {**base, "status": "invalid_request", "trade_count": 0,
+                "book": {"status": "instrument_context_conflict"}}
 
     valid = []
     rejected = {"invalid": 0, "future": 0, "stale": 0, "instrument_mismatch": 0,
-                "duplicate": 0, "conflicting_duplicate": 0}
+                "market_context_mismatch": 0, "duplicate": 0,
+                "conflicting_duplicate": 0}
     ids: dict[str, tuple] = {}
     conflicting_ids = set()
     if trades is not None:
@@ -558,6 +615,9 @@ def analyze_order_flow(
             rejected["future" if time_state == "future" else
                      ("stale" if time_state == "stale" else "invalid")] += 1
             continue
+        if not _row_matches_market_context(trade, market_context):
+            rejected["market_context_mismatch"] += 1
+            continue
         if expected_instrument_id is not None and trade.get("instrument_id") != expected_instrument_id:
             rejected["instrument_mismatch"] += 1
             continue
@@ -567,7 +627,7 @@ def analyze_order_flow(
         if price is None or quantity is None or side not in ("buy", "sell"):
             rejected["invalid"] += 1
             continue
-        notional = price * quantity
+        notional = price * quantity * market_context["contract_multiplier"]
         if not math.isfinite(notional) or notional <= 0:
             rejected["invalid"] += 1
             continue
@@ -619,7 +679,8 @@ def analyze_order_flow(
                           if unique_sequences else None)
     book = _parse_orderbook(
         orderbook, observed_at_ms=observed, max_age_ms=age,
-        expected_instrument_id=expected_instrument_id)
+        expected_instrument_id=expected_instrument_id,
+        expected_market_context=market_context)
     usable = bool(valid) or book["status"] == "available"
     # Missing book data is allowed; a supplied but invalid/stale book is not
     # silently hidden by otherwise-valid trade data.
@@ -634,7 +695,10 @@ def analyze_order_flow(
         "delta_notional": delta if valid and numeric_ok else None,
         "book": book, "sequence_gap_count": sequence_gap_count,
         "rejected": rejected, "conflicting_trade_ids_excluded": len(conflicting_ids),
-        "instrument_identity_checked": expected_instrument_id is not None,
+        "instrument_identity_checked": True,
+        "market_context_status": "verified",
+        "market_context": market_context,
+        "notional_unit": market_context["quote_currency"],
         "score": None,
     }
 
@@ -955,7 +1019,8 @@ def run_context(payload: dict) -> dict:
                 payload.get("trades"), payload.get("orderbook"),
                 observed_at_ms=observed,
                 max_age_ms=payload.get("order_flow_max_age_ms", 5000),
-                expected_instrument_id=instrument_id),
+                expected_instrument_id=instrument_id,
+                expected_market_context=payload.get("order_flow_market_context")),
             "9": analyze_derivatives_context(
                 payload.get("funding"), payload.get("open_interest"),
                 payload.get("liquidations"), observed_at_ms=observed,
