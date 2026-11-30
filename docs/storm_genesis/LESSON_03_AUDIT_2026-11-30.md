@@ -82,3 +82,16 @@ A second review found that the runner-level regression could pass because other 
 - Uses Python 3.11 and installs pytest before running the suite.
 - Workflow commit: `b19e93eb5d90a980b60cfb4562a1b6ee0fc93fe7`.
 - Immediate status/run lookup returned no check entries or workflow runs. This means CI has been configured but is **not yet proven to have executed**; do not treat it as green.
+
+
+### Historical sample regression added
+- Added `test_lesson_3_historical_btc_may_2021_selloff_sample` using the published daily UTC BTC/USD closes for 1–31 May 2021.
+- Provenance: OpenBitcoin May 2021 historical price calendar (daily UTC OHLC table): https://openbitcoin.com/price/2021/05
+- The test supplies 31 daily closes / 30 close-to-close returns, verifies strict daily timestamp spacing and point-in-time boundary, and checks the historical path metrics:
+  - First close: 57,852 USD; final close: 37,341 USD.
+  - Cumulative close-to-close return: approximately -35.4543%.
+  - Maximum peak-to-trough drawdown within the supplied sample: approximately 41.2868%.
+- This is a deterministic historical regression for Lesson 3's close-return/risk calculations, not a strategy backtest, not an exchange-feed integration test, and not evidence of predictive performance.
+- The test deliberately uses `min_returns=2` to exercise the math with the historical sample; this is a test threshold, not a production calibration recommendation.
+- Test commit: `6c5d0f737adac7c606749013f7f30364412fb5ac`; cleanup commit: `97927a34135c3cf5f98fbfb1f6277618a0c8f06c`.
+- Actual CI execution still needs a completed GitHub Actions run; code/test presence alone is not a pass.
