@@ -89,3 +89,29 @@ The archive URL/pattern was identified, but the archive and checksum were not re
 
 ## اصل قطعی کاربر دربارهٔ منابع داده
 تا پایان ساخت و ممیزی کل Genesis، تمام بررسی‌ها و تست‌های درس ۳ و سایر درس‌ها فقط با تاریخچهٔ واقعی/آرشیوشده و fixtureهای برچسب‌خورده انجام می‌شود. هیچ اتصال زنده، API جاری، WebSocket، stream یا polling در مرحلهٔ فعلی اجرا یا اضافه نمی‌شود. درگاه زنده به بعد از تکمیل پروژه و فعال‌سازی برنامه موکول است. برای ادامهٔ همین درس، مرحلهٔ بعدی دریافت آرشیو تاریخی OHLCV بایننس و تست آن در مسیر normalizer و runner است؛ این کار اتصال زنده محسوب نمی‌شود. مرجع الزام سراسری: `docs/storm_genesis/DATA_SOURCE_POLICY_FA.md`.
+
+
+## Exchange-origin historical OHLCV verification — passed
+A full historical Binance Spot BTCUSDT daily archive for May 2021 was downloaded in the dedicated GitHub Actions job from the official public archive:
+`BTCUSDT-1d-2021-05.zip`
+
+The workflow also downloaded the archive's companion `.CHECKSUM` file and verified it using `sha256sum -c`; the log reported:
+`BTCUSDT-1d-2021-05.zip: OK`
+
+The regression test reads the 12-column Spot kline CSV from the ZIP (without fabricating fields), maps OHLC, base volume, quote volume, trade count and taker-buy base volume, then:
+- verifies exactly 31 daily rows covering 2021-05-01 through 2021-05-31;
+- normalizes Binance's inclusive close timestamp to the engine's exclusive close boundary;
+- verifies all 31 bars accepted, no gaps, and no malformed/invalid OHLCV rows;
+- passes the same historical bars through `run_foundation`;
+- confirms Lesson 3 returns 30 returns with verified spacing and point-in-time cutoff;
+- confirms score remains null and real orders remain disabled.
+
+GitHub Actions verification:
+- Run: `46372437278`
+- Commit: `c6a97653d5480d1e18bcb9e05f4a0fe1d5055d69`
+- Result: `completed / success`
+- Dedicated foundation suite: **114 passed in 0.28s**
+- Archive download and checksum step: **success**
+- Full Genesis suite on source/test commit `b0a9b2d266c0a82e960129f7bb3219536810ae9b`: `completed / success`.
+
+This is now an exchange-origin **historical OHLCV** integration regression. It is not a strategy backtest, a prediction-quality evaluation, or a live-feed test. No live API, WebSocket or polling is used by this work.
