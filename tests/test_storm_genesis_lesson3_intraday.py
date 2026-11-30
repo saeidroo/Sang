@@ -88,7 +88,19 @@ def test_lesson_3_hourly_binance_archive_is_complete_and_point_in_time(symbol, y
     assert risk["trade_instruction"] is None
     assert result["score_1_to_10"] is None
     assert result["real_orders_enabled"] is False
-
+    volume = result["lesson_4_volume_quality"]
+    assert volume["status"] == "available"
+    assert volume["time_order_verified"] is True
+    assert volume["time_spacing_verified"] is True
+    assert volume["closed_bars_verified"] is True
+    assert volume["expected_interval_ms"] == HOUR_MS
+    assert volume["baseline_complete"] is True
+    assert volume["relative_volume"] is not None
+    assert math.isfinite(volume["relative_volume"])
+    assert volume["quote_component_status"] == "available"
+    assert volume["relative_quote_volume"] is not None
+    assert math.isfinite(volume["relative_quote_volume"])
+    assert volume["liquidity_component_status"] == "not_supplied"
 
 
 def _read_hourly_month(symbol, year, month):

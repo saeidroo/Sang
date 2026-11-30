@@ -1313,6 +1313,17 @@ def test_lesson_3_official_binance_btcusdt_may_2021_ohlcv_archive():
     assert out["lesson_3_returns_risk"]["sample_size"] == 30
     assert out["lesson_3_returns_risk"]["timestamp_spacing_verified"] is True
     assert out["lesson_3_returns_risk"]["point_in_time_verified"] is True
+    volume = out["lesson_4_volume_quality"]
+    assert volume["status"] == "available"
+    assert volume["time_order_verified"] is True
+    assert volume["time_spacing_verified"] is True
+    assert volume["closed_bars_verified"] is True
+    assert volume["expected_interval_ms"] == day_ms
+    assert volume["baseline_complete"] is True
+    assert volume["relative_volume"] is not None
+    assert math.isfinite(volume["relative_volume"])
+    assert volume["quote_component_status"] == "available"
+    assert volume["relative_quote_volume"] is not None
     assert out["score_1_to_10"] is None
     assert out["real_orders_enabled"] is False
 
@@ -1380,6 +1391,19 @@ def test_lesson_3_historical_binance_ohlcv_across_market_regimes(
     assert risk["status"] == "available"
     assert risk["sample_size"] == expected_rows - 1
     assert risk["timestamp_spacing_verified"] is True
+    volume = result["lesson_4_volume_quality"]
+    assert volume["status"] == "available", f"{regime}: {volume}"
+    assert volume["time_order_verified"] is True
+    assert volume["time_spacing_verified"] is True
+    assert volume["closed_bars_verified"] is True
+    assert volume["expected_interval_ms"] == day_ms
+    assert volume["baseline_complete"] is True
+    assert volume["relative_volume"] is not None
+    assert math.isfinite(volume["relative_volume"])
+    assert volume["quote_component_status"] == "available"
+    assert volume["relative_quote_volume"] is not None
+    assert math.isfinite(volume["relative_quote_volume"])
+    assert volume["liquidity_component_status"] == "not_supplied"
     assert risk["point_in_time_verified"] is True
     assert risk["score"] is None
     assert risk["trade_instruction"] is None
