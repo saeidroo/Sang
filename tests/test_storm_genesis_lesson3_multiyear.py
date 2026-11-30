@@ -224,9 +224,7 @@ def test_lesson_4_volume_baseline_is_prior_only_across_expanding_historical_fold
         assert volume["closed_bars_verified"] is True
         fold_outputs.append({
             "training_bars": train_end,
-            "cutoff": volume["time_integrity"].get("observed_at_ms")
-            if isinstance(volume.get("time_integrity"), dict) else
-            prefix[-1]["close_observation_time_ms"],
+            "cutoff": prefix[-1]["close_observation_time_ms"],
             "relative_volume": volume["relative_volume"],
             "relative_quote_volume": volume["relative_quote_volume"],
         })
