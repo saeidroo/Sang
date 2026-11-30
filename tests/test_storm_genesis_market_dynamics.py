@@ -309,7 +309,11 @@ def test_lesson30_is_non_voting_and_fails_closed_on_missing_lessons():
     del results["13"]
     out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
         previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
-    assert out["integration_gate"]=="blocked" and out["verdict"]=="UNKNOWN"
+    assert out["status"] == "partial"
+    assert out["integration_gate"] == "pass"
+    assert 13 in out["excluded_lessons"]
+    assert 13 not in out["eligible_lessons"]
+    assert out["verdict"]=="UNKNOWN"
 
 
 def test_lesson30_detects_duplicate_evidence_and_never_scores():
@@ -320,7 +324,9 @@ def test_lesson30_detects_duplicate_evidence_and_never_scores():
         previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
     assert out["cross_lesson_overlap"]["deduplication_required"] is True
     assert out["status"] == "partial"
-    assert out["integration_gate"]=="blocked"
+    assert out["integration_gate"] == "pass"
+    assert set(out["overlap_affected_lessons"]) == {4, 8}
+    assert 4 not in out["eligible_lessons"] and 8 not in out["eligible_lessons"]
     assert out["genesis_score"] is None and out["verdict"]=="UNKNOWN"
 
 
@@ -351,6 +357,21 @@ def test_lesson30_rejects_partial_lesson20_checkpoint_and_duplicate_local_ids():
     assert out["status"] == "partial"
     assert 20 in out["unavailable_lessons"]
     assert out["duplicate_ids_within_lesson"]
+
+
+def test_lesson30_blocks_only_when_no_valid_voting_lesson_remains():
+    results = _lesson30_results()
+    for lesson_id in range(1, 30):
+        if lesson_id not in (20, 25):
+            results[str(lesson_id)]["status"] = "partial"
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert out["status"] == "partial"
+    assert out["integration_gate"] == "blocked"
+    assert out["eligible_lessons"] == []
 
 
 def test_runner_exposes_lessons_26_to_30_and_shadow_only():
