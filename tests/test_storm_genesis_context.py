@@ -2,6 +2,7 @@ from backend.learning.storm_genesis_context import (
     analyze_derivatives_context,
     analyze_market_breadth,
     analyze_order_flow,
+    analyze_crypto_lob_stream_archive,
     replay_orderbook_diffs,
     analyze_volatility_regime,
     build_support_resistance_zones,
