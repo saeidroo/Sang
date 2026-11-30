@@ -160,15 +160,69 @@ def test_lesson27_scaled_correlation_remains_finite_for_extreme_returns():
 
 def test_lesson28_requires_survivorship_control_and_common_snapshot():
     rows=[{"instrument_id":x,"source_id":"feed","snapshot_time_ms":NOW-100,
-           "available_at_ms":NOW-50,"return_pct":r}
+           "available_at_ms":NOW-50,"return_pct":r,
+           "return_window_ms":86_400_000,"quote_currency":"USDT","market_type":"spot"}
           for x,r in [("A",5),("B",1),("C",2)]]
     policy={"min_assets":3,"max_age_ms":1_000,"relative_strength_threshold_pct":1,
-            "snapshot_time_ms":NOW-100,"candidate_instrument_id":"A",
-            "survivorship_controlled":True}
+            "max_abs_return_pct":100,"snapshot_time_ms":NOW-100,
+            "candidate_instrument_id":"A","source_id":"feed",
+            "return_window_ms":86_400_000,"quote_currency":"USDT","market_type":"spot",
+            "candidate_side":"long","survivorship_controlled":True}
     out=analyze_cross_sectional_strength(rows,observed_at_ms=NOW,policy=policy)
     assert out["status"]=="available" and out["stance"]=="supports"
     policy["survivorship_controlled"]=False
     assert analyze_cross_sectional_strength(rows,observed_at_ms=NOW,policy=policy)["status"]=="partial"
+
+
+def test_lesson28_maps_relative_strength_to_short_and_unknown_candidates():
+    rows=[{"instrument_id":x,"source_id":"feed","snapshot_time_ms":NOW-100,
+           "available_at_ms":NOW-50,"return_pct":r,
+           "return_window_ms":86_400_000,"quote_currency":"USDT","market_type":"spot"}
+          for x,r in [("A",-5),("B",-1),("C",-2)]]
+    policy={"min_assets":3,"max_age_ms":1_000,"relative_strength_threshold_pct":1,
+            "max_abs_return_pct":100,"snapshot_time_ms":NOW-100,
+            "candidate_instrument_id":"A","source_id":"feed",
+            "return_window_ms":86_400_000,"quote_currency":"USDT","market_type":"spot",
+            "candidate_side":"short","survivorship_controlled":True}
+    short = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert short["status"] == "available"
+    assert short["market_relative_state"] == "underperforming"
+    assert short["stance"] == "supports"
+
+    policy.pop("candidate_side")
+    unknown = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert unknown["status"] == "available"
+    assert unknown["stance"] == "unknown"
+
+
+def test_lesson28_rejects_mixed_return_windows_sources_and_duplicate_case_aliases():
+    rows=[{"instrument_id":x,"source_id":"feed","snapshot_time_ms":NOW-100,
+           "available_at_ms":NOW-50,"return_pct":r,
+           "return_window_ms":86_400_000,"quote_currency":"USDT","market_type":"spot"}
+          for x,r in [("A",5),("B",1),("C",2)]]
+    policy={"min_assets":3,"max_age_ms":1_000,"relative_strength_threshold_pct":1,
+            "max_abs_return_pct":100,"snapshot_time_ms":NOW-100,
+            "candidate_instrument_id":"A","source_id":"feed",
+            "return_window_ms":86_400_000,"quote_currency":"USDT","market_type":"spot",
+            "candidate_side":"long","survivorship_controlled":True}
+
+    mixed = [dict(row) for row in rows]
+    mixed[1]["return_window_ms"] = 3_600_000
+    assert analyze_cross_sectional_strength(
+        mixed, observed_at_ms=NOW, policy=policy
+    )["status"] == "partial"
+
+    aliases = [dict(row) for row in rows]
+    aliases[1]["instrument_id"] = "a"
+    assert analyze_cross_sectional_strength(
+        aliases, observed_at_ms=NOW, policy=policy
+    )["reason"] == "duplicate_peer_instrument_identity"
+
+    other_source = [dict(row) for row in rows]
+    other_source[1]["source_id"] = "other-feed"
+    assert analyze_cross_sectional_strength(
+        other_source, observed_at_ms=NOW, policy=policy
+    )["status"] == "partial"
 
 
 def test_lesson29_detects_concentration_and_rejects_overallocation():
