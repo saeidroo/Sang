@@ -242,7 +242,6 @@ def aggregate_genesis_evidence(
         time_metadata_valid = (
             not metadata_conflict and not time_conflict
             and as_of is not None and available is not None
-            and available >= as_of
             and as_of <= observed and available <= observed
         )
         time_valid = time_metadata_valid and source_identity_valid
