@@ -77,7 +77,7 @@ def test_invalid_stale_and_future_trades_are_counted_not_imputed():
         {"price":100,"size":1,"side":"unknown","timestamp_ms":NOW-100}]
     out=analyze_market_structure(INSTRUMENT,book(),trades,trade_instrument_identity_key=IDENTITY_KEY,observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"]==0
-    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0,"identity_missing":0,"instrument_mismatch":0,"duplicate_trade_id":0,"conflicting_duplicate_trade_id":0,"missing_trade_id":0}
+    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0,"identity_missing":0,"instrument_mismatch":0,"duplicate_trade_id":0,"conflicting_duplicate_trade_id":0,"missing_trade_id":3}
     assert out["trade_flow"]["taker_imbalance"] is None
 
 
