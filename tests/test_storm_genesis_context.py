@@ -1316,7 +1316,7 @@ def test_l2_replay_rejects_cross_market_diff_events():
         _l2_snapshot(), events, observed_at_ms=NOW,
         expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
     )
-    assert out["status"] == "sequence_gap"
+    assert out["status"] == "invalid_event_rows"
     assert out["rejected_rows"] == 1
 
 
@@ -1362,3 +1362,18 @@ def test_run_context_routes_historical_l2_events_into_shadow_only_lesson8():
     assert lesson["book"]["sequence_continuity_verified"] is True
     assert out["real_orders_enabled"] is False
     assert out["radar_mutation"] is False
+
+
+def test_l2_replay_discards_diffs_already_included_by_snapshot_anchor():
+    events = [
+        _l2_diff(99, 99, NOW-4000, "bid", 99, 1),
+        _l2_diff(101, 101, NOW-1000, "bid", 99, 4),
+    ]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "available"
+    assert out["last_update_id"] == 101
+    assert out["events_applied"] == 1
+    assert out["best_bid"] == 99
