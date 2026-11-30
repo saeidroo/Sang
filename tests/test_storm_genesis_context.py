@@ -2328,7 +2328,7 @@ def test_cryptostruct_derivatives_archive_uses_latest_funding_republication():
     events = _cryptostruct_derivatives_events()
     ns = NOW*1_000_000
     events.insert(1, [
-        9, 4242, "0", "fund-2", ns-1_000_000_000,
+        9, 4242, "fund-1", "fund-2", ns-1_000_000_000,
         ns-1_000_000_000,
         ["0.00012", ns+20_000_000_000, "0.00009"],
     ])
