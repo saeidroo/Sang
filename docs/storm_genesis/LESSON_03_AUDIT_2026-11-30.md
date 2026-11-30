@@ -264,3 +264,20 @@ Two test-fixture assumptions were corrected during CI iteration: the historical 
 The four skips are in the separate full Genesis unit workflow, which does not inject the historical archive paths. The dedicated Foundation workflow ran all archive-dependent tests against the verified archives.
 
 Lesson 3 remains open: these checks validate historical calculations, input quality, chronology and risk-only output behavior, not directional prediction or a profitable trading strategy.
+
+
+## Empty and single-observation status semantics — passed
+
+The no-return path now avoids overstating time-integrity evidence:
+- One valid close has a verified timestamp order and valid point-in-time cutoff, but reports `timestamp_spacing_verified=false` because no interval pair exists.
+- An empty close series reports `timestamp_order_verified=false`, `timestamp_spacing_verified=false` and `point_in_time_verified=false`.
+- Direct risk analysis rejects boolean close values as invalid data.
+
+Verification:
+- Source/test commit: `322fcfe8f3e28084157a3862e5c4019ddea0270d`.
+- Foundation run: `46375629408` — `completed / success`, **147 passed in 0.33s**.
+- Official archive checksums: **82 OK** (46 BTCUSDT and 36 ETHUSDT).
+- Full Genesis run: `46375629472` — `completed / success`, **388 passed, 4 skipped in 1.02s**.
+- ZIP audit run: `46375629491` — `completed / success`.
+
+This is a reporting-integrity correction only; it does not create a directional signal or alter the risk formula. Lesson 3 remains open for further multi-timeframe historical checks and end-to-end downstream verification.
