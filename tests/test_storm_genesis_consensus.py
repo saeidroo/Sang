@@ -404,3 +404,47 @@ def test_full_runner_preserves_missing_availability_for_successful_upstream_less
     assert lesson40["consensus_vote"] == "ABSTAIN"
     assert 31 in lesson40["time_invalid_lessons"]
 
+
+
+def test_partial_lesson_3_is_excluded_from_lesson25_risk_domain_coverage():
+    lessons = _lessons()
+    lessons["3"]["result"]["status"] = "partial"
+
+    out = _aggregate(lessons=lessons)
+
+    assert 3 in out["coverage"]["partial_lessons"]
+    assert 3 not in out["domains"]["risk"]["available_lessons"]
+    assert 3 in out["domains"]["risk"]["partial_lessons"]
+    assert out["coverage"]["available_lessons"] == 27
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_partial_lesson_3_blocks_lesson30_integration_gate(monkeypatch):
+    import backend.learning.storm_genesis_market_dynamics as market_dynamics
+
+    monkeypatch.setattr(
+        market_dynamics, "evaluate_previous_day_candle_learning",
+        lambda *_args, **_kwargs: {"status": "available"},
+    )
+    lessons = _lessons()
+    lessons["3"]["result"]["status"] = "partial"
+    lessons["25"] = {
+        "result": {"lesson": 25, "status": "available"},
+        "status": "available",
+    }
+
+    out = market_dynamics.coordinate_lessons_1_to_29(
+        lessons,
+        observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily_observations(),
+    )
+
+    assert out["status"] == "partial"
+    assert 3 in out["unavailable_lessons"]
+    assert out["integration_gate"] == "blocked"
+    assert "LESSON_EVIDENCE_NOT_COMPLETE" in out["reason_codes"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
