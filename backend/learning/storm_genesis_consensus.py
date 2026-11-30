@@ -273,24 +273,28 @@ def aggregate_genesis_evidence(
                          and normalized[lesson_id].get("time_valid") is True]
         partial_ids = [lesson_id for lesson_id in lesson_ids
                        if normalized[lesson_id]["status"] == "partial"]
-        supports = [lesson_id for lesson_id in lesson_ids if lesson_id != 20
-                    and normalized[lesson_id]["status"] in ("available", "ok")
-                    and normalized[lesson_id].get("time_valid") is True
+        excluded_ids = [lesson_id for lesson_id in lesson_ids
+                        if lesson_id not in available_ids]
+        valid_stance_ids = [
+            lesson_id for lesson_id in lesson_ids
+            if normalized[lesson_id]["status"] in ("available", "ok")
+            and normalized[lesson_id].get("time_valid") is True
+        ]
+        supports = [lesson_id for lesson_id in valid_stance_ids if lesson_id != 20
                     and normalized[lesson_id]["stance"] == "supports"]
-        contradicts = [lesson_id for lesson_id in lesson_ids if lesson_id != 20
-                       and normalized[lesson_id]["status"] in ("available", "ok")
-                       and normalized[lesson_id].get("time_valid") is True
+        contradicts = [lesson_id for lesson_id in valid_stance_ids if lesson_id != 20
                        and normalized[lesson_id]["stance"] == "contradicts"]
         domains[domain] = {
             "lessons": lesson_ids,
             "available_lessons": available_ids,
             "partial_lessons": partial_ids,
+            "excluded_lessons": excluded_ids,
             "coverage_count": len(available_ids),
             "coverage_required": len(lesson_ids),
             "stance_summary": {
                 "supports": supports, "contradicts": contradicts,
-                "neutral": [i for i in lesson_ids if normalized[i]["stance"] == "neutral"],
-                "unknown": [i for i in lesson_ids if normalized[i]["stance"] == "unknown"],
+                "neutral": [i for i in valid_stance_ids if normalized[i]["stance"] == "neutral"],
+                "unknown": [i for i in valid_stance_ids if normalized[i]["stance"] == "unknown"],
             },
             "conflict": bool(supports and contradicts),
         }
