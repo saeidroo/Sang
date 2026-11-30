@@ -796,6 +796,6 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - ضعف قراردادی کشف‌شده: `expected_interval_ms` اختیاری بود؛ در نتیجه gapهای زمانی در صورت ارسال نکردن interval می‌توانستند بی‌صدا وارد استخراج pivot شوند.
 - اصلاح کد: interval اجباری شد؛ نبود interval به `invalid_request` و فاصلهٔ نامنظم به `invalid_data` منتهی می‌شود.
 - تست‌های جدید: نبود interval، gap، failed upside break و failed downside break؛ فایل تاریخی مستقل برای آرشیوهای checksum-verified نیز افزوده شد.
-- CI روی commit `09e7b6184c1384a92421fb0238be2c4822dc0729`: Genesis run `46391804005` با 451 passed و 24 skipped؛ Foundation run `46391804171` با 276 passed و آرشیوهای checksum-verified؛ ZIP Audit run `46391803918` موفق.
+- CI نهایی روی commit `c8b4b829b3caa08d9d4daaf43906fb9035015143`: Genesis run `46392230612` با 451 passed و 24 skipped؛ Foundation run `46392230588` با 276 passed و آرشیوهای checksum-verified؛ ZIP Audit run `46392230678` موفق.
 - علت skip در Genesis: تست‌های وابسته به آرشیو در workflow واحد بدون متغیرهای آرشیو skip می‌شوند؛ تست تاریخی درس ۷ در Foundation workflow اجرا و pass شده است.
 - وضعیت درس ۷: `in_progress`؛ هیچ نمره‌ای ثبت نشده تا ممیزی مفهومی نهایی، مرزبندی شواهد و مرور تداخل با درس‌های دیگر تکمیل شود.
