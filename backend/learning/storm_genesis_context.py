@@ -575,7 +575,7 @@ def replay_orderbook_diffs(
     observed_at_ms: int,
     expected_market_context: dict,
     max_age_ms: int = 5000,
-    max_depth: int = 100,
+    max_depth: int = 1000,
 ) -> dict:
     """Offline, point-in-time L2 replay from one snapshot and sequenced price-level diffs."""
     unavailable = {
@@ -619,6 +619,7 @@ def replay_orderbook_diffs(
         return {**unavailable, "status": "crossed_or_invalid_snapshot"}
 
     grouped = {}
+    update_range_by_last_id = {}
     future_rows = 0
     rejected_rows = 0
     for row in depth_events:
@@ -644,8 +645,11 @@ def replay_orderbook_diffs(
         if event_time > observed:
             future_rows += 1
             continue
-        if event_time < snapshot_time:
-            return {**unavailable, "status": "event_before_snapshot"}
+        previous_first = update_range_by_last_id.get(last_id)
+        if previous_first is not None and previous_first != first_id:
+            rejected_rows += 1
+            continue
+        update_range_by_last_id[last_id] = first_id
         key = (first_id, last_id)
         if key in grouped and grouped[key][0] != event_time:
             rejected_rows += 1
@@ -658,7 +662,7 @@ def replay_orderbook_diffs(
                 "future_rows_excluded": future_rows}
     groups = sorted(grouped.items(), key=lambda item: (item[0][1], item[0][0]))
     previous_id = anchor
-    previous_time = snapshot_time
+    previous_time = None
     applied_groups = 0
     applied_rows = 0
     ofi_values = []
@@ -673,7 +677,7 @@ def replay_orderbook_diffs(
     for (first_id, last_id), (event_time, changes) in groups:
         if last_id <= previous_id:
             continue
-        if event_time < previous_time:
+        if previous_time is not None and event_time < previous_time:
             return {**unavailable, "status": "event_time_regression"}
         if not (first_id <= previous_id + 1 <= last_id):
             return {**unavailable, "status": "sequence_gap",
@@ -710,9 +714,10 @@ def replay_orderbook_diffs(
         previous_id = last_id
         previous_time = event_time
 
-    if observed - previous_time > age:
+    final_book_time = previous_time if previous_time is not None else snapshot_time
+    if observed - final_book_time > age:
         return {**unavailable, "status": "stale_replayed_book",
-                "timestamp_ms": previous_time,
+                "timestamp_ms": final_book_time,
                 "last_update_id": previous_id}
     bid_price, bid_qty, ask_price, ask_qty = bests()
     bid_depth = _safe_sum(list(sides["bid"].values()))
@@ -730,7 +735,7 @@ def replay_orderbook_diffs(
         "imbalance_method": "replayed_l2_depth",
         "spread_bps": spread, "bid_depth_quantity": bid_depth,
         "ask_depth_quantity": ask_depth, "best_bid": bid_price,
-        "best_ask": ask_price, "timestamp_ms": previous_time,
+        "best_ask": ask_price, "timestamp_ms": final_book_time,
         "last_update_id": previous_id, "snapshot_timestamp_ms": snapshot_time,
         "snapshot_last_update_id": anchor,
         "depth_level_count": min(len(sides["bid"]), len(sides["ask"])),
@@ -742,6 +747,10 @@ def replay_orderbook_diffs(
         "ofi_method": "top_of_book_queue_change_per_update_group",
         "increased_depth_quantity": _safe_sum(increased_quantity),
         "reduced_or_removed_depth_quantity": _safe_sum(reduced_or_removed_quantity),
+        "bid_levels": [[price, quantity] for price, quantity in
+                       sorted(sides["bid"].items(), reverse=True)],
+        "ask_levels": [[price, quantity] for price, quantity in
+                       sorted(sides["ask"].items())],
         "reduced_quantity_is_not_pure_cancellation": True,
     }
 
@@ -1230,7 +1239,7 @@ def analyze_crypto_lob_stream_archive(
     observed_at_ms: int,
     expected_market_context: dict,
     max_age_ms: int = 5000,
-    max_depth: int = 100,
+    max_depth: int = 1000,
 ) -> dict:
     """Adapt crypto-lob-stream Parquet row schemas into the offline Lesson 8 engine.
 
@@ -1422,7 +1431,7 @@ def run_context(payload: dict) -> dict:
             observed_at_ms=observed,
             expected_market_context=archive_payload.get("market_context"),
             max_age_ms=archive_payload.get("max_age_ms", 5000),
-            max_depth=archive_payload.get("max_depth", 100),
+            max_depth=archive_payload.get("max_depth", 1000),
         )
     else:
         order_flow_result = analyze_order_flow(
