@@ -1017,6 +1017,167 @@ def replay_cryptostruct_orderbook_events(
     }
 
 
+def analyze_cryptostruct_native_archive(
+    header: Any,
+    events: Any,
+    *,
+    observed_at_ns: int,
+    max_book_age_ns: int = 86_400_000_000_000,
+    max_trade_age_ms: int = 86_400_000,
+    max_depth: int = 1000,
+) -> dict:
+    """Analyze a CryptoStruct native day-file header and ordered event prefix."""
+    base = {
+        "version": VERSION, "lesson": 8, "score": None,
+        "archive_adapter": "cryptostruct_native_jsonl",
+        "archive_timestamp_basis": "adapter_timestamp_ns",
+        "exchange_timestamp_used_for_alignment": False,
+    }
+    if not isinstance(header, dict) or not isinstance(header.get("instrument"), dict):
+        return {**base, "status": "invalid_header", "book": {"status": "unavailable"},
+                "trade_count": 0}
+    instrument = header["instrument"]
+    instrument_id = instrument.get("id")
+    code = _valid_unit(instrument.get("code"))
+    venue = _valid_unit(instrument.get("exchange_code"))
+    base_id = instrument.get("base_underlying_id")
+    quote_id = instrument.get("counter_underlying_id")
+    underlyings = header.get("underlyings")
+    if (isinstance(instrument_id, bool) or not isinstance(instrument_id, int)
+            or code is None or venue is None or not isinstance(underlyings, list)):
+        return {**base, "status": "invalid_instrument_metadata",
+                "book": {"status": "unavailable"}, "trade_count": 0}
+    underlying_by_id = {
+        row.get("id"): row for row in underlyings
+        if isinstance(row, dict) and not isinstance(row.get("id"), bool)
+    }
+    base_underlying = underlying_by_id.get(base_id)
+    quote_underlying = underlying_by_id.get(quote_id)
+    base_code = _valid_unit(base_underlying.get("code")) if base_underlying else None
+    quote_code = _valid_unit(quote_underlying.get("code")) if quote_underlying else None
+    multiplier = _num(instrument.get("multiplier"))
+    is_inverse = instrument.get("is_inverse")
+    is_quanto = instrument.get("is_quanto")
+    if (base_code is None or quote_code is None or multiplier is None
+            or multiplier <= 0 or is_inverse is not False or is_quanto is not False):
+        return {**base, "status": "unsupported_contract_math",
+                "book": {"status": "unavailable"}, "trade_count": 0,
+                "instrument_id": instrument_id, "instrument_code": code,
+                "is_inverse": is_inverse, "is_quanto": is_quanto,
+                "contract_multiplier": multiplier}
+    context = _validated_market_context({
+        "venue": venue,
+        "instrument_id": code,
+        "quote_currency": quote_code,
+        "quantity_unit": base_code,
+        "price_basis": "quote_per_quantity_unit",
+        "contract_multiplier": multiplier,
+    })
+    if context is None:
+        return {**base, "status": "invalid_market_context",
+                "book": {"status": "unavailable"}, "trade_count": 0}
+    observed = _valid_time(observed_at_ns)
+    book_age = _valid_nonnegative_int(max_book_age_ns)
+    trade_age = _valid_nonnegative_int(max_trade_age_ms)
+    if (observed is None or book_age is None or trade_age is None
+            or not isinstance(events, (list, tuple))):
+        return {**base, "status": "invalid_request",
+                "book": {"status": "unavailable"}, "trade_count": 0}
+
+    book = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=instrument_id,
+        observed_at_ns=observed, max_age_ns=book_age, max_depth=max_depth,
+    )
+    trades = []
+    rejected_trades = {"invalid_message": 0, "invalid_fill": 0,
+                       "future": 0, "instrument_mismatch": 0}
+    trade_event_count = 0
+    for message in events:
+        if not isinstance(message, (list, tuple)) or not message:
+            continue
+        if message[0] != 2:
+            continue
+        if len(message) < 7:
+            rejected_trades["invalid_message"] += 1
+            continue
+        if message[1] != instrument_id:
+            rejected_trades["instrument_mismatch"] += 1
+            continue
+        event_ts = _valid_time(message[4])
+        if event_ts is None:
+            rejected_trades["invalid_message"] += 1
+            continue
+        if event_ts > observed:
+            rejected_trades["future"] += 1
+            continue
+        fills = message[6]
+        if not isinstance(fills, (list, tuple)):
+            rejected_trades["invalid_message"] += 1
+            continue
+        trade_event_count += 1
+        for fill in fills:
+            if (not isinstance(fill, (list, tuple)) or len(fill) < 3
+                    or isinstance(fill[0], bool) or fill[0] not in (0, 1)):
+                rejected_trades["invalid_fill"] += 1
+                continue
+            price, quantity = _num(fill[1]), _num(fill[2])
+            if (price is None or price <= 0 or quantity is None or quantity <= 0):
+                rejected_trades["invalid_fill"] += 1
+                continue
+            trade_id = fill[3] if len(fill) > 3 else None
+            if trade_id is not None and not isinstance(trade_id, (str, int)):
+                rejected_trades["invalid_fill"] += 1
+                continue
+            trades.append({
+                **context,
+                "timestamp_ms": event_ts // 1_000_000,
+                "price": price, "quantity": quantity,
+                "aggressor_side": "buy" if fill[0] == 0 else "sell",
+                "trade_id": str(trade_id) if trade_id not in (None, "") else None,
+            })
+
+    trade_observed_ms = observed // 1_000_000
+    trade_result = analyze_order_flow(
+        trades, None, observed_at_ms=trade_observed_ms,
+        max_age_ms=trade_age, expected_instrument_id=code,
+        expected_market_context=context,
+    )
+    trade_result["rejected_archive_trades"] = rejected_trades
+    trade_result["trade_event_count"] = trade_event_count
+    trade_result["archive_instrument_id"] = instrument_id
+    trade_result["archive_instrument_code"] = code
+    trade_result["archive_venue"] = venue
+    trade_result["archive_market_context"] = context
+    if book.get("status") == "available":
+        overall = ("available" if trade_result.get("status") == "available"
+                   else "partial")
+    elif trade_result.get("trade_count", 0) > 0:
+        overall = "partial"
+    else:
+        overall = "insufficient_data"
+    return {
+        **base, "status": overall, "book": book,
+        "trade_flow": trade_result,
+        "trade_count": trade_result.get("trade_count", 0),
+        "buy_notional": trade_result.get("buy_notional"),
+        "sell_notional": trade_result.get("sell_notional"),
+        "delta_notional": trade_result.get("delta_notional"),
+        "notional_unit": context["quote_currency"],
+        "market_context": context,
+        "market_context_status": "verified",
+        "instrument_metadata": {
+            "id": instrument_id, "code": code, "exchange_code": venue,
+            "type": instrument.get("type"),
+            "is_inverse": is_inverse, "is_quanto": is_quanto,
+            "contract_multiplier": multiplier,
+        },
+        "archive_event_count": len(events),
+        "archive_book_event_chain_verified": book.get("event_chain_verified") is True,
+        "exchange_timestamp_used_for_alignment": False,
+        "score": None,
+    }
+
+
 def analyze_order_flow(
     trades: Any,
     orderbook: Any,
@@ -1710,8 +1871,19 @@ def run_context(payload: dict) -> dict:
 
     expected_interval = payload.get("expected_interval_ms")
     instrument_id = payload.get("instrument_id")
+    native_archive_payload = payload.get("order_flow_cryptostruct_native_archive")
     archive_payload = payload.get("order_flow_archive")
-    if isinstance(archive_payload, dict):
+    if isinstance(native_archive_payload, dict):
+        order_flow_result = analyze_cryptostruct_native_archive(
+            native_archive_payload.get("header"),
+            native_archive_payload.get("events"),
+            observed_at_ns=native_archive_payload.get("observed_at_ns"),
+            max_book_age_ns=native_archive_payload.get(
+                "max_book_age_ns", 86_400_000_000_000),
+            max_trade_age_ms=native_archive_payload.get("max_trade_age_ms", 86400000),
+            max_depth=native_archive_payload.get("max_depth", 1000),
+        )
+    elif isinstance(archive_payload, dict):
         order_flow_result = analyze_crypto_lob_stream_archive(
             archive_payload.get("snapshot_rows"),
             archive_payload.get("depth_rows"),
