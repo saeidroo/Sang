@@ -1025,3 +1025,11 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - فایل `TradingSignalAIPro_V23.0.334_GENESIS_NEWS_BRIDGE.zip` از نظر ساختار ZIP سالم است؛ اما endpoint خبر فقط پنل `NEWS_PANEL_ONLY` را می‌سازد و runner کامل Genesis را اجرا نمی‌کند. این bridge هنوز به رأی Lesson 16 یا اجرای کامل ۱ تا ۶۴ متصل نیست.
 - **نمرهٔ بازار ۱ تا ۱۰ هنوز فعال نیست**؛ `genesis_score=null`، `verdict=UNKNOWN` و `SHADOW_ONLY` باقی می‌مانند. نمرهٔ کیفیت درس‌ها نیز در این ممیزی تغییر نکرد.
 - وضعیت release: **کد و تست‌های اصلاحی موفق؛ اتصال کامل برنامه، دادهٔ تاریخی چندنمادی، کالیبراسیون OOS و تأیید معاملاتی همچنان مسدود**.
+
+
+## ممیزی آغازین درس ۲۱ — ۳۰ نوامبر ۲۰۲۶
+
+- کنترل برچسب timeframe در برابر interval واقعی اضافه شد؛ intervalهای هم‌ارز مانند 1h و 60m دو رأی/تایم‌فریم مستقل نمی‌سازند.
+- خروجی market_bias از stance نامزد جدا شد؛ برای ballot جهت‌دار باید candidate_side صریح long/short باشد، در غیر این صورت stance unknown می‌ماند.
+- GitHub Actions run `46509054604`: **600 passed, 24 skipped**.
+- آرشیو تاریخی چندتایم‌فریمی مستقل برای Lesson 21 هنوز اجرا نشده؛ بنابراین این درس فعلاً code/test verified است، نه historical/OOS approved و نمرهٔ رسمی ندارد.
