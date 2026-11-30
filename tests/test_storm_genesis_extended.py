@@ -262,6 +262,7 @@ def test_lesson18_measures_announced_future_unlock_without_claiming_selling():
     assert out["asset_totals"]["XYZ"]["announced_release_pct"] == 5.0
     assert out["unlock_or_vesting_is_not_proof_of_selling"] is True
     assert out["event_execution_is_not_verified"] is True
+    assert out["asset_total_percentage_semantics"].startswith("sum_of_event_level_percentages")
 
 
 def test_lesson18_rejects_unannounced_or_future_available_supply_events():
@@ -291,6 +292,19 @@ def test_lesson18_rejects_overflow_when_aggregating_supply_percentages():
     assert out["rejected"]["malformed"] == 1
     assert out["asset_totals"]["XYZ"]["announced_release_pct"] == 1e308
     assert out["asset_totals"]["XYZ"]["event_ids"] == ["unlock-q1"]
+
+
+def test_lesson18_rejects_underflowed_event_percentage():
+    events = _supply_events()
+    events[0]["amount"] = 1e-300
+    events[0]["circulating_supply_before"] = 1e300
+    out = analyze_token_supply_schedule(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=True, policy=_supply_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert out["events"] == []
 
 
 def test_lesson18_requires_matching_supply_units_and_complete_schedule():
