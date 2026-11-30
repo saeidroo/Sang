@@ -1992,7 +1992,7 @@ def analyze_cryptostruct_derivatives_archive(
                 or not event_id.strip()):
             rejected["malformed_event"] += 1
             return False
-        if stream["events"] == 0:
+        if stream["events"] == 0 or stream["last_event_id"] is None:
             stream["first_predecessor"] = previous_id
         elif previous_id != stream["last_event_id"]:
             stream["gaps"] += 1
