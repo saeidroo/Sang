@@ -202,6 +202,12 @@ def test_approved_lesson_7_grade_is_included_in_curriculum_mean():
     assert lesson7["known_bug_count"] == 0
     assert lesson7["open_blocker_count"] == 0
     assert lesson7["verification_status"] == "passed"
+    assert lesson7["verification_runs"]["foundation"]["status"] == "success"
+    assert lesson7["verification_runs"]["genesis"]["status"] == "success"
+    assert lesson7["verification_runs"]["zip_audit"]["status"] == "success"
+    assert lesson7["verification_runs"]["foundation"]["run_id"] == "46393641678"
+    assert lesson7["verification_runs"]["genesis"]["run_id"] == "46394166077"
+    assert lesson7["verification_runs"]["zip_audit"]["run_id"] == "46394166063"
 
     result = build_curriculum_grading()
     assert result["consensus_grade_0_to_10"] == 9.4
