@@ -6,7 +6,7 @@
 مقایسهٔ فعالیت واقعی گزارش‌شدهٔ یک شبکه در پنجرهٔ جاری با پنجرهٔ پایهٔ پیشین، بدون اشتباه‌گرفتن فعالیت شبکه با جریان ورود/خروج صرافی‌ها.
 
 ## ورودی
-هر observation باید observation_id، metric، asset_id، chain_id، source_id، unit، period_start_ms، period_end_ms، available_at_ms و value داشته باشد.
+هر observation باید observation_id، metric، asset_id، chain_id، source_id، unit، period_start_ms، period_end_ms، available_at_ms و value داشته باشد. یکتایی observation_id در محدودهٔ هر metric/source سنجیده می‌شود، نه بین metricهای مستقل.
 
 policy باید metricهای مورد نیاز، تعداد دوره‌های baseline/current، حداقل نمونه در هر پنجره، حداکثر عمر داده و آستانه‌های تغییر مثبت/منفی را مشخص کند.
 
