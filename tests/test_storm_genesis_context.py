@@ -821,8 +821,10 @@ def test_breadth_rejects_future_availability_from_complete_universe_claim():
 
 def test_breadth_handles_missing_btc_and_no_decliners_without_inventing_ratios():
     assets = [
-        {"timestamp_ms": NOW, "symbol": "AAA", "return_pct": 1, "is_listed": True, "market_cap": 20},
-        {"timestamp_ms": NOW, "symbol": "BBB", "return_pct": 2, "is_listed": True, "market_cap": 30},
+        {"timestamp_ms": NOW, "available_at_ms": NOW, "symbol": "AAA",
+         "return_pct": 1, "is_listed": True, "market_cap": 20},
+        {"timestamp_ms": NOW, "available_at_ms": NOW, "symbol": "BBB",
+         "return_pct": 2, "is_listed": True, "market_cap": 30},
     ]
     out = analyze_market_breadth(
         assets, observed_at_ms=NOW,
