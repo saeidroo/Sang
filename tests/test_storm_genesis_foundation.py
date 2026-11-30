@@ -1518,6 +1518,7 @@ def test_volume_quality_supplied_liquidity_without_provenance_is_partial():
 def test_volume_quality_zero_quote_baseline_is_not_reported_as_quote_available():
     rows = make_bars(22)
     for row in rows:
+        row["volume"] = 0.0
         row["quote_volume"] = 0.0
 
     out = analyze_volume_quality(
