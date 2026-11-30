@@ -281,3 +281,35 @@ Verification:
 - ZIP audit run: `46375629491` — `completed / success`.
 
 This is a reporting-integrity correction only; it does not create a directional signal or alter the risk formula. Lesson 3 remains open for further multi-timeframe historical checks and end-to-end downstream verification.
+
+
+## Hourly historical OHLCV coverage — passed
+
+The Foundation workflow now also downloads and verifies four official Binance Spot hourly archive files:
+- BTCUSDT 1h — June 2022 (bear-market regime).
+- BTCUSDT 1h — March 2024 (bull-market regime).
+- ETHUSDT 1h — June 2022.
+- ETHUSDT 1h — March 2024.
+
+Every ZIP is checked against its companion official .CHECKSUM before the tests read the CSV. Each month must contain exactly 24 candles per calendar day; each row must have the expected 12 kline columns; timestamps must have exact hourly spacing; and no duplicated timestamps, gaps, malformed OHLCV or rejected rows are accepted. The archived inclusive Binance close timestamp is converted to the exclusive close-observation boundary, then the unchanged bars pass through run_foundation.
+
+For all four symbol/regime cases:
+- Normalization status is available.
+- Expected monthly hourly candle count is present, with zero gaps and zero rejected fields.
+- Lesson 3 returns the expected bar_count - 1 observations.
+- timestamp_semantics=price_observation_time_ms, timestamp spacing and point-in-time checks pass.
+- Risk score and trade instruction remain null; Genesis 1–10 score remains null and real orders remain disabled.
+
+### Verification
+
+- Source/test commit: 9e9d61920615d2321b9b08baab47cbaa4bd74cc5.
+- Foundation run: 46375913825 — completed / success, 151 passed in 0.52s.
+- Verified official checksum lines in that job: 86 OK (48 BTCUSDT archive instances and 38 ETHUSDT archive instances; includes daily and hourly archive cases).
+- Full Genesis unit run: 46375913835 — completed / success, 388 passed, 4 skipped in 0.99s.
+- ZIP audit run: 46375913834 — completed / success; extracted-source artifact finalized and uploaded.
+
+This is limited hourly ingestion/risk-input integrity testing across two symbols and two monthly regimes. It is not exhaustive intraday coverage, a multi-year hourly walk-forward, a strategy backtest, a forecast, or evidence of predictive edge. Additional timeframes and wider hourly history remain open.
+
+## Directional scoring remains separate from Lesson 3
+
+The user's requirement that an asset evaluation explicitly identify bullish versus bearish direction is recorded as an architecture requirement, not a feature implemented here. The future directional layer must expose independent bullish and bearish evidence, neutral/unknown or abstain states, an explicit horizon and supporting evidence; risk must stay a separate dimension. Lesson 3 remains historical risk-only and cannot be used as a proxy for expected price direction.
