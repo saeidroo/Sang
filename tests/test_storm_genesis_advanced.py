@@ -280,6 +280,7 @@ def test_liquidation_cascade_requires_all_three_independent_components():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -324,6 +325,7 @@ def test_liquidation_event_conflicting_duplicate_id_is_excluded():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -345,6 +347,7 @@ def test_liquidation_cascade_requires_three_prior_liquidity_baseline_samples():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -370,6 +373,7 @@ def test_liquidation_duplicate_event_id_with_different_availability_is_conflict(
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -392,6 +396,7 @@ def test_liquidation_cascade_allows_old_baseline_with_fresh_current_snapshot():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
             "is_sampled": True, "covers_all_market_liquidations": False,
         },
@@ -421,6 +426,7 @@ def test_liquidation_cascade_rejects_liquidity_identity_mismatch():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -446,6 +452,7 @@ def test_liquidation_cascade_rejects_non_monotonic_availability_order():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -467,6 +474,7 @@ def test_liquidation_cascade_rejects_liquidity_snapshot_gaps():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -490,6 +498,7 @@ def test_liquidation_cascade_rejects_too_short_liquidity_baseline_span():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -518,6 +527,7 @@ def test_advanced_runner_forwards_lesson14_baseline_policy():
         "cascade_liquidity_snapshots": liquidity,
         "liquidation_feed_quality": {
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         "cascade_policy": {
@@ -657,6 +667,7 @@ def test_liquidation_cascade_requires_event_ids_and_matching_feed_source():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
@@ -681,6 +692,7 @@ def test_liquidation_cascade_does_not_compare_oi_outside_declared_lookback():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
         cascade_policy={
