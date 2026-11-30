@@ -80,7 +80,7 @@ MAD برابر median انحراف مطلق از median است. اگر MAD صف�
 
 ## ۴. ممیزی دادهٔ تاریخی چندمنبعی
 
-برای replay تاریخی یک ساعت ثابت از Binance USD-M Futures از آرشیو عمومی CryptoHFTData استفاده شده/در حال آزمون است. سه نوع دادهٔ مورد استفاده:
+برای replay تاریخی یک ساعت ثابت از Binance USD-M Futures، یعنی ۵ اکتبر ۲۰۲۶ ساعت ۱۹:۰۰ UTC، از آرشیو عمومی CryptoHFTData استفاده می‌شود. این نمونه پس از ارائهٔ checkpointهای ساعتی L2 انتخاب شده تا بازسازی کتاب سفارش از snapshot واقعی شروع شود. سه نوع دادهٔ مورد استفاده:
 
 - **Liquidations:** فیلدهای زمان رویداد، زمان دریافت، symbol، side، quantity و average/last price؛ رویدادها فقط به BTCUSDT محدود می‌شوند.
 - **Open Interest:** snapshotهای تاریخی پنج‌دقیقه‌ای؛ timestamp صرافی و receive time جداگانه نگه داشته می‌شوند.
