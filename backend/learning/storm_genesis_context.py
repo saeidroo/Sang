@@ -285,14 +285,17 @@ def analyze_volatility_regime(
         value = rolling_atr / denominator if rolling_atr is not None else None
         if value is not None and math.isfinite(value):
             rolling_atr_pct.append(value)
-    rolling_atr_pct = rolling_atr_pct[-history_n:]
 
-    if len(rolling_atr_pct) < 10 or atr_pct is None or realized_volatility is None:
+    # The current ATR% is the observation being classified. It must not be
+    # included in its own reference distribution; use only earlier rolling
+    # observations, then cap that prior-only history to history_period.
+    historical_reference = rolling_atr_pct[:-1][-history_n:]
+    if len(historical_reference) < 10 or atr_pct is None or realized_volatility is None:
         regime, status = "unknown", "insufficient_history"
         q25 = q75 = None
     else:
-        q25 = _quantile(rolling_atr_pct, 0.25)
-        q75 = _quantile(rolling_atr_pct, 0.75)
+        q25 = _quantile(historical_reference, 0.25)
+        q75 = _quantile(historical_reference, 0.75)
         if q25 is None or q75 is None:
             regime, status = "unknown", "invalid_numeric_output"
         else:
@@ -305,7 +308,7 @@ def analyze_volatility_regime(
         "atr": atr, "atr_method": "simple_moving_average_true_range",
         "atr_pct": atr_pct, "realized_volatility": realized_volatility,
         "realized_volatility_annualized": False,
-        "rolling_reference_count": len(rolling_atr_pct),
+        "rolling_reference_count": len(historical_reference),
         "regime_q25": q25, "regime_q75": q75, "regime": regime,
         "quality": prepared["quality"],
     }
