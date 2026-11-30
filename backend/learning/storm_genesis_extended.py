@@ -288,7 +288,11 @@ def analyze_crowd_sentiment(
         if now - stamp > required["max_age_ms"]:
             rejected["stale"] += 1
             continue
-        signature = (asset, group, stamp, available, sentiment, samples, authors, bots)
+        event_ids = _strings(raw.get("event_ids"))
+        # An observation ID must bind both its provenance and its event links.
+        # Otherwise a reused ID could silently hide a conflicting source/event map.
+        signature = (asset, source, group, stamp, available, sentiment,
+                     samples, authors, bots, tuple(event_ids))
         if obs_id in conflicted_observation_ids:
             continue
         previous = rows_by_id.get(obs_id)
@@ -304,7 +308,7 @@ def analyze_crowd_sentiment(
             "available_at_ms": available, "sentiment": sentiment,
             "sample_count": samples, "unique_author_count": authors,
             "bot_fraction": bots, "signature": signature,
-            "event_ids": _strings(raw.get("event_ids")),
+            "event_ids": event_ids,
         }
         source_ids.add(source)
 
