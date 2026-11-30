@@ -199,6 +199,8 @@ def test_context_runner_is_shadow_only_and_does_not_score():
     assert out["verdict"] == "NOT_EVALUATED"
     assert out["lessons"]["6"]["status"] == "invalid_request"
     assert out["lessons"]["6"]["score"] is None
+    assert out["lessons"]["7"]["status"] == "invalid_request"
+    assert out["lessons"]["7"]["score"] is None
 
 
 def test_context_runner_passes_explicit_interval_to_lesson6():
@@ -210,6 +212,11 @@ def test_context_runner_passes_explicit_interval_to_lesson6():
     assert lesson6["expected_interval_ms"] == 60_000
     assert lesson6["quality"]["interval_spacing_verified"] is True
     assert lesson6["score"] is None
+    lesson7 = out["lessons"]["7"]
+    assert lesson7["status"] == "available"
+    assert lesson7["quality"]["interval_spacing_verified"] is True
+    assert lesson7["score"] is None
+    assert lesson7["stop_locations_observed"] is False
 
 
 def test_context_runner_rejects_missing_observation_time():
