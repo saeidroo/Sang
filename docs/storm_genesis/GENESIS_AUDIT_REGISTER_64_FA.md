@@ -299,3 +299,76 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 - تست‌های رگرسیون افزوده‌شده: `test_normalizer_rejects_explicit_null_close_time_instead_of_deriving_it` و `test_normalizer_derives_close_time_only_when_field_is_absent`.
 - GitHub Actions run `46369129354` روی commit `5e0fe73e3a05c158c1495203cc37478e0770d16a`: **۳۸۲ passed in 0.96s**.
 - این موفقیت فقط unit/regression tests با fixture را اثبات می‌کند. دریافت زندهٔ Binance/fallback، تأیید sequence و صحت provider، و اجرای واقعی در مسیر V23 هنوز جداگانه باید انجام شود. وضعیت درس ۲: **CODE PASS / LIVE INTEGRATION BLOCKED / SHADOW_ONLY**.
+
+
+## ممیزی جامع درس‌های ۱ تا ۲۰ — دور اجرایی ۳۰ نوامبر ۲۰۲۶
+
+### محدوده و commitهای بررسی‌شده
+- شاخه: `lesson-15-data-integrity`
+- PR: `#9` (باز؛ هنوز merge نشده)
+- commit کدِ دارای CI کامل: `8667849a40e30dc86d3e751378c536399d46ebb8`
+- commit مستندات تکمیلی درس ۱: `1f84f35f7941aee3526c89e70c8094669ad7d300`
+- تمام تغییرات این دور به‌صورت commit در شاخهٔ PR ثبت شده‌اند؛ ادغام در `main` ادعا نمی‌شود.
+
+### ایرادهای واقعی کشف‌شده و اصلاح‌شده
+
+| بخش | ایراد | اصلاح |
+|---|---|---|
+| Lesson 1 — معاملات | رکورد بدون `trade_id` می‌توانست در جریان معاملات وضعیت کامل بگیرد، با اینکه dedup قابل اثبات نبود. | شمارندهٔ `missing_trade_id` اضافه شد؛ trade flow در این حالت `partial` می‌شود و هیچ contribution عددی صادر نمی‌کند. |
+| Lesson 1 — dedup | fingerprint شناسهٔ معامله، هویت instrument را لحاظ نمی‌کرد؛ شناسهٔ یکسان با هویت متعارض می‌توانست پنهان بماند. | `instrument_identity_key` وارد fingerprint شد؛ duplicate متعارض حذف و invalid_data می‌شود. |
+| Consensus 1–25 | درس available بدون هیچ `source_id/source_ids` می‌توانست با timestamp معتبر وارد پوشش و stance شود. | برای هر درس available/ok حداقل یک شناسهٔ منبع الزامی شد؛ `source_identity_valid` از `time_metadata_valid` جدا گزارش می‌شود و هر دو برای `time_valid` لازم‌اند. |
+| Lesson 16 — خبر | نبود پنجرهٔ تازگی می‌توانست خبر قدیمی را بدون سقف سن بپذیرد. | `max_age_ms` صریح اجباری شد؛ نبود policy درخواست نامعتبر و خبر خارج از پنجره stale/partial است. |
+| Lesson 17 — احساسات | شناسهٔ مشاهدهٔ تکراری با source یا eventهای متفاوت می‌توانست بی‌صدا حذف شود. | source، source_group و event_ids وارد signature شدند؛ تعارض به partial و حذف مشاهده منجر می‌شود. |
+| Lesson 17 — snapshot | جمع‌زدن snapshotهای یک source group می‌توانست تعداد نمونه/نویسنده را باد کند یا bot fraction را رقیق کند. | نمونه و نویسنده با بیشینهٔ گزارش‌شده در هر گروه، bot fraction با median گروه و وزن نمونهٔ گروه محاسبه می‌شود؛ cross-platform author dedup همچنان اثبات‌نشده و صریحاً false است. |
+| Lesson 18 — عرضه | درصدهای عرضه در overflow یا underflow می‌توانستند عدد نامعتبر/صفر گمراه‌کننده بسازند. | درصد غیرمتناهی یا صفرشده بر اثر underflow رد می‌شود؛ جمع تجمیعی نیز finite-check دارد. معنای جمع درصدها به‌عنوان مجموع درصدهای event-level با مخرج هر رویداد مستند شد، نه نسبت تجمعی واحد از عرضهٔ اولیه. |
+| Lesson 19 — اجرا | متن مستند می‌توانست spread را علاوه بر slippage دوطرفه دوباره به هزینه اضافه کند. | مستند اصلاح شد: spread در slippage خرید و فروش نسبت به mid منعکس است و نباید دوباره جمع شود. |
+| Lesson 1 و context | فیلدهای `score_contribution=0.0` برای مسیرهای بدون امتیاز می‌توانستند با رأی صفر اشتباه شوند. | contribution کالیبره‌نشده به `None` تبدیل شد؛ abstain دیگر عدد صفر نیست. |
+
+### تست‌ها و شواهد CI روی commit کد
+
+| اجرا | نتیجه | محدوده |
+|---|---:|---|
+| `Storm Genesis Tests` — run `46506711520` | **595 passed, 24 skipped** | تست‌های واحد و regressionهای Genesis |
+| `Storm Genesis Foundation Tests` — run `46506711540` | **360 passed** | foundation و تست‌های تاریخی وابسته |
+| `Lesson 11 Real Binance Correlation` — run `46506711537` | **1 passed** | ۹۲ بازده روزانهٔ BTC/ETH از Binance Vision، چهار ماه، صفر missing join؛ checksum هر آرشیو ثبت شد |
+| `Lesson 14 Historical Replay` — run `46506711517` | **1 passed** | ۱۳۶٬۱۶۹ update دفتر سفارش، ۶۱ نمونهٔ معتبر، صفر sequence gap |
+| `Lesson 15 Historical Replay` — run `46506711605` | **1 passed** | replay تاریخی OHLCV و کنترل یکپارچگی |
+| `ICPUSDT Daily Integration` — run `46506711483` | **1 passed** | ۳۶۵ کندل روزانه، ۱۲ ماه، صفر gap |
+
+۲۴ مورد skip در تست واحد، آرشیوهای رسمی‌ای هستند که به‌جای fixture محلی در workflowهای اختصاصی تأمین می‌شوند؛ Foundation، Lesson 11، Lesson 14 و Lesson 15 در workflowهای جداگانه روی همین commit اجرا و موفق شدند. این نتیجه به معنی پوشش تاریخی همهٔ نمادها یا همهٔ درس‌ها نیست.
+
+### نتیجهٔ مهم replay واقعی ICPUSDT
+در replay روزانهٔ ۳۶۵ کندلی:
+- Lessons 2 تا 7: available
+- Lesson 1: missing (دفتر سفارش/معاملات به این replay روزانه ارائه نشده)
+- Lessons 8 و 9: insufficient_data
+- Lesson 10: insufficient_universe
+- Lesson 11: incompatible_market_metadata
+- Lesson 12: insufficient_or_stale_evidence
+- Lessons 13 و 14: invalid_request
+- Lesson 15: available
+- `genesis_score=null`، `verdict=UNKNOWN`، `SHADOW_ONLY` و هیچ تغییری در Radar یا سفارش واقعی رخ نداد.
+
+این replay فقط یک نماد و یک تایم‌فریم روزانه را پوشش می‌دهد؛ جایگزین تاریخچهٔ top-100 هر روز از ۲۰۱۵ یا تست چندنمادی نیست.
+
+### بررسی ZIP برنامهٔ V23.0.334 — Genesis News Bridge
+- فایل بررسی‌شده: `TradingSignalAIPro_V23.0.334_GENESIS_NEWS_BRIDGE.zip`
+- SHA-256: `6f218bcee0d30a88b6093c804c75adbe36e6f7741a49aebca6b2cf402ca952f1`
+- `unzip -t`: موفق؛ هیچ عضو خراب گزارش نشد.
+- مسیر `/api/news/impact` در `backend/api.py` فقط `build_news_alert(symbol)` را اجرا می‌کند؛ `run_full_genesis_evidence` را صدا نمی‌زند.
+- `build_news_panel_context` صریحاً `scope=NEWS_PANEL_ONLY`، `full_curriculum_ready=false` و `bridge_ready=false` برمی‌گرداند.
+- ZIP شامل adapterهای خبر و درس‌های ۵۶ تا ۶۴ است، نه همهٔ ماژول‌های ۱ تا ۵۵ و runner کامل. Lesson 64 نیز برای full readiness به نتایج درس‌های ۱ تا ۶۳ نیاز دارد.
+- RSS خام به‌صورت خودکار sentiment یا جهت قیمت نمی‌گیرد. رکوردهای article به‌تنهایی category/severity/impact_direction لازم برای Lesson 16 را ندارند؛ بنابراین نباید آن‌ها را مستقیم به رأی رویدادی Lesson 16 تبدیل کرد. Lesson 56 آن‌ها را از نظر provenance و timestamp audit می‌کند.
+- گزارش build داخل ZIP، ۲۰ تست انتخابی و `node --check` را موفق اعلام می‌کند؛ این دور فقط سلامت ZIP و کد route/panel را بررسی کرد و دریافت زندهٔ provider یا اجرای نصب‌شده را انجام نداد.
+
+### موانع باز — مانع صدور نمره و رأی بازار
+
+1. **امتیاز بازار ۱ تا ۱۰ هنوز پیاده/کالیبره نشده است.** خروجی Genesis عمداً `genesis_score=null` و `verdict=UNKNOWN` می‌ماند؛ هیچ درس ناقص با صفر جایگزین نمی‌شود. نمرهٔ کیفیت تکمیل درس با نمرهٔ بازار متفاوت است.
+2. برای Lessons 16–19 adapter تاریخی واقعی و replay چندنمادی ارائه نشده است: RSS/macro فقط در بستهٔ V23 mock-tested است؛ social provider، token unlock schedule و orderbook source provenance در runner کامل اثبات نشده‌اند.
+3. دادهٔ ICP فقط ۳۶۵ کندل روزانه است؛ تاریخچهٔ top-100 تاریخی از ۲۰۱۵، universe روزانه و پوشش survivorship-safe هنوز فراهم نیست.
+4. اجرای end-to-end از Radar و Manual Analysis تا sidecar Genesis در UI/API برنامه اثبات نشده است؛ Genesis نباید عضویت/ترتیب/رتبهٔ Radar را تغییر دهد.
+5. ZIP خبر فعلی فقط پنل را به adapterهای ۵۶–۶۴ وصل می‌کند؛ full runner و ماژول‌های ۱–۵۵ داخل برنامه bundle نشده‌اند.
+6. هیچ feed زنده، WebSocket، polling، سفارش واقعی یا paper/live execution در این دور اجرا نشده است؛ سیاست تاریخی-only و `SHADOW_ONLY` پابرجاست.
+
+### وضعیت تأیید درس‌ها
+این ممیزی، اصلاح کد و تست را ثبت می‌کند؛ به‌تنهایی نمرهٔ کیفیت درس‌ها را افزایش نمی‌دهد. تا تکمیل replay اختصاصی، منبع معتبر و محدودهٔ دادهٔ هر درس، برای Lessons 1–20 نمرهٔ جدید یا تأیید معاملاتی ثبت نمی‌شود. نمره‌های رسمی قبلی بدون تغییر باقی می‌مانند.
