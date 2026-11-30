@@ -1560,10 +1560,12 @@ def test_l2_replay_rejects_conflicting_first_update_ids_for_same_last_id():
 
 
 def test_l2_replay_fails_closed_when_snapshot_depth_window_is_exhausted():
+    # One exchange update group deletes both visible bids and inserts a
+    # replacement below the original snapshot floor.
     events = [
         _l2_diff(101, 101, NOW-1000, "bid", 99, 0),
-        _l2_diff(102, 102, NOW-900, "bid", 98, 0),
-        _l2_diff(103, 103, NOW-800, "bid", 97, 5),
+        _l2_diff(101, 101, NOW-1000, "bid", 98, 0),
+        _l2_diff(101, 101, NOW-1000, "bid", 97, 5),
     ]
     out = replay_orderbook_diffs(
         _l2_snapshot(), events, observed_at_ms=NOW,
