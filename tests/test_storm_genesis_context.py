@@ -2200,3 +2200,121 @@ def test_derivatives_invalid_expected_market_context_fails_closed():
     assert out["funding"] is None
     assert out["open_interest"] is None
     assert out["score"] is None
+
+
+
+def _cryptostruct_derivatives_header():
+    return {
+        "instrument": {
+            "id": 4242, "code": "BTCUSDT", "exchange_code": "bybit",
+            "type": "perpetual", "multiplier": 0.001,
+            "is_inverse": False, "is_quanto": False,
+            "funding_interval": "28800",
+            "base_underlying_id": 1, "counter_underlying_id": 2,
+        },
+        "underlyings": [
+            {"id": 1, "code": "BTC"},
+            {"id": 2, "code": "USDT"},
+        ],
+    }
+
+
+def _cryptostruct_derivatives_events(chain_gap=False):
+    ns = NOW * 1_000_000
+    return [
+        [9, 4242, "0", "fund-1", ns-4_000_000_000,
+         ns-4_000_000_000,
+         ["0.00010", ns+20_000_000_000, "0.00008"]],
+        [18, 4242, "0", "oi-1", ns-3_000_000_000,
+         ns-3_000_000_000, "1000"],
+        [17, 4242, "0", "liq-1", ns-2_000_000_000,
+         ns-2_000_000_000,
+         [[0, "62000", "2", ns-2_100_000_000]]],
+        [18, 4242, "wrong-prev" if chain_gap else "oi-1", "oi-2",
+         ns-1_000_000_000, ns-1_000_000_000, "1100"],
+    ]
+
+
+def test_cryptostruct_derivatives_archive_replays_funding_oi_and_liquidations():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    out = analyze_cryptostruct_derivatives_archive(
+        _cryptostruct_derivatives_header(),
+        _cryptostruct_derivatives_events(),
+        observed_at_ns=NOW*1_000_000,
+    )
+    assert out["status"] == "available"
+    assert out["archive_adapter"] == "cryptostruct_native_derivatives_jsonl"
+    assert out["funding"]["rate"] == 0.0001
+    assert out["funding"]["unit"] == "fraction_per_28800s"
+    assert out["funding"]["predicted_rate"] == 0.00008
+    assert out["funding"]["funding_interval_ms"] == 28_800_000
+    assert out["open_interest"]["value"] == 1100
+    assert out["open_interest"]["unit"] == "contracts"
+    assert out["open_interest"]["change"] == 100
+    assert out["open_interest"]["base_units_value"] == 1.1
+    assert out["liquidations"][0]["quantity"] == 2
+    assert out["liquidations"][0]["base_units_quantity"] == 0.002
+    assert out["liquidations"][0]["side"] == "unknown"
+    assert out["liquidations"][0]["source_side_code"] == 0
+    assert out["liquidations"][0]["bankruptcy_price"] == 62000
+    assert out["liquidation_side_interpretation"] == "unknown_not_defined_by_source_spec"
+    assert out["liquidation_price_semantics"] == "bankruptcy_price_not_execution_price"
+    assert out["stream_chain_gaps"] == 0
+    assert out["coverage"]["all_three_streams"] is True
+    assert out["score"] is None
+
+
+def test_cryptostruct_derivatives_archive_marks_stream_chain_gap_partial():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    out = analyze_cryptostruct_derivatives_archive(
+        _cryptostruct_derivatives_header(),
+        _cryptostruct_derivatives_events(chain_gap=True),
+        observed_at_ns=NOW*1_000_000,
+    )
+    assert out["status"] == "partial"
+    assert out["stream_chains"]["open_interest"]["gaps"] == 1
+    assert out["open_interest"]["value"] == 1100
+    assert out["score"] is None
+
+
+def test_cryptostruct_derivatives_archive_rejects_inverse_contract_math():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    header = _cryptostruct_derivatives_header()
+    header["instrument"]["is_inverse"] = True
+    out = analyze_cryptostruct_derivatives_archive(
+        header, _cryptostruct_derivatives_events(),
+        observed_at_ns=NOW*1_000_000,
+    )
+    assert out["status"] == "unsupported_contract_math"
+    assert out["funding"] is None
+    assert out["open_interest"] is None
+    assert out["liquidations"] == []
+
+
+def test_run_context_routes_native_derivatives_archive_read_only():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    out = run_context({
+        "observed_at_ms": NOW,
+        "derivatives_cryptostruct_native_archive": {
+            "header": _cryptostruct_derivatives_header(),
+            "events": _cryptostruct_derivatives_events(),
+            "observed_at_ns": NOW*1_000_000,
+        },
+    })
+    lesson = out["lessons"]["9"]
+    assert out["status"] == "shadow_only"
+    assert lesson["archive_adapter"] == "cryptostruct_native_derivatives_jsonl"
+    assert lesson["status"] == "available"
+    assert out["read_only"] is True
+    assert out["radar_mutation"] is False
+    assert out["real_orders_enabled"] is False
+    assert out["score_1_to_10"] is None
+    assert out["verdict"] == "NOT_EVALUATED"
