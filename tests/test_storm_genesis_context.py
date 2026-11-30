@@ -1377,3 +1377,17 @@ def test_l2_replay_discards_diffs_already_included_by_snapshot_anchor():
     assert out["last_update_id"] == 101
     assert out["events_applied"] == 1
     assert out["best_bid"] == 99
+
+
+def test_l2_replay_rejects_conflicting_timestamps_inside_one_update_id():
+    events = [
+        _l2_diff(101, 101, NOW-1000, "bid", 99, 4),
+        _l2_diff(101, 101, NOW-900, "ask", 101, 3),
+    ]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "invalid_event_rows"
+    assert out["rejected_rows"] == 1
+    assert out["ofi_sum"] is None
