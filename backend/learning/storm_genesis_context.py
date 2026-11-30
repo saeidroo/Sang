@@ -815,6 +815,33 @@ def replay_cryptostruct_orderbook_events(
     future_truncated = False
     future_events_excluded = 0
     ignored_message_count = 0
+    pending_depth_reductions: dict[tuple[int, str, float], float] = {}
+    pending_trade_fills: dict[tuple[int, str, float], float] = {}
+    matched_execution_quantity = 0.0
+    exact_execution_match_count = 0
+    depth_reduction_without_exchange_timestamp = 0.0
+    trade_fill_without_exchange_timestamp = 0.0
+    depth_reduction_observation_count = 0
+    trade_fill_observation_count = 0
+
+    def match_execution(key):
+        nonlocal matched_execution_quantity, exact_execution_match_count
+        reduction = pending_depth_reductions.get(key, 0.0)
+        trade_quantity = pending_trade_fills.get(key, 0.0)
+        matched = min(reduction, trade_quantity)
+        if matched > 0:
+            matched_execution_quantity += matched
+            exact_execution_match_count += 1
+            remaining_reduction = reduction - matched
+            remaining_trade = trade_quantity - matched
+            if remaining_reduction > 1e-12:
+                pending_depth_reductions[key] = remaining_reduction
+            else:
+                pending_depth_reductions.pop(key, None)
+            if remaining_trade > 1e-12:
+                pending_trade_fills[key] = remaining_trade
+            else:
+                pending_trade_fills.pop(key, None)
 
     def trim():
         nonlocal bids, asks
@@ -891,7 +918,46 @@ def replay_cryptostruct_orderbook_events(
                             "snapshot_count": snapshot_count}
                 last_book_ts = first_after_snapshot_ts
                 snapshot_effective_pending = False
-            ignored_message_count += 1
+            if msg_type == 2:
+                # Trade fills carry their own exchangeTradeTimestamp. Match
+                # only exact exchange-time + price + consumed book side.
+                if len(message) < 7 or message[1] != expected_instrument_id:
+                    return {**base, "status": "malformed_trade_event",
+                            "message_index": index}
+                trade_adapter_ts = _valid_time(message[4])
+                if trade_adapter_ts is None:
+                    return {**base, "status": "invalid_trade_adapter_timestamp",
+                            "message_index": index}
+                if trade_adapter_ts > observed:
+                    future_truncated = True
+                    future_events_excluded = len(events) - index
+                    break
+                fills = message[6]
+                if not isinstance(fills, (list, tuple)):
+                    return {**base, "status": "invalid_trade_fills",
+                            "message_index": index}
+                for fill in fills:
+                    if (not isinstance(fill, (list, tuple)) or len(fill) < 5
+                            or isinstance(fill[0], bool) or fill[0] not in (0, 1)):
+                        continue
+                    price = _num(fill[1])
+                    quantity = _num(fill[2])
+                    fill_exchange_ts = _valid_time(fill[4])
+                    if (price is None or price <= 0 or quantity is None
+                            or quantity <= 0):
+                        continue
+                    trade_fill_observation_count += 1
+                    if fill_exchange_ts is None:
+                        trade_fill_without_exchange_timestamp += quantity
+                        continue
+                    consumed_book_side = "ask" if fill[0] == 0 else "bid"
+                    key = (fill_exchange_ts, consumed_book_side, price)
+                    pending_trade_fills[key] = (
+                        pending_trade_fills.get(key, 0.0) + quantity
+                    )
+                    match_execution(key)
+            else:
+                ignored_message_count += 1
             continue
         if len(message) < 7 or message[1] != expected_instrument_id:
             return {**base, "status": "instrument_mismatch",
@@ -956,8 +1022,28 @@ def replay_cryptostruct_orderbook_events(
         if old_best is None:
             return {**base, "status": "empty_book_before_update",
                     "message_index": index}
+        seen_level_keys = set()
+        exchange_ts = _valid_time(message[5]) if len(message) > 5 else None
         for side, price, quantity in parsed_levels:
+            level_key = (side, price)
+            if level_key in seen_level_keys:
+                return {**base, "status": "duplicate_update_price_level",
+                        "message_index": index}
+            seen_level_keys.add(level_key)
             target = bids if side == 0 else asks
+            previous_quantity = target.get(price, 0.0)
+            if quantity < previous_quantity:
+                reduction = previous_quantity - quantity
+                depth_reduction_observation_count += 1
+                if exchange_ts is None:
+                    depth_reduction_without_exchange_timestamp += reduction
+                else:
+                    book_side = "bid" if side == 0 else "ask"
+                    key = (exchange_ts, book_side, price)
+                    pending_depth_reductions[key] = (
+                        pending_depth_reductions.get(key, 0.0) + reduction
+                    )
+                    match_execution(key)
             if quantity == 0:
                 target.pop(price, None)
             else:
@@ -1020,8 +1106,16 @@ def replay_cryptostruct_orderbook_events(
     spread = ((best[2] - best[0]) / midpoint * 10000.0) if midpoint > 0 else None
     imbalance = ((bid_depth - ask_depth) / total) if total and total > 0 else None
     ofi_sum = _safe_sum(ofi_values)
+    unattributed_reduction_quantity = (
+        _safe_sum(list(pending_depth_reductions.values())) or 0.0
+    ) + depth_reduction_without_exchange_timestamp
+    unmatched_trade_quantity = (
+        _safe_sum(list(pending_trade_fills.values())) or 0.0
+    ) + trade_fill_without_exchange_timestamp
     if any(value is None or not math.isfinite(value)
-           for value in (bid_depth, ask_depth, spread, imbalance, ofi_sum)):
+           for value in (bid_depth, ask_depth, spread, imbalance, ofi_sum,
+                         unattributed_reduction_quantity, unmatched_trade_quantity,
+                         matched_execution_quantity)):
         return {**base, "status": "invalid_numeric_output"}
     return {
         "status": "available", "best_bid": best[0], "best_ask": best[2],
@@ -1038,6 +1132,18 @@ def replay_cryptostruct_orderbook_events(
         "future_events_excluded": future_events_excluded,
         "ignored_message_count": ignored_message_count,
         "ofi_method": "top_of_book_queue_change_per_depth_event",
+        "execution_attribution": {
+            "method": "exact_exchange_trade_timestamp_price_and_consumed_side",
+            "matched_execution_quantity": matched_execution_quantity,
+            "exact_execution_match_count": exact_execution_match_count,
+            "unattributed_depth_reduction_quantity": unattributed_reduction_quantity,
+            "unmatched_trade_quantity": unmatched_trade_quantity,
+            "depth_reduction_observation_count": depth_reduction_observation_count,
+            "trade_fill_observation_count": trade_fill_observation_count,
+            "depth_reduction_without_exchange_timestamp": depth_reduction_without_exchange_timestamp,
+            "trade_fill_without_exchange_timestamp": trade_fill_without_exchange_timestamp,
+            "cancellation_is_not_inferred": True,
+        },
         "exchange_ts_used_for_alignment": False,
     }
 
