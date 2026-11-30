@@ -10,6 +10,7 @@ on:
       - "tests/test_storm_genesis_lesson3_sensitivity.py"
       - "tests/test_storm_genesis_lesson3_walk_forward.py"
       - "tests/test_storm_genesis_lesson3_multiyear.py"
+      - "tests/test_storm_genesis_lesson3_intraday.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
   pull_request:
     paths:
@@ -94,6 +95,19 @@ jobs:
               (cd /tmp && sha256sum -c "$file.CHECKSUM")
             done
           done
+      - name: Download and verify hourly Binance archives for two assets and regimes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for symbol in BTCUSDT ETHUSDT; do
+            base="https://data.binance.vision/data/spot/monthly/klines/$symbol/1h"
+            for month in 2022-06 2024-03; do
+              file="$symbol-1h-$month.zip"
+              curl --fail --location --retry 3 "$base/$file" -o "/tmp/$file"
+              curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+              (cd /tmp && sha256sum -c "$file.CHECKSUM")
+            done
+          done
       - name: Run Storm Genesis foundation regression suite
         env:
           STORM_GENESIS_BTCUSDT_OHLCV_ZIP: /tmp/BTCUSDT-1d-2021-05.zip
@@ -170,4 +184,8 @@ jobs:
           STORM_GENESIS_ETHUSDT_2024_10_ZIP: /tmp/ETHUSDT-1d-2024-10.zip
           STORM_GENESIS_ETHUSDT_2024_11_ZIP: /tmp/ETHUSDT-1d-2024-11.zip
           STORM_GENESIS_ETHUSDT_2024_12_ZIP: /tmp/ETHUSDT-1d-2024-12.zip
-        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py -q
+          STORM_GENESIS_BTCUSDT_1H_2022_06_ZIP: /tmp/BTCUSDT-1h-2022-06.zip
+          STORM_GENESIS_BTCUSDT_1H_2024_03_ZIP: /tmp/BTCUSDT-1h-2024-03.zip
+          STORM_GENESIS_ETHUSDT_1H_2022_06_ZIP: /tmp/ETHUSDT-1h-2022-06.zip
+          STORM_GENESIS_ETHUSDT_1H_2024_03_ZIP: /tmp/ETHUSDT-1h-2024-03.zip
+        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py tests/test_storm_genesis_lesson3_intraday.py -q
