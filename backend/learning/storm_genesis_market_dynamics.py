@@ -244,51 +244,102 @@ def analyze_volatility_clustering(
 def analyze_cross_sectional_strength(
     observations: Any, *, observed_at_ms: int, policy: dict,
 ) -> dict:
-    """Lesson 28: compare a candidate's return with a point-in-time peer cohort."""
+    """Lesson 28: compare candidate return with a point-in-time, homogeneous peer cohort."""
     now = _int(observed_at_ms)
     if now is None or not isinstance(observations, (list, tuple)) or not isinstance(policy, dict):
         return {**_base(28, "invalid_request", now), "reason": "observations_and_policy_required"}
     min_assets = _int(policy.get("min_assets"))
     max_age = _int(policy.get("max_age_ms"))
     threshold = _num(policy.get("relative_strength_threshold_pct"), minimum=0.0)
+    max_abs_return = _num(policy.get("max_abs_return_pct"), minimum=0.0)
     snapshot = _int(policy.get("snapshot_time_ms"))
     candidate = _str(policy.get("candidate_instrument_id"))
-    if None in (min_assets, max_age, threshold, snapshot, candidate) or min_assets < 3:
-        return {**_base(28, "invalid_request", now), "reason": "explicit_peer_cohort_policy_required"}
-    valid, ids, sources = [], set(), set()
+    source = _str(policy.get("source_id"))
+    return_window = _int(policy.get("return_window_ms"))
+    quote = _str(policy.get("quote_currency"))
+    market_type = _str(policy.get("market_type"))
+    candidate_side = _str(policy.get("candidate_side"))
+    if (None in (min_assets, max_age, threshold, max_abs_return, snapshot,
+                 candidate, source, return_window, quote, market_type)
+            or min_assets < 3 or candidate_side not in (None, "long", "short")):
+        return {**_base(28, "invalid_request", now),
+                "reason": "explicit_homogeneous_peer_cohort_policy_required"}
+    if snapshot > now:
+        return {**_base(28, "invalid_request", now),
+                "reason": "peer_snapshot_must_not_be_in_future"}
+    valid, ids = [], set()
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(28, "invalid_data", now), "reason": "peer_row_must_be_object"}
         instrument = _str(row.get("instrument_id"))
-        source = _str(row.get("source_id"))
+        row_source = _str(row.get("source_id"))
         stamp, available = _int(row.get("snapshot_time_ms")), _int(row.get("available_at_ms"))
         value = _num(row.get("return_pct"))
-        if (None in (instrument, source, stamp, available, value)
+        row_window = _int(row.get("return_window_ms"))
+        row_quote = _str(row.get("quote_currency"))
+        row_market = _str(row.get("market_type"))
+        if (None in (instrument, row_source, stamp, available, value,
+                     row_window, row_quote, row_market)
+                or value <= -100.0 or abs(value) > max_abs_return
                 or stamp != snapshot or available < stamp or available > now
-                or now-stamp > max_age or instrument in ids):
-            return {**_base(28, "partial", now), "reason": "peer_snapshot_invalid_stale_or_duplicate"}
-        ids.add(instrument); sources.add(source)
-        valid.append((instrument, source, stamp, available, value))
-    if len(valid) < min_assets or candidate not in ids:
+                or now - stamp > max_age
+                or row_source != source or row_window != return_window
+                or row_quote.casefold() != quote.casefold()
+                or row_market.casefold() != market_type.casefold()):
+            return {**_base(28, "partial", now),
+                    "reason": "peer_snapshot_source_window_quote_or_market_mismatch"}
+        instrument_key = instrument.casefold()
+        if instrument_key in ids:
+            return {**_base(28, "partial", now),
+                    "reason": "duplicate_peer_instrument_identity"}
+        ids.add(instrument_key)
+        valid.append((instrument, instrument_key, available, value))
+    if len(valid) < min_assets or candidate.casefold() not in ids:
         return {**_base(28, "partial", now), "reason": "candidate_or_minimum_peer_coverage_missing"}
-    candidate_return = next(row[4] for row in valid if row[0] == candidate)
-    peers = sorted(row[4] for row in valid if row[0] != candidate)
-    median_peer = peers[len(peers)//2] if len(peers) % 2 else (peers[len(peers)//2-1]+peers[len(peers)//2])/2
+    candidate_row = next(row for row in valid if row[1] == candidate.casefold())
+    candidate_return = candidate_row[3]
+    peers = sorted(row[3] for row in valid if row[1] != candidate.casefold())
+    if len(peers) % 2:
+        median_peer = peers[len(peers) // 2]
+    else:
+        lower, upper = peers[len(peers) // 2 - 1], peers[len(peers) // 2]
+        median_peer = lower + (upper - lower) / 2.0
     relative = candidate_return - median_peer
-    stance = "supports" if relative >= threshold else "contradicts" if relative <= -threshold else "neutral"
+    if not math.isfinite(median_peer) or not math.isfinite(relative):
+        return {**_base(28, "invalid_data", now), "reason": "non_finite_relative_strength"}
+    market_state = (
+        "outperforming" if relative > 0 else
+        "underperforming" if relative < 0 else "in_line"
+    )
+    if candidate_side is None:
+        stance = "unknown"
+    elif abs(relative) < threshold:
+        stance = "neutral"
+    elif candidate_side == "long":
+        stance = "supports" if relative > 0 else "contradicts"
+    else:
+        stance = "supports" if relative < 0 else "contradicts"
+    if policy.get("survivorship_controlled") is not True:
+        return {
+            **_base(28, "partial", now),
+            "reason": "historical_universe_survivorship_control_required",
+            "source_id": source, "source_ids": [source],
+            "candidate_instrument_id": candidate,
+            "market_relative_state": market_state,
+        }
     return {
         **_base(28, "available", now), "stance": stance,
-        "source_ids": sorted(sources),
-        "source_id": next(iter(sources)) if len(sources) == 1 else None,
-        "available_at_ms": max(row[3] for row in valid),
-        "evidence_ids": [f"relative-strength:{row[0]}:{snapshot}" for row in valid],
-        "candidate_instrument_id": candidate, "candidate_return_pct": candidate_return,
+        "source_id": source, "source_ids": [source],
+        "available_at_ms": max(row[2] for row in valid),
+        "evidence_ids": [f"relative-strength:{row[0]}:{snapshot}:{return_window}" for row in valid],
+        "candidate_instrument_id": candidate, "candidate_side": candidate_side,
+        "candidate_return_pct": candidate_return,
         "peer_median_return_pct": median_peer, "relative_strength_pct": relative,
+        "market_relative_state": market_state,
         "peer_count": len(valid)-1, "snapshot_time_ms": snapshot,
-        "survivorship_bias_controlled": policy.get("survivorship_controlled") is True,
-    } if policy.get("survivorship_controlled") is True else {
-        **_base(28, "partial", now), "reason": "historical_universe_survivorship_control_required",
-        "source_ids": sorted(sources),
+        "return_window_ms": return_window, "quote_currency": quote,
+        "market_type": market_type,
+        "survivorship_bias_controlled": True,
     }
 
 
