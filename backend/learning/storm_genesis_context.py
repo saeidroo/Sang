@@ -568,6 +568,169 @@ def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int,
     }
 
 
+def replay_orderbook_diffs(
+    snapshot: Any,
+    depth_events: Any,
+    *,
+    observed_at_ms: int,
+    expected_market_context: dict,
+    max_age_ms: int = 5000,
+    max_depth: int = 100,
+) -> dict:
+    """Offline, point-in-time L2 replay from one snapshot and sequenced price-level diffs."""
+    unavailable = {
+        "status": "unavailable", "imbalance": None, "spread_bps": None,
+        "bid_depth_quantity": None, "ask_depth_quantity": None,
+        "ofi_sum": None, "ofi_event_count": 0,
+    }
+    observed = _valid_time(observed_at_ms)
+    age = _valid_nonnegative_int(max_age_ms)
+    depth_limit = _valid_nonnegative_int(max_depth)
+    context = _validated_market_context(expected_market_context)
+    if (observed is None or age is None or depth_limit is None or depth_limit < 1
+            or not isinstance(snapshot, dict)
+            or not isinstance(depth_events, (list, tuple)) or context is None):
+        return {**unavailable, "status": "invalid_request"}
+    if not _row_matches_market_context(snapshot, context):
+        return {**unavailable, "status": "market_context_mismatch"}
+    snapshot_time = _valid_time(_ts(snapshot))
+    anchor = _integer(snapshot.get("last_update_id"))
+    if (snapshot_time is None or snapshot_time > observed
+            or observed - snapshot_time > age or anchor is None or anchor < 0):
+        return {**unavailable, "status": "invalid_or_stale_snapshot"}
+
+    sides = {"bid": {}, "ask": {}}
+    for side, key in (("bid", "bids"), ("ask", "asks")):
+        raw_levels = snapshot.get(key)
+        if not isinstance(raw_levels, (list, tuple)) or not raw_levels:
+            return {**unavailable, "status": "invalid_snapshot_levels"}
+        for raw in raw_levels:
+            price, quantity = _book_level(raw)
+            if price is None or quantity is None or price in sides[side]:
+                return {**unavailable, "status": "invalid_snapshot_levels"}
+            sides[side][price] = quantity
+
+    def trim_book():
+        sides["bid"] = dict(sorted(sides["bid"].items(), reverse=True)[:depth_limit])
+        sides["ask"] = dict(sorted(sides["ask"].items())[:depth_limit])
+
+    trim_book()
+    if not sides["bid"] or not sides["ask"] or max(sides["bid"]) >= min(sides["ask"]):
+        return {**unavailable, "status": "crossed_or_invalid_snapshot"}
+
+    grouped = {}
+    future_rows = 0
+    rejected_rows = 0
+    for row in depth_events:
+        if not isinstance(row, dict) or not _row_matches_market_context(row, context):
+            rejected_rows += 1
+            continue
+        event_time = _valid_time(_ts(row))
+        first_id = _integer(row.get("first_update_id"))
+        last_id = _integer(row.get("last_update_id"))
+        side = row.get("side")
+        price = _positive(row, "price")
+        quantity = _num(row.get("quantity"))
+        if (event_time is None or first_id is None or last_id is None
+                or first_id < 0 or last_id < first_id
+                or side not in ("bid", "ask") or price is None
+                or quantity is None or quantity < 0):
+            rejected_rows += 1
+            continue
+        if event_time > observed:
+            future_rows += 1
+            continue
+        if event_time < snapshot_time:
+            return {**unavailable, "status": "event_before_snapshot"}
+        key = (first_id, last_id, event_time)
+        grouped.setdefault(key, []).append((side, price, quantity))
+
+    groups = sorted(grouped.items(), key=lambda item: (item[0][1], item[0][0], item[0][2]))
+    previous_id = anchor
+    previous_time = snapshot_time
+    applied_groups = 0
+    applied_rows = 0
+    ofi_values = []
+    increased_quantity = []
+    reduced_or_removed_quantity = []
+
+    def bests():
+        bid_price = max(sides["bid"])
+        ask_price = min(sides["ask"])
+        return bid_price, sides["bid"][bid_price], ask_price, sides["ask"][ask_price]
+
+    for (first_id, last_id, event_time), changes in groups:
+        if last_id <= previous_id:
+            continue
+        if event_time < previous_time:
+            return {**unavailable, "status": "event_time_regression"}
+        if not (first_id <= previous_id + 1 <= last_id):
+            return {**unavailable, "status": "sequence_gap",
+                    "expected_update_id": previous_id + 1,
+                    "received_first_update_id": first_id,
+                    "last_verified_update_id": previous_id}
+        old_bid, old_bid_qty, old_ask, old_ask_qty = bests()
+        for side, price, quantity in changes:
+            old_quantity = sides[side].get(price, 0.0)
+            if quantity > old_quantity:
+                increased_quantity.append(quantity - old_quantity)
+            elif quantity < old_quantity:
+                reduced_or_removed_quantity.append(old_quantity - quantity)
+            if quantity == 0:
+                sides[side].pop(price, None)
+            else:
+                sides[side][price] = quantity
+        trim_book()
+        if not sides["bid"] or not sides["ask"]:
+            return {**unavailable, "status": "empty_book_after_update"}
+        new_bid, new_bid_qty, new_ask, new_ask_qty = bests()
+        if new_bid >= new_ask:
+            return {**unavailable, "status": "crossed_book_after_update"}
+        bid_ofi = (new_bid_qty if new_bid > old_bid else
+                   (new_bid_qty - old_bid_qty if new_bid == old_bid else -old_bid_qty))
+        ask_ofi = (-new_ask_qty if new_ask < old_ask else
+                   (old_ask_qty - new_ask_qty if new_ask == old_ask else old_ask_qty))
+        ofi = bid_ofi + ask_ofi
+        if not math.isfinite(ofi):
+            return {**unavailable, "status": "invalid_ofi"}
+        ofi_values.append(ofi)
+        applied_groups += 1
+        applied_rows += len(changes)
+        previous_id = last_id
+        previous_time = event_time
+
+    bid_price, bid_qty, ask_price, ask_qty = bests()
+    bid_depth = _safe_sum(list(sides["bid"].values()))
+    ask_depth = _safe_sum(list(sides["ask"].values()))
+    total = (bid_depth + ask_depth) if bid_depth is not None and ask_depth is not None else None
+    midpoint = bid_price / 2.0 + ask_price / 2.0
+    spread = ((ask_price - bid_price) / midpoint * 10000.0) if midpoint > 0 else None
+    imbalance = ((bid_depth - ask_depth) / total) if total and total > 0 else None
+    ofi_sum = _safe_sum(ofi_values)
+    if any(value is None or not math.isfinite(value) for value in
+           (bid_depth, ask_depth, spread, imbalance, ofi_sum)):
+        return {**unavailable, "status": "invalid_numeric_output"}
+    return {
+        "status": "available", "imbalance": imbalance,
+        "imbalance_method": "replayed_l2_depth",
+        "spread_bps": spread, "bid_depth_quantity": bid_depth,
+        "ask_depth_quantity": ask_depth, "best_bid": bid_price,
+        "best_ask": ask_price, "timestamp_ms": previous_time,
+        "last_update_id": previous_id, "snapshot_timestamp_ms": snapshot_time,
+        "snapshot_last_update_id": anchor,
+        "depth_level_count": min(len(sides["bid"]), len(sides["ask"])),
+        "bid_level_count": len(sides["bid"]), "ask_level_count": len(sides["ask"]),
+        "sequence_continuity_verified": True,
+        "events_applied": applied_groups, "diff_rows_applied": applied_rows,
+        "future_rows_excluded": future_rows, "rejected_rows": rejected_rows,
+        "ofi_sum": ofi_sum, "ofi_event_count": len(ofi_values),
+        "ofi_method": "top_of_book_queue_change_per_update_group",
+        "increased_depth_quantity": _safe_sum(increased_quantity),
+        "reduced_or_removed_depth_quantity": _safe_sum(reduced_or_removed_quantity),
+        "reduced_quantity_is_not_pure_cancellation": True,
+    }
+
+
 def analyze_order_flow(
     trades: Any,
     orderbook: Any,
@@ -576,6 +739,7 @@ def analyze_order_flow(
     max_age_ms: int = 5000,
     expected_instrument_id: str | None = None,
     expected_market_context: dict | None = None,
+    depth_events: Any = None,
 ) -> dict:
     """Lesson 8: explicit aggressor-side flow under one verified contract context."""
     base = {"version": VERSION, "lesson": 8, "score": None,
@@ -701,10 +865,17 @@ def analyze_order_flow(
     latest_trade_timestamp_ms = (
         max(row["timestamp_ms"] for row in valid) if valid else None
     )
-    book = _parse_orderbook(
-        orderbook, observed_at_ms=observed, max_age_ms=age,
-        expected_instrument_id=expected_instrument_id,
-        expected_market_context=market_context)
+    book = (
+        replay_orderbook_diffs(
+            orderbook, depth_events, observed_at_ms=observed,
+            expected_market_context=market_context, max_age_ms=age,
+        )
+        if depth_events is not None else
+        _parse_orderbook(
+            orderbook, observed_at_ms=observed, max_age_ms=age,
+            expected_instrument_id=expected_instrument_id,
+            expected_market_context=market_context)
+    )
     book_trade_alignment = "not_comparable"
     book_age_at_latest_trade_ms = None
     if book["status"] == "available" and latest_trade_timestamp_ms is not None:
