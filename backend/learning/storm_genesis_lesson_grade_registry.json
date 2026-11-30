@@ -205,17 +205,17 @@
           "evidence_scope": "BTCUSDT and ETHUSDT daily 2023, hourly May-June 2022, 15-minute May-June 2022; checksum-verified archives, interval integrity, ATR/RV metrics, prior-only percentile baseline, and future-cutoff prefix invariance."
         },
         "genesis": {
-          "run_id": "46389582130",
+          "run_id": "46390069334",
           "status": "success",
-          "tests_passed": 446,
+          "tests_passed": 447,
           "tests_skipped": 17,
-          "commit": "d283d9b51b2751124c1e10f9370262e8422e9a8b",
-          "note": "The 17 skipped tests are archive-dependent tests not provisioned in this unit-test workflow; Lesson 6 archives were independently downloaded, checksum-verified, and exercised in the Foundation workflow."
+          "commit": "3bc6ce58b7988c0b255b966d2dc701b50a7bb0cc",
+          "note": "Final Genesis test suite includes Lesson 6's registry record, the recalculated aggregate, and direct registry/curriculum consistency tests. Archive-dependent tests not provisioned in this unit workflow are skipped; dedicated archive tests ran in Foundation."
         },
         "zip_audit": {
-          "run_id": "46389582113",
+          "run_id": "46390069395",
           "status": "success",
-          "commit": "d283d9b51b2751124c1e10f9370262e8422e9a8b"
+          "commit": "3bc6ce58b7988c0b255b966d2dc701b50a7bb0cc"
         }
       },
       "evidence_refs": [
