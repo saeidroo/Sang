@@ -238,7 +238,9 @@ def aggregate_genesis_evidence(
         available = _positive_int(available_raw)
         time_conflict = (_timestamp_conflict(wrapper, result, "observed_at_ms")
                          or _timestamp_conflict(wrapper, result, "available_at_ms"))
+        source_identity_valid = bool(source_ids)
         time_valid = (not metadata_conflict and not time_conflict
+                      and source_identity_valid
                       and as_of is not None and available is not None
                       and as_of <= observed and available <= observed)
         if status not in ("available", "ok"):
@@ -250,6 +252,7 @@ def aggregate_genesis_evidence(
             "source_id": source, "source_ids": sorted(set(source_ids)),
             "observed_at_ms": as_of,
             "available_at_ms": available, "time_valid": time_valid,
+            "source_identity_valid": source_identity_valid,
             "result": result,
         }
 
@@ -314,7 +317,16 @@ def aggregate_genesis_evidence(
     )
     time_invalid = [
         lesson_id for lesson_id, item in normalized.items()
-        if item["status"] in ("available", "ok") and item.get("time_valid") is not True
+        if item["status"] in ("available", "ok") and (
+            item.get("observed_at_ms") is None
+            or item.get("available_at_ms") is None
+            or item.get("time_valid") is not True
+        )
+    ]
+    source_invalid = [
+        lesson_id for lesson_id, item in normalized.items()
+        if item["status"] in ("available", "ok")
+        and item.get("source_identity_valid") is not True
     ]
     domain_conflicts = [name for name, item in domains.items() if item["conflict"]]
 
@@ -362,6 +374,8 @@ def aggregate_genesis_evidence(
         reasons.append("ONE_OR_MORE_LESSONS_PARTIAL_OR_UNAVAILABLE")
     if time_invalid:
         reasons.append("LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED")
+    if source_invalid:
+        reasons.append("LESSON_SOURCE_IDENTITY_UNVERIFIED")
     if not data_gate:
         reasons.append("LESSON_15_DATA_QUALITY_GATE_NOT_PASSED")
     if not candle_gate:
@@ -404,6 +418,7 @@ def aggregate_genesis_evidence(
             "missing_lessons": missing,
             "partial_lessons": partial,
             "time_unverified_lessons": time_invalid,
+            "source_unverified_lessons": source_invalid,
             "all_lessons_present": all_lessons_present,
             "all_domains_covered": all_domains_covered,
         },
@@ -469,6 +484,7 @@ def aggregate_genesis_evidence(
                 "observed_at_ms": item.get("observed_at_ms"),
                 "available_at_ms": item.get("available_at_ms"),
                 "time_valid": item.get("time_valid", False),
+                "source_identity_valid": item.get("source_identity_valid", False),
             }
             for lesson_id, item in normalized.items()
         },
