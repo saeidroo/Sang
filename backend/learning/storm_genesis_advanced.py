@@ -1020,6 +1020,7 @@ def analyze_leverage_liquidation_cascade(
     baseline_windows: int = 12,
     min_oi_drop_pct: float = 1.0,
     max_age_ms: int = 300000,
+    min_liquidity_baseline_samples: int = 3,
 ) -> dict:
     """Lesson 14: multi-source cascade hypothesis; never claim causal confirmation."""
     base = {"version": VERSION, "lesson": 14, "score": None,
@@ -1030,9 +1031,11 @@ def analyze_leverage_liquidation_cascade(
     z_threshold = _num(cascade_policy.get("liquidation_robust_z_min")) if isinstance(cascade_policy, dict) else None
     spread_min = _num(cascade_policy.get("spread_ratio_min")) if isinstance(cascade_policy, dict) else None
     depth_max = _num(cascade_policy.get("depth_ratio_max")) if isinstance(cascade_policy, dict) else None
+    min_liquidity_baseline = _int(min_liquidity_baseline_samples)
     if (observed is None or not isinstance(instrument_id, str) or not instrument_id.strip()
             or not isinstance(quote_currency, str) or not quote_currency.strip()
             or window is None or window <= 0 or baseline_count is None or baseline_count < 5
+            or min_liquidity_baseline is None or min_liquidity_baseline < 3
             or oi_drop is None or oi_drop <= 0 or z_threshold is None or z_threshold <= 0
             or spread_min is None or spread_min <= 1
             or depth_max is None or not 0 < depth_max < 1):
@@ -1082,7 +1085,7 @@ def analyze_leverage_liquidation_cascade(
             event_rejected["missing_event_id"] += 1
             continue
         key = str(event_id)
-        fingerprint = (stamp, notional, unit, side, source)
+        fingerprint = (stamp, available, notional, unit, side, source)
         if key in seen:
             if seen[key] != fingerprint:
                 conflicts.add(key)
@@ -1158,11 +1161,16 @@ def analyze_leverage_liquidation_cascade(
         valid_liquidity.append({"timestamp_ms": stamp, "spread": spread, "depth": depth})
         previous = stamp
     spread_ratio = depth_ratio = None
-    if len(valid_liquidity) >= 2 and valid_liquidity[-1]["timestamp_ms"] > event_window_start:
+    if (len(valid_liquidity) - 1 >= min_liquidity_baseline
+            and valid_liquidity
+            and valid_liquidity[-1]["timestamp_ms"] > event_window_start):
+        # The latest snapshot is the current observation. Only earlier snapshots
+        # form the baseline; require a minimum sample count to avoid a one-point
+        # or two-point reference masquerading as a stable liquidity regime.
         baseline = valid_liquidity[:-1]
         spread_base = _median([row["spread"] for row in baseline])
         depth_base = _median([row["depth"] for row in baseline])
-        if spread_base and depth_base and spread_base > 0 and depth_base > 0:
+        if spread_base is not None and depth_base is not None and spread_base > 0 and depth_base > 0:
             spread_ratio = valid_liquidity[-1]["spread"] / spread_base
             depth_ratio = valid_liquidity[-1]["depth"] / depth_base
             if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
@@ -1209,6 +1217,7 @@ def analyze_leverage_liquidation_cascade(
             "liquidation_robust_z_min": z_threshold,
             "oi_drop_pct_min": oi_drop, "spread_ratio_min": spread_min,
             "depth_ratio_max": depth_max,
+            "min_liquidity_baseline_samples": min_liquidity_baseline,
             "caller_configured_not_universal": True,
         },
         "rule_supported": supported, "causality_proven": False, "score": None,
