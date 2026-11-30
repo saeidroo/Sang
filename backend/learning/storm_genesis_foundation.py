@@ -561,7 +561,12 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
                         expected_interval_ms: int | None = None,
                         observed_at_ms: int | None = None,
                         confidence: float = 0.95, min_returns: int = 100) -> dict:
-    """Compute historical risk only when prices and their chronological timestamps are valid."""
+    """Compute historical risk from close-observation timestamps (not candle open times).
+
+    Each timestamp_ms must mark when its corresponding close became observable,
+    such as the exclusive candle-close boundary. observed_at_ms is the evaluation
+    cutoff; equality is allowed because the close is observable at that boundary.
+    """
     if not isinstance(closes, (list, tuple)):
         return {"status": "invalid_input", "reason": "closes_must_be_a_sequence", "score": None}
     confidence_value = (_number(confidence)
@@ -602,6 +607,7 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     if not returns:
         return {"status": "insufficient_data", "sample_size": 0, "score": None,
                 "timestamp_order_verified": True, "timestamp_spacing_verified": True,
+                "timestamp_semantics": "price_observation_time_ms",
                 "expected_interval_ms": expected_interval,
                 "observation_time_ms": observation_time, "point_in_time_verified": True,
                 "first_timestamp_ms": stamps[0] if stamps else None,
@@ -713,6 +719,7 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
             "cvar_tail_mass": tail_mass,
             "confidence": confidence, "minimum_returns_required": min_returns,
             "timestamp_order_verified": True, "timestamp_spacing_verified": True,
+            "timestamp_semantics": "price_observation_time_ms",
             "expected_interval_ms": expected_interval,
             "observation_time_ms": observation_time, "point_in_time_verified": True,
             "first_timestamp_ms": stamps[0], "last_timestamp_ms": stamps[-1],

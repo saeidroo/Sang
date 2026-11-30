@@ -44,7 +44,7 @@ def _load_archived_months():
             bars.append({
                 "open_time_ms": int(row[0]),
                 "close": float(row[4]),
-                "close_time_ms": int(row[6]),
+                "close_observation_time_ms": int(row[6]) + 1,  # Binance close time is inclusive.
             })
     bars.sort(key=lambda bar: bar["open_time_ms"])
     assert len(bars) == 182
@@ -58,7 +58,7 @@ def _load_archived_months():
 def test_lesson_3_expanding_window_walk_forward_is_chronological_and_point_in_time():
     bars = _load_archived_months()
     closes = [bar["close"] for bar in bars]
-    timestamps = [bar["open_time_ms"] for bar in bars]
+    timestamps = [bar["close_observation_time_ms"] for bar in bars]
 
     # Four non-overlapping 30-day forward windows; each risk estimate sees only
     # the expanding historical prefix available before that window begins.
@@ -67,7 +67,7 @@ def test_lesson_3_expanding_window_walk_forward_is_chronological_and_point_in_ti
     for fold_number, train_end in enumerate(fold_ends, start=1):
         train_closes = closes[:train_end]
         train_timestamps = timestamps[:train_end]
-        observation_cutoff = train_timestamps[-1] + DAY_MS
+        observation_cutoff = train_timestamps[-1]
         result = analyze_return_risk(
             train_closes,
             timestamps_ms=train_timestamps,
@@ -79,6 +79,8 @@ def test_lesson_3_expanding_window_walk_forward_is_chronological_and_point_in_ti
         assert result["status"] == "available", f"fold {fold_number}"
         assert result["sample_size"] == train_end - 1
         assert result["last_timestamp_ms"] == train_timestamps[-1]
+        assert result["timestamp_semantics"] == "price_observation_time_ms"
+        assert result["observation_time_ms"] == observation_cutoff
         assert result["last_timestamp_ms"] < timestamps[train_end]
         assert result["point_in_time_verified"] is True
         assert result["timestamp_spacing_verified"] is True
@@ -119,9 +121,9 @@ def test_lesson_3_walk_forward_prior_fold_is_independent_of_later_market_data():
     def evaluate_prefix():
         return analyze_return_risk(
             [bar["close"] for bar in prefix],
-            timestamps_ms=[bar["open_time_ms"] for bar in prefix],
+            timestamps_ms=[bar["close_observation_time_ms"] for bar in prefix],
             expected_interval_ms=DAY_MS,
-            observed_at_ms=prefix[-1]["open_time_ms"] + DAY_MS,
+            observed_at_ms=prefix[-1]["close_observation_time_ms"],
             confidence=0.95,
             min_returns=30,
         )

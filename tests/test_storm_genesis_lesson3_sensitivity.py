@@ -33,6 +33,7 @@ def test_lesson_3_sample_size_threshold_is_explicit(minimum, expected_status):
     result = run_risk(minimum)
     assert result["status"] == expected_status
     assert result["sample_size"] == 4
+    assert result["timestamp_semantics"] == "price_observation_time_ms"
     assert result["score"] is None
     assert result.get("trade_instruction") is None
 
@@ -115,3 +116,53 @@ def test_lesson_3_flat_price_series_has_zero_descriptive_risk():
     assert result["historical_cvar_loss"] == pytest.approx(0.0)
     assert result["score"] is None
     assert result["trade_instruction"] is None
+
+
+
+@pytest.mark.parametrize(
+    ("closes", "reason"),
+    [
+        ([1e-308, 1e308], "return_ratio_overflow"),
+        ([1e308, 1e-308], "return_ratio_underflow"),
+    ],
+)
+def test_lesson_3_rejects_extreme_price_ratios_without_non_finite_returns(closes, reason):
+    timestamps = [
+        int(datetime(2024, 4, 1, tzinfo=timezone.utc).timestamp() * 1000),
+        int(datetime(2024, 4, 2, tzinfo=timezone.utc).timestamp() * 1000),
+    ]
+    result = analyze_return_risk(
+        closes,
+        timestamps_ms=timestamps,
+        expected_interval_ms=DAY_MS,
+        observed_at_ms=timestamps[-1],
+        min_returns=2,
+    )
+    assert result["status"] == "invalid_data"
+    assert result["reason"] == reason
+    assert result["score"] is None
+
+
+def test_lesson_3_rejects_boolean_timestamps_as_invalid_data():
+    timestamps = list(TIMESTAMPS)
+    timestamps[0] = True
+    result = run_risk(2, timestamps=timestamps)
+    assert result["status"] == "invalid_data"
+    assert result["reason"] == "timestamps_must_be_positive_integers"
+    assert result["score"] is None
+
+
+def test_lesson_3_one_close_has_no_return_observation():
+    timestamp = TIMESTAMPS[-1]
+    result = analyze_return_risk(
+        [100.0],
+        timestamps_ms=[timestamp],
+        expected_interval_ms=DAY_MS,
+        observed_at_ms=timestamp,
+        min_returns=2,
+    )
+    assert result["status"] == "insufficient_data"
+    assert result["sample_size"] == 0
+    assert result["timestamp_semantics"] == "price_observation_time_ms"
+    assert result["point_in_time_verified"] is True
+    assert result["score"] is None

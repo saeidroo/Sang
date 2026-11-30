@@ -38,6 +38,7 @@ def _load_three_year_history(symbol):
             assert len(row) == 12
             bars.append({
                 "open_time_ms": int(row[0]),
+                "close_observation_time_ms": int(row[6]) + 1,  # inclusive -> exclusive.
                 "close": float(row[4]),
             })
 
@@ -48,6 +49,10 @@ def _load_three_year_history(symbol):
         for previous, current in zip(bars, bars[1:])
     )
     assert len({bar["open_time_ms"] for bar in bars}) == len(bars)
+    assert all(
+        bar["close_observation_time_ms"] == bar["open_time_ms"] + DAY_MS
+        for bar in bars
+    )
     return bars
 
 
@@ -55,7 +60,7 @@ def _load_three_year_history(symbol):
 def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage(symbol):
     bars = _load_three_year_history(symbol)
     closes = [bar["close"] for bar in bars]
-    stamps = [bar["open_time_ms"] for bar in bars]
+    stamps = [bar["close_observation_time_ms"] for bar in bars]
 
     # Each fold uses an expanding past-only training set and a disjoint
     # 90-return forward observation window. No holdout value enters risk inputs.
@@ -64,7 +69,7 @@ def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage(s
     for fold_index, train_end in enumerate(fold_train_ends, start=1):
         train_closes = closes[:train_end]
         train_stamps = stamps[:train_end]
-        cutoff = train_stamps[-1] + DAY_MS
+        cutoff = train_stamps[-1]
         risk = analyze_return_risk(
             train_closes,
             timestamps_ms=train_stamps,
@@ -82,6 +87,8 @@ def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage(s
         assert risk["timestamp_order_verified"] is True
         assert risk["timestamp_spacing_verified"] is True
         assert risk["point_in_time_verified"] is True
+        assert risk["timestamp_semantics"] == "price_observation_time_ms"
+        assert risk["last_timestamp_ms"] == risk["observation_time_ms"] == cutoff
         assert risk["numeric_warnings"] == []
         assert risk["score"] is None
         assert risk["trade_instruction"] is None
@@ -120,9 +127,9 @@ def test_lesson_3_three_year_fold_risk_is_invariant_to_future_archive_mutation(s
     def risk_from_prefix():
         return analyze_return_risk(
             [item["close"] for item in prefix],
-            timestamps_ms=[item["open_time_ms"] for item in prefix],
+            timestamps_ms=[item["close_observation_time_ms"] for item in prefix],
             expected_interval_ms=DAY_MS,
-            observed_at_ms=prefix[-1]["open_time_ms"] + DAY_MS,
+            observed_at_ms=prefix[-1]["close_observation_time_ms"],
             confidence=0.95,
             min_returns=100,
         )
