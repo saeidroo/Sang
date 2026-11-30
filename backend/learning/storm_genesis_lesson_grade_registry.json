@@ -100,5 +100,47 @@
       ],
       "grading_note": "No numeric grade is registered. The entry is deliberately excluded from the curriculum average until the approved scope is complete and defect-free."
     }
+  },
+  "aggregate_policy": {
+    "method": "arithmetic_mean_of_approved_lessons_only",
+    "eligible_statuses": [
+      "approved"
+    ],
+    "eligibility_requirements": [
+      "grade_0_to_10 is numeric and finite",
+      "information_complete is true",
+      "known_bug_count equals 0",
+      "open_blocker_count equals 0",
+      "verification_status equals passed"
+    ],
+    "excluded_statuses": [
+      "in_progress",
+      "blocked",
+      "ungraded",
+      "failed_verification"
+    ],
+    "null_or_missing_grade_handling": "exclude_from_numerator_and_denominator; never coerce to zero",
+    "formula": "sum(eligible lesson grades) / count(eligible lessons)",
+    "no_eligible_lessons_result": null,
+    "minimum_and_maximum": [
+      0,
+      10
+    ],
+    "recompute_after_each_lesson_approval": true,
+    "weighting": "equal_per_approved_lesson_until an explicitly reviewed curriculum weighting policy is adopted",
+    "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
+  },
+  "current_aggregate": {
+    "score_0_to_10": 10,
+    "approved_lesson_count": 1,
+    "excluded_ungraded_lesson_count": 1,
+    "eligible_lessons": [
+      "3"
+    ],
+    "excluded_lessons": [
+      "4"
+    ],
+    "calculation": "10 / 1 = 10",
+    "note": "Lesson 4 is in progress and is excluded, not counted as zero."
   }
 }
