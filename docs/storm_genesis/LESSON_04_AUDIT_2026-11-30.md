@@ -112,3 +112,30 @@
 5. برای spread دقیق، دادهٔ تاریخی `bookTicker` لازم است. در issue شمارهٔ ۳۳۴، پاسخ همکار Binance می‌گوید انتشار آرشیو historical USD-M bookTicker از ۱ آوریل ۲۰۲۴ متوقف شده و زمان‌بندی بازگشت مشخص نیست. بنابراین این آرشیو، منبع پیوسته‌ای برای spread جدیدتر نیست. مرجع: `https://github.com/binance/binance-public-data/issues/334`.
 
 نتیجهٔ مهندسی: `bookDepth` را می‌توان فقط به‌عنوان منبع بالقوهٔ تاریخی Futures و با نوع ابزار جدا از Spot در نظر گرفت؛ نمی‌توان آن را جایگزین raw L2 یا spread کرد. روزهای دارای ایراد گزارش‌شده باید از اعتبارسنجی کامل حذف شوند یا به‌صورت partial علامت بخورند. قبل از اتصال parser، باید قرارداد timestamp، معنی باندها و واحدها روشن شود و هر snapshot با completeness، تطابق دو سمت، یکتایی باندها و آزمون frozen/stale کنترل شود. تا آن زمان، مقدار spread/depth در تست‌های Spot فعلی `not_supplied` باقی می‌ماند و از دادهٔ ساختگی یا زنده برای پر کردن آن استفاده نمی‌شود.
+
+
+## گسترش دامنهٔ حجم — تعداد معاملات و جریان خرید تیکر
+
+با توجه به اینکه ردیف‌های Kline آرشیو Binance علاوه بر base/quote volume، تعداد معاملات و حجم خرید اجراشده توسط taker را نیز عرضه می‌کنند، این دو فیلد به‌جای حذف یا فرض‌کردن، به‌صورت اختیاری و با وضعیت کیفیت مستقل وارد دامنهٔ درس ۴ شدند.
+
+خروجی‌های افزوده‌شده در `analyze_volume_quality`:
+- `latest_trade_count` و `median_prior_trade_count`؛
+- `relative_trade_count` و `trade_count_change` با baseline صرفاً از کندل‌های قبل؛
+- `trade_count_component_status` با حالت‌های `not_supplied`، `available` و `partial`؛
+- `taker_buy_ratio = taker_buy_base_volume / base_volume`؛
+- `taker_buy_imbalance = 2 × taker_buy_ratio − 1` در بازهٔ ۱- تا ۱+؛
+- `latest_taker_sell_base_volume = base_volume − taker_buy_base_volume`؛
+- `taker_flow_component_status`، با partial شدن وقتی دادهٔ آخر یا مخرج قابل‌محاسبه نیست یا یک مقدار ورودی نامعتبر باشد.
+
+اعتبارسنجی جدید، trade count منفی/غیرصحیح را رد می‌کند و عددهای بزرگ‌تر از محدودهٔ صحیح قابل‌نمایش دقیق در float (۲^۵³−۱) را هم رد می‌کند تا نسبت‌های مبتنی بر عدد تقریبی ساخته نشوند. حجم خرید taker باید بین صفر و کل base volume باشد. صفر بودن هم‌زمان base volume و taker-buy volume معتبر است، اما نسبت خرید تیکر در کندل بدون معامله تعریف ندارد و مؤلفهٔ جریان آن کندل partial می‌شود. نبود کامل این فیلدهای اختیاری، برخلاف دادهٔ ناقص، به‌تنهایی درس را خراب نمی‌کند و وضعیت `not_supplied` می‌گیرد.
+
+تست‌های جدید موارد baseline ناقص trade count، تعداد منفی/بزرگ، taker-buy بیش از حجم کل، محاسبهٔ نسبت خرید/فروش، کندل با حجم صفر و عدم الزام فیلدهای اختیاری را پوشش می‌دهند. این مقادیر توصیفی‌اند و به‌تنهایی جهت قیمت یا قصد معامله‌گران را اثبات نمی‌کنند.
+
+### شواهد CI تا مرحلهٔ قبلی
+
+روی commit `bdf4e6bdd63473a69a35d43f0d3b806156a3b618`، پس از اصلاح fixture هم‌خوانی base/quote:
+- Genesis Tests `46383207996`: **۴۲۳ passed، ۴ skipped**؛ موفق.
+- Foundation Tests `46383207959`: **۱۷۷ passed**؛ job موفق.
+- ZIP Audit `46383208036`: موفق.
+
+این اجراها پیش از افزودن متریک‌های trade count و taker-buy بودند. برای مجموعهٔ تغییرات بعدی، اجراهای جدید روی commit `9a14545925de8e1597b407367e53f8fd3e49ff0b` آغاز شده‌اند و تا ثبت نتیجهٔ نهایی باید pending تلقی شوند. نمرهٔ درس ۴ همچنان null است.
