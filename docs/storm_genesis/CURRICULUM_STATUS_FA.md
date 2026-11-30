@@ -913,3 +913,16 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - درس ۸: **approved، نمره ۹/۱۰**؛ بدون باگ شناخته‌شده و مانع باز در محدودهٔ تعریف‌شده. یک امتیاز به دلیل محدودیت OFI به top-of-book و محدودبودن آرشیوها به یک روز/prefix از هر venue کسر شد.
 - aggregate تأییدشدهٔ درس‌های ۳ تا ۸: **۹٫۳۳ از ۱۰**، برابر `(10 + 9 + 9 + 10 + 9 + 9) / 6`. شش درس approved؛ ۵۸ درس دیگر ungraded و خارج از مخرج هستند، نه صفر.
 - تمام مسیرها همچنان SHADOW_ONLY/read-only هستند؛ هیچ feed زنده یا سفارش واقعی فعال نشده است. نمره کیفیت پیاده‌سازی/ممیزی است، نه دقت پیش‌بینی یا سودآوری.
+
+
+## ثبت نهایی درس ۹ و aggregate — ۳۰ نوامبر ۲۰۲۶
+
+- درس ۹ (Funding، Open Interest و Liquidations) تکمیل و با نمرهٔ **۹/۱۰ approved** شد. پیاده‌سازی شامل قرارداد دقیق هویت بازار/واحدها، funding فعلی و پیش‌بینی‌شده با interval، تغییر OI فقط در واحد و قرارداد یکسان، deduplication رخداد liquidation، حفظ bankruptcy price و side خام بدون حدس Long/Short، و کنترل زنجیرهٔ زمانی هر سه stream است.
+- دو آرشیو کامل native واقعی BTCUSDT perpetual در تاریخ 2026-11-23، از Bybit و Binance USDT-M دانلود و replay شدند:
+  - Bybit instrument 2449، فایل 489,304,181 bytes، SHA-256=d7a87003c12761823f938058b3267e720627ec6257cbf91404a9b3bb950b4ed7.
+  - Binance USDT-M instrument 67824، فایل 2,709,289,341 bytes، SHA-256=85ea47c8ce071a70304265989786dc95173f990ae0c49e133ab0545e612b350f.
+- در هر دو venue سه stream funding/liquidations/OI موجود بود؛ زنجیرهٔ هر سه stream بدون gap، event state error صفر و رکورد ردشده صفر بود. هر دو replay با status=available تمام شدند.
+- نتیجه CI روی commit dfbbd533c25158d87498b90e88d142d3fc6e6aee: Genesis run 46437748510 با **528 passed, 24 skipped**؛ Foundation run 46437748727 با **351 passed**؛ ZIP Audit run 46437748638 موفق؛ آزمون آرشیو مشتقات واقعی run 46437748447 با **2 passed**؛ regression آرشیو L2 درس ۸ run 46437748468 با **2 passed**.
+- نمرهٔ ۹/۱۰ به دلیل محدودیت پوشش تاریخی به یک روز و نداشتن اعتبارسنجی چندروزه/چند رژیم بازار است. کد raw liquidation side به Long/Short تبدیل نمی‌شود و completeness کل بازار از یک منبع فرض نمی‌شود.
+- aggregate درس‌های تأییدشدهٔ ۳ تا ۹ برابر **9.29 از 10** ((10+9+9+10+9+9+9)/7) است. هفت درس approved و **۵۷ درس** دیگر ungraded و خارج از مخرج هستند، نه صفر.
+- درس ۹ فقط sidecar زمینهٔ بازار است؛ به Genesis امتیاز جهت‌دار، سیگنال مستقل یا سفارش نمی‌دهد. تمام رفتارها SHADOW_ONLY/read-only هستند؛ هیچ live feed، WebSocket، polling، تغییر Radar یا سفارش واقعی فعال نشده است.
