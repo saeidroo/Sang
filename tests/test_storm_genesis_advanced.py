@@ -1054,7 +1054,7 @@ def test_volatility_and_correlation_context_cannot_change_directional_alignment(
     assert high_vol["market_regime"] == baseline["market_regime"]
     assert contrary_correlation["market_regime"] == baseline["market_regime"]
     assert contrary_correlation["correlation_context_is_directional_vote"] is False
-    assert contrary_correlation["correlation_context_score_contribution"] == 0.0
+    assert contrary_correlation["correlation_context_score_contribution"] is None
 
 
 def test_regime_synchronization_invalid_request_never_emits_score():
