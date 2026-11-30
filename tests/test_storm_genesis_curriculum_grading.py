@@ -43,7 +43,7 @@ def test_registered_lesson_3_grade_is_10_and_not_a_market_score():
     assert result["lesson_grades"]["3"]["grade_0_to_10"] == 10.0
     assert result["lesson_grades"]["4"]["grade_0_to_10"] == 9.0
     assert result["coverage"]["graded_lesson_count"] == 6
-    assert result["coverage"]["ungraded_lesson_count"] == 69
+    assert result["coverage"]["ungraded_lesson_count"] == 58
     assert result["policy"]["genesis_market_score_activated"] is False
     assert result["policy"]["real_orders_enabled"] is False
 
@@ -167,7 +167,7 @@ def test_approved_lesson_4_grade_is_included_in_current_mean():
     assert 4 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["4"]["grade_0_to_10"] == 9.0
     assert result["coverage"]["graded_lesson_count"] == 6
-    assert result["coverage"]["ungraded_lesson_count"] == 69
+    assert result["coverage"]["ungraded_lesson_count"] == 58
 
 
 
@@ -188,7 +188,7 @@ def test_approved_lesson_5_grade_is_included_in_curriculum_mean():
     assert 5 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["5"]["grade_0_to_10"] == 9.0
     assert result["coverage"]["graded_lesson_count"] == 6
-    assert result["coverage"]["ungraded_lesson_count"] == 69
+    assert result["coverage"]["ungraded_lesson_count"] == 58
 
 
 
@@ -215,7 +215,7 @@ def test_approved_lesson_7_grade_is_included_in_curriculum_mean():
     assert 7 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["7"]["grade_0_to_10"] == 9.0
     assert result["coverage"]["graded_lesson_count"] == 6
-    assert result["coverage"]["ungraded_lesson_count"] == 69
+    assert result["coverage"]["ungraded_lesson_count"] == 58
 
 
 def test_approved_lesson_6_grade_is_included_in_curriculum_mean():
@@ -235,7 +235,7 @@ def test_approved_lesson_6_grade_is_included_in_curriculum_mean():
     assert 6 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["6"]["grade_0_to_10"] == 10.0
     assert result["coverage"]["graded_lesson_count"] == 6
-    assert result["coverage"]["ungraded_lesson_count"] == 69
+    assert result["coverage"]["ungraded_lesson_count"] == 58
 
 
 def test_approved_lesson_8_grade_is_included_in_curriculum_mean():
