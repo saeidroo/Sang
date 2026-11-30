@@ -468,6 +468,20 @@ def test_full_runner_preserves_missing_availability_for_successful_upstream_less
 
 
 
+def test_invalid_lesson_is_excluded_from_domain_neutral_and_unknown_summaries():
+    lessons = _lessons()
+    lessons["1"]["status"] = "invalid_data"
+    lessons["1"]["result"]["status"] = "invalid_data"
+    lessons["1"]["stance"] = "neutral"
+    lessons["1"]["result"]["stance"] = "neutral"
+    out = _aggregate(lessons=lessons)
+    domain = out["domains"]["microstructure"]
+    assert 1 in domain["excluded_lessons"]
+    assert 1 not in domain["available_lessons"]
+    assert 1 not in domain["stance_summary"]["neutral"]
+    assert 1 not in domain["stance_summary"]["unknown"]
+
+
 def test_partial_lesson_3_is_excluded_from_lesson25_risk_domain_coverage():
     lessons = _lessons()
     lessons["3"]["result"]["status"] = "partial"
