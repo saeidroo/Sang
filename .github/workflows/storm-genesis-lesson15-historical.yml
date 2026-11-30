@@ -26,8 +26,6 @@ jobs:
   lesson15-historical-replay:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      STORM_GENESIS_L15_ARCHIVE: ${{ runner.temp }}/BTCUSDT-1m-2026-10-05.zip
     steps:
       - name: Checkout exact source tree
         uses: actions/checkout@v4
@@ -43,6 +41,7 @@ jobs:
           set -euo pipefail
           archive_dir="${RUNNER_TEMP}"
           archive_name="BTCUSDT-1m-2026-10-05.zip"
+          echo "STORM_GENESIS_L15_ARCHIVE=${archive_dir}/${archive_name}" >> "$GITHUB_ENV"
           base="https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/1m"
           curl --fail --location --retry 3 --retry-all-errors --max-time 180 \
             "${base}/${archive_name}" --output "${archive_dir}/${archive_name}"
