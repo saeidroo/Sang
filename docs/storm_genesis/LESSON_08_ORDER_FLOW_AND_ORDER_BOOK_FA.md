@@ -355,3 +355,36 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 صرف دانستن quote currency، quantity unit و multiplier برای تعیین فرمول notional کافی نیست؛ قراردادهای inverse می‌توانند فرمول متفاوتی داشته باشند. به همین دلیل `price_basis` نیز به context اجباری اضافه شد. تنها مقدار پشتیبانی‌شده در این مرحله `quote_per_quantity_unit` است. مبنای inverse یا نامشخص باعث fail-closed شدن context یا رد trade می‌شود و هیچ تبدیل خودکاری انجام نمی‌شود.
 
 تست‌ها اکنون context ناقص بدون price_basis و ردیف inverse را رد می‌کنند. این محدودیت عمدی است تا داده قراردادهای inverse با فرمول خطی اشتباه محاسبه نشود.
+
+
+## ممیزی ششم: بازسازی آفلاین L2 و OFI سطح بهترین قیمت
+
+تابع مستقل `replay_orderbook_diffs` اضافه شد و از `analyze_order_flow(..., depth_events=...)` و مسیر `run_context(payload.order_flow_depth_events)` قابل استفاده است. این تابع به یک snapshot کامل با `last_update_id` و ردیف‌های تغییر سطح قیمت نیاز دارد؛ هر ردیف شامل `first_update_id`، `last_update_id`، timestamp، side، price و quantity است.
+
+رفتار replay:
+- snapshot باید از همان venue/instrument/contract context باشد و در زمان مشاهده یا قبل از آن قرار داشته باشد.
+- diffها به ترتیب update ID مرتب و با anchor snapshot پیوند داده می‌شوند؛ اولین diff باید `snapshot_last_update_id + 1` را پوشش دهد و پس از آن هیچ شکاف sequence مجاز نیست.
+- eventهای آینده نسبت به `observed_at_ms` کنار گذاشته می‌شوند؛ event قدیمی‌تر از snapshot یا وارونگی زمان در برابر sequence موجب fail-closed می‌شود.
+- مقدار quantity در diff مقدار جدید کل آن سطح است، نه delta؛ صفر یعنی حذف سطح.
+- پس از هر گروه update، book به `max_depth` محدود می‌شود تا سطح‌های ghost خارج از محدوده در حافظه باقی نمانند.
+- OFI فقط از تغییر صف بهترین bid/ask در هر گروه update محاسبه می‌شود (`top_of_book_queue_change_per_update_group`). این OFI سطح بهترین قیمت است، نه OFI چندسطحی یا پیش‌بینی قیمت.
+- افزایش و کاهش quantity سطح‌ها جداگانه جمع می‌شوند؛ کاهش/حذف quantity به‌عنوان cancellation قطعی نام‌گذاری نمی‌شود، چون L2 به‌تنهایی کاهش ناشی از execution را از cancellation تفکیک نمی‌کند.
+- اگر sequence gap، book crossed، context mismatch یا event-time regression رخ دهد، replay موفق اعلام نمی‌شود و OFI قابل استفاده برنمی‌گردد.
+
+### تست‌های replay افزوده‌شده
+- replay چند diff متوالی با چند level در یک update group و بررسی OFI.
+- fail-closed روی sequence gap.
+- رد event-time regression در برابر update ID.
+- حذف سطح با quantity صفر و pruning بعد از هر update.
+- رد context صرافی اشتباه.
+- اتصال replay به `analyze_order_flow` و `run_context` با حفظ `SHADOW_ONLY` و عدم mutation رادار.
+
+### منبع تاریخی کاندید — هنوز تأیید/مصرف نشده
+
+مجموعهٔ عمومی `MaximumLeverage/crypto-lob-stream` در Hugging Face شامل Parquetهای ماهانهٔ depth diffs، trades و snapshots برای Binance BTCUSDT/ETHUSDT/SOLUSDT است و MIT اعلام شده است. مستند پروژه می‌گوید diffها باید با snapshot anchor بازسازی شوند، sequence continuity بررسی شود و پس از هر update book prune شود تا ghost levels انباشته نشوند. با این حال، قبل از استفاده در اعتبارسنجی این پروژه باید فایل خام واقعی دریافت و schema/timestamp semantics آن مستقل بررسی شود؛ README ابزار بین local receive time (`timestamp_ms`) و exchange event time (`exchange_ts`) تفاوت می‌گذارد، در حالی که preview دیتاست schema محدودتری نشان می‌دهد. تا زمان این بررسی، این منبع فقط candidate است و هیچ تست تاریخی L2 در پروژه ادعا نمی‌شود.
+
+منابع بررسی‌شده:
+- Dataset card: https://huggingface.co/datasets/MaximumLeverage/crypto-lob-stream
+- Collector/replay code and schema: https://github.com/Goodie-Goody/crypto_lob_stream_pypi
+
+**وضعیت درس ۸: in_progress — بدون نمره.** کد replay اکنون با دادهٔ مصنوعی regression-tested می‌شود؛ اعتبارسنجی مستقل روی Parquet تاریخی واقعی و OFI/cancellation interpretation همچنان باز است.
