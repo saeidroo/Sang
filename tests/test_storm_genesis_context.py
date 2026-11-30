@@ -2379,3 +2379,25 @@ def test_cryptostruct_derivatives_archive_skips_uninitialized_zero_oi():
     assert out["open_interest_zero_placeholder_count"] == 1
     assert out["archive_rejected"]["invalid_open_interest"] == 0
     assert out["status"] == "available"
+
+
+
+def test_cryptostruct_derivatives_archive_marks_funding_chain_gap_partial():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    events = _cryptostruct_derivatives_events()
+    ns = NOW*1_000_000
+    events.insert(1, [
+        9, 4242, "wrong-predecessor", "fund-gap", ns-1_000_000_000,
+        ns-1_000_000_000,
+        ["0.00012", ns+20_000_000_000, "0.00009"],
+    ])
+    out = analyze_cryptostruct_derivatives_archive(
+        _cryptostruct_derivatives_header(), events, observed_at_ns=ns,
+    )
+    assert out["status"] == "partial"
+    assert out["stream_chains"]["funding"]["gaps"] == 1
+    assert out["stream_chain_gaps"] == 1
+    assert out["funding"]["rate"] == 0.00012
+    assert out["score"] is None
