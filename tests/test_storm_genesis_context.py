@@ -1077,3 +1077,67 @@ def test_order_flow_keeps_only_matching_contract_rows_and_marks_partial():
     assert out["sell_notional"] == 0
     assert out["rejected"]["market_context_mismatch"] == 1
     assert out["status"] == "partial"
+
+
+def test_order_flow_rejects_book_snapshot_after_latest_accepted_trade():
+    trade = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy",
+    }
+    book = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-500,
+        "bids": [[99, 1]], "asks": [[101, 1]],
+    }
+    out = analyze_order_flow(
+        [trade], book, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["book"]["status"] == "snapshot_after_latest_trade"
+    assert out["book"]["imbalance"] is None
+    assert out["book_trade_alignment"] == "future_relative_to_latest_trade"
+    assert out["status"] == "partial"
+
+
+def test_order_flow_rejects_snapshot_too_old_at_latest_trade_even_if_fresh_at_observation():
+    trade = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy",
+    }
+    book = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-4500,
+        "bids": [[99, 1]], "asks": [[101, 1]],
+    }
+    out = analyze_order_flow(
+        [trade], book, observed_at_ms=NOW, max_age_ms=2000,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["book"]["status"] == "stale_at_latest_trade"
+    assert out["book"]["imbalance"] is None
+    assert out["book_trade_alignment"] == "too_old_at_latest_trade"
+
+
+def test_order_flow_accepts_book_snapshot_at_or_before_latest_trade():
+    trade = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy",
+    }
+    book = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-1500,
+        "bids": [[99, 1]], "asks": [[101, 1]],
+    }
+    out = analyze_order_flow(
+        [trade], book, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["book"]["status"] == "available"
+    assert out["book_trade_alignment"] == "snapshot_at_or_before_latest_trade"
+    assert out["book_age_at_latest_trade_ms"] == 500
