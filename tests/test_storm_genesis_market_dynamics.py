@@ -103,7 +103,7 @@ def test_lesson27_measures_abs_return_persistence_without_forecast():
            "return_pct":v} for i,v in enumerate([1,-1,2,-2,3,-3])]
     out=analyze_volatility_clustering(rows,observed_at_ms=NOW,policy={
         "source_id":"returns-feed","instrument_id":"BTC-USDT","interval_ms":1_000,
-        "min_samples":5,"max_age_ms":10_000,"high_persistence_threshold":0.1})
+        "min_samples":5,"max_age_ms":10_000,"high_persistence_threshold":0.1,"max_abs_return_pct":10})
     assert out["status"]=="available" and out["forecast_generated"] is False
 
 
@@ -115,7 +115,7 @@ def test_lesson27_rejects_impossible_simple_return_and_too_few_samples():
             for i, value in enumerate(values)]
     policy = {"source_id":"returns-feed","instrument_id":"BTC-USDT",
               "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
-              "high_persistence_threshold":0.1}
+              "high_persistence_threshold":0.1,"max_abs_return_pct":1e308}
     rows[0]["return_pct"] = -100.0
     out = analyze_volatility_clustering(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
