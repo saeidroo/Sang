@@ -68,19 +68,22 @@
       "rubric": null,
       "verification_runs": {
         "foundation": {
-          "run_id": "46380308287",
-          "status": "success",
-          "tests_passed": 170
+          "run_id": "46384297587",
+          "status": "in_progress",
+          "commit": "ded61c5d1f322506a0e17fd61fe634cf1b4316ec",
+          "note": "Historical archive download and validation job is still running; no passing result recorded yet."
         },
         "genesis": {
-          "run_id": "46380767257",
+          "run_id": "46384297474",
           "status": "success",
-          "tests_passed": 406,
+          "commit": "ded61c5d1f322506a0e17fd61fe634cf1b4316ec",
+          "tests_passed": 433,
           "tests_skipped": 4
         },
         "zip_audit": {
-          "run_id": "46380767265",
-          "status": "success"
+          "run_id": "46384297620",
+          "status": "success",
+          "commit": "ded61c5d1f322506a0e17fd61fe634cf1b4316ec"
         }
       },
       "evidence_refs": [
@@ -99,7 +102,20 @@
         "Identify and verify a defensible historical best-bid/ask source for spread; do not infer spread from OHLCV, trades, or depth bands.",
         "Run final Foundation, full Genesis, and ZIP verification on the final Lesson 4 implementation before considering approval or grading."
       ],
-      "grading_note": "No numeric grade is registered. The entry remains in_progress and excluded from the curriculum average until all historical data, component coverage, edge-case, and final CI requirements are complete and defect-free."
+      "grading_note": "No numeric grade is registered. The entry remains in_progress and excluded from the curriculum average until all historical data, component coverage, edge-case, and final CI requirements are complete and defect-free.",
+      "historical_data_validation": {
+        "run_id": "46383957723",
+        "status": "success",
+        "commit": "6cd809a99b52a62239bed45d3d0b2e49a7f8bef6",
+        "foundation_tests_passed": 186,
+        "evidence_scope": [
+          "three-year daily BTCUSDT and ETHUSDT",
+          "archived hourly BTCUSDT and ETHUSDT samples",
+          "archived 15-minute BTCUSDT and ETHUSDT samples",
+          "trade_count and taker-buy component assertions"
+        ],
+        "note": "This stage verified historical Kline trade-flow components before the later upstream rejection diagnostic refinement."
+      }
     }
   },
   "aggregate_policy": {
