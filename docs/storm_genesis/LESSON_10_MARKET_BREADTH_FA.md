@@ -287,3 +287,73 @@ Commit نهایی کد و تست‌های این مرحله: `65cb400d874f14e6e5
 - BTC dominance فقط از market cap تمام اعضای universe کامل محاسبه می‌شود؛ این CI از fixtureهای کنترل‌شده استفاده کرده و آرشیو واقعی تاریخی کل universe را اثبات نمی‌کند.
 - **درس ۱۰ همچنان in_progress و بدون نمره است.** مانع باقی‌مانده، تهیه و replay آرشیو واقعی با عضویت تاریخی point-in-time و provenance قابل بازتولید است.
 - aggregate ثبت‌شده همچنان 9.29/10 برای هفت درس approved (۳ تا ۹) است؛ درس ۱۰ در صورت نداشتن نمره از محاسبه خارج می‌ماند.
+
+
+## ثبت نهایی درس ۱۰ — تأیید و نمره — ۳۰ نوامبر ۲۰۲۶
+
+### آرشیو واقعی و تعریف دقیق universe
+
+آزمون تاریخی از آرشیو ثابت Binance Vision استفاده کرد؛ هیچ API زنده، WebSocket یا polling فراخوانی نشد.
+
+- فهرست S3 به‌صورت paginated خوانده شد: **۳٬۷۶۹ پوشهٔ نماد** در **۴ صفحه**.
+- از میان آن‌ها **۷۸۸ نماد با پسوند USDT** شناسایی شد.
+- برای روز 2026-11-23، تعداد ۲۶۲ نماد فایل روزانه نداشتند؛ **۵۲۶ جفت** دارای فایل روز جاری و روز قبل بودند و هر دو فایل با checksum رسمی بررسی شدند.
+- تعریف universe این آزمون: تمام جفت‌های Binance Spot با پسوند USDT که برای 2026-11-22 و 2026-11-23 هر دو کندل روزانهٔ checksum-verified دارند. بنابراین «complete» به همین universe عملیاتی و آرشیو-محور اشاره دارد، نه تمام جفت‌هایی که ممکن است فهرست شده ولی در آن روز بدون معامله باشند.
+- timestampهای کندل Spot از 2025 به بعد در آرشیو بر حسب microseconds هستند؛ adapter آزمون آن‌ها را به milliseconds تبدیل می‌کند. زمان دسترسی هر عضو از HTTP Last-Modified فایل جاری خوانده می‌شود؛ این مقدار آخرین زمان اصلاح/انتشار آرشیو است، نه اثبات رمزنگاری‌شدهٔ اولین زمان انتشار.
+
+### خروجی واقعی breadth
+
+| شاخص | نتیجه |
+|---|---:|
+| اعضای universe | 526 |
+| Advancers | 375 |
+| Decliners | 145 |
+| Unchanged | 6 |
+| Advance/Decline Ratio | 2.5862 |
+| Median return | ‎+1.3972% |
+| BTCUSDT return | ‎-0.0002448% |
+| Relative breadth vs BTC | ‎+1.39745 واحد درصد |
+| BTC dominance | null — market cap موجود نبود |
+| Rejected rows | 0 |
+| وضعیت | available |
+| Universe complete | true |
+| Score | null |
+
+این اعداد فقط یک snapshot روزانهٔ Binance Spot هستند و نباید به کل بازار رمزارز یا روزهای دیگر تعمیم داده شوند. حجم معامله جای market cap ننشسته و BTC dominance ساخته نشده است.
+
+### اتصال به Genesis و تست نهایی
+
+آرشیو واقعی از مسیر run_context وارد شد و نتیجهٔ درس ۱۰ در sidecar خواندنی قرار گرفت:
+- status=shadow_only
+- read_only=true
+- radar_mutation=false
+- real_orders_enabled=false
+- score_1_to_10=null
+- verdict=NOT_EVALUATED
+
+CI:
+- Genesis run 46442035725: **535 passed, 24 skipped**.
+- Foundation run 46442035722: **357 passed**.
+- ZIP Audit run 46442129756: success.
+- Real Binance breadth archive run 46442129551: **1 passed**.
+- Binance archive-index probe run 46441582583: **2 passed**.
+- Lesson 8 native L2 regression run 46442036052: success.
+
+### نمرهٔ ثبت‌شده
+
+**درس ۱۰: approved — ۹ از ۱۰.**
+
+یک امتیاز به دلیل پوشش واقعی محدود به یک روز و یک venue، universe محدود به جفت‌های USDT دارای دو کندل متوالی، نبود market-cap archive و نبود آزمون چندروزه/چند رژیم بازار کسر شد. این محدودیت‌ها صریح و غیرمسدودکننده‌اند؛ کد برای دادهٔ ناقص یا زمان دسترسی نامعلوم fail-closed می‌ماند.
+
+میانگین درس‌های تأییدشدهٔ ۳ تا ۱۰ اکنون:
+
+(10 + 9 + 9 + 10 + 9 + 9 + 9 + 9) / 8 = **9.25 / 10**
+
+هشت درس نمره‌دارند؛ **۵۶ درس** دیگر بدون نمره از مخرج حذف‌اند، نه صفر. این میانگین ارزیابی کیفیت پیاده‌سازی و ممیزی درس‌هاست؛ نه امتیاز بازار، احتمال سود یا مجوز معامله.
+
+### محدودیت‌های باقی‌مانده برای توسعهٔ بعدی
+
+- آرشیو breadth چندروزه و cross-venue برای بررسی پایداری سنجه‌ها.
+- snapshot تاریخی quote-asset/listing metadata برای cross-check نمادهای delisted و suffix-based quote inference.
+- market-cap archive مستقل برای BTC dominance.
+- A/D Line، sector breadth، new highs/lows و TRIN فقط در صورت داشتن universe تاریخی و قرارداد مستقل.

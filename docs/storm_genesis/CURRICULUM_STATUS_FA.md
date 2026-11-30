@@ -946,3 +946,14 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - در درس ۱۰ نبود `available_at_ms` دیگر به‌صورت ضمنی برابر timestamp snapshot فرض نمی‌شود. زمان دسترسی باید صریح، معتبر، غیرآینده و بزرگ‌تر یا مساوی زمان snapshot باشد؛ metadata کل universe نیز باید بعد از snapshot و قبل/در زمان observation منتشر شده باشد.
 - درس ۱۰ هنوز **بدون نمره** است؛ تست‌های CI fixture-based هستند و جایگزین آرشیو واقعی universe تاریخی نیستند.
 - میانگین هفت درس تأییدشدهٔ ۳ تا ۹ همچنان **9.29/10** است.
+
+
+## ثبت نهایی درس ۱۰ و به‌روزرسانی aggregate — ۳۰ نوامبر ۲۰۲۶
+
+- درس ۱۰ (Market Breadth) با نمرهٔ **۹/۱۰ approved** شد.
+- آزمون واقعی Binance Vision تمام ۳٬۷۶۹ symbol-prefix آرشیو را در ۴ صفحه پیمایش کرد؛ از ۷۸۸ prefix با پسوند USDT، تعداد ۵۲۶ جفت دارای آرشیو روز جاری و روز قبل با checksum معتبر بودند.
+- نتیجهٔ snapshot روز 2026-11-23: ۳۷۵ advancers، ۱۴۵ decliners، ۶ unchanged، A/D ratio=2.5862، median return=+1.3972%، BTCUSDT return=−0.0002448% و relative breadth=+1.39745 واحد درصد. BTC dominance به علت نبود market cap برابر null ماند.
+- CI: Genesis run 46442035725 با 535 passed/24 skipped؛ Foundation run 46442035722 با 357 passed؛ ZIP Audit run 46442129756 موفق؛ real archive run 46442129551 با 1 passed؛ index probe run 46441582583 با 2 passed.
+- محدودیت یک روز/یک venue، تعریف universe بر مبنای دو کندل متوالی، نبود market-cap و نبود A/D Line چندروزه ثبت شد؛ هیچ‌کدام با دادهٔ ساختگی پوشانده نشدند.
+- aggregate درس‌های approved از ۳ تا ۱۰ برابر **9.25 از 10** است: (10+9+9+10+9+9+9+9)/8. هشت درس approved و **۵۶ درس** دیگر ungraded و خارج از مخرج‌اند، نه صفر.
+- درس ۱۰ در run_context به‌صورت SHADOW_ONLY/read-only باقی می‌ماند؛ امتیاز نهایی Genesis و verdict معاملاتی ایجاد نمی‌کند و Radar/سفارش‌ها را تغییر نمی‌دهد.
