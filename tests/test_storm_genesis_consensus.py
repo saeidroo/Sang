@@ -498,7 +498,7 @@ def test_partial_lesson_3_is_excluded_from_lesson25_risk_domain_coverage():
     assert out["verdict"] == "UNKNOWN"
 
 
-def test_partial_lesson_3_blocks_lesson30_integration_gate(monkeypatch):
+def test_partial_lesson_3_is_excluded_without_blocking_remaining_lesson30_gate(monkeypatch):
     import backend.learning.storm_genesis_market_dynamics as market_dynamics
 
     monkeypatch.setattr(
