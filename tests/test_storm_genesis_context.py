@@ -1678,6 +1678,9 @@ def test_cryptostruct_snapshot_resets_chain_after_instrument_error():
 def test_cryptostruct_event_chain_truncates_at_first_future_message_in_file_order():
     events = [
         _cs_snapshot("snapshot-id"),
+        [6, 123456, "top-prev", "top-event",
+         NOW*1_000_000-2_000_000_000, 0,
+         [[0, "99", "5", 1], [1, "101", "4", 1]]],
         _cs_update("snapshot-id", "future-update",
                    [[0, "99", "8", 1]],
                    timestamp_ns=NOW*1_000_000+1),
