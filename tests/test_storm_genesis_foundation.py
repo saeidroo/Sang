@@ -1833,3 +1833,34 @@ def test_volume_quality_trade_count_change_with_zero_previous_count_is_partial()
     assert out["trade_count_change"] is None
     assert out["trade_count_component_status"] == "partial"
     assert out["status"] == "partial"
+
+
+def test_volume_quality_propagates_normalizer_rejections_for_optional_components():
+    rows = make_bars(5)
+    for row in rows:
+        row["quote_volume"] = -1.0
+        row["trade_count"] = -1
+        row["taker_buy_base_volume"] = row["volume"] + 1.0
+
+    normalized_rows = normalize_ohlcv(
+        rows, observed_at_ms=NOW, expected_interval_ms=MINUTE,
+    )
+    assert normalized_rows["status"] == "partial"
+    assert normalized_rows["quality"]["rejected"]["invalid_quote_volume"] == 5
+    assert normalized_rows["quality"]["rejected"]["invalid_trade_count"] == 5
+    assert normalized_rows["quality"]["rejected"]["invalid_taker_buy_volume"] == 5
+
+    out = analyze_volume_quality(normalized_rows, baseline_window=3)
+
+    assert out["quote_component_status"] == "partial"
+    assert out["trade_count_component_status"] == "partial"
+    assert out["taker_flow_component_status"] == "partial"
+    assert out["invalid_quote_volume_count"] == 5
+    assert out["invalid_trade_count_count"] == 5
+    assert out["invalid_taker_buy_count"] == 5
+    assert out["upstream_optional_rejections"] == {
+        "invalid_quote_volume": 5,
+        "invalid_trade_count": 5,
+        "invalid_taker_buy_volume": 5,
+    }
+    assert out["status"] == "partial"
