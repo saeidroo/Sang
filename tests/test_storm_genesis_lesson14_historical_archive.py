@@ -256,7 +256,7 @@ def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
         print(f"{path.name} sha256={_sha256(path)} size={path.stat().st_size}")
 
     liquidation_raw = _parquet_rows(liquidation_path.name)
-    oi_path = ARCHIVE_DIR / "BTCUSDT_open_interest_13.parquet"
+    oi_path = ARCHIVE_DIR / "BTCUSDT_open_interest.parquet"
     oi_raw = _parquet_rows(oi_path.name)
     events = _liquidation_events(liquidation_raw)
     assert events, "the archived hour must contain actual BTCUSDT liquidation records"
@@ -268,7 +268,7 @@ def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
     ]
     assert oi_receive_times, "the OI archive has no receipt timestamps"
     observed_at_ms = max(oi_receive_times)
-    assert HOUR_END_MS <= observed_at_ms <= HOUR_END_MS + 15 * 60_000
+    assert HOUR_START_MS <= observed_at_ms <= HOUR_END_MS
     oi = _open_interest(oi_raw, observed_at_ms)
     assert len(oi) >= 2, "historical OI series is too short for a change calculation"
 
