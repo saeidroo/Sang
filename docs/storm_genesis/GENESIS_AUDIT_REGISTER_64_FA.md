@@ -1,8 +1,8 @@
 # دفتر ممیزی اجرایی Storm Genesis — دفتر جاری ۶۴ درس
 
-**مبنای سورس:** مخزن saeidroo/Sang، شاخهٔ main، runner مرکزی و ماژول‌های Lessons 1–64؛ آخرین مبنای CI سبز در این دفتر commit `bfe1cda9840cee13f2ec5a1aa086f2222ac71e86` است. تاریخ به‌روزرسانی: ۳۰ نوامبر ۲۰۲۶.
+**مبنای سورس:** مخزن saeidroo/Sang، شاخهٔ main، runner مرکزی و ماژول‌های Lessons 1–64؛ آخرین مبنای CI سبز در این دفتر commit `5e0fe73e3a05c158c1495203cc37478e0770d16a` است. تاریخ به‌روزرسانی: ۳۰ نوامبر ۲۰۲۶.
 
-**وضعیت کلی:** کد و توابع Lessons 1–64 در سورس هستند و runner مرکزی آن‌ها را به‌صورت ترتیبی فراخوانی می‌کند؛ اما اجرای توابع با ورودی خالی یا fixture، اتصال زنده را ثابت نمی‌کند. موتور کامل هنوز در مسیر واقعی نصب‌شدنی V23.0.334 ادغام و به feedهای لازم وصل نشده؛ مسیر `/api/news/impact` نیز runner کامل را اجرا نمی‌کند. آخرین CI روی commit `bfe1cda9840cee13f2ec5a1aa086f2222ac71e86` برابر **۳۸۰ تست موفق** است؛ این‌ها unit/regression و fixture هستند، نه تست معاملهٔ زنده. وضعیت معامله همچنان **BLOCKED / SHADOW_ONLY / UNKNOWN** است.
+**وضعیت کلی:** کد و توابع Lessons 1–64 در سورس هستند و runner مرکزی آن‌ها را به‌صورت ترتیبی فراخوانی می‌کند؛ اما اجرای توابع با ورودی خالی یا fixture، اتصال زنده را ثابت نمی‌کند. موتور کامل هنوز در مسیر واقعی نصب‌شدنی V23.0.334 ادغام و به feedهای لازم وصل نشده؛ مسیر `/api/news/impact` نیز runner کامل را اجرا نمی‌کند. آخرین CI روی commit `5e0fe73e3a05c158c1495203cc37478e0770d16a` برابر **۳۸۲ تست موفق** است؛ این‌ها unit/regression و fixture هستند، نه تست معاملهٔ زنده. وضعیت معامله همچنان **BLOCKED / SHADOW_ONLY / UNKNOWN** است.
 ## اصلاح اختلاف نسخهٔ قبلی
 
 ارزیابی «درس ۱ نیمه‌کاره» که در مرحلهٔ قبلی مطرح شد، فقط دربارهٔ بستهٔ قدیمی `Curriculum_CodeBuild.zip` بود. در سورس فعلی `main`، درس ۱ با `analyze_market_structure` در فایل `storm_genesis_market_structure.py` پیاده‌سازی شده و فایل اختصاصی آن اکنون ۳۰ تابع تست دارد. مبنای ممیزی حاضر سورس جدید `main` است؛ بستهٔ قدیمی نباید به‌عنوان نسخهٔ معتبر نهایی استفاده شود.
@@ -19,7 +19,7 @@
 | درس | موضوع | کد/تابع فعلی | نقش در رأی | منبع برنامه و محدودیت کلیدی |
 |---:|---|---|---|---|
 | 1 | هویت ابزار و ریزساختار بازار | `storm_genesis_market_structure.py · analyze_market_structure` | شواهد بازار؛ به‌تنهایی رأی مستقل معامله نیست | استریم Binance/Bybit در V23 موجود؛ adapter به runner وصل نیست؛ سطح قیمت تکراری در یک snapshot واحد رد می‌شود تا عمق بادشده گزارش نشود؛ تطبیق دستهٔ Spot/Derivatives، contract multiplier و هویت trade batch باید دقیق بماند. ۲۸ تست مستقل برای Lesson 1. |
-| 2 | هندسهٔ کندل | `storm_genesis_foundation.py · analyze_candles` | ویژگی/شواهد قیمت؛ نه رأی مستقل | کندل‌های تاریخی V23 از Binance و زنجیرهٔ جایگزین؛ فقط کندل نرمال‌شده، بسته و زمان‌دار قابل استفاده است. |
+| 2 | هندسهٔ کندل و زمان بسته‌شدن | `storm_genesis_foundation.py · normalize_ohlcv → analyze_candles` | ویژگی/شواهد قیمت؛ نه رأی مستقل | کنترل OHLCV، مرز close inclusive/exclusive، کندل بسته، ترتیب و gap در sidecar پیاده‌سازی و تست شده؛ اتصال live provider به V23 runner هنوز تأیید نشده است. explicit-null close-time دیگر از interval جعل نمی‌شود. |
 | 3 | بازده و ریسک تاریخی | `storm_genesis_foundation.py · analyze_return_risk` | شواهد ریسک؛ نه پیش‌بینی سود | همان تاریخچهٔ OHLCV برنامه؛ هزینهٔ معامله، Funding و لغزش باید در ارزیابی پیامد تاریخی جداگانه لحاظ شوند. |
 | 4 | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py · analyze_volume_quality` | شواهد حجم/نقدشوندگی | OHLCV و snapshot نقدشوندگی در صورت ارائه؛ نبود provenance و timestamp معتبر باید partial بماند؛ حجم کندل جای دفتر سفارش را نمی‌گیرد. |
 | 5 | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py · detect_swings` | شواهد ساختار قیمت | کندل تاریخی چندتایم‌فریم؛ pivot فقط پس از بسته‌شدن right bars؛ BOS/CHoCH چندتایم‌فریم در درس ۲۱ است. |
@@ -285,3 +285,11 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 - تست‌های اختصاصی `tests/test_storm_genesis_market_structure.py`: **۳۰ تابع test**. تست خط لولهٔ foundation نیز اجرای Lesson 1 را بدون OHLCV بررسی می‌کند.
 - GitHub Actions، run `46367242942` روی commit `bfe1cda9840cee13f2ec5a1aa086f2222ac71e86`: **۳۸۰ passed** با Python 3.11. اجرای موفق، تست کد با fixture است و feed زنده را تأیید نمی‌کند.
 - محدودیت‌های باز: ماژول Lesson 1 خودش توالی snapshot/delta، sequence gap یا checksum صرافی را اثبات نمی‌کند؛ شناسهٔ batch همچنان metadata اعلام‌شده از caller است؛ و تحویل واقعی Binance/Bybit adapter به `foundation_payload` در مسیر production V23 هنوز تأیید نشده است. تا رفع این موارد، Lesson 1 فقط شواهد SHADOW_ONLY است و هیچ مجوز ورود معامله تولید نمی‌کند.
+
+
+## ممیزی تکمیلی درس ۲ — ۳۰ نوامبر ۲۰۲۶
+
+- اصلاح: `close_time_ms` فقط وقتی از `expected_interval_ms` مشتق می‌شود که کلید واقعاً غایب باشد. مقدار صریح `null` یا timestamp نامعتبر اکنون malformed محسوب می‌شود و کندل پذیرفته نمی‌شود.
+- تست‌های رگرسیون افزوده‌شده: `test_normalizer_rejects_explicit_null_close_time_instead_of_deriving_it` و `test_normalizer_derives_close_time_only_when_field_is_absent`.
+- GitHub Actions run `46369129354` روی commit `5e0fe73e3a05c158c1495203cc37478e0770d16a`: **۳۸۲ passed in 0.96s**.
+- این موفقیت فقط unit/regression tests با fixture را اثبات می‌کند. دریافت زندهٔ Binance/fallback، تأیید sequence و صحت provider، و اجرای واقعی در مسیر V23 هنوز جداگانه باید انجام شود. وضعیت درس ۲: **CODE PASS / LIVE INTEGRATION BLOCKED / SHADOW_ONLY**.
