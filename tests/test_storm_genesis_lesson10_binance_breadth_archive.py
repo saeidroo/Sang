@@ -13,7 +13,7 @@ from datetime import timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 
-from backend.learning.storm_genesis_context import analyze_market_breadth
+from backend.learning.storm_genesis_context import run_context
 
 
 S3_ENDPOINT = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
@@ -184,12 +184,12 @@ def test_real_binance_spot_usdt_breadth_uses_full_archive_index_and_checksums():
         {key: value for key, value in row.items() if key != "archive_sha256"}
         for row in observations
     ]
-    result = analyze_market_breadth(
-        assets,
-        observed_at_ms=observed_at,
-        max_age_ms=3 * 24 * 60 * 60 * 1000,
-        btc_symbol="BTCUSDT",
-        universe_metadata={
+    sidecar = run_context({
+        "observed_at_ms": observed_at,
+        "assets": assets,
+        "breadth_btc_symbol": "BTCUSDT",
+        "breadth_max_age_ms": 3 * 24 * 60 * 60 * 1000,
+        "universe_metadata": {
             "is_complete": True,
             "expected_member_count": len(assets),
             "snapshot_timestamp_ms": snapshot_timestamp,
@@ -200,7 +200,8 @@ def test_real_binance_spot_usdt_breadth_uses_full_archive_index_and_checksums():
             ),
             "source": "binance_vision_full_historical_s3_archive_index",
         },
-    )
+    })
+    result = sidecar["lessons"]["10"]
 
     report = {
         "source": "Binance Vision static historical daily kline archives",
@@ -239,3 +240,9 @@ def test_real_binance_spot_usdt_breadth_uses_full_archive_index_and_checksums():
     assert result["btc_return_pct"] is not None
     assert result["btc_dominance_pct"] is None  # Klines do not supply market cap.
     assert result["score"] is None
+    assert sidecar["status"] == "shadow_only"
+    assert sidecar["read_only"] is True
+    assert sidecar["radar_mutation"] is False
+    assert sidecar["real_orders_enabled"] is False
+    assert sidecar["score_1_to_10"] is None
+    assert sidecar["verdict"] == "NOT_EVALUATED"
