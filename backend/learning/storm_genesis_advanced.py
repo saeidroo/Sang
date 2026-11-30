@@ -1297,6 +1297,7 @@ def analyze_data_integrity(
     target_interval_ms: int | None = None,
     source_id: str | None = None,
     instrument_id: str | None = None,
+    available_at_ms: int | None = None,
 ) -> dict:
     """Lesson 15: expose the existing OHLCV normalizer/resampler as quality evidence."""
     base = {"version": VERSION, "lesson": 15, "score": None,
@@ -1367,6 +1368,13 @@ def analyze_data_integrity(
         "resampling_requested": requested_resampling,
         "quality": quality,
         "source_id": _unit(source_id), "instrument_id": _unit(instrument_id),
+        "observed_at_ms": observed,
+        "available_at_ms": _time(available_at_ms),
+        "availability_metadata_status": (
+            "missing" if available_at_ms is None else
+            ("invalid_or_future" if _time(available_at_ms) is None
+             or _time(available_at_ms) > observed else "declared_point_in_time")
+        ),
         "provenance_status": "caller_declared_not_independently_authenticated",
         "time_contract": {
             "observed_at_ms": observed, "expected_interval_ms": interval,
@@ -1475,6 +1483,7 @@ def run_advanced(payload: dict) -> dict:
         close_time_semantics=payload.get("close_time_semantics", "exclusive"),
         target_interval_ms=payload.get("target_interval_ms"),
         source_id=payload.get("source_id"), instrument_id=payload.get("instrument_id"),
+        available_at_ms=payload.get("available_at_ms"),
     )
     return {
         "version": VERSION, "status": "shadow_only", "read_only": True,
