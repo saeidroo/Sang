@@ -842,3 +842,13 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - `run_context`، context را از `order_flow_market_context` دریافت می‌کند و همچنان shadow-only/read-only باقی می‌ماند.
 - تست‌های جدید برای context ناقص، multiplier، mismatch چهار مشخصه و اتصال run_context افزوده شده‌اند.
 - درس ۸ همچنان بدون نمره است تا CI نهایی و اعتبارسنجی point-in-time/تاریخی تکمیل شود.
+
+
+### پیشرفت درس ۸: کنترل ترتیب زمانی و scope جریان
+
+- snapshot دفتر سفارش که پس از آخرین trade پذیرفته‌شده ثبت شده باشد، اکنون برای آن batch رد می‌شود؛ imbalance/depth/spread آن null می‌شود تا داده آینده وارد تفسیر معامله نشود.
+- خروجی latest_trade_timestamp_ms، book_trade_alignment و book_age_at_latest_trade_ms اضافه شد.
+- sequence_gap_count فقط با sequence_scope_id یکسان و معتبر محاسبه می‌شود؛ بدون scope، notional معامله محفوظ است اما sequence diagnostic کنار گذاشته می‌شود.
+- ترتیب timestamp باید با sequence افزایشی سازگار باشد؛ در صورت وارونگی، gap null و sequence_time_order_valid=false می‌شود.
+- تست‌های chronology، stale snapshot، scope ناقص و sequence/time inversion افزوده شده‌اند.
+- این هنوز replay کامل L2 event و OFI/cancellation flow نیست؛ درس ۸ بدون نمره باقی است تا CI نهایی و داده تاریخی واقعی بررسی شود.
