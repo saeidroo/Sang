@@ -396,7 +396,6 @@ def test_liquidation_cascade_allows_old_baseline_with_fresh_current_snapshot():
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True, "coverage_start_ms": NOW-6000,
-            "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
             "is_sampled": True, "covers_all_market_liquidations": False,
         },
