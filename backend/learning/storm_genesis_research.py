@@ -384,6 +384,7 @@ def analyze_cross_venue_integrity(
             rejected["malformed"] += 1
             continue
         venue = _text(row.get("venue_id"))
+        venue_key = venue.casefold() if venue is not None else None
         instrument = _text(row.get("instrument_id"))
         quote = _text(row.get("quote_currency"))
         source = _text(row.get("source_id"))
@@ -411,10 +412,10 @@ def analyze_cross_venue_integrity(
         if identity != instrument_identity:
             rejected["identity_mismatch"] += 1
             continue
-        if venue in venue_ids:
+        if venue_key in venue_ids:
             rejected["duplicate_venue"] += 1
             continue
-        venue_ids.add(venue)
+        venue_ids.add(venue_key)
         sources.add(source)
         # Avoid overflow in bid + ask while preserving the midpoint.
         mid = bid + (ask - bid) / 2.0
