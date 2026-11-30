@@ -826,3 +826,71 @@ def test_runner_protects_all_radar_fields_and_keeps_final_score_null():
     assert out["score_1_to_10"] is None
     assert out["verdict"] == "NOT_EVALUATED"
     assert all(lesson["score"] is None for lesson in out["lessons"].values())
+
+
+def test_order_flow_uses_equal_level_counts_for_depth_imbalance():
+    book = {
+        "timestamp_ms": NOW-1000,
+        "bids": [[99, 1], [98, 9], [97, 90]],
+        "asks": [[101, 1]],
+    }
+    out = analyze_order_flow([], book, observed_at_ms=NOW)
+    parsed = out["book"]
+    assert parsed["status"] == "available"
+    assert parsed["depth_level_count"] == 1
+    assert parsed["bid_depth_quantity"] == 1
+    assert parsed["ask_depth_quantity"] == 1
+    assert parsed["imbalance"] == 0
+    assert parsed["bid_available_depth_quantity"] == 100
+    assert parsed["ask_available_depth_quantity"] == 1
+    assert parsed["imbalance_method"] == "matched_top_n_levels"
+
+
+def test_order_flow_invalid_sequence_does_not_poison_valid_duplicate_id():
+    invalid = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy", "trade_id": "same", "sequence": "not-an-int",
+    }
+    valid = {**invalid, "sequence": 7}
+    out = analyze_order_flow([invalid, valid], None, observed_at_ms=NOW)
+    assert out["trade_count"] == 1
+    assert out["buy_notional"] == 20
+    assert out["rejected"]["invalid"] == 1
+    assert out["rejected"]["duplicate"] == 0
+
+
+def test_order_flow_rejects_negative_sequence_numbers():
+    trade = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy", "sequence": -1,
+    }
+    out = analyze_order_flow([trade], None, observed_at_ms=NOW)
+    assert out["trade_count"] == 0
+    assert out["rejected"]["invalid"] == 1
+    assert out["sequence_gap_count"] is None
+
+
+def test_order_flow_reports_malformed_trade_rows_and_partial_status():
+    valid = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy",
+    }
+    out = analyze_order_flow([valid, ["not", "a", "trade"]], None, observed_at_ms=NOW)
+    assert out["trade_count"] == 1
+    assert out["rejected"]["invalid"] == 1
+    assert out["status"] == "partial"
+
+
+def test_order_flow_marks_supplied_invalid_book_as_partial_with_valid_trades():
+    trade = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy",
+    }
+    invalid_book = {
+        "timestamp_ms": NOW-1000,
+        "bids": [[102, 1]], "asks": [[101, 1]],
+    }
+    out = analyze_order_flow([trade], invalid_book, observed_at_ms=NOW)
+    assert out["trade_count"] == 1
+    assert out["book"]["status"] == "crossed_or_locked_book"
+    assert out["status"] == "partial"
