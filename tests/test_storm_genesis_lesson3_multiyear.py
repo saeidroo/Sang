@@ -187,6 +187,12 @@ def test_lesson_4_volume_quality_is_complete_on_three_year_archived_ohlcv(symbol
     assert math.isfinite(volume["relative_volume"])
     assert volume["quote_component_status"] == "available"
     assert volume["quote_baseline_complete"] is True
+    assert volume["trade_count_component_status"] == "available"
+    assert volume["relative_trade_count"] is not None
+    assert math.isfinite(volume["relative_trade_count"])
+    assert volume["taker_flow_component_status"] == "available"
+    assert 0.0 <= volume["taker_buy_ratio"] <= 1.0
+    assert -1.0 <= volume["taker_buy_imbalance"] <= 1.0
     assert volume["quote_baseline_sample_count"] == 20
     assert volume["relative_quote_volume"] is not None
     assert math.isfinite(volume["relative_quote_volume"])
