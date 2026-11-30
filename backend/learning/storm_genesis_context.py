@@ -823,6 +823,10 @@ def replay_cryptostruct_orderbook_events(
     trade_fill_without_exchange_timestamp = 0.0
     depth_reduction_observation_count = 0
     trade_fill_observation_count = 0
+    seen_trade_fill_ids: dict[str, tuple] = {}
+    conflicting_trade_fill_ids = set()
+    duplicate_trade_fill_count = 0
+    invalid_trade_fill_id_count = 0
 
     def match_execution(key):
         nonlocal matched_execution_quantity, exact_execution_match_count
@@ -946,6 +950,23 @@ def replay_cryptostruct_orderbook_events(
                     if (price is None or price <= 0 or quantity is None
                             or quantity <= 0):
                         continue
+                    raw_trade_id = fill[3] if len(fill) > 3 else None
+                    if raw_trade_id not in (None, ""):
+                        if (isinstance(raw_trade_id, bool)
+                                or not isinstance(raw_trade_id, (str, int))):
+                            invalid_trade_fill_id_count += 1
+                            continue
+                        trade_id_key = str(raw_trade_id)
+                        trade_fingerprint = (
+                            fill_exchange_ts, price, quantity, fill[0]
+                        )
+                        if trade_id_key in seen_trade_fill_ids:
+                            if seen_trade_fill_ids[trade_id_key] == trade_fingerprint:
+                                duplicate_trade_fill_count += 1
+                            else:
+                                conflicting_trade_fill_ids.add(trade_id_key)
+                            continue
+                        seen_trade_fill_ids[trade_id_key] = trade_fingerprint
                     trade_fill_observation_count += 1
                     if fill_exchange_ts is None:
                         trade_fill_without_exchange_timestamp += quantity
@@ -1112,10 +1133,17 @@ def replay_cryptostruct_orderbook_events(
     unmatched_trade_quantity = (
         _safe_sum(list(pending_trade_fills.values())) or 0.0
     ) + trade_fill_without_exchange_timestamp
+    attribution_unverified = bool(
+        conflicting_trade_fill_ids or invalid_trade_fill_id_count
+    )
+    if attribution_unverified:
+        matched_execution_quantity = None
+        exact_execution_match_count = None
+        unattributed_reduction_quantity = None
+        unmatched_trade_quantity = None
     if any(value is None or not math.isfinite(value)
-           for value in (bid_depth, ask_depth, spread, imbalance, ofi_sum,
-                         unattributed_reduction_quantity, unmatched_trade_quantity,
-                         matched_execution_quantity)):
+           for value in (bid_depth, ask_depth, spread, imbalance, ofi_sum)):
+
         return {**base, "status": "invalid_numeric_output"}
     return {
         "status": "available", "best_bid": best[0], "best_ask": best[2],
@@ -1133,6 +1161,8 @@ def replay_cryptostruct_orderbook_events(
         "ignored_message_count": ignored_message_count,
         "ofi_method": "top_of_book_queue_change_per_depth_event",
         "execution_attribution": {
+            "status": ("unverified_conflicting_trade_ids" if attribution_unverified
+                       else "available"),
             "method": "exact_exchange_trade_timestamp_price_and_consumed_side",
             "matched_execution_quantity": matched_execution_quantity,
             "exact_execution_match_count": exact_execution_match_count,
@@ -1140,6 +1170,9 @@ def replay_cryptostruct_orderbook_events(
             "unmatched_trade_quantity": unmatched_trade_quantity,
             "depth_reduction_observation_count": depth_reduction_observation_count,
             "trade_fill_observation_count": trade_fill_observation_count,
+            "duplicate_trade_fill_count": duplicate_trade_fill_count,
+            "conflicting_trade_fill_id_count": len(conflicting_trade_fill_ids),
+            "invalid_trade_fill_id_count": invalid_trade_fill_id_count,
             "depth_reduction_without_exchange_timestamp": depth_reduction_without_exchange_timestamp,
             "trade_fill_without_exchange_timestamp": trade_fill_without_exchange_timestamp,
             "match_interpretation": "exact_timestamp_price_side_coincidence_candidate_only",
