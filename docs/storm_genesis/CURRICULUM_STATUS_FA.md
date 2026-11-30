@@ -832,3 +832,13 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - ZIP Audit run 46414294135: موفق.
 - Foundation run 46414294114: موفق، 286 passed با آرشیوهای OHLCV checksum-verified؛ روی همان commit نهایی تست‌ها.
 - وضعیت درس ۸ همچنان in_progress و فاقد نمره است؛ هیچ رکوردی به grade registry یا میانگین 9.4 اضافه نشده است.
+
+
+### پیشرفت جدید درس ۸ — قرارداد واحدهای بازار
+
+- `analyze_order_flow` اکنون به `expected_market_context` کامل نیاز دارد: venue، instrument_id، quote_currency، quantity_unit و contract_multiplier مثبت و finite.
+- هر trade و orderbook باید با همان context منطبق باشد؛ mismatch رد می‌شود.
+- quote notional اکنون با فرمول price × quantity × contract_multiplier و در quote_currency محاسبه می‌شود؛ بدون context خروجی fail-closed و بدون notional است.
+- `run_context`، context را از `order_flow_market_context` دریافت می‌کند و همچنان shadow-only/read-only باقی می‌ماند.
+- تست‌های جدید برای context ناقص، multiplier، mismatch چهار مشخصه و اتصال run_context افزوده شده‌اند.
+- درس ۸ همچنان بدون نمره است تا CI نهایی و اعتبارسنجی point-in-time/تاریخی تکمیل شود.
