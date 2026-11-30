@@ -206,7 +206,8 @@ def aggregate_genesis_evidence(
         extracted = _extract_lesson(raw)
         result, wrapper = extracted["result"], extracted["wrapper"]
         status = extracted["status"]
-        metadata_conflict = (extracted.get("status_conflict", False)\n                            or extracted.get("stance_conflict", False))
+        metadata_conflict = (extracted.get("status_conflict", False)
+                            or extracted.get("stance_conflict", False))
         if status not in VALID_STATUSES:
             status = "invalid_status"
             invalid_statuses.append(lesson_id)
