@@ -5,6 +5,12 @@ Repository: `saeidroo/Sang`, branch: `main`
 Implementation: `backend/learning/storm_genesis_foundation.py` — `analyze_return_risk`
 Tests: `tests/test_storm_genesis_foundation.py`
 
+## وضعیت آخرین تأیید CI
+- Foundation: run `46377014625` — **159 passed**, 94 checksum OK، completed/success.
+- Full Genesis: run `46376848374` — **389 passed, 4 skipped**, completed/success.
+- ZIP Audit: run `46376848387` — completed/success.
+- Current safety state: `SHADOW_ONLY / NOT TRADE-READY`; `genesis_score=null`, `trade_instruction=null`, real orders disabled.
+
 ## Scope inspected
 - Positive finite close prices and exact timestamp count.
 - Strict timestamp ordering, expected interval spacing, and point-in-time cutoff.
@@ -51,11 +57,22 @@ GitHub Actions run: `46371644577`
 
 The workflow ran against commit `97927a3`, which contains the current Lesson 3 code and tests. The later documentation-only commit does not change the tested source or tests.
 
-## Remaining work — Lesson 3 stays open
-1. Expand historical coverage beyond monthly samples into multiple chronological partitions and additional symbols/timeframes, each with verified provenance and checksum.
-2. Audit remaining return/risk metric definitions and edge cases against independent hand-calculated fixtures, including flat prices, gaps, and extreme returns.
-3. Run larger chronological walk-forward partitions and parameter sensitivity checks; do not use in-sample results as evidence of predictive performance.
-4. Preserve downstream fail-closed propagation: Lesson 25 excludes partial Lesson 3 evidence, Lesson 30 blocks its integration gate, and Lessons 35/40 remain not-ready / `ABSTAIN` when upstream evidence is incomplete.
+## وضعیت فعلی و کارهای باقیمانده — درس ۳ هنوز باز است
+
+### بخش‌های تکمیل و تأییدشده
+- تاریخچه روزانه BTCUSDT و ETHUSDT برای ژانویه ۲۰۲۲ تا دسامبر ۲۰۲۴، با کنترل ۳۶ آرشیو ماهانه برای هر نماد و چهار نمونه رژیمی BTC.
+- Walk-forward روزانه BTC در پنجره شش‌ماهه ۲۰۲۴ و walk-forward گسترش‌پذیر سه‌ساله برای BTC و ETH.
+- داده ۱ساعته BTC و ETH در دو رژیم، به‌علاوه walk-forward پیوسته دوماهه با سه fold و holdoutهای هفت‌روزه.
+- داده ۱۵دقیقه‌ای BTC و ETH در دو رژیم، به‌علاوه walk-forward پیوسته دوماهه با سه fold و holdoutهای هفت‌روزه.
+- محاسبات مستقل و حساسیت نمونه برای بازده، نوسان، downside deviation، drawdown، VaR/CVaR، tail fraction، ورودی‌های عددی و زمان‌بندی.
+- مسیر fail-closed برای هر دو وضعیت `partial` و `invalid_data` از درس ۳ تا هماهنگ‌کننده‌های ۲۵، ۳۰، ۳۵ و ۴۰.
+
+### کارهای باقیمانده
+1. گسترش آزمون به نمادهای بیشتر غیر از BTC/ETH و دوره‌های طولانی‌تر ۱ساعته و ۱۵دقیقه‌ای؛ داده‌های فعلی برای این دو تایم‌فریم به‌صورت نمونه‌های دوماهه‌اند و پوشش کامل چندساله نیستند.
+2. تکمیل بازبینی عددی با تمرکز بر دنباله‌های بسیار طولانی، نزدیکی به بازده تجمعی ۱۰۰٪-، مرزهای confidence و هر موردی که ممکن است در ممیزی مستقل باقی مانده باشد.
+3. پس از تغییر هر منطق محاسباتی یا نرمال‌سازی، تکرار تست‌های fail-closed تا هیچ status ناقصی وارد رأی‌گیری یا خروجی نهایی نشود.
+4. درس ۳ فقط موتور ریسک تاریخی است؛ امتیاز صعود و ریزش باید در لایه جهت‌دار جداگانه و با شواهد، افق زمانی و وضعیت خنثی/نامشخص تعریف شود. این الزام معماری ثبت شده، اما در درس ۳ پیاده‌سازی نمی‌شود.
+
 
 ## Safety boundary
 Lesson 3 is a descriptive historical-risk component only. It does not account for trading costs, funding, slippage, liquidity impact or execution. It does not generate a directional signal, score, or trade instruction. Genesis remains **SHADOW_ONLY / NOT TRADE-READY**; this audit does not authorize live trading.
