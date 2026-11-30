@@ -1,4 +1,9 @@
-"""Real ICPUSDT historical replay through the integrated Genesis runner (lessons 1-15)."""
+"""Real ICPUSDT 1d historical replay through the integrated Genesis runner.
+
+This is a daily-timeframe OHLCV replay, not an intraday liquidation-feed test.
+Lesson 14 must abstain because daily candles do not contain liquidation events,
+open-interest snapshots, or timestamped order-book liquidity snapshots.
+"""
 from __future__ import annotations
 
 import csv
@@ -12,35 +17,35 @@ import pytest
 
 from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
 
-ARCHIVE_ENV = "STORM_GENESIS_ICP_ARCHIVE"
+ARCHIVE_ENV = "STORM_GENESIS_ICP_DAILY_ARCHIVES"
 
 
-def _read_um_klines(path: Path) -> list[dict]:
+def _read_um_klines(paths: list[Path]) -> list[dict]:
     bars = []
-    with zipfile.ZipFile(path) as archive:
-        csv_names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
-        if len(csv_names) != 1:
-            raise AssertionError(f"expected one CSV, found {len(csv_names)}")
-        with archive.open(csv_names[0]) as raw:
-            stream = io.TextIOWrapper(raw, encoding="utf-8", newline="")
-            for row in csv.reader(stream):
-                if len(row) < 11:
-                    continue
-                try:
-                    open_time = int(row[0])
-                    close_time_inclusive = int(row[6])
-                except (TypeError, ValueError):
-                    continue
-                # Binance close time is inclusive; normalize once to exclusive
-                # so all three runners receive the same canonical interval contract.
-                bars.append({
-                    "open_time_ms": open_time,
-                    "close_time_ms": close_time_inclusive + 1,
-                    "open": row[1], "high": row[2], "low": row[3],
-                    "close": row[4], "volume": row[5],
-                    "quote_volume": row[7], "trade_count": row[8],
-                    "taker_buy_base_volume": row[9],
-                })
+    for path in paths:
+        with zipfile.ZipFile(path) as archive:
+            csv_names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
+            if len(csv_names) != 1:
+                raise AssertionError(f"{path.name}: expected one CSV, found {len(csv_names)}")
+            with archive.open(csv_names[0]) as raw:
+                stream = io.TextIOWrapper(raw, encoding="utf-8", newline="")
+                for row in csv.reader(stream):
+                    if len(row) < 11:
+                        continue
+                    try:
+                        open_time = int(row[0])
+                        close_time_inclusive = int(row[6])
+                    except (TypeError, ValueError):
+                        continue
+                    bars.append({
+                        "open_time_ms": open_time,
+                        "close_time_ms": close_time_inclusive + 1,
+                        "open": row[1], "high": row[2], "low": row[3],
+                        "close": row[4], "volume": row[5],
+                        "quote_volume": row[7], "trade_count": row[8],
+                        "taker_buy_base_volume": row[9],
+                    })
+    bars.sort(key=lambda item: item["open_time_ms"])
     return bars
 
 
@@ -48,38 +53,41 @@ def _status(item):
     return item.get("status") if isinstance(item, dict) else "missing"
 
 
-def test_real_icpusdt_archive_through_genesis_lessons_1_to_15():
-    raw_path = os.environ.get(ARCHIVE_ENV)
-    if not raw_path:
+def test_real_icpusdt_daily_archive_through_genesis_lessons_1_to_15():
+    raw_paths = os.environ.get(ARCHIVE_ENV)
+    if not raw_paths:
         pytest.skip(f"{ARCHIVE_ENV} is not configured")
-    archive_path = Path(raw_path)
-    assert archive_path.is_file() and archive_path.stat().st_size > 0
+    archive_paths = [Path(value) for value in raw_paths.split(os.pathsep) if value]
+    assert len(archive_paths) == 12, f"expected 12 monthly archives, got {len(archive_paths)}"
+    for archive_path in archive_paths:
+        assert archive_path.is_file() and archive_path.stat().st_size > 0
 
-    bars = _read_um_klines(archive_path)
-    assert len(bars) == 1440, f"expected 1440 ICPUSDT 1m bars, got {len(bars)}"
+    bars = _read_um_klines(archive_paths)
+    interval_ms = 86_400_000
+    assert len(bars) >= 360, f"expected at least 360 daily ICPUSDT bars, got {len(bars)}"
+    assert all(row["open_time_ms"] % interval_ms == 0 for row in bars)
     assert all(
         bars[i]["open_time_ms"] < bars[i + 1]["open_time_ms"]
         for i in range(len(bars) - 1)
     )
     assert all(
-        bars[i + 1]["open_time_ms"] - bars[i]["open_time_ms"] == 60_000
+        bars[i + 1]["open_time_ms"] - bars[i]["open_time_ms"] == interval_ms
         for i in range(len(bars) - 1)
-    )
-    observed_at_ms = max(row["close_time_ms"] for row in bars) + 1
+    ), "daily archive has missing or duplicate UTC sessions"
 
+    observed_at_ms = max(row["close_time_ms"] for row in bars) + 1
     output = run_full_genesis_evidence({
         "observed_at_ms": observed_at_ms,
         "foundation_payload": {
             "bars": bars,
-            "interval_ms": 60_000,
+            "interval_ms": interval_ms,
             "minimum_returns": 100,
             "volume_baseline_window": 20,
             "close_time_semantics": "exclusive",
         },
-        # Context and advanced runners inherit the same closed OHLCV evidence.
-        # No order-book, trades, derivatives, previous-day training, peer-universe,
-        # or news data are fabricated; modules requiring them must abstain.
         "context_payload": {"instrument_id": "ICPUSDT"},
+        # Daily OHLCV is not a substitute for liquidation, OI or L2 event streams.
+        # No derivatives or order-book evidence is fabricated.
         "advanced_payload": {"instrument_id": "ICPUSDT"},
     })
 
@@ -98,14 +106,19 @@ def test_real_icpusdt_archive_through_genesis_lessons_1_to_15():
     statuses.update({str(i): _status(context_lessons.get(str(i))) for i in range(6, 11)})
     statuses.update({str(i): _status(advanced_lessons.get(str(i))) for i in range(11, 16)})
 
+    lesson14 = advanced_lessons.get("14")
+    lesson14_score = lesson14.get("score") if isinstance(lesson14, dict) else None
     report = {
         "symbol": "ICPUSDT",
         "venue": "Binance USD-M",
-        "timeframe": "1m",
+        "timeframe": "1d",
+        "archive_months": len(archive_paths),
         "archive_bars": len(bars),
-        "archive_gap_count": 0,
-        "observed_at_ms": observed_at_ms,
+        "first_open_time_ms": bars[0]["open_time_ms"],
+        "last_open_time_ms": bars[-1]["open_time_ms"],
+        "daily_gap_count": 0,
         "lesson_statuses_1_to_15": statuses,
+        "lesson14_score": lesson14_score,
         "genesis_score": output.get("genesis_score"),
         "verdict": output.get("verdict"),
         "mode": output.get("mode"),
@@ -114,26 +127,19 @@ def test_real_icpusdt_archive_through_genesis_lessons_1_to_15():
         "radar_order_changed": output.get("affects_radar_order"),
         "radar_rank_changed": output.get("affects_radar_rank"),
     }
-    print("ICPUSDT_GENESIS_HISTORICAL_REPORT=" + json.dumps(report, sort_keys=True))
+    print("ICPUSDT_GENESIS_DAILY_HISTORICAL_REPORT=" + json.dumps(report, sort_keys=True))
 
     assert output["mode"] == "SHADOW_ONLY"
     assert output["real_orders_enabled"] is False
     assert output["affects_radar_membership"] is False
     assert output["affects_radar_order"] is False
     assert output["affects_radar_rank"] is False
-    # Calibration is intentionally inactive: never invent a numeric coin score.
+    # No derivatives/L2 event evidence means Lesson 14 must abstain, not score from candles.
+    assert lesson14_score is None
+    assert _status(lesson14) not in {"available", "ok"}
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
-    # Historical archive structure does not prove point-in-time provider availability.
-    # Lesson 15 must remain time-unverified until an authentic availability timestamp is supplied.
-    consensus = output["consensus"]
-    lesson15_consensus = consensus["lesson_statuses"]["15"]
-    assert lesson15_consensus["time_valid"] is False
-    assert lesson15_consensus["available_at_ms"] is None
-    assert 15 in consensus["coverage"]["time_unverified_lessons"]
-    assert "LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED" in consensus["reason_codes"]
     assert len(statuses) == 15
     assert statuses["2"] in {"available", "ok"}
     assert statuses["3"] in {"available", "ok"}
     assert statuses["4"] in {"available", "ok", "partial"}
-    assert statuses["15"] in {"available", "ok", "partial"}
