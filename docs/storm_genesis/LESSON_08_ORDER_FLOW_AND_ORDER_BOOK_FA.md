@@ -290,13 +290,16 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - `instrument_id`: شناسهٔ دقیق ابزار در همان venue؛
 - `quote_currency`: ارز مظنه؛
 - `quantity_unit`: واحد quantity (مثلاً BTC یا قرارداد)؛
+- `price_basis`: مبنای قیمت؛ در نسخه فعلی فقط `quote_per_quantity_unit` پذیرفته می‌شود؛
 - `contract_multiplier`: ضریب مثبت و finite قرارداد.
 
-هر trade و snapshot دفتر سفارش باید همین پنج مشخصه را داشته باشد و دقیقاً با context مورد انتظار تطبیق کند. ردیف ناسازگار حذف و در `rejected.market_context_mismatch` ثبت می‌شود؛ دفتر سفارش ناسازگار با `market_context_mismatch` رد می‌شود. اگر context موجود/معتبر نباشد، خروجی `insufficient_data` است و هیچ notional محاسبه نمی‌شود.
+هر trade و snapshot دفتر سفارش باید همین شش مشخصه را داشته باشد و دقیقاً با context مورد انتظار تطبیق کند. ردیف ناسازگار حذف و در `rejected.market_context_mismatch` ثبت می‌شود؛ دفتر سفارش ناسازگار با `market_context_mismatch` رد می‌شود. اگر context موجود/معتبر نباشد، خروجی `insufficient_data` است و هیچ notional محاسبه نمی‌شود.
 
-فرمول notional پذیرفته‌شده:
+فرمول notional پذیرفته‌شده فقط برای مبنای خطی `quote_per_quantity_unit` است:
 
 `quote_notional = price × quantity × contract_multiplier`
+
+مبنای inverse یا مبهم (از جمله قیمت به‌ازای قرارداد با فرمول متفاوت) در این نسخه رد می‌شود؛ نباید با فرمول خطی محاسبه شود.
 
 مقدار خروجی در ارز `quote_currency` گزارش می‌شود (`notional_unit`). multiplier یک قرارداد از پیش تعریف‌شده در ورودی است و از داده حدس زده نمی‌شود. تطبیق context جلوی جمع‌زدن venue، ابزار، ارز مظنه، واحد quantity یا multiplier متفاوت را می‌گیرد؛ تبدیل خودکار بین بازارها انجام نمی‌شود.
 
@@ -345,3 +348,10 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - جلوگیری از gap calculation وقتی timestamp با ترتیب sequence سازگار نیست.
 
 این منطق همچنان صرفاً snapshot-level validation است؛ replay کامل event-by-event دفتر سفارش و OFI/cancel flow هنوز پیاده نشده و نیازمند آرشیو واقعی L2 event است.
+
+
+### ممیزی پنجم: مبنای قیمت و قراردادهای inverse
+
+صرف دانستن quote currency، quantity unit و multiplier برای تعیین فرمول notional کافی نیست؛ قراردادهای inverse می‌توانند فرمول متفاوتی داشته باشند. به همین دلیل `price_basis` نیز به context اجباری اضافه شد. تنها مقدار پشتیبانی‌شده در این مرحله `quote_per_quantity_unit` است. مبنای inverse یا نامشخص باعث fail-closed شدن context یا رد trade می‌شود و هیچ تبدیل خودکاری انجام نمی‌شود.
+
+تست‌ها اکنون context ناقص بدون price_basis و ردیف inverse را رد می‌کنند. این محدودیت عمدی است تا داده قراردادهای inverse با فرمول خطی اشتباه محاسبه نشود.
