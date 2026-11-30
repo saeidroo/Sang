@@ -1,0 +1,37 @@
+name: Storm Genesis CryptoStruct Free Sample Probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/storm-genesis-cryptostruct-sample-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-free-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch keyless free sample catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 https://cryptostruct.com/api/samples -o /tmp/cryptostruct-samples.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("/tmp/cryptostruct-samples.json").read_text())
+          print("TOP_LEVEL_TYPE", type(data).__name__)
+          if isinstance(data, dict):
+              print("TOP_LEVEL_KEYS", sorted(data.keys()))
+              rows = data.get("samples", data.get("results", data.get("items", [])))
+          else:
+              rows = data
+          print("SAMPLE_ROW_COUNT", len(rows) if isinstance(rows, list) else "not-list")
+          if isinstance(rows, list):
+              for row in rows[:20]:
+                  print("SAMPLE_ROW", json.dumps(row, sort_keys=True))
+          PY
