@@ -1,4 +1,4 @@
-name: Storm Genesis ICPUSDT Historical Integration (Lessons 1-15)
+name: Storm Genesis ICPUSDT Daily Historical Integration (Lessons 1-15)
 
 on:
   pull_request:
@@ -18,9 +18,9 @@ permissions:
   contents: read
 
 jobs:
-  icp-historical-integration:
+  icp-daily-historical-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout exact source tree
         uses: actions/checkout@v4
@@ -30,19 +30,43 @@ jobs:
           python-version: "3.11"
       - name: Install test dependencies
         run: python -m pip install --upgrade pip pytest
-      - name: Download checksum-verified Binance USD-M ICPUSDT 1m archive
+      - name: Download checksum-verified Binance USD-M ICPUSDT monthly 1d archives
         shell: bash
         run: |
           set -euo pipefail
-          archive_dir="${RUNNER_TEMP}"
-          archive_name="ICPUSDT-1m-2026-10-05.zip"
-          echo "STORM_GENESIS_ICP_ARCHIVE=${archive_dir}/${archive_name}" >> "$GITHUB_ENV"
-          base="https://data.binance.vision/data/futures/um/daily/klines/ICPUSDT/1m"
-          curl --fail --location --retry 3 --retry-all-errors --max-time 180 \
-            "${base}/${archive_name}" --output "${archive_dir}/${archive_name}"
-          curl --fail --location --retry 3 --retry-all-errors --max-time 60 \
-            "${base}/${archive_name}.CHECKSUM" --output "${archive_dir}/${archive_name}.CHECKSUM"
-          test -s "${archive_dir}/${archive_name}"
-          (cd "${archive_dir}" && sha256sum -c "${archive_name}.CHECKSUM")
-      - name: Replay ICPUSDT through integrated Genesis runner (lessons 1-15)
+          archive_dir="${RUNNER_TEMP}/icp-daily"
+          mkdir -p "$archive_dir"
+          archive_paths=()
+          while read -r month; do
+            archive_name="ICPUSDT-1d-${month}.zip"
+            base="https://data.binance.vision/data/futures/um/monthly/klines/ICPUSDT/1d"
+            curl --fail --location --retry 3 --retry-all-errors --max-time 180 \
+              "${base}/${archive_name}" --output "${archive_dir}/${archive_name}"
+            curl --fail --location --retry 3 --retry-all-errors --max-time 60 \
+              "${base}/${archive_name}.CHECKSUM" --output "${archive_dir}/${archive_name}.CHECKSUM"
+            test -s "${archive_dir}/${archive_name}"
+            (cd "$archive_dir" && sha256sum -c "${archive_name}.CHECKSUM")
+            archive_paths+=("${archive_dir}/${archive_name}")
+          done <<'MONTHS'
+          2025-11
+          2025-12
+          2026-01
+          2026-02
+          2026-03
+          2026-04
+          2026-05
+          2026-06
+          2026-07
+          2026-08
+          2026-09
+          2026-10
+          MONTHS
+          joined="$(IFS=:; echo "${archive_paths[*]}")"
+          echo "STORM_GENESIS_ICP_DAILY_ARCHIVES=${joined}" >> "$GITHUB_ENV"
+          {
+            echo "### ICPUSDT daily archive replay"
+            echo "Source: Binance USD-M monthly 1d kline archives, 2025-11 through 2026-10."
+            echo "All 12 monthly ZIPs were checked against Binance-published SHA-256 checksum files."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Replay ICPUSDT daily candles through Genesis (lessons 1-15)
         run: python -m pytest -q -s tests/test_storm_genesis_icp_historical_integration.py
