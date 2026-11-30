@@ -1044,6 +1044,7 @@ def analyze_volume_quality(
         "not_supplied" if not quote_data_present else
         ("available" if quote_baseline_complete
          and last["quote_volume"] is not None
+         and relative_quote_volume is not None
          and invalid_quote_volume_count == 0 else "partial")
     )
     liquidity_component_status = (
