@@ -548,6 +548,37 @@ def test_advanced_runner_forwards_lesson14_baseline_policy():
     assert out["radar_mutation"] is False
 
 
+
+def test_liquidation_sampled_feed_cannot_claim_market_wide_burst_even_if_capture_complete():
+    events, oi, liquidity = _cascade_inputs()
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True,
+            "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100,
+            "source": "venue-liquidation",
+            "is_sampled": True,
+            "covers_all_market_liquidations": False,
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidation_window"]["archive_capture_complete"] is True
+    assert out["liquidation_window"]["source_feed_is_sampled"] is True
+    assert out["liquidation_window"]["market_census_complete"] is False
+    assert out["liquidation_window"]["feed_capture_complete"] is False
+    assert out["rule_components"]["liquidation_burst"] is None
+    assert out["rule_supported"] is None
+    assert out["score"] is None
+
+
 def _ohlcv():
     rows = []
     for i in range(4):
