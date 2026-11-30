@@ -28,13 +28,13 @@ def bars(n=100):
 
 
 def test_volatility_requires_sufficient_history():
-    out = analyze_volatility_regime(bars(5), observed_at_ms=NOW)
+    out = analyze_volatility_regime(bars(5), observed_at_ms=NOW, expected_interval_ms=60_000)
     assert out["status"] == "insufficient_data"
     assert out["score"] is None
 
 
 def test_volatility_is_descriptive_and_has_no_direction():
-    out = analyze_volatility_regime(bars(), observed_at_ms=NOW)
+    out = analyze_volatility_regime(bars(), observed_at_ms=NOW, expected_interval_ms=60_000)
     assert out["status"] in ("available", "insufficient_history")
     assert out["atr"] > 0
     assert out["directional_implication"] == "none"
@@ -43,13 +43,20 @@ def test_volatility_is_descriptive_and_has_no_direction():
 
 def test_volatility_excludes_future_bars():
     future = bars(100) + [{**bars(1)[0], "close_time_ms": NOW + 1}]
-    out = analyze_volatility_regime(future, observed_at_ms=NOW)
+    out = analyze_volatility_regime(future, observed_at_ms=NOW, expected_interval_ms=60_000)
     assert out["sample_size"] == 100
 
 
 def test_volatility_rejects_invalid_parameters():
     out = analyze_volatility_regime(bars(), observed_at_ms=NOW, atr_period=0)
     assert out["status"] == "invalid_request"
+
+
+def test_volatility_requires_explicit_expected_interval():
+    out = analyze_volatility_regime(bars(), observed_at_ms=NOW)
+    assert out["status"] == "invalid_request"
+    assert out["regime"] == "unknown"
+    assert out["score"] is None
 
 
 def test_zones_require_confirmed_structure():
@@ -233,13 +240,13 @@ def test_volatility_rejects_duplicate_and_unsorted_close_timestamps():
     duplicate = [dict(row) for row in data]
     duplicate[10]["close_time_ms"] = duplicate[9]["close_time_ms"]
     assert analyze_volatility_regime(
-        duplicate, observed_at_ms=NOW
+        duplicate, observed_at_ms=NOW, expected_interval_ms=60_000
     )["status"] == "invalid_data"
 
     unsorted = [dict(row) for row in data]
     unsorted[10], unsorted[11] = unsorted[11], unsorted[10]
     assert analyze_volatility_regime(
-        unsorted, observed_at_ms=NOW
+        unsorted, observed_at_ms=NOW, expected_interval_ms=60_000
     )["status"] == "invalid_data"
 
 
@@ -277,7 +284,7 @@ def test_volatility_reports_exact_simple_atr_and_unannualized_rv():
 def test_volatility_does_not_silently_drop_invalid_closed_candles():
     data = bars(30)
     data[12] = {**data[12], "high": data[12]["low"] - 1}
-    out = analyze_volatility_regime(data, observed_at_ms=NOW)
+    out = analyze_volatility_regime(data, observed_at_ms=NOW, expected_interval_ms=60_000)
     assert out["status"] == "invalid_data"
     assert out["quality"]["rejected"]["invalid_ohlc"] == 1
 
