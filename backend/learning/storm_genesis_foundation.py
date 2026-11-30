@@ -944,10 +944,17 @@ def analyze_volume_quality(
                 })
         trade_count_raw = row.get("trade_count")
         trade_count = _integer(trade_count_raw) if trade_count_raw is not None else None
-        if trade_count_raw is not None and (trade_count is None or trade_count < 0):
+        if trade_count_raw is not None and (
+            trade_count is None or trade_count < 0 or trade_count > (2**53 - 1)
+        ):
             invalid_trade_count_count += 1
+            reason = (
+                "trade_count_must_be_nonnegative_integer"
+                if trade_count is None or trade_count < 0
+                else "trade_count_exceeds_exact_float_integer_range"
+            )
             invalid_trade_count_reasons.append({
-                "bar_index": index, "reason": "trade_count_must_be_nonnegative_integer",
+                "bar_index": index, "reason": reason,
             })
             trade_count = None
 
@@ -999,12 +1006,12 @@ def analyze_volume_quality(
     trade_count_baseline_sample_count = len(prior_trade_counts)
     trade_count_baseline_complete = trade_count_baseline_sample_count >= baseline_window
     relative_trade_count = safe_ratio(
-        float(last["trade_count"]) if last["trade_count"] is not None else None,
+        _number(last["trade_count"]) if last["trade_count"] is not None else None,
         median_prior_trade_count, "relative_trade_count",
     )
     trade_count_change_ratio = safe_ratio(
         float(last["trade_count"]) if last["trade_count"] is not None else None,
-        float(parsed[-2]["trade_count"]) if parsed[-2]["trade_count"] is not None else None,
+        _number(parsed[-2]["trade_count"]) if parsed[-2]["trade_count"] is not None else None,
         "trade_count_change",
     )
     trade_count_change = (
