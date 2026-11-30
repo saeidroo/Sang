@@ -412,3 +412,31 @@ def test_duplicate_orderbook_price_levels_are_rejected_not_summed():
         assert out["orderbook"].get("ask_depth_quote") is None
         assert out["status"] == "partial"
 
+def test_market_structure_rejects_per_row_instrument_identity_mismatch():
+    foreign_identity = "binance|ETHUSDT|spot|ETH|USDT||"
+    trades = [
+        {
+            "trade_id": "btc-1", "instrument_identity_key": IDENTITY_KEY,
+            "price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 2,
+        },
+        {
+            "trade_id": "eth-1", "instrument_identity_key": foreign_identity,
+            "price": 2000, "size": 5, "side": "buy", "timestamp_ms": NOW - 1,
+        },
+        {
+            "trade_id": "bad-identity", "instrument_identity_key": "",
+            "price": 100, "size": 1, "side": "sell", "timestamp_ms": NOW - 1,
+        },
+    ]
+    out = analyze_market_structure(
+        INSTRUMENT, book(), trades,
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    assert out["trade_flow"]["valid_trade_count"] == 1
+    assert out["trade_flow"]["buy_quote_notional"] == 100
+    assert out["trade_flow"]["sell_quote_notional"] == 0
+    assert out["trade_flow"]["ignored"]["instrument_mismatch"] == 1
+    assert out["trade_flow"]["ignored"]["identity_missing"] == 1
+    assert out["trade_flow"]["status"] == "partial"
+    assert out["status"] == "partial"
+
