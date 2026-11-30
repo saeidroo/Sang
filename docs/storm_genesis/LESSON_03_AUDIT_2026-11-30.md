@@ -313,3 +313,26 @@ This is limited hourly ingestion/risk-input integrity testing across two symbols
 ## Directional scoring remains separate from Lesson 3
 
 The user's requirement that an asset evaluation explicitly identify bullish versus bearish direction is recorded as an architecture requirement, not a feature implemented here. The future directional layer must expose independent bullish and bearish evidence, neutral/unknown or abstain states, an explicit horizon and supporting evidence; risk must stay a separate dimension. Lesson 3 remains historical risk-only and cannot be used as a proxy for expected price direction.
+
+
+## Two-month hourly expanding walk-forward — passed
+
+A consecutive hourly walk-forward test was added for both BTCUSDT and ETHUSDT using the official May–June 2022 Spot archives:
+- 61 consecutive calendar days and **1,464 hourly candles per symbol**.
+- Exact one-hour opening and close-observation timestamp spacing is required across the month boundary.
+- Three expanding training prefixes: **360, 720 and 1,080 candles**.
+- Each training prefix is followed by a separate **168-return (seven-day) holdout**. Holdout values are calculated separately and never passed to the risk estimator.
+- Every fold uses the exclusive close-observation boundary as its point-in-time cutoff, reports the expected sample count and keeps score/trade instruction null.
+- A future-mutation regression changes only observations after the 720-candle cutoff and verifies that the prefix-only risk outputs are unchanged.
+
+New verified archives were added for May 2022 BTCUSDT and ETHUSDT 1h. The June 2022 archives are reused from the existing two-symbol hourly ingestion test.
+
+### Verification
+
+- Source/test commit: `87e391dbcaabe8f8492bf9cd9b00e344a1442b5e`.
+- Foundation run: `46376338316` — `completed / success`, **153 passed in 0.36s**.
+- Official archive checksums: **88 OK** (49 BTCUSDT and 39 ETHUSDT archive instances, including daily plus hourly history).
+- Full Genesis unit run: `46376338395` — `completed / success`, **388 passed, 4 skipped in 0.99s**.
+- ZIP audit run: `46376338274` — `completed / success`.
+
+This establishes two-symbol hourly ingestion and a limited two-month hourly walk-forward integrity check. It does not establish hourly predictive performance or strategy profitability, and it does not replace longer historical hourly testing across more regimes.
