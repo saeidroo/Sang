@@ -7,6 +7,7 @@ on:
       - "backend/learning/storm_genesis_foundation.py"
       - "backend/learning/storm_genesis_market_structure.py"
       - "tests/test_storm_genesis_foundation.py"
+      - "tests/test_storm_genesis_lesson3_sensitivity.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
   pull_request:
     paths:
@@ -44,4 +45,4 @@ jobs:
       - name: Run Storm Genesis foundation regression suite
         env:
           STORM_GENESIS_BTCUSDT_OHLCV_ZIP: /tmp/BTCUSDT-1d-2021-05.zip
-        run: python -m pytest tests/test_storm_genesis_foundation.py -q
+        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py -q
