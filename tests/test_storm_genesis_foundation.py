@@ -547,7 +547,7 @@ def test_return_risk_keeps_finite_metrics_when_compounded_return_exceeds_float_r
         expected_interval_ms=MINUTE, observed_at_ms=NOW, timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
         min_returns=2,
     )
-    assert out["status"] == "available"
+    assert out["status"] == "partial"
     assert out["cumulative_return"] is None
     assert "cumulative_return_out_of_float_range" in out["numeric_warnings"]
     assert math.isfinite(out["mean_return"])
@@ -1159,3 +1159,17 @@ def test_normalizer_derives_close_time_only_when_field_is_absent():
     assert out["bars"][0]["close_time_ms"] == row["open_time_ms"] + MINUTE
     assert out["status"] == "available"
 
+
+
+def test_return_risk_reports_partial_when_any_required_metric_is_unavailable():
+    out = analyze_return_risk(
+        [1e-200, 1.0, 1e200],
+        expected_interval_ms=MINUTE, observed_at_ms=NOW,
+        timestamps_ms=[NOW - 2 * MINUTE, NOW - MINUTE, NOW],
+        min_returns=2,
+    )
+    assert out["status"] == "partial"
+    assert out["score"] is None
+    assert out["trade_instruction"] is None
+    assert out["cumulative_return"] is None
+    assert out["numeric_warnings"]
