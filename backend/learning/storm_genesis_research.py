@@ -536,8 +536,8 @@ def analyze_onchain_network_activity(
     conflicted_periods: set[tuple[str, str, int]] = set()
     metric_units: dict[str, str] = {}
     metric_sources: dict[str, str] = {}
-    observation_locations: dict[str, tuple[tuple[str, str], int]] = {}
-    conflicted_observation_ids: set[str] = set()
+    observation_locations: dict[tuple[str, str, str], tuple[tuple[str, str], int]] = {}
+    conflicted_observation_ids: set[tuple[str, str, str]] = set()
     sources = set()
     asset_chain = None
     for row in observations:
@@ -582,13 +582,14 @@ def analyze_onchain_network_activity(
         if prior_source != source:
             rejected["source_mismatch"] += 1
             continue
-        if observation_id in conflicted_observation_ids:
+        observation_key = (metric, source, observation_id)
+        if observation_key in conflicted_observation_ids:
             continue
-        if observation_id in observation_locations:
+        if observation_key in observation_locations:
             rejected["duplicate_period"] += 1
-            old_key, old_start = observation_locations.pop(observation_id)
+            old_key, old_start = observation_locations.pop(observation_key)
             grouped.get(old_key, {}).pop(old_start, None)
-            conflicted_observation_ids.add(observation_id)
+            conflicted_observation_ids.add(observation_key)
             continue
         key = (metric, unit)
         period_key = (metric, unit, start)
@@ -606,7 +607,7 @@ def analyze_onchain_network_activity(
             "unit": unit, "period_start_ms": start, "period_end_ms": end,
             "available_at_ms": available, "value": value,
         }
-        observation_locations[observation_id] = (key, start)
+        observation_locations[observation_key] = (key, start)
         sources.add(source)
 
     summaries = {}
