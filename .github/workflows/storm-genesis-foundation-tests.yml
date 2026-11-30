@@ -12,6 +12,7 @@ on:
       - "tests/test_storm_genesis_lesson3_multiyear.py"
       - "tests/test_storm_genesis_lesson3_intraday.py"
       - "tests/test_storm_genesis_lesson3_15m.py"
+      - "tests/test_storm_genesis_lesson5_historical.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
   pull_request:
     paths:
@@ -223,4 +224,4 @@ jobs:
           STORM_GENESIS_ETHUSDT_15M_2022_05_ZIP: /tmp/ETHUSDT-15m-2022-05.zip
           STORM_GENESIS_ETHUSDT_15M_2022_06_ZIP: /tmp/ETHUSDT-15m-2022-06.zip
           STORM_GENESIS_ETHUSDT_15M_2024_03_ZIP: /tmp/ETHUSDT-15m-2024-03.zip
-        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py tests/test_storm_genesis_lesson3_intraday.py tests/test_storm_genesis_lesson3_15m.py -q
+        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py tests/test_storm_genesis_lesson3_intraday.py tests/test_storm_genesis_lesson3_15m.py tests/test_storm_genesis_lesson5_historical.py -q
