@@ -50,7 +50,7 @@
 | ۲ | هندسهٔ کندل | `storm_genesis_foundation.py` / `analyze_candles` | کد و تست موجود؛ اجرای تست نیازمند تأیید |
 | ۳ | بازده و ریسک تاریخی | `storm_genesis_foundation.py` / `analyze_return_risk` | کد و تست موجود؛ مستند درس ثبت شد؛ اجرای تست نیازمند تأیید |
 | ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | کد و تست موجود؛ تست رگرسیون منفی اضافه و باگ رد کردن spread/depth منفی اصلاح شد؛ کل مجموعهٔ تست Genesis: 55 passed |
-| ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | مستند درس ثبت شد؛ کد و تست موجود؛ کل مجموعهٔ تست Genesis در GitHub Actions: 55 passed؛ اعتبارسنجی مستقیم timestamp نیازمند تقویت |
+| ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | تکمیل و تأیید شد؛ نمره ۹/۱۰؛ تست تاریخی BTC/ETH در روزانه، ساعتی و ۱۵ دقیقه‌ای؛ Foundation: 197 passed؛ Genesis: 438 passed, 10 skipped؛ محدودیت BOS/CHoCH/MTF ثبت شد |
 | ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | کد v2؛ تست‌های قبلی و پنج regression جدید؛ strict close-time/OHLC، ترتیب timestamp و interval اختیاری؛ ATR از SMA-TR و RV غیرسالانه؛ ۱۸۹ تست کل سه فایل در Actions موفق |
 | ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | کد v2؛ تست‌های قبلی و چهار regression جدید؛ pivot فقط پس از right-bar تأیید؛ زمان pivot و confirmation جدا؛ interval اختیاری و fail-closed؛ خوشه‌بندی greedy و sweep فقط روی آخرین کندل |
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ age filter، aggressor صریح، trade-ID dedup/conflict، sequence gaps، اعتبارسنجی همهٔ levelها، عمق چندسطحی و instrument check اختیاری؛ OFI کامل/cancellation flow پیاده نیست |
@@ -754,3 +754,12 @@ Genesis همچنان `SHADOW_ONLY` و read-only است. Lesson 45 رأی معا�
 - برای اتصال کامل درون برنامه، باید ماژول‌های ۱ تا ۶۴ و runner به ZIP برنامه منتقل شوند، یک endpoint صریح برای اجرای runner ساخته شود، payloadهای واقعی سایر حوزه‌ها به آن برسند، و تست Flask/API و end-to-end روی دادهٔ زنده اجرا شود. این مرحله هنوز انجام نشده است.
 
 این محدودیت به‌صورت عمدی در گزارش ساخت V23.0.334 نیز ثبت شده است؛ بستهٔ فعلی adapter اخبار و پنل را تحویل می‌دهد، نه ادعای موتور معاملاتی ۶۴درسیِ نصب‌شده و آمادهٔ تولید.
+
+
+## ثبت نهایی تکمیل درس ۵ — ۳۰ نوامبر ۲۰۲۶
+
+درس ۵ با وضعیت `approved` و نمرهٔ **۹ از ۱۰** ثبت شد. نمرهٔ تجمعی درس‌های تأییدشدهٔ ۳، ۴ و ۵ برابر **۹٫۳۳ از ۱۰** است: `round((10 + 9 + 9) / 3, 2)`. تعداد درس‌های تأییدشده ۳ و درس‌های بدون نمره ۶۱ است؛ هیچ درس ناقصی به‌عنوان صفر محاسبه نمی‌شود.
+
+شواهد درس ۵: تست Foundation با آرشیوهای تاریخی **197 passed**؛ تست یکپارچه Genesis با **438 passed, 10 skipped**؛ ZIP Audit موفق. گزارش کامل، rubric و محدودیت‌ها در `LESSON_05_CONFIRMED_SWINGS_AND_TREND_STRUCTURE_FA.md` ثبت شده‌اند.
+
+این نمره‌ها کیفیت اجرای درس‌ها را می‌سنجند، نه دقت پیش‌بینی یا سودآوری. Genesis همچنان `SHADOW_ONLY` و فاقد مجوز معامله است. هیچ جریان دادهٔ زنده، polling یا سفارش واقعی فعال نشده است.
