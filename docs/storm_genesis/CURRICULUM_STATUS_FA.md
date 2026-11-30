@@ -51,7 +51,7 @@
 | ۳ | بازده و ریسک تاریخی | `storm_genesis_foundation.py` / `analyze_return_risk` | کد و تست موجود؛ مستند درس ثبت شد؛ اجرای تست نیازمند تأیید |
 | ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | کد و تست موجود؛ تست رگرسیون منفی اضافه و باگ رد کردن spread/depth منفی اصلاح شد؛ کل مجموعهٔ تست Genesis: 55 passed |
 | ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | تکمیل و تأیید شد؛ نمره ۹/۱۰؛ تست تاریخی BTC/ETH در روزانه، ساعتی و ۱۵ دقیقه‌ای؛ Foundation: 197 passed؛ Genesis: 440 passed, 10 skipped؛ محدودیت BOS/CHoCH/MTF ثبت شد |
-| ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | کد v2؛ تست‌های قبلی و پنج regression جدید؛ strict close-time/OHLC، ترتیب timestamp و interval اختیاری؛ ATR از SMA-TR و RV غیرسالانه؛ ۱۸۹ تست کل سه فایل در Actions موفق |
+| ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | تکمیل و تأیید شد؛ نمره ۱۰/۱۰؛ interval اجباری، مرجع percentile فقط از دادهٔ قبلی، تست low/normal/high و آرشیوهای BTC/ETH روزانه/ساعتی/۱۵دقیقه‌ای؛ Foundation: 265 passed؛ Genesis: 447 passed, 17 skipped؛ ZIP Audit موفق |
 | ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | کد v2؛ تست‌های قبلی و چهار regression جدید؛ pivot فقط پس از right-bar تأیید؛ زمان pivot و confirmation جدا؛ interval اختیاری و fail-closed؛ خوشه‌بندی greedy و sweep فقط روی آخرین کندل |
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ age filter، aggressor صریح، trade-ID dedup/conflict، sequence gaps، اعتبارسنجی همهٔ levelها، عمق چندسطحی و instrument check اختیاری؛ OFI کامل/cancellation flow پیاده نیست |
 | ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ freshness/unit/instrument checks، OI delta فقط در واحد یکسان، liquidation side محدود، event-ID dedup/conflict و totals تفکیک‌شده؛ cascade/squeeze پیاده نیست |
@@ -763,3 +763,28 @@ Genesis همچنان `SHADOW_ONLY` و read-only است. Lesson 45 رأی معا�
 شواهد درس ۵: تست Foundation با آرشیوهای تاریخی **197 passed**؛ تست یکپارچه Genesis با **438 passed, 10 skipped**؛ ZIP Audit موفق. گزارش کامل، rubric و محدودیت‌ها در `LESSON_05_CONFIRMED_SWINGS_AND_TREND_STRUCTURE_FA.md` ثبت شده‌اند.
 
 این نمره‌ها کیفیت اجرای درس‌ها را می‌سنجند، نه دقت پیش‌بینی یا سودآوری. Genesis همچنان `SHADOW_ONLY` و فاقد مجوز معامله است. هیچ جریان دادهٔ زنده، polling یا سفارش واقعی فعال نشده است.
+
+
+## ثبت نهایی تکمیل درس ۶ — ۳۰ نوامبر ۲۰۲۶
+
+درس ۶ با نمرهٔ **۱۰ از ۱۰** و وضعیت `approved` در `backend/learning/storm_genesis_lesson_grade_registry.json` ثبت شد. اصلاح کلیدی این مرحله، حذف ATR% جاری از توزیع مرجع q25/q75 بود تا مشاهدهٔ جاری آستانهٔ طبقه‌بندی خودش را تغییر ندهد. همچنین interval کندل برای Lesson 6 اجباری شد و دادهٔ ناقص، duplicate، gap و ترتیب نامعتبر fail-closed می‌شوند.
+
+### شواهد تأیید نهایی
+- Foundation با آرشیوهای رسمی checksum-verified: **265 passed**، run **46389582131**.
+- مجموعهٔ Genesis: **447 passed, 17 skipped**، run **46390069334**.
+- ZIP Audit: موفق، run **46390069395**.
+
+پوشش تاریخی: BTCUSDT و ETHUSDT در تایم‌فریم روزانهٔ سال ۲۰۲۳، ساعتی ماه‌های مه و ژوئن ۲۰۲۲، و ۱۵ دقیقه‌ای ماه‌های مه و ژوئن ۲۰۲۲. این اعتبارسنجی اختصاصی ICP نیست.
+
+### میانگین درس‌های تأییدشده
+| درس | نمره |
+|---|---:|
+| ۳ | ۱۰ |
+| ۴ | ۹ |
+| ۵ | ۹ |
+| ۶ | ۱۰ |
+| **میانگین** | **۹٫۵ از ۱۰** |
+
+۴ درس تأییدشده و ۶۰ درس بدون نمره‌اند. درس‌های بدون نمره از میانگین حذف می‌شوند و هرگز صفر فرض نمی‌شوند. این نمره‌ها کیفیت فنی درس‌ها را می‌سنجند، نه دقت پیش‌بینی یا سودآوری.
+
+Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار، verdict معاملاتی و سفارش واقعی فعال نشده‌اند. دادهٔ زنده نیز تا پایان ممیزی همهٔ ۶۴ درس ممنوع است.
