@@ -400,6 +400,7 @@ def _outcome_policy():
         "positive_label_threshold_bps": 10.0,
         "negative_label_threshold_bps": 10.0,
         "min_oos_positive": 1, "min_oos_negative": 1,
+        "min_oos_instruments": 1,
     }
 
 
@@ -462,6 +463,21 @@ def test_lesson24_blocks_survivorship_unverified_or_insufficient_data():
     assert out["status"] == "partial"
     assert out["validation_gate"] == "blocked"
     assert "SURVIVORSHIP_CONTROL_NOT_VERIFIED" in out["reason_codes"]
+
+
+def test_lesson24_requires_explicit_oos_instrument_coverage():
+    rows = _outcome_samples()
+    policy = _outcome_policy()
+    policy["min_oos_instruments"] = 2
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=policy, dataset_metadata=_dataset_metadata(),
+    )
+    assert out["validation_gate"] == "blocked"
+    assert out["validation_ready"] is False
+    assert out["chronological_split"]["oos_instrument_count"] == 1
+    assert out["chronological_split"]["required_oos_instrument_count"] == 2
+    assert "OOS_INSTRUMENT_COVERAGE_INSUFFICIENT" in out["reason_codes"]
 
 
 def test_lesson24_rejects_duplicate_conflict_and_future_outcomes():
