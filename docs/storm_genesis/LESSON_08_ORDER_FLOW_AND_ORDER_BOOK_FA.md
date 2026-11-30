@@ -244,6 +244,7 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 2. ترتیب اعتبارسنجی sequence و trade ID: قبلاً شناسهٔ معامله پیش از اعتبارسنجی sequence در نقشهٔ dedup ثبت می‌شد؛ یک رکورد دارای sequence نامعتبر می‌توانست رکورد معتبر بعدی با همان ID را اشتباهاً duplicate کند. اکنون sequence قبل از ثبت trade ID اعتبارسنجی می‌شود و مقدار منفی نیز رد می‌شود.
 3. ردیف‌های خراب trades: ورودی غیر-dict در فهرست معاملات قبلاً بی‌صدا از helper حذف می‌شد. اکنون هر ردیف غیر-dict و container نامعتبر در شمارندهٔ invalid ثبت می‌شود.
 4. پنهان‌شدن خطای دفتر سفارش: اگر trades معتبر ولی book ارسالی نامعتبر بود، وضعیت کلی قبلاً ممکن بود available بماند. اکنون با وجود منبع معتبر دیگر، وضعیت partial می‌شود و خطای book در خروجی nested حفظ می‌شود.
+5. آلودگی sequence diagnostics با tradeهای متعارض: sequenceها قبلاً پیش از فیلتر نهایی جمع‌آوری می‌شدند و trade ID متعارضِ حذف‌شده هنوز می‌توانست gap مصنوعی بسازد. اکنون sequence_gap_count پس از حذف تمام نسخه‌های ID متعارض و فقط از tradeهای باقی‌مانده محاسبه می‌شود.
 
 ### تست‌های جدید
 - نامتقارن بودن تعداد bid/ask level و برابری N سطح مقایسه‌شده.
@@ -268,3 +269,12 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - Foundation: run 46413554996، موفق، 283 passed؛ فایل‌های CHECKSUM آرشیوهای OHLCV دریافت و تأیید شدند. این داده‌ها دفتر سفارش تاریخی نیستند.
 - ZIP Audit: run 46413554900، موفق.
 - هر سه workflow کد/تست را روی commit نهایی `ef90953751b0383c6dd643d6764139e3f8fd4d4e` بررسی کردند. نمره درس ۸ همچنان ثبت نشده است.
+
+
+### نتیجهٔ آخرین ممیزی تستی درس ۸
+
+- Genesis run `46414294140` روی commit تست `b8bb922f27acb53afd796ed2d1a78ea7125ca4f3`: **462 passed, 24 skipped**.
+- ZIP Audit run `46414294135` روی همان commit: موفق.
+- Foundation run `46414097838` روی commit `11bba79e04a16de1c4221be9b47a1274fd5eaf13`: **285 passed**؛ checksum آرشیوهای OHLCV تأیید شد. یک تست اضافی sequence که پس از آن به مجموعه افزوده شد نیز در Genesis run 46414294140 اجرا و قبول شد.
+- این CIها regression و صحت کد را تأیید می‌کنند، اما **تست تاریخی L2/Order Book یا OFI نیستند**.
+- درس ۸ هنوز `in_progress` و بدون نمره است؛ تا قرارداد واحدها/بازار و scope جریان sequence تکمیل یا به‌صورت fail-closed محدود نشود و شواهد تاریخی مناسب بررسی نشوند، grade ثبت نمی‌شود.
