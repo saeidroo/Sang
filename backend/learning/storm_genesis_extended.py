@@ -481,10 +481,13 @@ def analyze_token_supply_schedule(
         if item["unit"] != row["unit"]:
             rejected["malformed"] += 1
             continue
-        if row["event_type"] == "burn":
-            item["announced_burn_pct"] += row["pct_of_circulating"]
-        else:
-            item["announced_release_pct"] += row["pct_of_circulating"]
+        total_key = ("announced_burn_pct" if row["event_type"] == "burn"
+                     else "announced_release_pct")
+        next_total = item[total_key] + row["pct_of_circulating"]
+        if not math.isfinite(next_total):
+            rejected["malformed"] += 1
+            continue
+        item[total_key] = next_total
         item["event_ids"].append(event_id)
         evidence_ids.append(f"supply:{event_id}")
 
