@@ -1141,3 +1141,21 @@ def test_lesson_1_runs_independently_when_ohlcv_bars_are_missing():
     assert out["lesson_1_market_structure"]["score"] is None
     assert out["lesson_1_market_structure"]["entry_ready"] is False
 
+def test_normalizer_rejects_explicit_null_close_time_instead_of_deriving_it():
+    row = make_bars(1)[0]
+    row["close_time_ms"] = None
+    out = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert out["bars"] == []
+    assert out["status"] == "invalid_data"
+    assert out["quality"]["rejected"]["malformed"] == 1
+    assert out["quality"]["rejected"]["close_time_unknown"] == 0
+
+
+def test_normalizer_derives_close_time_only_when_field_is_absent():
+    row = make_bars(1)[0]
+    row.pop("close_time_ms")
+    out = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert len(out["bars"]) == 1
+    assert out["bars"][0]["close_time_ms"] == row["open_time_ms"] + MINUTE
+    assert out["status"] == "available"
+
