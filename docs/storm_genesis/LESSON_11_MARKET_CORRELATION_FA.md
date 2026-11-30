@@ -168,11 +168,11 @@ Correlation شدت و جهت همراهی استانداردشده را می‌�
 - [x] مبانی Pearson، rolling correlation و beta مستند شد.
 - [x] محدودیت‌های بازار رمزارز و ریسک look-ahead ثبت شد.
 - [x] تست‌های موردنیاز برای پیاده‌سازی آینده تعریف شدند.
-- [ ] طراحی قرارداد داده و provenance.
-- [ ] پیاده‌سازی تابع واقعی.
-- [ ] اتصال به `run_context` با sidecar read-only.
-- [ ] نوشتن و اجرای تست‌ها.
-- [ ] اعتبارسنجی خارج از نمونه و کنترل data snooping.
+- [x] طراحی قرارداد داده و provenance برای بازده، زمان دسترسی و metadata بازار.
+- [x] پیاده‌سازی تابع واقعی Pearson/beta و rolling windows.
+- [x] اتصال در sidecar جداگانه `run_advanced` و مسیر اصلی `run_full_genesis_evidence`؛ نه داخل `run_context` درس‌های ۶ تا ۱۰.
+- [x] نوشتن و اجرای تست‌های واحد، رگرسیون و آرشیو واقعی.
+- [ ] گسترش اعتبارسنجی خارج از نمونه، cross-venue و کنترل multiple-comparison/data snooping.
 
 ## منابع پژوهشی
 
@@ -208,3 +208,63 @@ Correlation شدت و جهت همراهی استانداردشده را می‌�
 
 ### کنترل تکمیلی زمان دسترسی داده
 در نسخهٔ فعلی، برای هر مشاهده شرط `available_at_ms >= timestamp_ms` نیز الزام شده است. اگر feed ادعا کند مقدار قبل از زمان رخداد/بسته‌شدن در دسترس بوده، ردیف invalid می‌شود. freshness همچنان روی آخرین مشاهدهٔ مشترک اعمال می‌شود تا پنجرهٔ تاریخی ۳۰/۹۰/۱۸۰تایی به‌خاطر قدیمی بودن ردیف‌های گذشته حذف نشود. تست رگرسیون این ناسازگاری زمانی در `test_correlation_rejects_observations_available_before_their_timestamp` ثبت شده است.
+
+
+## ثبت نهایی درس ۱۱ — اتصال، آرشیو واقعی و نمره — ۳۰ نوامبر ۲۰۲۶
+
+### معماری اتصال
+
+درس ۱۱ عمداً داخل run_context درس‌های ۶ تا ۱۰ قرار نگرفته است. اتصال صحیح در sidecar مستقل درس‌های ۱۱ تا ۱۵ انجام می‌شود:
+- run_advanced فراخوانی analyze_market_correlation را با asset_returns، benchmark_returns و correlation_metadata انجام می‌دهد.
+- run_full_genesis_evidence خروجی را در lesson_11_to_15.lessons["11"] منتشر می‌کند.
+- sidecar read-only است؛ خروجی correlation و beta رأی مستقل، causal claim یا score نمی‌سازد.
+- تست full-runner این مسیر را با دادهٔ واقعی‌نما و assertهای ایمنی بررسی می‌کند.
+
+### تست‌های افزوده‌شده
+
+- correlation مثبت و beta مثبت.
+- correlation منفی و beta منفی.
+- timestampهای دقیق مشترک؛ missing timestamp بدون zero-fill.
+- دادهٔ آینده حذف و status به partial تنزل می‌کند.
+- timestamp تکراری یا خارج از ترتیب fail-closed می‌شود.
+- آخرین مشاهدهٔ stale باعث null شدن correlation و beta می‌شود.
+- availability پیش از timestamp رد می‌شود.
+- حداقل نمونه، پنجره‌های rolling تکراری/نامعتبر، quote/timeframe و return-unit mismatch بررسی می‌شوند.
+- اتصال lesson 11 به run_full_genesis_evidence و ثابت ماندن SHADOW_ONLY/read-only/Radar/no-orders بررسی می‌شود.
+
+### آرشیو واقعی Binance Spot
+
+هشت آرشیو ماهانهٔ checksum-verified برای BTCUSDT و ETHUSDT، interval روزانه، ماه‌های 2026-07 تا 2026-10 دریافت و replay شدند. از close روزانه، بازده simple close-to-close ساخته شد؛ برای هر return، available_at برابر بیشینهٔ زمان اصلاح/انتشار آرشیو ماه جاری و آرشیو close قبلی است. فقط timestampهای مشترک دقیق وارد محاسبه شدند.
+
+| شاخص | نتیجه |
+|---|---:|
+| تعداد بازده‌های مشترک | 92 |
+| دوره | 2026-08-01 تا 2026-10-31 |
+| Pearson correlation | 0.886118 |
+| Beta ETH نسبت به BTC | 1.229759 |
+| Rolling 30 Pearson | 0.950131 |
+| Rolling 60 Pearson | 0.929673 |
+| Rolling 90 Pearson | 0.886188 |
+| Missing joins | 0 |
+| Status | available |
+
+این خروجی فقط توصیف وابستگی تاریخی ETH به BTC در همین venue، quote و بازه است؛ نه رابطهٔ علّی و نه پیش‌بینی آینده.
+
+### CI
+
+- Genesis run 46443511548: **543 passed, 24 skipped**.
+- ZIP Audit run 46443511586: success.
+- Real Binance BTC/ETH correlation archive run 46443511423: **1 passed**.
+- Foundation regression run 46442035722: **357 passed**؛ کد foundation در این مرحله تغییر نکرده است.
+
+### نمرهٔ ثبت‌شده
+
+**درس ۱۱: approved — ۹ از ۱۰.**
+
+یک امتیاز به دلیل محدود بودن replay واقعی به دو دارایی، یک venue، یک timeframe و ۹۲ مشاهده کسر شد؛ Spearman، residual correlation، tail dependence، ماتریس چنددارایی و کنترل چندآزمونی در نسخهٔ فعلی نیستند. این محدودیت‌ها مستندند و مانع صحت محاسبهٔ Pearson/beta در دامنهٔ آزموده‌شده نیستند.
+
+میانگین درس‌های تأییدشدهٔ ۳ تا ۱۱:
+
+(10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9) / 9 = **9.22 / 10**
+
+۹ درس approved و **۵۵ درس** بدون نمره و خارج از مخرج‌اند، نه صفر. Genesis همچنان SHADOW_ONLY/read-only و بدون سفارش واقعی باقی می‌ماند.

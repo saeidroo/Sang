@@ -511,6 +511,68 @@
         "A/D Line history, sector breadth, new highs/lows, TRIN and multi-day breadth trend are not implemented.",
         "This grade measures implementation and audit quality, not price-direction accuracy, profitability or permission to trade."
       ]
+    },
+    "11": {
+      "lesson_id": 11,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-11-30",
+      "rubric": {
+        "correlation_and_beta_contract": 2,
+        "point_in_time_exact_join_and_metadata_validation": 2,
+        "edge_case_and_regression_coverage": 2,
+        "real_archive_replay_and_rolling_window_verification": 2,
+        "multi_asset_multi_venue_and_advanced_dependence_methods": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46442035722",
+          "status": "success",
+          "commit": "90adc8fc183ccf76c89e1411d08bfaaf5c35e030",
+          "tests_passed": 357
+        },
+        "genesis": {
+          "run_id": "46443511548",
+          "status": "success",
+          "commit": "27164e13982a5438e8204cd25a18f319882fdc16",
+          "tests_passed": 543,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis suite includes positive/negative beta, exact timestamp joins, future/stale/invalid ordering checks, and full-runner lesson 11 sidecar integration."
+        },
+        "zip_audit": {
+          "run_id": "46443511586",
+          "status": "success",
+          "commit": "27164e13982a5438e8204cd25a18f319882fdc16"
+        },
+        "real_binance_btc_eth_correlation": {
+          "run_id": "46443511423",
+          "status": "success",
+          "commit": "27164e13982a5438e8204cd25a18f319882fdc16",
+          "tests_passed": 1,
+          "evidence_scope": "Checksum-verified Binance Spot BTCUSDT and ETHUSDT monthly 1d archives for 2026-07 through 2026-10; 92 exact common daily returns replayed through run_full_genesis_evidence and the SHADOW_ONLY advanced sidecar."
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_11_MARKET_CORRELATION_FA.md",
+        "backend/learning/storm_genesis_advanced.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_advanced.py",
+        "tests/test_storm_genesis_lesson11_binance_correlation_archive.py",
+        ".github/workflows/storm-genesis-correlation-archive.yml",
+        ".github/workflows/storm-genesis-tests.yml",
+        ".github/workflows/storm-genesis-foundation-tests.yml"
+      ],
+      "grading_note": "Approved at 9/10. Pearson correlation and beta are calculated on exact timestamp intersections, with compatible timeframe/quote/return-unit metadata, explicit availability chronology, no zero-fill, rolling 30/60/90 windows, and full Genesis read-only integration. A checksum-verified real Binance Spot BTCUSDT/ETHUSDT archive replay produced 92 common daily returns and a complete correlation/beta output. One point is withheld because the real sample is limited to two assets, one venue, one quote currency, one timeframe and one 92-observation period; Spearman, residual correlation, tail dependence and multi-asset matrix coverage remain outside this version.",
+      "non_blocking_limitations": [
+        "Real validation covers BTCUSDT as benchmark and ETHUSDT as asset on Binance Spot, daily timeframe, 2026-08-01 through 2026-10-31; it is not a market-wide correlation matrix.",
+        "Monthly archive Last-Modified is used as conservative availability provenance, not as proof of first publication; checksums verify file integrity but no provider signature is checked.",
+        "Spearman rank correlation, residual correlation after removing BTC, tail dependence, dynamic conditional correlation and multiple-comparison/data-snooping controls are not implemented.",
+        "The result is descriptive dependence, not causality, independence, a directional vote, a trade score or a profitability estimate."
+      ]
     }
   },
   "aggregate_policy": {
@@ -543,9 +605,9 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.25,
-    "approved_lesson_count": 8,
-    "excluded_ungraded_lesson_count": 56,
+    "score_0_to_10": 9.22,
+    "approved_lesson_count": 9,
+    "excluded_ungraded_lesson_count": 55,
     "eligible_lessons": [
       "3",
       "4",
@@ -554,10 +616,11 @@
       "7",
       "8",
       "9",
-      "10"
+      "10",
+      "11"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9) / 8, 2) = 9.25",
-    "note": "Lessons 3 through 10 are approved and verified. The remaining 56 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9) / 9, 2) = 9.22",
+    "note": "Lessons 3 through 11 are approved and verified. The remaining 55 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }

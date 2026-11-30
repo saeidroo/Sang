@@ -56,7 +56,7 @@
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ age filter، aggressor صریح، trade-ID dedup/conflict، sequence gaps، اعتبارسنجی همهٔ levelها، عمق چندسطحی و instrument check اختیاری؛ OFI کامل/cancellation flow پیاده نیست |
 | ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ freshness/unit/instrument checks، OI delta فقط در واحد یکسان، liquidation side محدود، event-ID dedup/conflict و totals تفکیک‌شده؛ cascade/squeeze پیاده نیست |
 | ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ snapshot مشترک، freshness و duplicate symbol checks؛ BTC dominance فقط با metadata ساختاری کامل و market cap تمام اعضا؛ اصالت provider یا universe تاریخی کامل هنوز اثبات نشده است |
-| ۱۱ | همبستگی بازار و ارتباط بین دارایی‌ها | `storm_genesis_advanced.py` / `analyze_market_correlation` | Pearson، beta و rolling windows روی timestamp مشترک؛ سازگاری timeframe/quote/return unit؛ بدون zero-fill؛ freshness روی آخرین مشاهده؛ Spearman و residual correlation هنوز پیاده نیست |
+| ۱۱ | همبستگی بازار و ارتباط بین دارایی‌ها | `storm_genesis_advanced.py` / `analyze_market_correlation` | **تکمیل و تأیید شد؛ نمره ۹/۱۰**؛ Pearson/beta و rolling 30/60/90، exact timestamp join، availability و metadata compatibility؛ Genesis 543 passed/24 skipped؛ replay واقعی ۹۲ بازده BTC/ETH با checksum؛ محدودیت دو دارایی/یک venue و نبود Spearman/residual ثبت شد |
 | ۱۲ | رژیم بازار و هم‌زمانی روندها | `storm_genesis_advanced.py` / `synthesize_market_regime` | ترکیب شواهد درس‌های ۵، ۶، ۱۰ و context درس ۱۱؛ aligned/divergent/fragmented/unknown؛ صرفاً aggregation بدون امتیاز مستقل؛ HMM و regime persistence هنوز پیاده نیست |
 | ۱۳ | فشار نقدشوندگی و جریان سرمایه | `storm_genesis_advanced.py` / `analyze_liquidity_stress_and_capital_flow` | baseline spread/depth، stress persistence با policy caller و جریان انتقال جداگانه با dedup/source/unit؛ capital flow اثبات خرید/فروش نیست؛ VWAP/slippage و اصالت برچسب on-chain هنوز پیاده/اثبات نشده‌اند |
 | ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `storm_genesis_advanced.py` / `analyze_leverage_liquidation_cascade` | burst liquidation با Robust Z، OI delta هم‌واحد، spread/depth stress و feed completeness؛ event dedup/conflict؛ فقط hypothesis rule-based و بدون ادعای causality؛ trigger واقعی venue و Mark Price اختصاصی هنوز نیازمند توسعه است |
@@ -957,3 +957,14 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - محدودیت یک روز/یک venue، تعریف universe بر مبنای دو کندل متوالی، نبود market-cap و نبود A/D Line چندروزه ثبت شد؛ هیچ‌کدام با دادهٔ ساختگی پوشانده نشدند.
 - aggregate درس‌های approved از ۳ تا ۱۰ برابر **9.25 از 10** است: (10+9+9+10+9+9+9+9)/8. هشت درس approved و **۵۶ درس** دیگر ungraded و خارج از مخرج‌اند، نه صفر.
 - درس ۱۰ در run_context به‌صورت SHADOW_ONLY/read-only باقی می‌ماند؛ امتیاز نهایی Genesis و verdict معاملاتی ایجاد نمی‌کند و Radar/سفارش‌ها را تغییر نمی‌دهد.
+
+
+## ثبت نهایی درس ۱۱ و به‌روزرسانی aggregate — ۳۰ نوامبر ۲۰۲۶
+
+- درس ۱۱ (Market Correlation) با نمرهٔ **۹/۱۰ approved** شد.
+- اتصال مستقل در run_advanced و run_full_genesis_evidence تأیید شد؛ lesson 11 در lesson_11_to_15.lessons منتشر می‌شود و read-only باقی می‌ماند.
+- آرشیوهای ماهانهٔ Binance Spot برای BTCUSDT و ETHUSDT، از 2026-07 تا 2026-10، با checksum بررسی شدند. تعداد ۹۲ بازده روزانهٔ مشترک، Pearson=0.886118، beta=1.229759 و rolling Pearsonهای 30/60/90 به‌ترتیب 0.950131، 0.929673 و 0.886188 به‌دست آمد؛ missing join صفر بود.
+- CI: Genesis run 46443511548 با 543 passed/24 skipped؛ ZIP Audit run 46443511586 موفق؛ real archive run 46443511423 با 1 passed؛ Foundation regression run 46442035722 با 357 passed.
+- محدودیت دو دارایی، یک venue، یک quote، یک timeframe و یک بازهٔ ۹۲ مشاهده‌ای ثبت شد؛ Spearman، residual correlation، tail dependence و multiple-comparison control هنوز خارج از دامنه‌اند.
+- aggregate درس‌های approved از ۳ تا ۱۱ برابر **9.22 از 10** است: (10+9+9+10+9+9+9+9+9)/9. ۹ درس approved و **۵۵ درس** دیگر ungraded و خارج از مخرج‌اند، نه صفر.
+- خروجی درس ۱۱ فقط dependency evidence توصیفی است؛ causality یا independence ادعا نمی‌کند، score نمی‌سازد، Radar را تغییر نمی‌دهد و سفارش واقعی فعال نمی‌کند.
