@@ -209,65 +209,82 @@ python -m pytest -q tests/test_storm_genesis_context.py -k derivatives
 اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
 
 
-## ممیزی نهایی آرشیو native مشتقات — ۳۰ نوامبر ۲۰۲۶
+## ممیزی نهایی آرشیو native مشتقات و ثبت نمره — ۳۰ نوامبر ۲۰۲۶
 
 ### دادهٔ واقعی و provenance
 
-- آرشیو رایگان CryptoStruct برای **Bybit BTCUSDT perpetual**، instrument ID **2449**، روز **2026-11-23** از endpoint عمومی دریافت شد.
-- اندازهٔ فایل فشرده: **489,304,181 bytes**.
-- SHA-256: `d7a87003c12761823f938058b3267e720627ec6257cbf91404a9b3bb950b4ed7`.
-- header قرارداد را perpetual، base=BTC، quote=USDT، multiplier=1 و funding interval=28,800 ثانیه معرفی می‌کند.
-- داده به‌صورت streaming از فایل Zstandard خوانده شد؛ کل فایل یک‌جا به حافظه بارگذاری نشد. فقط eventهای مرتبط با instrument و typeهای 5/9/17/18 برای replay انتخاب شدند.
+دو آرشیو کامل BTCUSDT perpetual برای همان روز UTC، از دو venue مستقل، دانلود و از فایل Zstandard به‌صورت streaming خوانده شدند. کل فایل‌ها یک‌جا در حافظه بارگذاری نشدند؛ فقط پیام‌های مرتبط با instrument و typeهای 5/9/17/18 برای parser درس ۹ انتخاب شدند.
+
+| مشخصه | Bybit | Binance USDT-M |
+|---|---:|---:|
+| instrument ID | 2449 | 67824 |
+| venue ثبت‌شده در header | `bybit` | `binance_swap` |
+| نماد | BTCUSDT | BTCUSDT |
+| تاریخ آرشیو | 2026-11-23 | 2026-11-23 |
+| حجم فایل فشرده | 489,304,181 bytes | 2,709,289,341 bytes |
+| SHA-256 | `d7a87003c12761823f938058b3267e720627ec6257cbf91404a9b3bb950b4ed7` | `85ea47c8ce071a70304265989786dc95173f990ae0c49e133ab0545e612b350f` |
+| contract type | perpetual | perpetual |
+| multiplier | 1.0 | 1.0 |
+| funding interval | 28,800s (8h) | 28,800s (8h) |
 
 ### نتیجهٔ replay واقعی
 
-| مورد | نتیجه |
-|---|---:|
-| Funding events | ۵ |
-| Liquidation messages | ۱٬۳۹۸ |
-| Open-interest messages | ۸٬۷۰۱ |
-| Liquidation rows پس از parse/dedup | ۴٬۱۲۱ |
-| Funding آخرین مقدار ثبت‌شده | 0.00004098 |
-| Predicted next funding | 0.00010 |
-| Funding interval | ۸ ساعت |
-| آخرین Open Interest | 66,223.928 contracts |
-| تغییر OI در پنجرهٔ آرشیو | ‎-1,762.771 contracts (‎-2.5928%) |
-| Liquidation stream gaps | ۰ |
-| OI stream gaps | ۰ |
-| State errors | ۰ |
-| رکوردهای malformed / stale / future / mismatch | ۰ |
-| وضعیت replay | `available` |
+| شاخص | Bybit BTCUSDT | Binance BTCUSDT |
+|---|---:|---:|
+| funding messages | 5 | 1,082 |
+| liquidation messages | 1,398 | 2,140 |
+| open-interest messages | 8,701 | 1,119 |
+| liquidation rows پس از parse/dedup | 4,121 | 2,140 |
+| آخرین funding rate | 0.00004098 | 0.00004159 |
+| predicted next funding | 0.00010 | 0.00002845 |
+| آخرین OI | 66,223.928 contracts | 93,324.931 contracts |
+| تغییر OI در پنجرهٔ قابل‌استفاده | ‎-1,762.771 (‎-2.5928%) | ‎+248.447 (+0.2669%) |
+| funding chain gaps | 0 | 0 |
+| liquidation chain gaps | 0 | 0 |
+| OI chain gaps | 0 | 0 |
+| رکوردهای ردشدهٔ انتخاب‌شده | 0 | 0 |
+| instrument state errors | 0 | 0 |
+| وضعیت | `available` | `available` |
 
-عدد آخرین OI و تغییر آن در واحد contracts حفظ شده‌اند؛ مقدار base-unit نیز با multiplier=1 محاسبه شده است. این مشاهدهٔ تاریخی به‌تنهایی علت تغییر OI یا سمت غالب معامله‌گران را نشان نمی‌دهد.
+OI اصلی در هر venue بر حسب contracts حفظ شده است. base-unit نیز با multiplier header محاسبه می‌شود؛ این دو venue در این نمونه multiplier برابر 1.0 داشتند. تغییر OI فقط اختلاف دو نقطهٔ زمانی هم‌واحد در همان قرارداد است؛ از آن جهت خالص Long/Short استنتاج نمی‌شود.
 
-### رفتار fail-closed و مرزبندی معنایی
+### کنترل‌های یکپارچگی و مرزبندی معنایی
 
-- جریان type 17 شامل bankruptcy price است؛ آن را execution price نمی‌نامیم.
-- کد خام liquidation side فقط به‌صورت `source_side_code` نگهداری می‌شود و فیلد تفسیرشدهٔ `side` برابر `unknown` می‌ماند؛ 0/1 بدون تعریف معنایی به Long/Short تبدیل نمی‌شود.
-- شناسه‌های liquidation تکراری حذف و شناسه‌های متعارض قرنطینه می‌شوند.
-- fundingهای بازنشرشده برای settlement time یکسان با latest-publication کنترل می‌شوند؛ تکرار/تعارض داده پنهان نمی‌شود.
-- صفر اولیهٔ OI به‌عنوان placeholder دریافت‌نشده کنار گذاشته می‌شود؛ OI منفی یا غیرعددی رد می‌شود.
-- زنجیرهٔ رویداد با `prevEventId → eventId` کنترل شد؛ gapهای داخل هر دو stream صفر بود. first predecessor می‌تواند به قبل از محدودهٔ فایل اشاره کند و این replay ادعای بازسازی روز قبل را ندارد.
-- در صورت coverage ناقص، gap، state error، رکورد نامعتبر یا market mismatch خروجی به `partial` تنزل می‌کند؛ نمره یا جهت معامله تولید نمی‌شود.
+- هویت instrument، venue، contract type، base/quote، multiplier و funding interval از header خوانده و حفظ می‌شوند؛ inverse/quanto یا metadata ناقص fail-closed است.
+- سه event stream مربوط به funding، liquidations و OI با زنجیرهٔ مستقل `prevEventId → eventId` کنترل می‌شوند؛ gap هر سه در هر دو آرشیو صفر بود.
+- fundingهای بازنشرشده برای `nextFundingTime` یکسان با latest-publication مدیریت می‌شوند؛ duplicate/conflicting publication پنهان نمی‌شود.
+- OI صفر اولیه به‌عنوان placeholder «هنوز دریافت نشده» حذف می‌شود؛ OI منفی یا malformed رد می‌شود.
+- liquidation quantity، timestamp اختصاصی رخداد، bankruptcy price و کد خام side حفظ می‌شوند. side کدگذاری‌شدهٔ منبع 0=BID و 1=ASK است؛ چون این به‌تنهایی سمت پوزیشن لیکوییدشده را مشخص نمی‌کند، خروجی معنایی `side=unknown` است و کد خام در `source_side_code` می‌ماند.
+- bankruptcy price هرگز execution price نامیده نمی‌شود. مستندات منبع هشدار می‌دهد بعضی venueها تنها نمونه‌ای از liquidationها را منتشر می‌کنند؛ بنابراین تعداد رویدادها کل liquidation بازار تلقی نمی‌شود.
+- همهٔ مسیرها point-in-time، آفلاین و read-only هستند. شکست chain، state error، mixed market identity، مقدار invalid یا stream ناقص باید status را به `partial` تنزل دهد؛ score معاملاتی تولید نمی‌شود.
 
-### CI و تست‌ها
+### تست و CI نهایی
 
-- Genesis روی commit `b045d2a4eba47ff585715cfebdf9bdc87bf5b4e4`: run `46435801637` موفق، **527 passed, 24 skipped**.
-- ZIP Audit روی همان commit: run `46435801656` موفق.
-- Foundation روی commit `ffefe6948e675d85691694f15f3b0ba3149e8efc`: run `46435681201` موفق، **350 passed**.
-- CryptoStruct native L2 regression درس ۸ روی همان commit: run `46435681098` موفق، **2 passed**.
-- آزمون آرشیو واقعی مشتقات روی commit `ea26b6f91e218cda562af49ae32c16e9525e162b`: run `46435808427` موفق، **1 passed**؛ فایل واقعی 489MB دانلود و replay شد.
-- این اجراها source/test state درس ۹ را پوشش می‌دهند؛ تست مخصوص آرشیو واقعی روی commit workflow اجرا شد.
+تمام چهار workflow اصلی روی commit `dfbbd533c25158d87498b90e88d142d3fc6e6aee` موفق شدند:
 
-### وضعیت درس ۹
+- Genesis run `46437748510`: **528 passed, 24 skipped**.
+- Foundation run `46437748727`: **351 passed**.
+- ZIP Audit run `46437748638`: موفق.
+- آرشیو واقعی مشتقات دو venue، run `46437748447`: **2 passed**.
+- regression آرشیو native L2 درس ۸، run `46437748468`: **2 passed**.
 
-درس ۹ اکنون از نظر قرارداد ورودی، کنترل واحد/هویت بازار، Funding، تاریخچه و تغییر OI، deduplication liquidation، replay آفلاین native و تست واقعی یک روز Bybit بررسی و پیاده‌سازی شده است. بااین‌حال **هنوز نمره‌ای ثبت نمی‌شود** تا پوشش چندروزه و یک venue مستقل دیگر یا محدودیت دامنهٔ آن در ممیزی نهایی مستقل بررسی شود. نمرهٔ aggregate فعلی به درس ۹ وابسته نشده و همچنان **9.33 از 10 برای شش درس تأییدشدهٔ ۳ تا ۸** باقی می‌ماند.
+تست واقعی دو فایل 489MB و 2.71GB را دانلود، checksum، stream-parse و replay کرد؛ هر دو با funding، OI و liquidation موجود، بدون chain gap و بدون رکورد ردشده به `available` رسیدند.
 
-Genesis همچنان `SHADOW_ONLY` و read-only است؛ no live feed, WebSocket, polling, Radar mutation or real orders. این خروجی کیفیت داده و پیاده‌سازی را اندازه می‌گیرد، نه پیش‌بینی قیمت یا سودآوری.
+### ثبت نهایی درس ۹
+
+**درس ۹: approved — نمرهٔ ۹ از ۱۰.**
+
+یک امتیاز کسر شد چون آزمون تاریخی دو venue فقط یک روز UTC را پوشش می‌دهد؛ چند روز و چند وضعیت نوسان/بازار هنوز آزموده نشده‌اند. همچنین معنای liquidation side عمداً به Long/Short تبدیل نمی‌شود و completeness فید از روی یک آرشیو اثبات‌پذیر نیست. این‌ها محدودیت‌های اعلام‌شده‌اند، نه باگ مخفی یا دادهٔ ساختگی.
+
+میانگین درس‌های تأییدشدهٔ ۳ تا ۹ برابر **۹٫۲۹ از ۱۰** است:
+`(10 + 9 + 9 + 10 + 9 + 9 + 9) / 7 = 9.2857…`.
+هفت درس نمره‌دارند؛ **۵۷ درس** دیگر بدون نمره از aggregate خارج‌اند، نه صفر.
+
+Genesis همچنان `SHADOW_ONLY` و read-only است؛ هیچ live feed، WebSocket، polling، Radar mutation یا real order فعال نشده است. این نمره فقط کیفیت پیاده‌سازی و ممیزی را می‌سنجد، نه پیش‌بینی قیمت یا سودآوری.
 
 ### منابع مشخصات استفاده‌شده
 
-- [CryptoStruct Market Data Protocol — common event, funding, liquidations, OI and instrument state](https://docs.cryptostruct.com/market-data-api/protocol/)
-- [CryptoStruct free full-day samples — Bybit BTCUSDT perpetual, instrument 2449, 2026-11-23](https://cryptostruct.com/download)
-- [Bybit Open Interest API — unit semantics for contracts](https://bybit-exchange.github.io/docs/v5/market/open-interest)
-- [Bybit perpetual contract rules — funding mechanism and interval details](https://www.bybit.com/en/contract-rules)
+- [CryptoStruct Market Data Protocol — event shell, Funding, Liquidations, OI, Instrument State](https://docs.cryptostruct.com/market-data-api/protocol/)
+- [CryptoStruct free full-day samples — Bybit BTCUSDT and Binance USDT-M BTCUSDT, 2026-11-23](https://cryptostruct.com/download)
+- [Bybit Open Interest API — contract unit semantics](https://bybit-exchange.github.io/docs/v5/market/open-interest)
+- [Bybit Perpetual Contract Rules — funding mechanism and intervals](https://www.bybit.com/en/contract-rules)
