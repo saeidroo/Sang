@@ -357,11 +357,18 @@ def analyze_candidate_exposure_risk(
         return {**_base(29, "invalid_request", now), "reason": "exposures_and_policy_required"}
     source = _str(policy.get("source_id"))
     available = _int(policy.get("available_at_ms"))
+    snapshot = _int(policy.get("snapshot_time_ms"))
+    max_age = _int(policy.get("max_age_ms"))
     max_weight = _num(policy.get("max_single_bucket_weight"), minimum=0.0)
     max_hhi = _num(policy.get("max_concentration_hhi"), minimum=0.0)
-    if (None in (source, available, max_weight, max_hhi) or max_weight > 1
-            or max_hhi > 1 or available > now):
-        return {**_base(29, "invalid_request", now), "reason": "explicit_exposure_limits_required"}
+    if (None in (source, available, snapshot, max_age, max_weight, max_hhi)
+            or max_weight > 1 or max_hhi > 1 or snapshot > now
+            or available > now or available < snapshot):
+        return {**_base(29, "invalid_request", now),
+                "reason": "explicit_exposure_limits_and_snapshot_metadata_required"}
+    if now - snapshot > max_age:
+        return {**_base(29, "insufficient_data", now),
+                "reason": "portfolio_exposure_snapshot_stale"}
     buckets, ids = {}, set()
     total = 0.0
     for row in exposures:
@@ -370,9 +377,11 @@ def analyze_candidate_exposure_risk(
         bucket = _str(row.get("risk_bucket"))
         exposure_id = _str(row.get("exposure_id"))
         weight = _num(row.get("weight"), minimum=0.0)
-        if bucket is None or exposure_id is None or weight is None or exposure_id in ids:
+        bucket_key = bucket.casefold() if bucket is not None else None
+        exposure_key = exposure_id.casefold() if exposure_id is not None else None
+        if bucket_key is None or exposure_key is None or weight is None or exposure_key in ids:
             return {**_base(29, "invalid_data", now), "reason": "invalid_or_duplicate_exposure"}
-        ids.add(exposure_id); buckets[bucket] = buckets.get(bucket, 0.0) + weight
+        ids.add(exposure_key); buckets[bucket_key] = buckets.get(bucket_key, 0.0) + weight
         total += weight
     if not buckets or total > 1.0 + 1e-9:
         return {**_base(29, "invalid_data", now), "reason": "empty_or_overallocated_exposure"}
@@ -384,6 +393,7 @@ def analyze_candidate_exposure_risk(
     return {
         **_base(29, "available", now), "stance": "contradicts" if stressed else "neutral",
         "source_id": source, "source_ids": [source], "available_at_ms": available,
+        "snapshot_time_ms": snapshot, "max_age_ms": max_age,
         "evidence_ids": [f"exposure:{item}" for item in sorted(ids)],
         "risk_bucket_weights": dict(sorted(buckets.items())),
         "total_allocated_weight": total, "concentration_hhi": hhi,
