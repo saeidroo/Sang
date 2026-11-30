@@ -166,3 +166,73 @@ def test_lesson_3_one_close_has_no_return_observation():
     assert result["timestamp_semantics"] == "price_observation_time_ms"
     assert result["point_in_time_verified"] is True
     assert result["score"] is None
+
+
+
+def test_lesson_3_fractional_cvar_tail_weights_partial_next_observation():
+    closes = [100.0, 90.0, 94.5, 75.6, 83.16]
+    timestamps = [
+        int(datetime(2024, 5, 1, tzinfo=timezone.utc).timestamp() * 1000) + i * DAY_MS
+        for i in range(len(closes))
+    ]
+    result = analyze_return_risk(
+        closes,
+        timestamps_ms=timestamps,
+        expected_interval_ms=DAY_MS,
+        observed_at_ms=timestamps[-1],
+        confidence=0.70,
+        min_returns=4,
+    )
+    assert result["status"] == "available"
+    assert result["cvar_tail_mass"] == pytest.approx(1.2)
+    assert result["historical_var_loss"] == pytest.approx(0.10)
+    assert result["historical_cvar_loss"] == pytest.approx((0.20 + 0.20 * 0.10) / 1.2)
+    assert result["score"] is None
+    assert result["trade_instruction"] is None
+
+
+@pytest.mark.parametrize(
+    ("confidence", "minimum"),
+    [
+        (0.50, 2),
+        (1.00, 2),
+        (True, 2),
+        (float("nan"), 2),
+        (0.95, True),
+        (0.95, 1),
+    ],
+)
+def test_lesson_3_rejects_invalid_confidence_and_sample_requirements(confidence, minimum):
+    result = analyze_return_risk(
+        CLOSES,
+        timestamps_ms=TIMESTAMPS,
+        expected_interval_ms=DAY_MS,
+        observed_at_ms=OBSERVED_AT,
+        confidence=confidence,
+        min_returns=minimum,
+    )
+    assert result["status"] == "invalid_request"
+    assert result["reason"] == "invalid_confidence_or_minimum"
+    assert result["score"] is None
+
+
+@pytest.mark.parametrize(
+    ("mutate", "reason"),
+    [
+        ("duplicate", "timestamps_must_be_strictly_increasing"),
+        ("reverse", "timestamps_must_be_strictly_increasing"),
+        ("gap", "timestamps_must_match_expected_interval"),
+    ],
+)
+def test_lesson_3_rejects_duplicate_reversed_or_gapped_observation_times(mutate, reason):
+    timestamps = list(TIMESTAMPS)
+    if mutate == "duplicate":
+        timestamps[2] = timestamps[1]
+    elif mutate == "reverse":
+        timestamps[2] = timestamps[1] - DAY_MS
+    elif mutate == "gap":
+        timestamps[2] = timestamps[2] + DAY_MS
+    result = run_risk(2, timestamps=timestamps)
+    assert result["status"] == "invalid_data"
+    assert result["reason"] == reason
+    assert result["score"] is None
