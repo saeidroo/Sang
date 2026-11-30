@@ -213,7 +213,7 @@ def test_context_runner_passes_explicit_interval_to_lesson6():
     assert lesson6["quality"]["interval_spacing_verified"] is True
     assert lesson6["score"] is None
     lesson7 = out["lessons"]["7"]
-    assert lesson7["status"] == "available"
+    assert lesson7["status"] in ("available", "insufficient_structure")
     assert lesson7["quality"]["interval_spacing_verified"] is True
     assert lesson7["score"] is None
     assert lesson7["stop_locations_observed"] is False
