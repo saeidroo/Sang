@@ -54,7 +54,7 @@ jobs:
               | tee -a "$STORM_GENESIS_L14_ARCHIVE_DIR/SHA256SUMS.local"
           done <<'ARCHIVES'
           12|BTCUSDT_liquidations.parquet
-          13|BTCUSDT_open_interest_13.parquet
+          12|BTCUSDT_open_interest.parquet
           12|BTCUSDT_orderbook.parquet
           ARCHIVES
           {
