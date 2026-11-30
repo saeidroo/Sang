@@ -1142,6 +1142,8 @@ def replay_cryptostruct_orderbook_events(
             "trade_fill_observation_count": trade_fill_observation_count,
             "depth_reduction_without_exchange_timestamp": depth_reduction_without_exchange_timestamp,
             "trade_fill_without_exchange_timestamp": trade_fill_without_exchange_timestamp,
+            "match_interpretation": "exact_timestamp_price_side_coincidence_candidate_only",
+            "execution_match_is_causal_proof": False,
             "cancellation_is_not_inferred": True,
         },
         "exchange_ts_used_for_alignment": False,
