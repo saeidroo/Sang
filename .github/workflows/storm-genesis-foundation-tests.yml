@@ -15,6 +15,8 @@ on:
       - "backend/learning/storm_genesis_foundation.py"
       - "backend/learning/storm_genesis_market_structure.py"
       - "tests/test_storm_genesis_foundation.py"
+      - "tests/test_storm_genesis_lesson3_walk_forward.py"
+      - "tests/test_storm_genesis_lesson3_sensitivity.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
 
 permissions:
@@ -72,7 +74,6 @@ jobs:
           STORM_GENESIS_BTCUSDT_2024_03_ZIP: /tmp/BTCUSDT-1d-2024-03.zip
           STORM_GENESIS_BTCUSDT_2024_01_ZIP: /tmp/BTCUSDT-1d-2024-01.zip
           STORM_GENESIS_BTCUSDT_2024_02_ZIP: /tmp/BTCUSDT-1d-2024-02.zip
-          STORM_GENESIS_BTCUSDT_2024_03_ZIP: /tmp/BTCUSDT-1d-2024-03.zip
           STORM_GENESIS_BTCUSDT_2024_04_ZIP: /tmp/BTCUSDT-1d-2024-04.zip
           STORM_GENESIS_BTCUSDT_2024_05_ZIP: /tmp/BTCUSDT-1d-2024-05.zip
           STORM_GENESIS_BTCUSDT_2024_06_ZIP: /tmp/BTCUSDT-1d-2024-06.zip
