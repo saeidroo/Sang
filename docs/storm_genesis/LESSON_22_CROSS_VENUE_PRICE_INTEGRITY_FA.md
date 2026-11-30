@@ -22,7 +22,7 @@ policy صریح:
 - انحراف mark از index؛
 - freshness، time skew، duplicate venue و هویت instrument/quote.
 
-اگر حداقل تعداد venueها یا پوشش mark/index حاضر نباشد، نتیجه partial است. دادهٔ ناسازگار باعث تأیید مصنوعی نمی‌شود و stance نهایی unknown می‌ماند.
+اگر حداقل تعداد venueها یا پوشش mark/index حاضر نباشد، نتیجه partial است. محاسبهٔ mid، spread، dispersion و mark/index deviation باید finite بماند؛ overflow یا مقدار غیرمتناهی باعث رد ردیف/خروجی invalid می‌شود. دادهٔ ناسازگار باعث تأیید مصنوعی نمی‌شود و stance نهایی unknown می‌ماند.
 
 ## تفسیر
 مظنه‌های هم‌ساز در محدودهٔ policy از کیفیت مشاهدهٔ بازار پشتیبانی می‌کنند. واگرایی یا spread/mark-index بالاتر از حد، evidence ریسک سلامت قیمت است؛ این خروجی جهت روند را پیش‌بینی نمی‌کند.
