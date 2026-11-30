@@ -328,7 +328,14 @@ def analyze_crowd_sentiment(
                         for group_rows in by_group.values()]
         sentiment = median(group_scores) if group_scores else None
         total_samples = sum(row["sample_count"] for row in rows)
-        total_authors = sum(row["unique_author_count"] for row in rows)
+        # Without author IDs, summing repeated snapshots from one source group can
+        # count the same people multiple times. Use the maximum reported count per
+        # group as a conservative lower bound, then sum across declared groups.
+        group_author_counts = {
+            group: max(row["unique_author_count"] for row in group_rows)
+            for group, group_rows in by_group.items()
+        }
+        total_authors = sum(group_author_counts.values())
         group_samples = {
             group: sum(row["sample_count"] for row in group_rows)
             for group, group_rows in by_group.items()
@@ -356,6 +363,7 @@ def analyze_crowd_sentiment(
             "status": "available" if valid else "partial",
             "source_group_count": group_count,
             "reported_source_unique_author_count_sum": total_authors,
+            "author_count_aggregation": "sum_of_group_maxima_conservative_no_cross_group_dedup",
             "cross_source_author_deduplicated": False,
             "sample_count_total": total_samples,
             "median_source_balanced_sentiment": sentiment,
