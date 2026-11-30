@@ -273,12 +273,12 @@ def _universe_metadata(count, timestamp=NOW):
 
 def _breadth_assets():
     return [
-        {"timestamp_ms": NOW, "symbol": "BTC", "return_pct": 1.0,
-         "is_listed": True, "market_cap": 100.0},
-        {"timestamp_ms": NOW, "symbol": "ALT", "return_pct": -1.0,
-         "is_listed": True, "market_cap": 50.0},
-        {"timestamp_ms": NOW, "symbol": "FLAT", "return_pct": 0.0,
-         "is_listed": True, "market_cap": 25.0},
+        {"timestamp_ms": NOW, "available_at_ms": NOW, "symbol": "BTC",
+         "return_pct": 1.0, "is_listed": True, "market_cap": 100.0},
+        {"timestamp_ms": NOW, "available_at_ms": NOW, "symbol": "ALT",
+         "return_pct": -1.0, "is_listed": True, "market_cap": 50.0},
+        {"timestamp_ms": NOW, "available_at_ms": NOW, "symbol": "FLAT",
+         "return_pct": 0.0, "is_listed": True, "market_cap": 25.0},
     ]
 
 
@@ -2401,3 +2401,56 @@ def test_cryptostruct_derivatives_archive_marks_funding_chain_gap_partial():
     assert out["stream_chain_gaps"] == 1
     assert out["funding"]["rate"] == 0.00012
     assert out["score"] is None
+
+
+def test_breadth_missing_asset_availability_never_certifies_complete_universe():
+    assets = _breadth_assets()
+    assets[1].pop("available_at_ms")
+    out = analyze_market_breadth(
+        assets, observed_at_ms=NOW,
+        universe_metadata=_universe_metadata(len(assets)),
+    )
+    assert out["asset_count"] == 3
+    assert out["status"] == "partial"
+    assert out["universe_complete"] is False
+    assert out["btc_dominance_pct"] is None
+
+
+def test_breadth_rejects_invalid_explicit_asset_availability_timestamp():
+    for invalid_time in (True, NOW + 0.5, "not-a-time"):
+        assets = _breadth_assets()
+        assets[1]["available_at_ms"] = invalid_time
+        out = analyze_market_breadth(
+            assets, observed_at_ms=NOW,
+            universe_metadata=_universe_metadata(len(assets)),
+        )
+        assert out["status"] == "partial"
+        assert out["rejected"]["invalid"] == 1
+        assert out["universe_complete"] is False
+        assert out["btc_dominance_pct"] is None
+
+
+def test_run_context_routes_lesson10_breadth_read_only_without_final_score():
+    assets = _breadth_assets()
+    out = run_context({
+        "observed_at_ms": NOW,
+        "assets": assets,
+        "universe_metadata": _universe_metadata(len(assets)),
+    })
+    lesson = out["lessons"]["10"]
+    assert out["status"] == "shadow_only"
+    assert lesson["status"] == "available"
+    assert lesson["asset_count"] == 3
+    assert lesson["advancers"] == 1
+    assert lesson["decliners"] == 1
+    assert lesson["unchanged"] == 1
+    assert lesson["btc_dominance_pct"] == (100/175)*100
+    assert lesson["score"] is None
+    assert out["read_only"] is True
+    assert out["radar_mutation"] is False
+    assert out["candidate_membership_mutation"] is False
+    assert out["candidate_order_mutation"] is False
+    assert out["candidate_rank_mutation"] is False
+    assert out["real_orders_enabled"] is False
+    assert out["score_1_to_10"] is None
+    assert out["verdict"] == "NOT_EVALUATED"
