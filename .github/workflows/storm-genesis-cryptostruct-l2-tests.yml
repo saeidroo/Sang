@@ -56,6 +56,28 @@ jobs:
             -o /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
           test -s /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
           sha256sum /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
+      - name: Inspect a second free venue and contract header
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://cryptostruct.com/api/download/sample/360000/2026-11-23 \
+            -o /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
+          test -s /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
+          sha256sum /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
+          python - <<'PY'
+          import json
+          import zstandard
+          path = "/tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst"
+          with zstandard.open(path, "rt", encoding="utf-8") as stream:
+              header = json.loads(stream.readline())
+              print("HYPERLIQUID_HEADER", json.dumps(header, sort_keys=True))
+              for index, line in enumerate(stream):
+                  event = json.loads(line)
+                  print("HYPERLIQUID_EVENT", index, json.dumps(event)[:2500])
+                  if index >= 4:
+                      break
+          PY
       - name: Replay verified real native snapshot and event chain
         env:
           STORM_GENESIS_CRYPOSTRUCT_ARCHIVE: /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
