@@ -460,6 +460,36 @@ def test_zones_require_exact_interval_when_requested():
 
 
 
+def test_zones_flag_only_the_documented_failed_upside_break():
+    data = _pivot_bars()
+    data[-1].update({"high": 17.0, "low": 9.0, "close": 10.0})
+    out = build_support_resistance_zones(
+        data, observed_at_ms=NOW, left_bars=1, right_bars=1,
+        expected_interval_ms=60_000,
+    )
+    assert any(
+        item["type"] == "possible_failed_upside_break"
+        for item in out["possible_sweeps"]
+    )
+    assert out["stop_locations_observed"] is False
+    assert out["score"] is None
+
+
+def test_zones_flag_only_the_documented_failed_downside_break():
+    data = _pivot_bars()
+    data[-1].update({"high": 11.0, "low": 7.0, "close": 10.0})
+    out = build_support_resistance_zones(
+        data, observed_at_ms=NOW, left_bars=1, right_bars=1,
+        expected_interval_ms=60_000,
+    )
+    assert any(
+        item["type"] == "possible_failed_downside_break"
+        for item in out["possible_sweeps"]
+    )
+    assert out["stop_locations_observed"] is False
+    assert out["score"] is None
+
+
 def test_zones_require_expected_interval_and_fail_closed_when_missing():
     out = build_support_resistance_zones(_pivot_bars(), observed_at_ms=NOW)
     assert out["status"] == "invalid_request"
