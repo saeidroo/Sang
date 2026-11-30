@@ -2,6 +2,7 @@ from backend.learning.storm_genesis_context import (
     analyze_derivatives_context,
     analyze_market_breadth,
     analyze_order_flow,
+    replay_orderbook_diffs,
     analyze_volatility_regime,
     build_support_resistance_zones,
     _cluster_price_pivots,
@@ -1213,3 +1214,125 @@ def test_order_flow_rejects_inverse_or_ambiguous_price_basis():
     assert out["trade_count"] == 0
     assert out["rejected"]["market_context_mismatch"] == 1
     assert out["buy_notional"] is None
+
+
+def _l2_snapshot(**overrides):
+    return {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-3000,
+        "last_update_id": 100,
+        "bids": [[99, 5], [98, 3]],
+        "asks": [[101, 4], [102, 2]],
+        **overrides,
+    }
+
+
+def _l2_diff(first, last, timestamp, side, price, quantity, **overrides):
+    return {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "first_update_id": first,
+        "last_update_id": last,
+        "timestamp_ms": timestamp,
+        "side": side,
+        "price": price,
+        "quantity": quantity,
+        **overrides,
+    }
+
+
+def test_l2_replay_applies_sequenced_updates_and_computes_top_of_book_ofi():
+    snapshot = _l2_snapshot()
+    events = [
+        _l2_diff(101, 101, NOW-2000, "bid", 99, 3),
+        _l2_diff(101, 101, NOW-2000, "ask", 101, 4),
+        _l2_diff(102, 102, NOW-1000, "ask", 101, 2),
+        _l2_diff(103, 103, NOW+1000, "bid", 100, 9),
+    ]
+    out = replay_orderbook_diffs(
+        snapshot, events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "available"
+    assert out["sequence_continuity_verified"] is True
+    assert out["last_update_id"] == 102
+    assert out["events_applied"] == 2
+    assert out["diff_rows_applied"] == 3
+    assert out["future_rows_excluded"] == 1
+    assert out["best_bid"] == 99
+    assert out["best_ask"] == 101
+    assert out["bid_depth_quantity"] == 6
+    assert out["ask_depth_quantity"] == 4
+    assert out["ofi_sum"] == 0
+    assert out["ofi_event_count"] == 2
+    assert out["reduced_quantity_is_not_pure_cancellation"] is True
+
+
+def test_l2_replay_fails_closed_on_update_sequence_gap():
+    events = [_l2_diff(102, 102, NOW-1000, "bid", 99, 4)]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "sequence_gap"
+    assert out["expected_update_id"] == 101
+    assert out["received_first_update_id"] == 102
+    assert out["last_verified_update_id"] == 100
+    assert out["ofi_sum"] is None
+
+
+def test_l2_replay_rejects_event_time_regression_against_sequence_order():
+    events = [
+        _l2_diff(101, 101, NOW-1000, "bid", 99, 4),
+        _l2_diff(102, 102, NOW-2000, "ask", 101, 3),
+    ]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "event_time_regression"
+    assert out["ofi_sum"] is None
+
+
+def test_l2_replay_prunes_depth_after_each_update_and_zero_removes_level():
+    events = [
+        _l2_diff(101, 101, NOW-1000, "bid", 100, 2),
+        _l2_diff(102, 102, NOW-900, "ask", 101, 0),
+    ]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT, max_depth=1,
+    )
+    assert out["status"] == "available"
+    assert out["best_bid"] == 100
+    assert out["best_ask"] == 102
+    assert out["bid_level_count"] == 1
+    assert out["ask_level_count"] == 1
+    assert out["last_update_id"] == 102
+
+
+def test_l2_replay_rejects_cross_market_diff_events():
+    events = [_l2_diff(101, 101, NOW-1000, "bid", 99, 4, venue="BYBIT")]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "sequence_gap"
+    assert out["rejected_rows"] == 1
+
+
+def test_order_flow_uses_replayed_book_and_reports_ofi():
+    trade = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-1000, "price": 100, "quantity": 1,
+        "aggressor_side": "buy",
+    }
+    events = [_l2_diff(101, 101, NOW-1000, "bid", 99, 6)]
+    out = analyze_order_flow(
+        [trade], _l2_snapshot(), observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT", depth_events=events,
+    )
+    assert out["status"] == "available"
+    assert out["book"]["status"] == "available"
+    assert out["book"]["ofi_event_count"] == 1
+    assert out["book_trade_alignment"] == "snapshot_at_or_before_latest_trade"
