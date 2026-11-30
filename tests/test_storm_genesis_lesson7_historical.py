@@ -97,6 +97,7 @@ def test_lesson7_historical_zones_are_interval_verified_and_point_in_time(
         assert zone["kind"] in {"support", "resistance"}
         assert 0 < zone["lower"] <= zone["mid"] <= zone["upper"]
         assert zone["touch_count"] == len(zone["pivot_times_ms"])
+        assert zone["cluster_width_pct"] <= 0.003 + 1e-12
         assert zone["last_confirmed_at_ms"] <= observed_at
 
 
