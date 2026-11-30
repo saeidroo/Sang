@@ -119,7 +119,7 @@ def analyze_news_event_risk(
     if (now is None or not isinstance(events, (list, tuple))
             or not isinstance(feed_complete, bool)
             or minimum_severity is None or minimum_severity > 5
-            or (max_age_ms is not None and age_limit is None)):
+            or age_limit is None):
         return {**_base(16, "invalid_request", now),
                 "reason": "invalid_news_input_or_policy"}
     feed = _feed_metadata(feed_metadata, now)
@@ -156,7 +156,7 @@ def analyze_news_event_risk(
                 or available > feed["available_at_ms"]):
             rejected["future_or_unavailable"] += 1
             continue
-        if age_limit is not None and now - published > age_limit:
+        if now - published > age_limit:
             rejected["stale"] += 1
             continue
         signature = (tuple(asset_ids), category, direction, severity, event_time)
