@@ -188,6 +188,7 @@ def test_real_binance_spot_usdt_breadth_uses_full_archive_index_and_checksums():
         assets,
         observed_at_ms=observed_at,
         max_age_ms=3 * 24 * 60 * 60 * 1000,
+        btc_symbol="BTCUSDT",
         universe_metadata={
             "is_complete": True,
             "expected_member_count": len(assets),
