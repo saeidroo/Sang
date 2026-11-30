@@ -6,7 +6,7 @@
 ساخت برچسب پیامد تاریخی با احتساب هزینه و ممیزی جداسازی زمانی train/OOS؛ جلوگیری از نشت اطلاعات آینده به بخش آموزش.
 
 ## ورودی هر sample
-- sample_id، candidate_id، instrument_id و source_id؛
+- sample_id، candidate_id، `candidate_side` صریحاً long/short، instrument_id و source_id؛
 - decision_time_ms و decision_available_at_ms؛
 - entry_time_ms، exit_time_ms و زمان available شدن outcome؛
 - entry_price، exit_price و total_cost_bps.
@@ -19,7 +19,7 @@ policy باید train_fraction، حداقل تعداد train/OOS، embargo_ms، 
 1. دادهٔ تصمیم باید تا decision_time قابل دسترس بوده باشد.
 2. entry نباید پیش از زمان تصمیم باشد؛ exit باید بعد از entry و قبل از زمان مشاهده تمام شده باشد.
 3. outcome فقط بعد از exit و تا زمان تصمیم فعلی قابل استفاده است.
-4. بازده ناخالص به bps محاسبه و total_cost_bps از آن کم می‌شود.
+4. بازده ناخالص به bps بر اساس candidate_side محاسبه می‌شود: برای long از تغییر قیمت entry به exit و برای short از افت قیمت entry به exit؛ سپس total_cost_bps از آن کم می‌شود. side نامشخص یا نامعتبر sample را malformed می‌کند.
 5. برچسب مثبت، منفی یا خنثی بر مبنای thresholdهای صریح ساخته می‌شود.
 6. تقسیم train/OOS فقط به‌ترتیب زمان تصمیم انجام می‌شود؛ shuffle ممنوع است.
 7. نمونهٔ train فقط وقتی حفظ می‌شود که outcome_available_at_ms آن پیش از مرز اولین تصمیم OOS منهای embargo باشد؛ صرفاً exit_time کافی نیست.
