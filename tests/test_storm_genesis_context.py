@@ -282,6 +282,73 @@ def test_volatility_does_not_silently_drop_invalid_closed_candles():
     assert out["quality"]["rejected"]["invalid_ohlc"] == 1
 
 
+def test_volatility_reference_quantiles_use_only_prior_observations():
+    import math
+
+    original = bars(100)
+    first = analyze_volatility_regime(
+        original, observed_at_ms=NOW, expected_interval_ms=60_000
+    )
+    changed = [dict(row) for row in original]
+    changed[-1]["high"] = max(
+        changed[-1]["high"], changed[-1]["open"], changed[-1]["close"]
+    ) * 1.8
+    second = analyze_volatility_regime(
+        changed, observed_at_ms=NOW, expected_interval_ms=60_000
+    )
+
+    assert first["status"] == second["status"] == "available"
+    assert first["rolling_reference_count"] == 60
+    assert second["rolling_reference_count"] == 60
+    assert math.isclose(first["regime_q25"], second["regime_q25"], rel_tol=0, abs_tol=1e-15)
+    assert math.isclose(first["regime_q75"], second["regime_q75"], rel_tol=0, abs_tol=1e-15)
+    assert first["atr"] != second["atr"]
+    assert first["score"] is second["score"] is None
+    assert first["directional_implication"] == second["directional_implication"] == "none"
+
+
+def test_volatility_requires_ten_prior_reference_observations():
+    insufficient = analyze_volatility_regime(
+        bars(12), observed_at_ms=NOW, atr_period=2, history_period=20,
+        expected_interval_ms=60_000,
+    )
+    sufficient = analyze_volatility_regime(
+        bars(13), observed_at_ms=NOW, atr_period=2, history_period=20,
+        expected_interval_ms=60_000,
+    )
+    assert insufficient["status"] == "insufficient_history"
+    assert insufficient["rolling_reference_count"] == 9
+    assert insufficient["regime"] == "unknown"
+    assert sufficient["status"] == "available"
+    assert sufficient["rolling_reference_count"] == 10
+
+
+def test_volatility_true_range_includes_up_and_down_gaps():
+    import math
+
+    data = [
+        {"close_time_ms": NOW - 120_000, "open": 100.0,
+         "high": 101.0, "low": 99.0, "close": 100.0},
+        {"close_time_ms": NOW - 60_000, "open": 108.0,
+         "high": 110.0, "low": 108.0, "close": 109.0},
+        {"close_time_ms": NOW, "open": 102.0,
+         "high": 105.0, "low": 100.0, "close": 101.0},
+    ]
+    out = analyze_volatility_regime(
+        data, observed_at_ms=NOW, atr_period=2, history_period=2,
+        expected_interval_ms=60_000,
+    )
+    assert out["atr"] == 9.5
+    assert math.isclose(out["atr_pct"], 9.5 / 101.0, rel_tol=1e-12)
+    expected_rv = __import__("statistics").stdev([
+        math.log(109.0) - math.log(100.0),
+        math.log(101.0) - math.log(109.0),
+    ])
+    assert math.isclose(out["realized_volatility"], expected_rv, rel_tol=1e-12)
+    assert out["regime"] == "unknown"
+    assert out["score"] is None
+
+
 def _pivot_bars():
     highs = [11, 15, 12, 13, 11, 16, 12, 13, 11]
     lows = [9, 9, 9, 9, 8, 9, 9, 9, 8]
