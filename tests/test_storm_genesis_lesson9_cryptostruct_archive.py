@@ -11,27 +11,26 @@ from backend.learning.storm_genesis_context import (
 )
 
 
-def _read_derivatives_events(path: Path):
+def _read_derivatives_events(path: Path, *, expected_instrument_id: int,
+                             expected_venue_fragment: str):
     """Stream a full native day file and retain only derivative context events."""
     assert path.is_file()
-    assert 100_000_000 <= path.stat().st_size <= 1_000_000_000
-    expected_id = 2449
+    assert 100_000_000 <= path.stat().st_size <= 3_000_000_000
     event_types = {5, 9, 17, 18}
-    prefixes = tuple(f"[{kind},{expected_id}," for kind in event_types)
+    prefixes = tuple(f"[{kind},{expected_instrument_id}," for kind in event_types)
     selected = []
     with zstandard.open(path, "rt", encoding="utf-8") as stream:
         first = stream.readline()
         assert first
         header = json.loads(first)
         instrument = header.get("instrument", {})
-        assert instrument.get("id") == expected_id
-        assert str(instrument.get("exchange_code", "")).lower() == "bybit"
+        assert instrument.get("id") == expected_instrument_id
+        assert expected_venue_fragment in str(instrument.get("exchange_code", "")).lower()
         assert str(instrument.get("type", "")).lower() in ("perpetual", "future")
-        for line_number, line in enumerate(stream, start=2):
+        for line in stream:
             stripped = line.lstrip()
             if stripped.startswith(prefixes):
-                message = json.loads(stripped)
-                selected.append(message)
+                selected.append(json.loads(stripped))
     assert selected
     observed_candidates = []
     for event in selected:
@@ -47,9 +46,13 @@ def _read_derivatives_events(path: Path):
     return header, selected, max(observed_candidates) + 1
 
 
-def test_real_bybit_btcusdt_archive_contains_funding_oi_and_liquidations():
-    path = Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE"])
-    header, events, observed_at_ns = _read_derivatives_events(path)
+def _verify_real_archive(path: Path, *, expected_instrument_id: int,
+                         expected_venue_fragment: str):
+    header, events, observed_at_ns = _read_derivatives_events(
+        path,
+        expected_instrument_id=expected_instrument_id,
+        expected_venue_fragment=expected_venue_fragment,
+    )
     result = analyze_cryptostruct_derivatives_archive(
         header, events,
         observed_at_ns=observed_at_ns,
@@ -72,7 +75,7 @@ def test_real_bybit_btcusdt_archive_contains_funding_oi_and_liquidations():
         "state_errors": result.get("instrument_state_error_count"),
         "status": result.get("status"),
     }
-    print("REAL_BYBIT_DERIVATIVES_ARCHIVE", counts, flush=True)
+    print("REAL_DERIVATIVES_ARCHIVE", counts, flush=True)
 
     assert result["status"] == "available", counts
     assert result["coverage"]["all_three_streams"] is True
@@ -85,4 +88,28 @@ def test_real_bybit_btcusdt_archive_contains_funding_oi_and_liquidations():
     assert result["stream_chain_gaps"] == 0
     assert result["instrument_state_error_count"] == 0
     assert all(value == 0 for value in result["archive_rejected"].values())
+    assert result["funding_conflict_count"] == 0
     assert result["score"] is None
+    return result
+
+
+def test_real_bybit_btcusdt_archive_contains_funding_oi_and_liquidations():
+    result = _verify_real_archive(
+        Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE"]),
+        expected_instrument_id=2449,
+        expected_venue_fragment="bybit",
+    )
+    assert result["instrument_metadata"]["code"] == "BTCUSDT"
+    assert result["instrument_metadata"]["base_currency"] == "BTC"
+    assert result["instrument_metadata"]["quote_currency"] == "USDT"
+
+
+def test_real_binance_usdtm_btcusdt_archive_contains_funding_oi_and_liquidations():
+    result = _verify_real_archive(
+        Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_BINANCE_ARCHIVE"]),
+        expected_instrument_id=67824,
+        expected_venue_fragment="binance",
+    )
+    assert result["instrument_metadata"]["code"] == "BTCUSDT"
+    assert result["instrument_metadata"]["base_currency"] == "BTC"
+    assert result["instrument_metadata"]["quote_currency"] == "USDT"
