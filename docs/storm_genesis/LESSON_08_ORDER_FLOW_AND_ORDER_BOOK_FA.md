@@ -12,7 +12,7 @@
 1. معاملات اجراشده (Trades): چه مقدار معامله با سمت آغازگر خرید یا فروش ثبت شده است؟
 2. دفتر سفارش (Limit Order Book): در بهترین قیمت خرید و فروش چه حجمی در صف قرار دارد؟
 
-معاملهٔ اجراشده، سفارش limit ثبت‌شده و تغییر/لغو سفارش سه رویداد متفاوت‌اند. پیاده‌سازی فعلی Genesis فقط معاملات دارای aggressor side صریح و یک snapshot از بهترین سطح bid/ask را می‌خواند؛ محاسبهٔ کامل Order Flow Imbalance رویدادمحور (OFI) انجام نمی‌دهد.
+معاملهٔ اجراشده، سفارش limit ثبت‌شده و تغییر/لغو سفارش سه رویداد متفاوت‌اند. پیاده‌سازی فعلی Genesis فقط معاملات دارای aggressor side صریح و یک snapshot دفتر سفارش را می‌خواند؛ محاسبهٔ کامل Order Flow Imbalance رویدادمحور (OFI) انجام نمی‌دهد.
 
 ## ۲. ورودی‌های واقعی
 
@@ -30,11 +30,12 @@
 `orderbook` باید یک dictionary با:
 - `timestamp_ms` معتبر؛
 - آرایهٔ غیرخالی `bids` و `asks`؛
-- سطح اول هر سمت با قیمت و مقدار مثبت؛
-- بهترین bid کوچک‌تر از بهترین ask؛
-- سن snapshot حداکثر `max_age_ms` (پیش‌فرض ۵۰۰۰ میلی‌ثانیه)
+- هر دو سمت آرایهٔ غیرخالی از levelهای دارای قیمت و مقدار مثبت داشته باشند؛
+- قیمت‌های تکراری در هر سمت نداشته باشند؛
+- بهترین bid پس از مرتب‌سازی کوچک‌تر از بهترین ask باشد؛
+- سن snapshot حداکثر `max_age_ms` (پیش‌فرض ۵۰۰۰ میلی‌ثانیه) باشد.
 
-باشد. تابع فقط `bids[0]` و `asks[0]` را تحلیل می‌کند؛ سطوح دوم به بعد در محاسبه وارد نمی‌شوند.
+همهٔ levelها اعتبارسنجی و بر اساس قیمت مرتب می‌شوند. بهترین bid/ask برای spread و top-level imbalance استفاده می‌شود. برای imbalance عمق، تعداد یکسانی از levelهای برتر دو سمت (N=min(bid_levels, ask_levels)) مقایسه می‌شود تا snapshot با تعداد level نامساوی به‌طور مصنوعی یک‌طرفه نشود.
 
 ## ۳. محاسبات واقعی معاملات
 
@@ -70,18 +71,21 @@ DeltaNotional = BuyNotional - SellNotional
 
 با بهترین bid قیمت (P_b)، مقدار (Q_b)، بهترین ask قیمت (P_a) و مقدار (Q_a):
 
-### عدم‌توازن حجم بهترین سطح
+### عدم‌توازن عمق با تعداد level برابر
+
+با N=min(number_of_bids, number_of_asks)، فقط N سطح برتر هر سمت مقایسه می‌شود:
 
 \[
-Imbalance = \frac{Q_b-Q_a}{Q_b+Q_a}
+Q_b^{(N)}=\sum_{i=1}^{N}q_{bid,i}, \qquad Q_a^{(N)}=\sum_{i=1}^{N}q_{ask,i}
 \]
 
-دامنهٔ نظری آن از -۱ تا +۱ است:
-- مثبت: مقدار صف بهترین bid بیشتر است.
-- منفی: مقدار صف بهترین ask بیشتر است.
-- نزدیک صفر: مقدار دو صف نزدیک است.
+\[
+Imbalance_N=\frac{Q_b^{(N)}-Q_a^{(N)}}{Q_b^{(N)}+Q_a^{(N)}}
+\]
 
-این شاخص فقط نسبت حجم قابل مشاهده در بهترین سطح همین snapshot است؛ کل عمق بازار یا قصد قطعی معامله‌گران را نشان نمی‌دهد.
+دامنهٔ نظری از -۱ تا +۱ است. مقدار مثبت یعنی عمق تجمیعی N سطح bid بیشتر است؛ مقدار منفی یعنی عمق N سطح ask بیشتر است. این مقایسه همچنان به تعداد level و فاصلهٔ قیمت آن‌ها وابسته است و عمق کل بازار را ثابت نمی‌کند.
+
+فیلد جداگانهٔ top_level_imbalance فقط بهترین level هر سمت را مقایسه می‌کند. فیلدهای bid_available_depth_quantity و ask_available_depth_quantity مجموع همهٔ levelهای دریافت‌شده را گزارش می‌کنند، اما در محاسبهٔ imbalance به کار نمی‌روند.
 
 ### اسپرد بر حسب basis point
 
@@ -107,17 +111,17 @@ Spread_{bps}=\frac{P_a-P_b}{Mid}\times 10000
 
 ## ۶. تازگی داده و محدودیت زمانی مهم
 
-Order book با `max_age_ms` کنترل می‌شود؛ snapshot قدیمی‌تر از حد مجاز `unavailable` خواهد شد. معامله‌ها فقط با `_time_ok` از نظر زمان مشاهده کنترل می‌شوند و در تابع فعلی محدودیت سن مستقل ندارند.
+هم snapshot دفتر سفارش و هم تک‌تک معاملات با همان `max_age_ms` کنترل می‌شوند؛ دادهٔ قدیمی‌تر از حد مجاز پذیرفته نمی‌شود. در این نسخه پنجرهٔ مستقل برای trades وجود ندارد.
 
 **محدودیت مهم کشف‌شده:** برخلاف دفتر سفارش، معاملات قدیمی می‌توانند در صورت داشتن timestamp معتبر و نگذشتن از observed_at_ms همچنان وارد جمع شوند. بنابراین مصرف‌کننده باید پیش از ارسال، بازهٔ معاملات را خودش محدود کند یا کد با پارامتر trade window مستقل اصلاح شود. این موضوع در دفتر وضعیت به‌عنوان کار اصلاحی ثبت می‌شود.
 
 ## ۷. خروجی واقعی تابع
 
-- `status`: `invalid_request`، `available` یا `insufficient_data`.
+- `status`: `invalid_request`، `available`، `partial` یا `insufficient_data`. اگر حداقل یک منبع قابل استفاده باشد ولی ردیف نامعتبر یا دفتر سفارش ارسالی نامعتبر باشد، وضعیت `partial` است.
 - `trade_count`: تعداد معاملات پذیرفته‌شده.
 - `buy_notional`، `sell_notional`، `delta_notional`: فقط وقتی حداقل یک معامله معتبر وجود دارد؛ وگرنه null.
 - `book.status`: `available` یا `unavailable`.
-- `book.imbalance` و `book.spread_bps`: فقط برای snapshot معتبر و تازه.
+- `book.imbalance`: عمق N سطح برابر در دو سمت؛ `book.top_level_imbalance`: بهترین level؛ `book.spread_bps`: spread بهترین bid/ask.
 - `sequence_gap_count`: تعداد فاصله‌های sequence، اگر sequence موجود باشد.
 - `aggressor_side_source="explicit_input_only"`.
 - `absorption_is_hypothesis_not_fact=True`.
@@ -157,7 +161,7 @@ Trade imbalance از خرید/فروش اجراشده ساخته می‌شود. 
 - `test_order_flow_rejects_stale_orderbook`
 - `test_order_flow_rejects_future_trade`
 
-این نام‌ها و assertions از فایل تست موجود استخراج شدند؛ اجرای تست‌ها هنوز تأیید نشده است.
+تست‌های موجود و جدید در `tests/test_storm_genesis_context.py` اجرا شدند. در CI نهایی، workflow Genesis روی commit کد/تست `ef90953751b0383c6dd643d6764139e3f8fd4d4e` با 459 passed و 24 skipped موفق شد؛ تست‌های skip شده به آرشیوهای خارج از workflow واحد وابسته‌اند. Foundation historical workflow برای این اصلاحات هنوز در حال اجراست.
 
 ### تست‌های تکمیلی ضروری
 - رد aggressor side ناشناخته، quantity/price صفر، منفی، NaN و infinity.
@@ -186,9 +190,12 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - [x] trade imbalance از OFI تفکیک شد.
 - [x] جذب و spoofing به‌عنوان قابلیت پیاده‌نشده مشخص شدند.
 - [x] تست‌های موجود شناسایی شدند.
-- [ ] اجرای تست‌ها و ثبت نتیجه.
-- [ ] افزودن trade max-age/window و تست آن.
-- [ ] حفظ symbol، venue، quote currency و contract multiplier در قرارداد داده.
+- [x] اجرای تست‌های رگرسیون و ثبت نتیجهٔ CI.
+- [x] کنترل age برای معاملات و snapshot با `max_age_ms` مشترک.
+- [x] مقایسهٔ عمق در تعداد level برابر و گزارش عمق موجود هر سمت.
+- [x] جلوگیری از مسموم‌شدن dedup با sequence نامعتبر و رد sequence منفی.
+- [x] ثبت ردیف غیر-dict به‌عنوان invalid و partial کردن وضعیت در صورت وجود book ارسالی نامعتبر.
+- [ ] حفظ و تطبیق اجباری venue، quote currency، quantity unit و contract multiplier در قرارداد داده.
 - [ ] OFI رویدادمحور فقط با دادهٔ رویدادهای LOB و تست مستقل اضافه شود؛ از delta فعلی به‌عنوان جایگزین استفاده نشود.
 
 ## ۱۲. منابع پژوهشی
@@ -225,3 +232,28 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 تست age معاملات، trade ID تکراری و متعارض، sequence gap، جمع چند level، level نامعتبر، price تکراری، crossed book، تطبیق شناسهٔ ابزار و timestampهای Boolean یا اعشاری اضافه شد.
 
 اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
+
+
+## ممیزی تکمیلی آغاز درس ۸ — ۳۰ نوامبر ۲۰۲۶
+
+در شروع ممیزی اجرایی چهار مشکل/ابهام در رفتار کد شناسایی شد و اصلاح شد:
+
+1. عمق نامتقارن دفتر سفارش: پیش از اصلاح، همهٔ bid levelها با همهٔ ask levelها جمع می‌شدند؛ اگر تعداد levelهای دو سمت متفاوت بود، imbalance به‌صورت مصنوعی به سمت دارای level بیشتر متمایل می‌شد. اکنون imbalance از N سطح برتر هر سمت استفاده می‌کند که N برابر حداقل تعداد levelهای دو سمت است. مجموع تمام levelهای دریافت‌شده فقط در فیلدهای جداگانهٔ available depth می‌آید.
+2. ترتیب اعتبارسنجی sequence و trade ID: قبلاً شناسهٔ معامله پیش از اعتبارسنجی sequence در نقشهٔ dedup ثبت می‌شد؛ یک رکورد دارای sequence نامعتبر می‌توانست رکورد معتبر بعدی با همان ID را اشتباهاً duplicate کند. اکنون sequence قبل از ثبت trade ID اعتبارسنجی می‌شود و مقدار منفی نیز رد می‌شود.
+3. ردیف‌های خراب trades: ورودی غیر-dict در فهرست معاملات قبلاً بی‌صدا از helper حذف می‌شد. اکنون هر ردیف غیر-dict و container نامعتبر در شمارندهٔ invalid ثبت می‌شود.
+4. پنهان‌شدن خطای دفتر سفارش: اگر trades معتبر ولی book ارسالی نامعتبر بود، وضعیت کلی قبلاً ممکن بود available بماند. اکنون با وجود منبع معتبر دیگر، وضعیت partial می‌شود و خطای book در خروجی nested حفظ می‌شود.
+
+### تست‌های جدید
+- نامتقارن بودن تعداد bid/ask level و برابری N سطح مقایسه‌شده.
+- اطمینان از اینکه sequence خراب، dedup شناسهٔ trade معتبر را مسموم نمی‌کند.
+- رد sequence منفی.
+- ثبت ردیف malformed و وضعیت partial.
+- partial شدن نتیجه در صورت book ارسالی crossed/locked همراه با trade معتبر.
+
+### محدودیت‌های باز و صریح
+- هنوز قرارداد کامل venue، quote_currency، quantity_unit و contract_multiplier در تمام tradeها/سطوح book اجباری و تطبیق نمی‌شود؛ بنابراین جمع price×quantity فقط در صورتی قابل مقایسه است که caller ورودی‌ها را از یک ابزار/بازار و واحد سازگار فراهم کند. تطبیق اختیاری expected_instrument_id به‌تنهایی تبدیل قرارداد یا ارز مظنه نیست.
+- sequence_gap_count فقط وقتی تفسیر معتبر دارد که sequenceها از یک stream پیوسته و یک scope بیایند؛ در ورودی فعلی شناسهٔ stream جداگانه اجباری نشده است.
+- آرشیوهای معمول OHLCV، دفتر سفارش تاریخی L2 کامل نمی‌سازند. تا زمان تأیید یک منبع تاریخی مستقل برای trade side و LOB event/depth، نتیجهٔ تاریخی/پیش‌بینانه برای order flow یا OFI ادعا نمی‌شود.
+- OFI رویدادمحور، cancellation flow، absorption و spoofing هنوز پیاده نشده‌اند؛ از snapshot یا trade delta برای ادعای مشاهدهٔ آن‌ها استفاده نمی‌شود.
+
+**وضعیت درس ۸: in_progress — بدون نمره.** تا رفع/مرزبندی قرارداد واحد و stream، اجرای Foundation CI و تکمیل بازبینی point-in-time، درس وارد میانگین نمرات نمی‌شود.
