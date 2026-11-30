@@ -923,3 +923,18 @@ def test_order_flow_rejects_trade_from_wrong_expected_instrument():
     assert out["trade_count"] == 0
     assert out["rejected"]["instrument_mismatch"] == 1
     assert out["instrument_identity_checked"] is True
+
+
+def test_order_flow_sequence_gap_counts_missing_sequence_values_not_gap_events():
+    trades = [
+        {
+            "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+            "aggressor_side": "buy", "sequence": 10,
+        },
+        {
+            "timestamp_ms": NOW-900, "price": 10, "quantity": 1,
+            "aggressor_side": "sell", "sequence": 15,
+        },
+    ]
+    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    assert out["sequence_gap_count"] == 4
