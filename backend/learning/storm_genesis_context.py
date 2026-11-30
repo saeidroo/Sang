@@ -332,13 +332,15 @@ def build_support_resistance_zones(
             "possible_sweeps": [], "stop_locations_observed": False, "score": None}
     left_n, right_n = _valid_nonnegative_int(left_bars), _valid_nonnegative_int(right_bars)
     tolerance = _num(tolerance_pct)
+    interval = _valid_time(expected_interval_ms)
     if (left_n is None or right_n is None or left_n < 1 or right_n < 1
             or tolerance is None or not 0 < tolerance < 0.1
-            or _valid_time(observed_at_ms) is None):
-        return {**base, "status": "invalid_request"}
+            or _valid_time(observed_at_ms) is None or interval is None):
+        return {**base, "status": "invalid_request",
+                "reason": "valid_observation_time_and_expected_interval_required"}
     prepared = _prepare_ohlc(
         bars, observed_at_ms=observed_at_ms,
-        expected_interval_ms=expected_interval_ms)
+        expected_interval_ms=interval)
     if prepared["status"] not in ("available", "insufficient_data"):
         return {**base, "status": prepared["status"], "quality": prepared["quality"]}
     data = prepared["bars"]
