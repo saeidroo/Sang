@@ -448,3 +448,40 @@ def test_partial_lesson_3_blocks_lesson30_integration_gate(monkeypatch):
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+
+def test_partial_lesson_3_stays_blocked_through_full_genesis_coordinators():
+    minute_ms = 60_000
+    closes = [1e-200, 1.0, 1e200]
+    bars = [
+        {
+            "open_time_ms": NOW - (3 - index) * minute_ms,
+            "close_time_ms": NOW - (2 - index) * minute_ms,
+            "open": close, "high": close, "low": close, "close": close,
+            "volume": 1.0,
+        }
+        for index, close in enumerate(closes)
+    ]
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "foundation_payload": {
+            "bars": bars, "interval_ms": minute_ms, "minimum_returns": 2,
+        },
+    })
+
+    assert out["lesson_1_to_5"]["lesson_3_returns_risk"]["status"] == "partial"
+    assert out["consensus"]["lesson_statuses"]["3"]["status"] == "partial"
+    assert 3 in out["consensus"]["coverage"]["partial_lessons"]
+    assert out["lesson_30_final_integration_audit"]["lesson_statuses"]["3"] == "partial"
+    assert 3 in out["lesson_30_final_integration_audit"]["unavailable_lessons"]
+    assert out["lesson_30_integration_gate"] == "blocked"
+    assert 3 in out["lesson_35_final_consensus"]["partial_lessons"]
+    assert out["lesson_35_vote_ready"] is False
+    assert out["lesson_35_consensus_vote"] == "ABSTAIN"
+    assert 3 in out["lesson_40_final_consensus"]["partial_lessons"]
+    assert out["lesson_40_vote_ready"] is False
+    assert out["lesson_40_consensus_vote"] == "ABSTAIN"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
