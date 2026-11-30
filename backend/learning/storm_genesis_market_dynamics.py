@@ -165,7 +165,9 @@ def analyze_volatility_clustering(
     min_count = _int(policy.get("min_samples"))
     max_age = _int(policy.get("max_age_ms"))
     threshold = _num(policy.get("high_persistence_threshold"), minimum=0.0)
-    if (None in (source, instrument, interval, min_count, max_age, threshold)
+    max_abs_return = _num(policy.get("max_abs_return_pct"), minimum=0.0)
+    if (None in (source, instrument, interval, min_count, max_age, threshold,
+                 max_abs_return)
             or threshold > 1 or min_count < 5):
         return {**_base(27, "invalid_request", now),
                 "reason": "explicit_volatility_policy_and_at_least_five_samples_required"}
@@ -177,7 +179,7 @@ def analyze_volatility_clustering(
         available = _int(row.get("available_at_ms"))
         value = _num(row.get("return_pct"))
         if (stamp is None or available is None or value is None
-                or value <= -100.0
+                or value <= -100.0 or abs(value) > max_abs_return
                 or available < stamp or available > now or stamp > now
                 or stamp in seen):
             return {**_base(27, "invalid_data", now), "reason": "invalid_or_duplicate_return_observation"}
