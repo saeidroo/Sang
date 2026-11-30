@@ -1615,8 +1615,15 @@ def _cs_snapshot(event_id, timestamp_ns=NOW*1_000_000-3_000_000_000,
 
 
 def _cs_update(prev, event_id, levels, timestamp_ns=NOW*1_000_000-1_000_000_000,
-               instrument=123456):
-    return [1, instrument, prev, event_id, timestamp_ns, 0, levels]
+               instrument=123456, exchange_timestamp_ns=0):
+    return [1, instrument, prev, event_id, timestamp_ns,
+            exchange_timestamp_ns, levels]
+
+
+def _cs_trade_message(event_id, fills, timestamp_ns=NOW*1_000_000-900_000_000,
+                     instrument=123456, exchange_timestamp_ns=0):
+    return [2, instrument, "trade-prev", event_id, timestamp_ns,
+            exchange_timestamp_ns, fills]
 
 
 def test_cryptostruct_event_chain_replays_opaque_ids_and_atomic_batches():
@@ -1836,3 +1843,109 @@ def test_cryptostruct_opening_snapshot_is_unavailable_before_first_following_eve
         max_age_ns=5_000_000_000,
     )
     assert out["status"] == "snapshot_not_yet_effective"
+
+
+def test_cryptostruct_reconciles_depth_reduction_with_exact_timestamp_trade_fill():
+    exchange_ts = NOW*1_000_000-800_000_000
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_trade_message(
+            "trade-event",
+            [[0, "101", "1", "trade-1", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert out["status"] == "available"
+    assert attribution["matched_execution_quantity"] == 1
+    assert attribution["exact_execution_match_count"] == 1
+    assert attribution["unattributed_depth_reduction_quantity"] == 0
+    assert attribution["unmatched_trade_quantity"] == 0
+    assert attribution["cancellation_is_not_inferred"] is True
+
+
+def test_cryptostruct_does_not_match_wrong_aggressor_side_to_depth_reduction():
+    exchange_ts = NOW*1_000_000-800_000_000
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_trade_message(
+            "trade-event",
+            [[1, "101", "1", "trade-1", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert attribution["matched_execution_quantity"] == 0
+    assert attribution["unattributed_depth_reduction_quantity"] == 1
+    assert attribution["unmatched_trade_quantity"] == 1
+    assert attribution["exact_execution_match_count"] == 0
+
+
+def test_cryptostruct_does_not_match_different_exchange_trade_and_book_timestamps():
+    book_exchange_ts = NOW*1_000_000-800_000_000
+    trade_exchange_ts = book_exchange_ts+1
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_trade_message(
+            "trade-event",
+            [[0, "101", "1", "trade-1", trade_exchange_ts]],
+            exchange_timestamp_ns=trade_exchange_ts,
+        ),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=book_exchange_ts,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert attribution["matched_execution_quantity"] == 0
+    assert attribution["unattributed_depth_reduction_quantity"] == 1
+    assert attribution["unmatched_trade_quantity"] == 1
+
+
+def test_cryptostruct_matches_trade_fill_even_when_depth_update_arrives_first():
+    exchange_ts = NOW*1_000_000-800_000_000
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_trade_message(
+            "trade-event",
+            [[0, "101", "1", "trade-1", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert out["status"] == "available"
+    assert attribution["matched_execution_quantity"] == 1
+    assert attribution["unattributed_depth_reduction_quantity"] == 0
+    assert attribution["unmatched_trade_quantity"] == 0
