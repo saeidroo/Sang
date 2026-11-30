@@ -370,6 +370,7 @@ def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
     assert out["status"] == "partial"
     assert out["liquidation_window"]["source_feed_is_sampled"] is True
     assert out["liquidation_window"]["covers_all_market_liquidations"] is False
+    assert out["liquidation_window"]["market_census_complete"] is False
     assert out["liquidation_window"]["archive_capture_complete"] is False
     assert out["liquidation_window"]["feed_capture_complete"] is False
     assert out["open_interest"]["sample_count"] >= 2
