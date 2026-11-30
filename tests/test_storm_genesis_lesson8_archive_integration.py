@@ -185,6 +185,32 @@ def test_real_solusdt_parquet_archive_replays_a_sequence_contiguous_l2_window():
             break
     print("DEPTH_SCHEMA", str(parquet_depth.schema_arrow), flush=True)
     print("DEPTH_SAMPLE", depth_sample, flush=True)
+    depth_future_stats = [
+        {"anchor": snap["last_update_id"], "snapshot_ts": snap["timestamp_ms"],
+         "count": 0, "first": None, "last": None, "earliest_samples": []}
+        for snap in candidates
+    ]
+    parquet_full = pq.ParquetFile(depth_path)
+    for batch in parquet_full.iter_batches(batch_size=100_000, columns=[
+        "timestamp_ms", "exchange", "asset", "first_update_id", "last_update_id"
+    ]):
+        for row in batch.to_pylist():
+            if row.get("exchange") != "binance" or row.get("asset") != "SOLUSDT":
+                continue
+            first_id, last_id, timestamp = row.get("first_update_id"), row.get("last_update_id"), row.get("timestamp_ms")
+            if not all(isinstance(x, int) and not isinstance(x, bool)
+                       for x in (first_id, last_id, timestamp)):
+                continue
+            for stat in depth_future_stats:
+                if last_id > stat["anchor"]:
+                    stat["count"] += 1
+                    if stat["first"] is None:
+                        stat["first"] = {"timestamp_ms": timestamp, "first": first_id, "last": last_id}
+                    stat["last"] = {"timestamp_ms": timestamp, "first": first_id, "last": last_id}
+                    if len(stat["earliest_samples"]) < 3:
+                        stat["earliest_samples"].append({"timestamp_ms": timestamp,
+                                                         "first": first_id, "last": last_id})
+    print("DEPTH_AFTER_ANCHOR_GLOBAL", depth_future_stats, flush=True)
     print("DEPTH_ID_RANGE", {
         "min_first": min((r[0] for r in depth_id_ranges), default=None),
         "max_last": max((r[1] for r in depth_id_ranges), default=None),
