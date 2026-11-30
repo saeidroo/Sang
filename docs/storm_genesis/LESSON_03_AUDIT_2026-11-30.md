@@ -141,3 +141,20 @@ GitHub Actions:
 - Full Genesis run for test commit `e9a447b9be8576fd79581b826d80b1d28cec529d`: `completed / success`.
 
 This validates ingestion and descriptive risk calculation on four historical monthly windows. It is not a multi-year walk-forward, strategy backtest, predictive-performance study, or live-data integration.
+
+
+## Independent hand-calculated risk fixtures — passed
+Added deterministic, independently calculated regression cases to `tests/test_storm_genesis_lesson3_sensitivity.py`:
+- A fixed five-close series with returns `[-10%, +5%, -20%, +10%]`, checked against expected mean return (-3.75%), cumulative return (-16.84%), maximum drawdown (24.4%), downside deviation (sqrt(0.0125)), interpolated 75% historical VaR (12.5%), and fractional-tail CVaR (20%).
+- A flat-price series, verifying zero mean, sample volatility, downside deviation, drawdown, VaR and CVaR.
+- Both cases assert that no score or trade instruction is emitted.
+
+Verification:
+- Foundation workflow run: `46373166426`
+- Commit tested: `7c4b8677931652fa7844d9a86104cad9d487abbf`
+- Result: `completed / success`
+- **125 passed in 0.31s**
+- All four Binance archive checksum checks: `OK`
+- Full Genesis workflow run `46373166393`: `completed / success`
+
+The hand-calculated fixtures validate arithmetic and tail aggregation only; they do not calibrate VaR/CVaR for trading decisions or establish out-of-sample performance.
