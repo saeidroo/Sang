@@ -140,11 +140,13 @@ def normalize_ohlcv(
             rejected["future_open"] += 1
             continue
 
-        close_raw = raw.get("close_time_ms")
-        if close_raw is None:
+        # Derive a close boundary only when the provider omitted the field.
+        # An explicitly supplied null is malformed evidence, not permission to
+        # manufacture a close time from the expected interval.
+        if "close_time_ms" not in raw:
             close_time = stamp + interval if interval is not None else None
         else:
-            supplied_close = _integer(close_raw)
+            supplied_close = _integer(raw.get("close_time_ms"))
             if supplied_close is None:
                 rejected["malformed"] += 1
                 continue
