@@ -94,6 +94,9 @@ def _timeframe_interval_ms(value: Any) -> int | None:
         return None
     amount = _integer(label[:-1])
     unit = label[-1]
+    if unit == "M":  # calendar month is variable-length, unlike minute
+        return None
+    unit = unit.lower()
     multipliers = {
         "s": 1_000, "m": 60_000, "h": 3_600_000,
         "d": 86_400_000, "w": 604_800_000,
