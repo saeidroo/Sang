@@ -1391,3 +1391,138 @@ def test_l2_replay_rejects_conflicting_timestamps_inside_one_update_id():
     assert out["status"] == "invalid_event_rows"
     assert out["rejected_rows"] == 1
     assert out["ofi_sum"] is None
+
+
+def _archive_snapshot_row(side, price, quantity, *, timestamp=NOW-3000, anchor=100,
+                           exchange="binance", asset="BTCUSDT"):
+    return {
+        "timestamp_ms": timestamp, "last_update_id": anchor,
+        "exchange": exchange, "asset": asset,
+        "side": side, "price": price, "quantity": quantity,
+    }
+
+
+def _archive_depth_row(first, last, side, price, quantity, *,
+                       timestamp=NOW-1000, exchange_ts=None,
+                       exchange="binance", asset="BTCUSDT"):
+    return {
+        "timestamp_ms": timestamp, "exchange_ts": exchange_ts,
+        "first_update_id": first, "last_update_id": last,
+        "exchange": exchange, "asset": asset,
+        "side": side, "price": price, "quantity": quantity,
+    }
+
+
+def _archive_trade_row(trade_id, buyer_maker, *, timestamp=NOW-1000,
+                       exchange_ts=None, exchange="binance", asset="BTCUSDT"):
+    return {
+        "timestamp_ms": timestamp, "exchange_ts": exchange_ts,
+        "trade_id": trade_id, "buyer_maker": buyer_maker,
+        "price": 100, "quantity": 0.5,
+        "exchange": exchange, "asset": asset,
+    }
+
+
+def _archive_market_context():
+    return {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "venue": "BINANCE",
+        "instrument_id": "BTCUSDT",
+    }
+
+
+def test_crypto_lob_archive_adapter_maps_native_rows_and_buyer_maker_aggressor():
+    snapshots = [
+        _archive_snapshot_row("bid", 99, 5),
+        _archive_snapshot_row("ask", 101, 4),
+    ]
+    depths = [
+        _archive_depth_row(101, 101, "bid", 99, 6, exchange_ts=NOW-950),
+    ]
+    trades = [
+        _archive_trade_row(1, False, exchange_ts=NOW-980),
+        _archive_trade_row(2, True, exchange_ts=NOW-970),
+    ]
+    out = analyze_crypto_lob_stream_archive(
+        snapshots, depths, trades, observed_at_ms=NOW,
+        expected_market_context=_archive_market_context(),
+    )
+    assert out["status"] == "available"
+    assert out["buy_notional"] == 50
+    assert out["sell_notional"] == 50
+    assert out["book"]["ofi_sum"] == 1
+    assert out["archive_timestamp_basis"] == "timestamp_ms_local_receive"
+    assert out["exchange_ts_used_for_alignment"] is False
+    assert out["archive_exchange_ts_present_trade_rows"] == 2
+
+
+def test_crypto_lob_archive_adapter_rejects_old_timestamp_schema_without_exchange_ts():
+    snapshots = [
+        _archive_snapshot_row("bid", 99, 5),
+        _archive_snapshot_row("ask", 101, 4),
+    ]
+    depth = [_archive_depth_row(101, 101, "bid", 99, 6)]
+    depth[0].pop("exchange_ts")
+    out = analyze_crypto_lob_stream_archive(
+        snapshots, depth, [], observed_at_ms=NOW,
+        expected_market_context=_archive_market_context(),
+    )
+    assert out["status"] == "unsupported_archive_timestamp_schema"
+    assert out["book"]["status"] == "timestamp_schema_unverified"
+
+
+def test_crypto_lob_archive_adapter_never_mixes_exchange_or_asset_rows():
+    snapshots = [
+        _archive_snapshot_row("bid", 99, 5),
+        _archive_snapshot_row("ask", 101, 4),
+    ]
+    depths = [_archive_depth_row(101, 101, "bid", 99, 6, exchange="bybit")]
+    trades = [_archive_trade_row(1, False, asset="ETHUSDT")]
+    out = analyze_crypto_lob_stream_archive(
+        snapshots, depths, trades, observed_at_ms=NOW,
+        expected_market_context=_archive_market_context(),
+    )
+    assert out["status"] == "insufficient_data"
+    assert out["archive_rejected"]["market_mismatch"] == 2
+
+
+def test_crypto_lob_archive_adapter_selects_latest_snapshot_not_after_observation():
+    snapshots = [
+        _archive_snapshot_row("bid", 98, 2, timestamp=NOW-4000, anchor=90),
+        _archive_snapshot_row("ask", 102, 2, timestamp=NOW-4000, anchor=90),
+        _archive_snapshot_row("bid", 99, 5, timestamp=NOW+1000, anchor=110),
+        _archive_snapshot_row("ask", 101, 4, timestamp=NOW+1000, anchor=110),
+    ]
+    depths = [_archive_depth_row(91, 91, "bid", 98, 3, timestamp=NOW-3000)]
+    out = analyze_crypto_lob_stream_archive(
+        snapshots, depths, [], observed_at_ms=NOW,
+        expected_market_context=_archive_market_context(),
+    )
+    assert out["archive_snapshot_last_update_id"] == 90
+    assert out["book"]["last_update_id"] == 91
+    assert out["status"] == "available"
+
+
+def test_run_context_routes_archive_rows_and_remains_shadow_only():
+    payload = {
+        "observed_at_ms": NOW,
+        "instrument_id": "BTCUSDT",
+        "expected_interval_ms": 60_000,
+        "order_flow_archive": {
+            "snapshot_rows": [
+                _archive_snapshot_row("bid", 99, 5),
+                _archive_snapshot_row("ask", 101, 4),
+            ],
+            "depth_rows": [
+                _archive_depth_row(101, 101, "bid", 99, 6),
+            ],
+            "trade_rows": [_archive_trade_row(1, False)],
+            "market_context": _archive_market_context(),
+        },
+    }
+    out = run_context(payload)
+    assert out["status"] == "shadow_only"
+    assert out["lessons"]["8"]["archive_adapter"] == "crypto_lob_stream"
+    assert out["lessons"]["8"]["buy_notional"] == 50
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
