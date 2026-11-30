@@ -212,7 +212,7 @@ def test_full_pipeline_runs_all_24_lessons_and_lesson25_vote_stays_unknown():
     assert checkpoint["independent_vote"] is False
     assert checkpoint["score"] is None
     assert checkpoint["stance"] == "unknown"
-    assert checkpoint["upstream_lesson_statuses"]["16"] == "invalid_data"
+    assert checkpoint["upstream_lesson_statuses"]["16"] == "invalid_request"
     assert checkpoint["upstream_lesson_statuses"]["17"] == "invalid_request"
     assert checkpoint["upstream_lesson_statuses"]["18"] == "invalid_request"
     assert checkpoint["upstream_lesson_statuses"]["19"] == "invalid_request"
