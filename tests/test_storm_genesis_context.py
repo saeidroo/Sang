@@ -894,3 +894,32 @@ def test_order_flow_marks_supplied_invalid_book_as_partial_with_valid_trades():
     assert out["trade_count"] == 1
     assert out["book"]["status"] == "crossed_or_locked_book"
     assert out["status"] == "partial"
+
+
+def test_order_flow_conflicted_trade_ids_do_not_pollute_sequence_gaps():
+    first = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy", "trade_id": "conflict", "sequence": 1,
+    }
+    conflict = {**first, "quantity": 2, "sequence": 3}
+    retained = {
+        "timestamp_ms": NOW-800, "price": 10, "quantity": 1,
+        "aggressor_side": "sell", "trade_id": "retained", "sequence": 5,
+    }
+    out = analyze_order_flow([first, conflict, retained], None, observed_at_ms=NOW)
+    assert out["trade_count"] == 1
+    assert out["conflicting_trade_ids_excluded"] == 1
+    assert out["sequence_gap_count"] == 0
+
+
+def test_order_flow_rejects_trade_from_wrong_expected_instrument():
+    trade = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+        "aggressor_side": "buy", "instrument_id": "ETH-USD",
+    }
+    out = analyze_order_flow(
+        [trade], None, observed_at_ms=NOW, expected_instrument_id="BTC-USD"
+    )
+    assert out["trade_count"] == 0
+    assert out["rejected"]["instrument_mismatch"] == 1
+    assert out["instrument_identity_checked"] is True
