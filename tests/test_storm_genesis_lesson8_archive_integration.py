@@ -168,10 +168,41 @@ def test_real_solusdt_parquet_archive_replays_a_sequence_contiguous_l2_window():
     assert candidates, "no valid SOLUSDT Binance snapshot groups found"
     depth_windows = _collect_depth_windows(depth_path, candidates)
 
+    print("ARCHIVE_DIAGNOSTICS", {
+        "snapshot_candidates": len(candidates),
+        "snapshot_examples": [
+            {"timestamp_ms": s["timestamp_ms"], "anchor": s["last_update_id"],
+             "bid_levels": len(s["bids"]), "ask_levels": len(s["asks"])}
+            for s in candidates[:12]
+        ],
+        "depth_rows_per_window": [len(rows) for rows in depth_windows],
+        "depth_examples": [
+            {k: row.get(k) for k in (
+                "timestamp_ms", "exchange_ts", "exchange", "asset",
+                "first_update_id", "last_update_id", "side", "price", "quantity"
+            )}
+            for row in (depth_windows[0][:10] if depth_windows else [])
+        ],
+    }, flush=True)
+
     chosen = None
+    replay_statuses = []
+    prefix_diagnostics = []
     for snapshot, depth_rows in zip(candidates, depth_windows):
         selected_depth, book_time = _find_contiguous_prefix(snapshot, depth_rows)
         if not selected_depth:
+            groups = sorted({
+                (row.get("first_update_id"), row.get("last_update_id"))
+                for row in depth_rows if isinstance(row.get("first_update_id"), int)
+                and isinstance(row.get("last_update_id"), int)
+                and row.get("last_update_id") > snapshot["last_update_id"]
+            }, key=lambda pair: (pair[1], pair[0]))
+            prefix_diagnostics.append({
+                "anchor": snapshot["last_update_id"],
+                "window_rows": len(depth_rows),
+                "groups_after_anchor": len(groups),
+                "first_groups": groups[:8],
+            })
             continue
         trades = _read_trades_after_book(trades_path, book_time)
         observed_at_ms = max(
@@ -187,12 +218,22 @@ def test_real_solusdt_parquet_archive_replays_a_sequence_contiguous_l2_window():
             max_age_ms=60_000,
             max_depth=1000,
         )
+        replay_statuses.append({
+            "anchor": snapshot["last_update_id"],
+            "depth_count": len(selected_depth),
+            "result_status": result.get("status"),
+            "book_status": result.get("book", {}).get("status"),
+            "events": result.get("book", {}).get("events_applied"),
+            "rejected": result.get("archive_rejected"),
+        })
         if (result.get("book", {}).get("status") == "available"
                 and result.get("book", {}).get("sequence_continuity_verified") is True
                 and result.get("book", {}).get("events_applied", 0) >= 25):
             chosen = (result, snapshot, selected_depth, trades)
             break
 
+    print("PREFIX_DIAGNOSTICS", prefix_diagnostics[:12], flush=True)
+    print("REPLAY_DIAGNOSTICS", replay_statuses[:12], flush=True)
     assert chosen is not None, (
         "no sequence-contiguous 25-event replay window could be reconstructed "
         "from the pinned public SOLUSDT archive"
