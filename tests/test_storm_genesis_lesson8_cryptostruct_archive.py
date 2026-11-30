@@ -11,14 +11,15 @@ from backend.learning.storm_genesis_context import (
 )
 
 
-ARCHIVE_PATH = Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_ARCHIVE"])
-EXPECTED_INSTRUMENT_ID = 2431025
-EXPECTED_INSTRUMENT_CODE = "ETHUSD"
-EXPECTED_EXCHANGE = "binance_spot"
-
-
-def _native_prefix(path: Path, minimum_book_updates: int = 500):
-    """Extract one clean snapshot-anchored prefix, preserving original file order."""
+def _native_prefix(
+    path: Path,
+    *,
+    expected_instrument_id: int,
+    expected_instrument_code: str,
+    expected_exchange: str,
+    minimum_book_updates: int = 500,
+):
+    """Extract one clean snapshot-anchored prefix in original file order."""
     selected = []
     header = None
     active = False
@@ -34,9 +35,9 @@ def _native_prefix(path: Path, minimum_book_updates: int = 500):
             raise AssertionError("empty CryptoStruct native archive")
         header = json.loads(first_line)
         instrument = header.get("instrument", {})
-        if (instrument.get("id") != EXPECTED_INSTRUMENT_ID
-                or instrument.get("code") != EXPECTED_INSTRUMENT_CODE
-                or instrument.get("exchange_code") != EXPECTED_EXCHANGE):
+        if (instrument.get("id") != expected_instrument_id
+                or instrument.get("code") != expected_instrument_code
+                or instrument.get("exchange_code") != expected_exchange):
             raise AssertionError(f"unexpected archive instrument header: {instrument}")
 
         for line_number, line in enumerate(stream, start=2):
@@ -46,7 +47,7 @@ def _native_prefix(path: Path, minimum_book_updates: int = 500):
             msg_type = message[0]
 
             if msg_type == 5:
-                if len(message) < 5 or message[1] != EXPECTED_INSTRUMENT_ID:
+                if len(message) < 5 or message[1] != expected_instrument_id:
                     raise AssertionError(f"malformed instrument-state line {line_number}")
                 if message[3] == "ERROR":
                     suspect = True
@@ -60,7 +61,7 @@ def _native_prefix(path: Path, minimum_book_updates: int = 500):
                 continue
 
             if msg_type == 0:
-                if len(message) < 7 or message[1] != EXPECTED_INSTRUMENT_ID:
+                if len(message) < 7 or message[1] != expected_instrument_id:
                     raise AssertionError(f"malformed snapshot line {line_number}")
                 selected = [message]
                 active = True
@@ -75,10 +76,10 @@ def _native_prefix(path: Path, minimum_book_updates: int = 500):
                 continue
 
             if msg_type == 1:
-                if len(message) < 7 or message[1] != EXPECTED_INSTRUMENT_ID:
+                if len(message) < 7 or message[1] != expected_instrument_id:
                     raise AssertionError(f"malformed depth update line {line_number}")
                 if message[2] != last_book_event_id:
-                    # Do not bridge a real event-chain gap; wait for the next full snapshot.
+                    # Never bridge a real event-chain gap; wait for a full snapshot.
                     active = False
                     suspect = True
                     selected = []
@@ -88,7 +89,7 @@ def _native_prefix(path: Path, minimum_book_updates: int = 500):
                 last_book_event_id = message[3]
                 book_updates += 1
             elif msg_type == 2:
-                if len(message) < 7 or message[1] != EXPECTED_INSTRUMENT_ID:
+                if len(message) < 7 or message[1] != expected_instrument_id:
                     raise AssertionError(f"malformed trade event line {line_number}")
                 selected.append(message)
                 trade_messages += 1
@@ -102,12 +103,24 @@ def _native_prefix(path: Path, minimum_book_updates: int = 500):
     )
 
 
-def test_real_cryptostruct_ethusd_free_day_replays_native_l2_and_trades():
-    assert ARCHIVE_PATH.is_file()
-    assert 1_000_000 <= ARCHIVE_PATH.stat().st_size <= 100_000_000
+def _verify_native_sample(
+    path: Path,
+    *,
+    expected_instrument_id: int,
+    expected_instrument_code: str,
+    expected_exchange: str,
+    expected_base_unit: str,
+    expected_quote_unit: str,
+):
+    assert path.is_file()
+    assert 1_000_000 <= path.stat().st_size <= 100_000_000
 
     header, events, book_updates, trade_messages, reset_segments = _native_prefix(
-        ARCHIVE_PATH, minimum_book_updates=500
+        path,
+        expected_instrument_id=expected_instrument_id,
+        expected_instrument_code=expected_instrument_code,
+        expected_exchange=expected_exchange,
+        minimum_book_updates=500,
     )
     adapter_times = [
         message[4] for message in events
@@ -134,25 +147,49 @@ def test_real_cryptostruct_ethusd_free_day_replays_native_l2_and_trades():
     assert book["best_bid"] < book["best_ask"]
     assert book["ofi_event_count"] == book["events_applied"]
     assert result["trade_count"] > 0
-    assert result["notional_unit"] == "USD"
-    assert result["market_context"]["quantity_unit"] == "ETH"
+    assert result["notional_unit"] == expected_quote_unit
+    assert result["market_context"]["quantity_unit"] == expected_base_unit
     assert result["exchange_timestamp_used_for_alignment"] is False
 
     print({
-        "archive": ARCHIVE_PATH.name,
-        "compressed_bytes": ARCHIVE_PATH.stat().st_size,
+        "archive": path.name,
+        "compressed_bytes": path.stat().st_size,
         "instrument_id": result["instrument_metadata"]["id"],
         "instrument": result["instrument_metadata"]["code"],
         "venue": result["instrument_metadata"]["exchange_code"],
+        "contract_type": result["instrument_metadata"]["type"],
+        "quote_unit": result["notional_unit"],
         "snapshot_segments_seen": reset_segments,
         "book_updates_replayed": book["events_applied"],
         "last_event_id": book["last_event_id"],
         "trades": result["trade_count"],
         "trade_messages": trade_messages,
-        "buy_notional_usd": result["buy_notional"],
-        "sell_notional_usd": result["sell_notional"],
+        "buy_notional": result["buy_notional"],
+        "sell_notional": result["sell_notional"],
         "ofi_top_of_book_sum": book["ofi_sum"],
         "best_bid": book["best_bid"],
         "best_ask": book["best_ask"],
         "status": result["status"],
     })
+
+
+def test_real_cryptostruct_ethusd_spot_day_replays_native_l2_and_trades():
+    _verify_native_sample(
+        Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_ARCHIVE"]),
+        expected_instrument_id=2431025,
+        expected_instrument_code="ETHUSD",
+        expected_exchange="binance_spot",
+        expected_base_unit="ETH",
+        expected_quote_unit="USD",
+    )
+
+
+def test_real_cryptostruct_hyperliquid_btc_perpetual_replays_native_l2_and_trades():
+    _verify_native_sample(
+        Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_HYPERLIQUID_ARCHIVE"]),
+        expected_instrument_id=360000,
+        expected_instrument_code="BTC",
+        expected_exchange="hyperliquid",
+        expected_base_unit="BTC",
+        expected_quote_unit="USDC",
+    )
