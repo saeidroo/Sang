@@ -1667,3 +1667,105 @@ def test_volume_quality_accepts_zero_base_and_zero_quote_volume_together():
     assert out["relative_quote_volume"] == 0.0
     assert out["quote_component_status"] == "available"
     assert out["status"] == "available"
+
+
+def test_volume_quality_reports_trade_count_and_taker_buy_flow_metrics():
+    rows = make_bars(22)
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["trade_count_component_status"] == "available"
+    assert out["latest_trade_count"] == rows[-1]["trade_count"]
+    assert out["relative_trade_count"] is not None
+    assert math.isfinite(out["relative_trade_count"])
+    assert out["trade_count_change"] is not None
+    assert out["taker_flow_component_status"] == "available"
+    assert math.isclose(out["taker_buy_ratio"], 0.55, rel_tol=0, abs_tol=1e-12)
+    assert math.isclose(out["taker_buy_imbalance"], 0.10, rel_tol=0, abs_tol=1e-12)
+    assert math.isclose(
+        out["latest_taker_sell_base_volume"],
+        rows[-1]["volume"] * 0.45,
+        rel_tol=0, abs_tol=1e-12,
+    )
+    assert out["status"] == "available"
+
+
+def test_volume_quality_partial_trade_count_baseline_is_not_hidden():
+    rows = make_bars(22)
+    rows[4].pop("trade_count")
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["trade_count_baseline_sample_count"] == 19
+    assert out["trade_count_baseline_complete"] is False
+    assert out["trade_count_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_invalid_trade_count_is_explicit_and_partial():
+    rows = make_bars(22)
+    rows[-1]["trade_count"] = -1
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["invalid_trade_count_count"] == 1
+    assert out["invalid_trade_count_reasons"] == [
+        {"bar_index": 21, "reason": "trade_count_must_be_nonnegative_integer"}
+    ]
+    assert out["latest_trade_count"] is None
+    assert out["trade_count_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_taker_buy_outside_base_volume_is_invalid_and_partial():
+    rows = make_bars(22)
+    rows[-1]["taker_buy_base_volume"] = rows[-1]["volume"] + 0.01
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["invalid_taker_buy_count"] == 1
+    assert out["invalid_taker_buy_reasons"] == [
+        {"bar_index": 21, "reason": "taker_buy_base_volume_out_of_range"}
+    ]
+    assert out["latest_taker_buy_base_volume"] is None
+    assert out["taker_buy_ratio"] is None
+    assert out["taker_flow_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_zero_volume_and_zero_taker_buy_has_no_flow_ratio():
+    rows = make_bars(22)
+    rows[-1]["volume"] = 0.0
+    rows[-1]["quote_volume"] = 0.0
+    rows[-1]["taker_buy_base_volume"] = 0.0
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["latest_taker_buy_base_volume"] == 0.0
+    assert out["latest_taker_sell_base_volume"] == 0.0
+    assert out["taker_buy_ratio"] is None
+    assert out["taker_buy_imbalance"] is None
+    assert out["taker_flow_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_does_not_require_optional_trade_count_or_taker_fields():
+    rows = [{"close": 100 + i, "volume": 10 + i} for i in range(4)]
+    out = analyze_volume_quality(rows, baseline_window=2)
+
+    assert out["trade_count_component_status"] == "not_supplied"
+    assert out["taker_flow_component_status"] == "not_supplied"
