@@ -440,3 +440,61 @@ dataset card فعلی مجوز MIT و پوشش چندصرافی را اعلام 
 - اجرای مسیر archive در Genesis با حفظ shadow-only و read-only.
 
 **وضعیت درس ۸: in_progress — بدون نمره.** کد adapter و کنترل‌های جدید تا زمان تکمیل CI در حال اعتبارسنجی‌اند؛ دانلود و replay واقعی Parquet و audit مستقل پوشش/گپ‌ها هنوز blocker نهایی هستند.
+
+
+## ممیزی هشتم: بازپخش واقعی فایل native با زنجیره eventId — ۳۰ نوامبر ۲۰۲۶
+
+### مسیر جدید و دلیل انتخاب آن
+
+آرشیو Parquet قبلی Goooddy برای Binance SOLUSDT در بررسی واقعی، snapshot داشت اما اولین updateهای پس از anchor با `last_update_id`های بسیار جلوتر شروع می‌شدند؛ replay صحیح باید آن را به‌خاطر شکاف sequence رد می‌کرد. آن مسیر به‌عنوان منبع اعتبارسنجی مثبت کنار گذاشته شد و تست مخصوص آن حذف شد؛ هیچ‌وقت برای گرفتن نتیجه سبز، کنترل شکاف sequence شل نشد.
+
+برای داده واقعی از نمونه رایگان و keyless وب‌سایت CryptoStruct استفاده شد. فایل هر instrument/day در فرمت native یک خط header و سپس eventهای JSON-array دارد. این منبع eventها را با `prevEventId` و `eventId` به هم زنجیر می‌کند؛ ID می‌تواند opaque string باشد، پس در replay جدید هیچ فرضی درباره عددی یا افزایشی بودن آن نداریم و صرفاً برابری predecessor را کنترل می‌کنیم. timestamp دریافت (`adapterTimestamp`, ns) و timestamp صرافی (`exchangeTimestamp`, ns) دو clock جدا هستند؛ `adapterTimestamp` هم الزاماً monotonic نیست، پس ترتیب فایل و زنجیره eventId حفظ می‌شود و exchange timestamp برای sort/align استفاده نمی‌شود.
+
+### پیاده‌سازی جدید
+
+- `replay_cryptostruct_orderbook_events` پیام‌های نوع 0 (snapshot)، 1 (book update) و 5 (instrument state) را در ترتیب اصلی فایل replay می‌کند.
+- هر snapshot یک reset کامل book و anchor جدید eventId است؛ بعد از state=`ERROR`، updateهای incremental کنار گذاشته می‌شوند تا snapshot بعدی book را دوباره معتبر کند.
+- هر update باید `prevEventId` برابر آخرین `eventId` پذیرفته‌شده داشته باشد؛ در غیر این صورت `event_chain_gap` و fail-closed رخ می‌دهد.
+- هر update یک batch اتمیک است؛ quantity مقدار مطلق جدید است و صفر سطح را حذف می‌کند.
+- رویدادهای بعد از `observed_at_ns`، به‌علت حفظ زنجیره، با اولین event آینده در ترتیب فایل truncate می‌شوند؛ پیام‌های بعدی، حتی اگر timestamp پایین‌تری داشته باشند، از آن نقطه به بعد استفاده نمی‌شوند.
+- `analyze_cryptostruct_native_archive` header را بررسی می‌کند، base/quote underlying را از شناسه‌های header استخراج می‌کند، multiplier را می‌خواند و قراردادهای inverse/quanto را در این مسیر رد می‌کند. در نتیجه فرمول notional فقط برای قرارداد خطی قابل پشتیبانی فعال می‌شود.
+- در event نوع 2، side صفر به aggressor buy و side یک به aggressor sell نگاشت می‌شود. قیمت و مقدار معامله با multiplier تأییدشده به quote notional تبدیل می‌شود.
+- مسیر `run_context(order_flow_cryptostruct_native_archive)` به Genesis اضافه شده و همچنان `SHADOW_ONLY`, read-only و بدون سفارش واقعی است.
+- OFI همچنان فقط تغییر صف بهترین bid/ask در هر depth event است؛ نه multi-level OFI و نه پیش‌بینی قیمت. کاهش سطح را cancellation قطعی نمی‌نامیم.
+
+### نتیجه بازپخش روی فایل واقعی
+
+فایل نمونه رایگان Binance Spot ETHUSD از روز `2026-11-23` با instrument ID `2431025` دریافت و در GitHub Actions مستقیماً از endpoint عمومی نمونه‌ها دانلود شد:
+
+- اندازه فایل فشرده: `15,037,340` بایت.
+- SHA-256: `32fcf1c3dbf81d2b3184692d9f529f7bdc07a377e6edf461c8395bf56b1fdb22`.
+- header واقعی: `exchange_code=binance_spot`, `code=ETHUSD`, `type=spot`, `is_inverse=false`, `is_quanto=false`, `multiplier=1`, base=`ETH`, quote=`USD`.
+- یک snapshot segment معتبر و 500 book update پیوسته replay شد؛ آخرین event ID برابر `71996765` بود.
+- سه پیام trade و سه fill پذیرفته شد؛ buy notional برابر `1019.228105 USD`، sell notional در این prefix برابر `0 USD` بود.
+- مجموع OFI سطح بهترین قیمت در همین prefix برابر `1.3287` شد؛ best bid=`1720.87`, best ask=`1721.62`.
+- وضعیت خروجی `available` بود؛ این نتیجه فقط صحت parser، تبدیل واحد و replay زنجیره روی این prefix واقعی را تأیید می‌کند، نه کیفیت آماری پیش‌بینی یا عملکرد معاملاتی.
+
+تست واقعی GitHub Actions: run `46422608559`، موفق، `1 passed`. تست با فایل واقعی و نه fixture ساختگی اجرا شد.
+
+### CI همان نسخه
+
+- Genesis run `46422442066`: موفق، **502 passed, 24 skipped**.
+- Foundation run `46422444065`: موفق، **326 passed** (شواهد این workflow عمدتاً OHLCV است؛ نباید آن را L2 دانست).
+- ZIP Audit run `46422442245`: موفق.
+- Real CryptoStruct native L2 run `46422608559`: موفق، **1 passed** روی فایل واقعی ETHUSD.
+
+### چه چیزی هنوز تمام نشده؟
+
+1. اعتبارسنجی گسترده‌تر روی چند روز، چند نماد و چند venue؛ در حال حاضر فقط یک روز spot و یک prefix 500-update بررسی شده است.
+2. پوشش کامل انواع قرارداد linear در کنار spot و نگاشت جداگانهٔ inverse/quanto؛ مسیر native فعلی عمدی آن‌ها را رد می‌کند.
+3. cancellation/replenishment واقعی و تفکیک حجم حذف‌شده بر اثر execution از cancel؛ نیازمند مدل و cross-check مستقل trade/book در سطح رویداد.
+4. OFI چندسطحی، هم‌ترازی دقیق cross-topic و ممیزی session resetهای طولانی‌تر.
+5. کنترل کیفیت trade eventهای بیشتر؛ prefix فعلی فقط سه trade پذیرفته‌شده داشت و برای ارزیابی آماری کافی نیست.
+
+**وضعیت درس ۸: in_progress — بدون نمره.** برای نخستین بار replay موفق روی فایل واقعی L2 ثبت شد؛ اما پوشش چندروزه/چندبازاری و تفکیک cancellation/exec و ممیزی کامل order-flow هنوز blockers هستند. درس ۸ هنوز وارد grade registry و میانگین نشده است.
+
+### منابع فنی
+- CryptoStruct API: دریافت نمونه‌های رایگان با endpoint عمومی `GET /api/samples` و مسیر دانلود بدون احراز هویت: https://cryptostruct.com/docs/api
+- نمونه‌های روز کامل و مشخصات دانلود: https://cryptostruct.com/download
+- قالب event، snapshot، update، trade، state و semantics زنجیره: https://docs.cryptostruct.com/market-data-api/protocol/
+- مرجع جزئیات فایل روزانه، header، قراردادها و artifactهای timestamp: https://cryptostruct.com/skills/cryptostruct-market-data/references/day-file-format.md
