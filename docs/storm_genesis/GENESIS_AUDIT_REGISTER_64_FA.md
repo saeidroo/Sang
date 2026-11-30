@@ -1,11 +1,11 @@
 # دفتر ممیزی اجرایی Storm Genesis — دفتر جاری ۶۴ درس
 
-**مبنای سورس:** مخزن saeidroo/Sang، شاخهٔ main، runner مرکزی و ماژول‌های Lessons 1–64؛ آخرین مبنای CI سبز در این دفتر commit 9967fb5c845e2cca0446a5d6688741b01b010446 است. تاریخ به‌روزرسانی: ۲۹ نوامبر ۲۰۲۶.
+**مبنای سورس:** مخزن saeidroo/Sang، شاخهٔ main، runner مرکزی و ماژول‌های Lessons 1–64؛ آخرین مبنای CI سبز در این دفتر commit `bfe1cda9840cee13f2ec5a1aa086f2222ac71e86` است. تاریخ به‌روزرسانی: ۳۰ نوامبر ۲۰۲۶.
 
-**وضعیت کلی:** کد و توابع اجرایی هر ۶۴ درس در سورس GitHub وجود دارند و runner مرکزی آن‌ها را در مسیر ترتیبی فراخوانی می‌کند؛ اما این به‌معنی اتصال زنده نیست. موتور کامل هنوز داخل ZIP نصب‌شدنی V23.0.334 ادغام نشده، مسیر /api/news/impact runner کامل را اجرا نمی‌کند و بیشتر feedهای درس‌ها به runner تحویل داده نمی‌شوند. آخرین CI ثبت‌شده ۳۷۷ تست موفق و ZIP Audit موفق است؛ این تست‌ها عمدتاً unit/regression و fixture هستند، نه تست معاملهٔ واقعی. وضعیت معامله همچنان BLOCKED / SHADOW_ONLY / UNKNOWN است.
+**وضعیت کلی:** کد و توابع Lessons 1–64 در سورس هستند و runner مرکزی آن‌ها را به‌صورت ترتیبی فراخوانی می‌کند؛ اما اجرای توابع با ورودی خالی یا fixture، اتصال زنده را ثابت نمی‌کند. موتور کامل هنوز در مسیر واقعی نصب‌شدنی V23.0.334 ادغام و به feedهای لازم وصل نشده؛ مسیر `/api/news/impact` نیز runner کامل را اجرا نمی‌کند. آخرین CI روی commit `bfe1cda9840cee13f2ec5a1aa086f2222ac71e86` برابر **۳۸۰ تست موفق** است؛ این‌ها unit/regression و fixture هستند، نه تست معاملهٔ زنده. وضعیت معامله همچنان **BLOCKED / SHADOW_ONLY / UNKNOWN** است.
 ## اصلاح اختلاف نسخهٔ قبلی
 
-ارزیابی «درس ۱ نیمه‌کاره» که در مرحلهٔ قبلی مطرح شد، فقط دربارهٔ بستهٔ قدیمی `Curriculum_CodeBuild.zip` بود. در سورس فعلی `main`، درس ۱ با `analyze_market_structure` در فایل `storm_genesis_market_structure.py` پیاده‌سازی کامل‌تری دارد و ۲۷ تابع تست در فایل تست آن ثبت شده است. مبنای ممیزی حاضر سورس جدید `main` است؛ بستهٔ قدیمی نباید به‌عنوان نسخهٔ معتبر نهایی استفاده شود.
+ارزیابی «درس ۱ نیمه‌کاره» که در مرحلهٔ قبلی مطرح شد، فقط دربارهٔ بستهٔ قدیمی `Curriculum_CodeBuild.zip` بود. در سورس فعلی `main`، درس ۱ با `analyze_market_structure` در فایل `storm_genesis_market_structure.py` پیاده‌سازی شده و فایل اختصاصی آن اکنون ۳۰ تابع تست دارد. مبنای ممیزی حاضر سورس جدید `main` است؛ بستهٔ قدیمی نباید به‌عنوان نسخهٔ معتبر نهایی استفاده شود.
 
 ## وضعیت تست
 
@@ -277,3 +277,11 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 - compileall و node --check موفق؛ unzip -t و SHA-256 تأیید شدند.
 - Public history برای Binance USD-M نرخ، زمان و markPrice دارد؛ Bybit، OKX، Gate، MEXC و Bitget از endpointهای عمومی Funding history مورد استفادهٔ این adapterها Mark Price لحظهٔ تسویه را در همان رکورد نمی‌دهند. در نتیجه برای این پنج venue، paper funding cashflow تا اتصال mark-at-settlement مستقل incomplete باقی می‌ماند.
 - این patch فقط یک artifact محلی قابل نصب است؛ فایل‌های app patch به‌صورت commit مستقل در main ثبت نشده‌اند. Full Genesis runner و همهٔ دروس همچنان به V23 ZIP/API متصل نشده‌اند.
+
+## ممیزی تکمیلی درس ۱ — ۳۰ نوامبر ۲۰۲۶
+
+- در `analyze_market_structure` هر ردیف معامله، در صورت داشتن `instrument_identity_key`، با هویت instrument ورودی تطبیق داده می‌شود؛ ردیف با هویت خالی یا متعلق به نماد دیگر وارد محاسبهٔ taker flow نمی‌شود. batch مخلوط به‌جای `available` وضعیت `partial` می‌گیرد و batch کاملاً متعلق به نماد دیگر با `instrument_mismatch` مشخص می‌شود.
+- در `run_foundation` اجرای درس ۱ از نرمال‌سازی OHLCV جدا شد. نبود/خرابی کندل یا interval نامعتبر دیگر به‌تنهایی باعث حذف ارزیابی مستقل order book نمی‌شود؛ خروجی Lesson 1 در فیلد خودش حفظ می‌شود. این تغییر به معنی معتبر شدن Lessons 2–5 یا کامل بودن کل foundation نیست.
+- تست‌های اختصاصی `tests/test_storm_genesis_market_structure.py`: **۳۰ تابع test**. تست خط لولهٔ foundation نیز اجرای Lesson 1 را بدون OHLCV بررسی می‌کند.
+- GitHub Actions، run `46367242942` روی commit `bfe1cda9840cee13f2ec5a1aa086f2222ac71e86`: **۳۸۰ passed** با Python 3.11. اجرای موفق، تست کد با fixture است و feed زنده را تأیید نمی‌کند.
+- محدودیت‌های باز: ماژول Lesson 1 خودش توالی snapshot/delta، sequence gap یا checksum صرافی را اثبات نمی‌کند؛ شناسهٔ batch همچنان metadata اعلام‌شده از caller است؛ و تحویل واقعی Binance/Bybit adapter به `foundation_payload` در مسیر production V23 هنوز تأیید نشده است. تا رفع این موارد، Lesson 1 فقط شواهد SHADOW_ONLY است و هیچ مجوز ورود معامله تولید نمی‌کند.
