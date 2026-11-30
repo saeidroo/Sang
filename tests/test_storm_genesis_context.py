@@ -197,6 +197,19 @@ def test_context_runner_is_shadow_only_and_does_not_score():
     assert out["real_orders_enabled"] is False
     assert out["score_1_to_10"] is None
     assert out["verdict"] == "NOT_EVALUATED"
+    assert out["lessons"]["6"]["status"] == "invalid_request"
+    assert out["lessons"]["6"]["score"] is None
+
+
+def test_context_runner_passes_explicit_interval_to_lesson6():
+    out = run_context({
+        "observed_at_ms": NOW, "bars": bars(), "expected_interval_ms": 60_000,
+    })
+    lesson6 = out["lessons"]["6"]
+    assert lesson6["status"] in ("available", "insufficient_history")
+    assert lesson6["expected_interval_ms"] == 60_000
+    assert lesson6["quality"]["interval_spacing_verified"] is True
+    assert lesson6["score"] is None
 
 
 def test_context_runner_rejects_missing_observation_time():
