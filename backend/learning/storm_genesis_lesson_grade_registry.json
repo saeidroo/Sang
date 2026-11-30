@@ -355,6 +355,80 @@
         "At 400 Hyperliquid updates the recorded snapshot depth window is exhausted; the verified replay is conservatively capped at 300 updates.",
         "This grade measures implementation and audit quality, not prediction accuracy, profitability, or permission to trade."
       ]
+    },
+    "9": {
+      "lesson_id": 9,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-11-30",
+      "rubric": {
+        "scope_and_required_outputs": 2,
+        "derivatives_market_identity_and_unit_contracts": 2,
+        "point_in_time_event_chain_and_conflict_controls": 2,
+        "real_native_historical_archives_two_venues": 2,
+        "multi_day_and_liquidation_semantics_coverage": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46437748727",
+          "status": "success",
+          "commit": "dfbbd533c25158d87498b90e88d142d3fc6e6aee",
+          "tests_passed": 351,
+          "evidence_scope": "Python 3.11 Foundation suite including derivatives-context unit/edge-case coverage."
+        },
+        "genesis": {
+          "run_id": "46437748510",
+          "status": "success",
+          "commit": "dfbbd533c25158d87498b90e88d142d3fc6e6aee",
+          "tests_passed": 528,
+          "tests_skipped": 24,
+          "note": "Full Genesis unit suite includes strict derivatives context, native archive parsing, funding republish, OI placeholder and event-chain gap tests."
+        },
+        "zip_audit": {
+          "run_id": "46437748638",
+          "status": "success",
+          "commit": "dfbbd533c25158d87498b90e88d142d3fc6e6aee"
+        },
+        "cryptostruct_derivatives_native": {
+          "run_id": "46437748447",
+          "status": "success",
+          "commit": "dfbbd533c25158d87498b90e88d142d3fc6e6aee",
+          "tests_passed": 2,
+          "evidence_scope": "Full native one-day BTCUSDT perpetual archives from Bybit and Binance USDT-M, 2026-11-23; funding, liquidation and OI streams; independent event-chain verification."
+        },
+        "cryptostruct_order_flow_regression": {
+          "run_id": "46437748468",
+          "status": "success",
+          "commit": "dfbbd533c25158d87498b90e88d142d3fc6e6aee",
+          "tests_passed": 2,
+          "evidence_scope": "Existing Lesson 8 native L2 archive regression remained green on the same commit."
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_09_DERIVATIVES_CONTEXT_FA.md",
+        "backend/learning/storm_genesis_context.py",
+        "tests/test_storm_genesis_context.py",
+        "tests/test_storm_genesis_lesson9_cryptostruct_archive.py",
+        ".github/workflows/storm-genesis-derivatives-archive-tests.yml",
+        ".github/workflows/storm-genesis-tests.yml",
+        ".github/workflows/storm-genesis-foundation-tests.yml"
+      ],
+      "grading_note": "Approved at 9/10. The normalized and native archive paths preserve derivatives market identity, contract units and multiplier, funding interval/current and predicted rates, same-unit OI change, liquidation quantity/price provenance, deduplication, and per-stream point-in-time event-chain checks. Two full-day BTCUSDT perpetual native archives from Bybit and Binance USDT-M replay successfully with all three streams, zero detected event-chain gaps, zero rejected selected records, and read-only sidecar integration. One point is withheld because historical coverage is one UTC date only and the generic liquidation side is deliberately not mapped to long/short; feed completeness is not independently authenticated.",
+      "non_blocking_limitations": [
+        "Real archive validation covers one UTC day (2026-11-23) for two BTCUSDT perpetual venues, Bybit and Binance USDT-M; no multi-day or multi-volatility-regime statistical validation is claimed.",
+        "Funding rate and predicted rate are reported with their interval; actual user-specific funding cash flow, position-size adjustment and annualization are not calculated.",
+        "CryptoStruct liquidation side codes are preserved as source_side_code (0=BID, 1=ASK) but mapped to side=unknown; no unsupported Long/Short interpretation is made.",
+        "The bankruptcy price in liquidation records is not treated as execution price.",
+        "Some venues publish only a sample of liquidation events; counts are not asserted to be complete market-wide totals.",
+        "OI remains denominated in venue contracts; base-unit values are derived only from the instrument header multiplier.",
+        "Inverse and quanto contract math is deliberately unsupported and fails closed.",
+        "Source header/chain structure and checksum establish file consistency for the tested download but do not cryptographically authenticate the provider.",
+        "This grade measures implementation and audit quality, not market-direction accuracy, profitability or permission to trade."
+      ]
     }
   },
   "aggregate_policy": {
@@ -387,19 +461,20 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.33,
-    "approved_lesson_count": 6,
-    "excluded_ungraded_lesson_count": 58,
+    "score_0_to_10": 9.29,
+    "approved_lesson_count": 7,
+    "excluded_ungraded_lesson_count": 57,
     "eligible_lessons": [
       "3",
       "4",
       "5",
       "6",
       "7",
-      "8"
+      "8",
+      "9"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9) / 6, 2) = 9.33",
-    "note": "Lessons 3 through 8 are approved and verified. The remaining 58 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9) / 7, 2) = 9.29",
+    "note": "Lessons 3 through 9 are approved and verified. The remaining 57 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
