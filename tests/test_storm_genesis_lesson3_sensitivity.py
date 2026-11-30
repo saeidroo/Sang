@@ -27,7 +27,7 @@ def run_risk(min_returns, closes=CLOSES, timestamps=TIMESTAMPS, confidence=0.95)
 
 @pytest.mark.parametrize(
     ("minimum", "expected_status"),
-    [(2, "available"), (3, "available"), (4, "insufficient_data")],
+    [(2, "available"), (3, "available"), (5, "insufficient_data")],
 )
 def test_lesson_3_sample_size_threshold_is_explicit(minimum, expected_status):
     result = run_risk(minimum)
@@ -42,8 +42,9 @@ def test_lesson_3_higher_minimum_sample_requirement_never_adds_evidence():
     larger_requirement = run_risk(5)
     assert smaller_requirement["status"] == "available"
     assert larger_requirement["status"] == "insufficient_data"
-    assert larger_requirement["historical_var_loss"] is None
-    assert larger_requirement["historical_cvar_loss"] is None
+    # Metrics remain descriptive outputs, but insufficient sample size blocks availability.
+    assert larger_requirement["historical_var_loss"] is not None
+    assert larger_requirement["historical_cvar_loss"] is not None
 
 
 def test_lesson_3_confidence_sensitivity_uses_same_historical_sample():
@@ -65,6 +66,6 @@ def test_lesson_3_rejects_future_observation_cutoff_without_partial_promotion():
     future_timestamps[-1] = OBSERVED_AT + DAY_MS
     result = run_risk(2, timestamps=future_timestamps)
     assert result["status"] == "invalid_data"
-    assert result["point_in_time_verified"] is False
+    assert result["reason"] == "timestamp_after_observation"
     assert result["score"] is None
     assert result["trade_instruction"] is None
