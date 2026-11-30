@@ -416,11 +416,17 @@ def analyze_cross_venue_integrity(
             continue
         venue_ids.add(venue)
         sources.add(source)
-        mid = (bid + ask) / 2.0
+        # Avoid overflow in bid + ask while preserving the midpoint.
+        mid = bid + (ask - bid) / 2.0
         spread = (ask - bid) / mid * 10_000.0
         mark_index = None
         if mark is not None and index is not None:
             mark_index = abs(mark - index) / index * 10_000.0
+        if (not math.isfinite(mid) or mid <= 0
+                or not math.isfinite(spread)
+                or (mark_index is not None and not math.isfinite(mark_index))):
+            rejected["malformed"] += 1
+            continue
         valid.append({
             "venue_id": venue, "instrument_id": instrument,
             "quote_currency": quote, "source_id": source,
@@ -447,7 +453,7 @@ def analyze_cross_venue_integrity(
         }
     mids = [row["mid"] for row in valid]
     median_mid = _median_or_none(mids)
-    if median_mid is None or median_mid <= 0:
+    if median_mid is None or not math.isfinite(median_mid) or median_mid <= 0:
         return {**_base(22, "invalid_data", now),
                 "reason": "invalid_cross_venue_median_price"}
     dispersion = (max(mids) - min(mids)) / median_mid * 10_000.0
@@ -458,7 +464,8 @@ def analyze_cross_venue_integrity(
     ]
     worst_mark_index = max(mark_values) if mark_values else None
     mark_index_coverage = len(mark_values)
-    if not all(math.isfinite(x) for x in (dispersion, worst_spread)):
+    if (not all(math.isfinite(x) for x in (dispersion, worst_spread))
+            or (worst_mark_index is not None and not math.isfinite(worst_mark_index))):
         return {**_base(22, "invalid_data", now),
                 "reason": "non_finite_venue_integrity_metric"}
     if any(rejected.values()):
