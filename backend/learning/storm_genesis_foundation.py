@@ -769,6 +769,7 @@ def analyze_volume_quality(
 
     source_status = "available"
     source_quality: dict = {}
+    upstream_optional_rejections: dict = {}
     is_normalized_input = isinstance(bars, dict)
     if is_normalized_input:
         source_status = bars.get("status", "invalid_input")
@@ -793,6 +794,7 @@ def analyze_volume_quality(
                 for count in upstream_rejected.values()):
             return {"status": "invalid_data", "lesson": 4, "score": None,
                     "reason": "invalid_normalization_rejection_metadata", "time_integrity": source_quality}
+        upstream_optional_rejections = upstream_rejected
         if source_status == "available" and (
                 upstream_gap_count > 0 or any(upstream_rejected.values())):
             return {"status": "invalid_data", "lesson": 4, "score": None,
@@ -1124,24 +1126,31 @@ def analyze_volume_quality(
           else "available"))
     )
 
+    upstream_invalid_quote_count = upstream_optional_rejections.get("invalid_quote_volume", 0)
+    upstream_invalid_trade_count = upstream_optional_rejections.get("invalid_trade_count", 0)
+    upstream_invalid_taker_buy_count = upstream_optional_rejections.get("invalid_taker_buy_volume", 0)
+    total_invalid_quote_volume_count = invalid_quote_volume_count + upstream_invalid_quote_count
+    total_invalid_trade_count_count = invalid_trade_count_count + upstream_invalid_trade_count
+    total_invalid_taker_buy_count = invalid_taker_buy_count + upstream_invalid_taker_buy_count
+
     quote_data_present = any(
         item["quote_volume"] is not None for item in parsed
     )
     quote_component_status = (
-        "not_supplied" if not quote_data_present else
+        "not_supplied" if not quote_data_present and total_invalid_quote_volume_count == 0 else
         ("available" if quote_baseline_complete
          and last["quote_volume"] is not None
          and relative_quote_volume is not None
-         and invalid_quote_volume_count == 0 else "partial")
+         and total_invalid_quote_volume_count == 0 else "partial")
     )
     trade_count_data_present = any(item["trade_count"] is not None for item in parsed)
     trade_count_component_status = (
-        "not_supplied" if not trade_count_data_present else
+        "not_supplied" if not trade_count_data_present and total_invalid_trade_count_count == 0 else
         ("available" if trade_count_baseline_complete
          and last["trade_count"] is not None
          and relative_trade_count is not None
          and trade_count_change is not None
-         and invalid_trade_count_count == 0 else "partial")
+         and total_invalid_trade_count_count == 0 else "partial")
     )
     taker_buy_data_present = any(
         item["taker_buy_base_volume"] is not None for item in parsed
@@ -1157,9 +1166,9 @@ def analyze_volume_quality(
         if last["taker_buy_base_volume"] is not None else None
     )
     taker_flow_component_status = (
-        "not_supplied" if not taker_buy_data_present else
+        "not_supplied" if not taker_buy_data_present and total_invalid_taker_buy_count == 0 else
         ("available" if taker_buy_ratio is not None
-         and invalid_taker_buy_count == 0 else "partial")
+         and total_invalid_taker_buy_count == 0 else "partial")
     )
     liquidity_component_status = (
         "not_supplied" if not supplied_liquidity else
@@ -1190,12 +1199,17 @@ def analyze_volume_quality(
     return {
         "version": VERSION, "lesson": 4, "status": status,
         "valid_bars": len(parsed), "invalid_bar_count": 0,
-        "invalid_quote_volume_count": invalid_quote_volume_count,
+        "invalid_quote_volume_count": total_invalid_quote_volume_count,
         "invalid_quote_volume_reasons": invalid_quote_volume_reasons,
-        "invalid_trade_count_count": invalid_trade_count_count,
+        "invalid_trade_count_count": total_invalid_trade_count_count,
         "invalid_trade_count_reasons": invalid_trade_count_reasons,
-        "invalid_taker_buy_count": invalid_taker_buy_count,
+        "invalid_taker_buy_count": total_invalid_taker_buy_count,
         "invalid_taker_buy_reasons": invalid_taker_buy_reasons,
+        "upstream_optional_rejections": {
+            "invalid_quote_volume": upstream_invalid_quote_count,
+            "invalid_trade_count": upstream_invalid_trade_count,
+            "invalid_taker_buy_volume": upstream_invalid_taker_buy_count,
+        },
         "time_integrity": source_quality,
         "time_order_verified": time_order_verified,
         "time_spacing_verified": time_spacing_verified,
