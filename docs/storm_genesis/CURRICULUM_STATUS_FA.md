@@ -903,4 +903,13 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - همراه با Binance Spot ETHUSD: 500 update، 3 fill، buy=1019.228105 USD، sell=0 USD، OFI=1.3287؛ دو venue و دو نوع قرارداد واقعی اکنون تأیید شده‌اند.
 - Genesis 46424384526: 504 passed, 24 skipped؛ ZIP Audit 46424384517 موفق؛ real archive workflow 46424384573 موفق، 2 passed؛ Foundation 46423340582 موفق، 328 passed (آزمون OHLCV/regression، نه L2).
 - محدودیت‌ها: تنها یک روز نمونه برای هر venue، prefix محدود، spot trades کم، OFI فقط top-of-book، inverse/quanto پشتیبانی‌نشده و cancellation از execution تفکیک نشده.
-- **Lesson 8 همچنان in_progress و بدون نمره است.** registry و میانگین دست‌نخورده باقی می‌مانند.
+- **Lesson 8 در آن مرحله in_progress و بدون نمره بود**؛ وضعیت نهایی آن در ممیزی زیر به‌روزرسانی شده است.
+
+
+## ثبت نهایی درس ۸ و aggregate به‌روز — ۳۰ نوامبر ۲۰۲۶
+
+- اجرای نهایی روی commit `6109df32c04a7eda6b155abf041151d9610a718e`: Genesis **512 passed, 24 skipped** (run `46425601651`)، CryptoStruct native L2 **2 passed** (run `46425601662`)، Foundation **336 passed** (run `46425601741`) و ZIP Audit موفق (run `46425601683`). هر چهار workflow موفق‌اند.
+- دو آرشیو واقعی CryptoStruct، Binance Spot ETHUSD و Hyperliquid BTC perpetual، با زنجیرهٔ رویداد و مشخصات بازار replay شدند. انتساب execution فقط در تطبیق دقیق timestamp/price/consumed-side به‌عنوان candidate گزارش می‌شود؛ duplicate/conflicting fill IDs کنترل شده‌اند و هیچ ادعای causal proof یا cancellation inference وجود ندارد.
+- درس ۸: **approved، نمره ۹/۱۰**؛ بدون باگ شناخته‌شده و مانع باز در محدودهٔ تعریف‌شده. یک امتیاز به دلیل محدودیت OFI به top-of-book و محدودبودن آرشیوها به یک روز/prefix از هر venue کسر شد.
+- aggregate تأییدشدهٔ درس‌های ۳ تا ۸: **۹٫۳۳ از ۱۰**، برابر `(10 + 9 + 9 + 10 + 9 + 9) / 6`. شش درس approved؛ ۵۸ درس دیگر ungraded و خارج از مخرج هستند، نه صفر.
+- تمام مسیرها همچنان SHADOW_ONLY/read-only هستند؛ هیچ feed زنده یا سفارش واقعی فعال نشده است. نمره کیفیت پیاده‌سازی/ممیزی است، نه دقت پیش‌بینی یا سودآوری.
