@@ -238,3 +238,30 @@ BTC dominance فقط وقتی محاسبه می‌شود که caller اطلاع�
 universe کامل و ناقص، metadata count mismatch، نماد تکراری، available_at آینده، نبود BTC، نبود decliner و timestamp نامعتبر آزموده شدند.
 
 اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
+
+
+## ادامهٔ ممیزی و سخت‌گیری point-in-time — ۳۰ نوامبر ۲۰۲۶
+
+### اصلاح fail-closed در منشأ زمانی هر دارایی
+
+در بازبینی مسیر completeness مشخص شد که اگر یک ردیف دارایی فاقد `available_at_ms` باشد، استفاده از `timestamp_ms` به‌عنوان زمان دسترسی، بدون مدرک فرض می‌کند داده دقیقاً در زمان snapshot در دسترس بوده است. این فرض برای بازسازی تاریخی ایمن نیست؛ زمان مشاهدهٔ بازار الزاماً زمان انتشار/دسترسی داده نیست.
+
+اصلاح در `analyze_market_breadth`:
+- ردیف فاقد `available_at_ms` همچنان می‌تواند در آمار توصیفی همان snapshot مشارکت کند، اما پرچم completeness را تأیید نمی‌کند.
+- BTC dominance و status کامل فقط زمانی مجازند که **تک‌تک اعضای انتخاب‌شده** زمان دسترسی معتبر و صریح داشته باشند.
+- `available_at_ms` صریح ولی نامعتبر (boolean، اعشاری، رشتهٔ نامعتبر) رد می‌شود.
+- زمان دسترسی آینده نسبت به `observed_at_ms` حذف می‌شود و ادعای complete را باطل می‌کند.
+- هیچ زمان دسترسی از timestamp کندل یا snapshot حدس زده نمی‌شود.
+
+### تست‌های افزوده‌شده
+
+- نبود availability timestamp در یک عضو، حتی با metadata مدعی complete بودن universe، dominance را null و status را partial نگه می‌دارد.
+- زمان دسترسی صریح boolean/اعشاری/نامعتبر fail-closed می‌شود.
+- اتصال واقعی lesson 10 از `run_context` بررسی می‌شود؛ sidecar باید read-only بماند و score/verdict نهایی نسازد.
+- تست‌های قبلی duplicate symbol، هم‌زمانی snapshot، نبود BTC، نبود decliner، تعداد اعضا، future availability و completeness metadata حفظ شده‌اند.
+
+### وضعیت فعلی
+
+این اصلاح و regressionها در GitHub ثبت شده‌اند، اما اجرای CI مربوط به این commit هنوز باید تکمیل و نتیجه‌اش ثبت شود. **درس ۱۰ در حال ممیزی است و نمره ندارد.** تا وقتی universe تاریخی واقعی با عضویت point-in-time و provenance قابل بررسی فراهم و replay نشود، BTC dominance را نمی‌توان در سطح دادهٔ بازار واقعی تأیید کرد؛ fixtureهای واحد جایگزین آرشیو تاریخی نیستند.
+
+`score` درس ۱۰ همچنان `None` است. این درس نباید امتیاز نهایی Genesis، عضویت/رتبهٔ Radar یا سفارش را تغییر دهد.
