@@ -1037,6 +1037,23 @@ def analyze_volume_quality(
             bid_scaled, ask_scaled = bid_depth / depth_scale, ask_depth / depth_scale
             depth_imbalance = (bid_scaled - ask_scaled) / (bid_scaled + ask_scaled)
 
+    # Report spread and depth coverage independently. A validated one-sided book
+    # is not a complete depth observation, and an all-zero book has no defined
+    # bid/ask imbalance. A one-sided positive-vs-zero book is still measurable.
+    spread_supplied = spread_bps is not None
+    depth_supplied = bid_depth_quote is not None or ask_depth_quote is not None
+    spread_component_status = (
+        "not_supplied" if not spread_supplied else
+        ("unavailable" if provenance_status != "validated" else
+         ("partial" if "spread_bps" in invalid_liquidity_fields else "available"))
+    )
+    depth_component_status = (
+        "not_supplied" if not depth_supplied else
+        ("unavailable" if provenance_status != "validated" else
+         ("partial" if bid_depth is None or ask_depth is None or depth_imbalance is None
+          else "available"))
+    )
+
     quote_data_present = any(
         item["quote_volume"] is not None for item in parsed
     )
@@ -1050,7 +1067,9 @@ def analyze_volume_quality(
     liquidity_component_status = (
         "not_supplied" if not supplied_liquidity else
         ("unavailable" if provenance_status != "validated" else
-         ("partial" if invalid_liquidity_fields else "available"))
+         ("partial" if invalid_liquidity_fields
+          or "partial" in (spread_component_status, depth_component_status)
+          else "available"))
     )
     required_metric_missing = [
         name for name, value in (
@@ -1093,6 +1112,8 @@ def analyze_volume_quality(
         "volume_change": volume_change, "price_volume_divergence": divergence,
         "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
         "depth_imbalance": depth_imbalance,
+        "spread_component_status": spread_component_status,
+        "depth_component_status": depth_component_status,
         "invalid_liquidity_fields": invalid_liquidity_fields,
         "liquidity_component_status": liquidity_component_status,
         "liquidity_provenance_status": provenance_status,
