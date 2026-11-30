@@ -18,6 +18,7 @@ DEFAULT_ORDER_FLOW_CONTEXT = {
     "quote_currency": "USDT",
     "quantity_unit": "BTC",
     "contract_multiplier": 1,
+    "sequence_scope_id": "BINANCE:BTCUSDT:trades:session-1",
 }
 
 
@@ -28,7 +29,7 @@ def _analyze_order_flow(trades, orderbook, **kwargs):
     def enrich(row):
         if not isinstance(row, dict):
             return row
-        return {**context, **row}
+        return {**context, "sequence_scope_id": context.get("sequence_scope_id"), **row}
     if isinstance(trades, (list, tuple)):
         trades = [enrich(row) for row in trades]
     elif isinstance(trades, dict):
@@ -1141,3 +1142,38 @@ def test_order_flow_accepts_book_snapshot_at_or_before_latest_trade():
     assert out["book"]["status"] == "available"
     assert out["book_trade_alignment"] == "snapshot_at_or_before_latest_trade"
     assert out["book_age_at_latest_trade_ms"] == 500
+
+
+def test_order_flow_sequence_gaps_require_verified_stream_scope():
+    context = {key: value for key, value in DEFAULT_ORDER_FLOW_CONTEXT.items()
+               if key != "sequence_scope_id"}
+    rows = [
+        {**context, "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+         "aggressor_side": "buy", "sequence": 10},
+        {**context, "timestamp_ms": NOW-900, "price": 10, "quantity": 1,
+         "aggressor_side": "sell", "sequence": 15},
+    ]
+    out = analyze_order_flow(
+        rows, None, observed_at_ms=NOW,
+        expected_market_context=context, expected_instrument_id="BTCUSDT",
+    )
+    assert out["trade_count"] == 2
+    assert out["sequence_gap_count"] is None
+    assert out["rejected"]["sequence_scope_unverified"] == 2
+
+
+def test_order_flow_sequence_time_must_increase_with_sequence_id():
+    rows = [
+        {**DEFAULT_ORDER_FLOW_CONTEXT, "timestamp_ms": NOW-900,
+         "price": 10, "quantity": 1, "aggressor_side": "buy", "sequence": 10},
+        {**DEFAULT_ORDER_FLOW_CONTEXT, "timestamp_ms": NOW-1000,
+         "price": 10, "quantity": 1, "aggressor_side": "sell", "sequence": 11},
+    ]
+    out = analyze_order_flow(
+        rows, None, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["trade_count"] == 2
+    assert out["sequence_time_order_valid"] is False
+    assert out["sequence_gap_count"] is None
