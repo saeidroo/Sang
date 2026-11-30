@@ -143,3 +143,22 @@ def test_full_genesis_runner_exposes_curriculum_grade_without_market_score():
     assert result["genesis_score"] is None
     assert result["verdict"] == "UNKNOWN"
     assert result["real_orders_enabled"] is False
+
+
+def test_in_progress_lesson_4_is_explicitly_ungraded_and_excluded_from_current_mean():
+    registry = load_lesson_grade_registry()
+    lesson4 = registry["lessons"]["4"]
+
+    assert lesson4["grade_status"] == "in_progress"
+    assert lesson4["grade_0_to_10"] is None
+    assert lesson4["information_complete"] is False
+    assert lesson4["known_bug_count"] is None
+    assert lesson4["open_blocker_count"] is None
+
+    result = build_curriculum_grading()
+    assert result["consensus_grade_0_to_10"] == 10.0
+    assert result["eligible_lesson_ids"] == [3]
+    assert 4 in result["ungraded_lesson_ids"]
+    assert result["excluded_registered_lessons"]["4"] == "GRADE_NOT_APPROVED"
+    assert result["coverage"]["graded_lesson_count"] == 1
+    assert result["coverage"]["ungraded_lesson_count"] == 63

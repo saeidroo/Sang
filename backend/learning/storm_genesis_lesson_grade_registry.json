@@ -55,6 +55,50 @@
         "This grade is for lesson implementation and audit quality, not trading profitability or price-direction prediction."
       ],
       "grading_note": "Required Lesson 3 scope is complete and verified. Additional data coverage beyond the documented two-symbol and three-interval scope is a non-blocking extension."
+    },
+    "4": {
+      "lesson_id": 4,
+      "grade_0_to_10": null,
+      "grade_status": "in_progress",
+      "information_complete": false,
+      "known_bug_count": null,
+      "open_blocker_count": null,
+      "verification_status": "in_progress",
+      "reviewed_at": "2026-11-30",
+      "rubric": null,
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46380308287",
+          "status": "success",
+          "tests_passed": 170
+        },
+        "genesis": {
+          "run_id": "46380345534",
+          "status": "success",
+          "tests_passed": 405,
+          "tests_skipped": 4
+        },
+        "zip_audit": {
+          "run_id": "46380345572",
+          "status": "success"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_04_AUDIT_2026-11-30.md",
+        "backend/learning/storm_genesis_foundation.py",
+        "tests/test_storm_genesis_foundation.py",
+        "tests/test_storm_genesis_lesson3_multiyear.py",
+        "tests/test_storm_genesis_lesson3_intraday.py",
+        "tests/test_storm_genesis_lesson3_15m.py",
+        "tests/test_storm_genesis_consensus.py"
+      ],
+      "remaining_scope": [
+        "Continue independent review of all volume and quote-volume metric edge cases.",
+        "Expand historical volume evaluation across the full monthly and intraday datasets, with clear per-interval unit semantics.",
+        "Complete documented audit of provenance-backed spread/depth inputs and their partial/unavailable propagation.",
+        "Run final lesson-specific and full Genesis verification again before grading."
+      ],
+      "grading_note": "No numeric grade is registered. The entry is deliberately excluded from the curriculum average until the approved scope is complete and defect-free."
     }
   }
 }
