@@ -1969,6 +1969,7 @@ def analyze_cryptostruct_derivatives_archive(
     funding_conflict_count = 0
     instrument_state_error_count = 0
     instrument_state_ready_count = 0
+    oi_zero_placeholder_count = 0
     funding_rows = []
     oi_rows = []
     liquidation_rows = []
@@ -2077,9 +2078,13 @@ def analyze_cryptostruct_derivatives_archive(
             if not check_chain(raw, "open_interest"):
                 continue
             value = _num(raw[6])
-            # OI messages may publish a leading zero before the first valid
-            # snapshot after subscription/reconnect. It is not a market value.
-            if value is None or value <= 0:
+            # OI messages may publish a zero before the first valid snapshot
+            # after subscription/reconnect. The format reference identifies
+            # that leading zero as "not received yet", not true zero OI.
+            if value == 0:
+                oi_zero_placeholder_count += 1
+                continue
+            if value is None or value < 0:
                 rejected["invalid_open_interest"] += 1
                 continue
             oi_rows.append({
@@ -2195,6 +2200,7 @@ def analyze_cryptostruct_derivatives_archive(
         "funding_conflict_count": funding_conflict_count,
         "instrument_state_error_count": instrument_state_error_count,
         "instrument_state_ready_count": instrument_state_ready_count,
+        "open_interest_zero_placeholder_count": oi_zero_placeholder_count,
         "stream_chains": chain,
         "stream_chain_gaps": chain_gaps,
         "archive_rejected": rejected,
