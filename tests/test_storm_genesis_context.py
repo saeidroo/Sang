@@ -60,13 +60,13 @@ def test_volatility_requires_explicit_expected_interval():
 
 
 def test_zones_require_confirmed_structure():
-    out = build_support_resistance_zones(bars(5), observed_at_ms=NOW)
+    out = build_support_resistance_zones(bars(5), observed_at_ms=NOW, expected_interval_ms=60_000)
     assert out["status"] == "insufficient_data"
     assert out["zones"] == []
 
 
 def test_zones_do_not_claim_stop_locations():
-    out = build_support_resistance_zones(bars(), observed_at_ms=NOW)
+    out = build_support_resistance_zones(bars(), observed_at_ms=NOW, expected_interval_ms=60_000)
     assert out["stop_locations_observed"] is False
     assert out["score"] is None
 
@@ -74,7 +74,7 @@ def test_zones_do_not_claim_stop_locations():
 def test_zones_reject_future_bars():
     data = bars()
     data.append({**data[-1], "close_time_ms": NOW + 1000})
-    out = build_support_resistance_zones(data, observed_at_ms=NOW)
+    out = build_support_resistance_zones(data, observed_at_ms=NOW, expected_interval_ms=60_000)
     assert out["status"] in ("available", "insufficient_structure")
 
 
@@ -419,7 +419,8 @@ def _pivot_bars():
 
 def test_zones_publish_pivot_confirmation_time_not_pivot_time():
     out = build_support_resistance_zones(
-        _pivot_bars(), observed_at_ms=NOW, left_bars=1, right_bars=1
+        _pivot_bars(), observed_at_ms=NOW, left_bars=1, right_bars=1,
+        expected_interval_ms=60_000
     )
     assert out["status"] == "available"
     resistance = [zone for zone in out["zones"] if zone["kind"] == "resistance"]
@@ -431,7 +432,7 @@ def test_zones_publish_pivot_confirmation_time_not_pivot_time():
 def test_zones_reject_duplicate_timestamps_instead_of_replacing_rows():
     data = _pivot_bars()
     data[4]["close_time_ms"] = data[3]["close_time_ms"]
-    out = build_support_resistance_zones(data, observed_at_ms=NOW, left_bars=1, right_bars=1)
+    out = build_support_resistance_zones(data, observed_at_ms=NOW, left_bars=1, right_bars=1, expected_interval_ms=60_000)
     assert out["status"] == "invalid_data"
     assert out["zones"] == []
 
@@ -456,6 +457,25 @@ def test_zones_require_exact_interval_when_requested():
         broken, observed_at_ms=NOW, left_bars=1, right_bars=1,
         expected_interval_ms=60_000,
     )["status"] == "invalid_data"
+
+
+
+def test_zones_require_expected_interval_and_fail_closed_when_missing():
+    out = build_support_resistance_zones(_pivot_bars(), observed_at_ms=NOW)
+    assert out["status"] == "invalid_request"
+    assert out["zones"] == []
+    assert out["score"] is None
+
+
+def test_zones_reject_gaps_even_when_timestamps_are_increasing():
+    data = _pivot_bars()
+    data[4]["close_time_ms"] += 1
+    out = build_support_resistance_zones(
+        data, observed_at_ms=NOW, left_bars=1, right_bars=1,
+        expected_interval_ms=60_000,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["zones"] == []
 
 
 def test_order_flow_excludes_stale_trades():
