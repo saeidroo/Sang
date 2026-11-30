@@ -457,29 +457,42 @@ def coordinate_lessons_1_to_29(
                     or observed > now or available > now):
                 provenance_invalid.append(lesson_id)
 
+        # Abstaining lessons must not poison otherwise valid evidence owners.
         # Lesson 20 and 25 are orchestration/checkpoint layers, not evidence owners.
-        if lesson_id in (20, 25):
+        if (lesson_id in (20, 25) or not accepted_status
+                or lesson_id in provenance_invalid):
             continue
-        for field, owners in (("event_ids", event_owners), ("evidence_ids", evidence_owners)):
+        pending_ids = {}
+        local_id_invalid = False
+        for field in ("event_ids", "evidence_ids"):
             values = item.get(field, result.get(field, []))
             if values is None:
                 values = []
             if not isinstance(values, (list, tuple)):
                 invalid_id_fields.append({"lesson_id": lesson_id, "field": field})
+                local_id_invalid = True
                 continue
             local_seen = set()
+            pending = []
             for value in values:
                 if not isinstance(value, str) or not value.strip():
                     invalid_id_fields.append({"lesson_id": lesson_id, "field": field})
+                    local_id_invalid = True
                     continue
                 value = value.strip()
                 if value in local_seen:
                     duplicate_ids_within_lesson.append({
                         "lesson_id": lesson_id, "field": field, "id": value,
                     })
+                    local_id_invalid = True
                     continue
                 local_seen.add(value)
-                owners.setdefault(value, []).append(lesson_id)
+                pending.append(value)
+            pending_ids[field] = pending
+        if not local_id_invalid:
+            for field, owners in (("event_ids", event_owners), ("evidence_ids", evidence_owners)):
+                for value in pending_ids.get(field, []):
+                    owners.setdefault(value, []).append(lesson_id)
 
     training = evaluate_previous_day_candle_learning(
         previous_day_candle_training, previous_day_candle_observations,
