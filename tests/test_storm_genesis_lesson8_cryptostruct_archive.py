@@ -1,0 +1,158 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import zstandard
+
+from backend.learning.storm_genesis_context import (
+    analyze_cryptostruct_native_archive,
+)
+
+
+ARCHIVE_PATH = Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_ARCHIVE"])
+EXPECTED_INSTRUMENT_ID = 2431025
+EXPECTED_INSTRUMENT_CODE = "ETHUSD"
+EXPECTED_EXCHANGE = "binance_spot"
+
+
+def _native_prefix(path: Path, minimum_book_updates: int = 500):
+    """Extract one clean snapshot-anchored prefix, preserving original file order."""
+    selected = []
+    header = None
+    active = False
+    suspect = False
+    last_book_event_id = None
+    book_updates = 0
+    trade_messages = 0
+    reset_segments = 0
+
+    with zstandard.open(path, "rt", encoding="utf-8") as stream:
+        first_line = stream.readline()
+        if not first_line:
+            raise AssertionError("empty CryptoStruct native archive")
+        header = json.loads(first_line)
+        instrument = header.get("instrument", {})
+        if (instrument.get("id") != EXPECTED_INSTRUMENT_ID
+                or instrument.get("code") != EXPECTED_INSTRUMENT_CODE
+                or instrument.get("exchange_code") != EXPECTED_EXCHANGE):
+            raise AssertionError(f"unexpected archive instrument header: {instrument}")
+
+        for line_number, line in enumerate(stream, start=2):
+            message = json.loads(line)
+            if not isinstance(message, list) or not message:
+                raise AssertionError(f"malformed native event line {line_number}")
+            msg_type = message[0]
+
+            if msg_type == 5:
+                if len(message) < 5 or message[1] != EXPECTED_INSTRUMENT_ID:
+                    raise AssertionError(f"malformed instrument-state line {line_number}")
+                if message[3] == "ERROR":
+                    suspect = True
+                    active = False
+                    selected = []
+                    last_book_event_id = None
+                elif message[3] != "READY":
+                    raise AssertionError(f"unknown instrument state {message[3]!r}")
+                elif active:
+                    selected.append(message)
+                continue
+
+            if msg_type == 0:
+                if len(message) < 7 or message[1] != EXPECTED_INSTRUMENT_ID:
+                    raise AssertionError(f"malformed snapshot line {line_number}")
+                selected = [message]
+                active = True
+                suspect = False
+                last_book_event_id = message[3]
+                book_updates = 0
+                trade_messages = 0
+                reset_segments += 1
+                continue
+
+            if not active or suspect:
+                continue
+
+            if msg_type == 1:
+                if len(message) < 7 or message[1] != EXPECTED_INSTRUMENT_ID:
+                    raise AssertionError(f"malformed depth update line {line_number}")
+                if message[2] != last_book_event_id:
+                    # Do not bridge a real event-chain gap; wait for the next full snapshot.
+                    active = False
+                    suspect = True
+                    selected = []
+                    last_book_event_id = None
+                    continue
+                selected.append(message)
+                last_book_event_id = message[3]
+                book_updates += 1
+            elif msg_type == 2:
+                if len(message) < 7 or message[1] != EXPECTED_INSTRUMENT_ID:
+                    raise AssertionError(f"malformed trade event line {line_number}")
+                selected.append(message)
+                trade_messages += 1
+
+            if book_updates >= minimum_book_updates and trade_messages > 0:
+                return header, selected, book_updates, trade_messages, reset_segments
+
+    raise AssertionError(
+        f"no clean snapshot-anchored event chain with {minimum_book_updates} "
+        f"book updates and at least one trade event; resets={reset_segments}"
+    )
+
+
+def test_real_cryptostruct_ethusd_free_day_replays_native_l2_and_trades():
+    assert ARCHIVE_PATH.is_file()
+    assert 1_000_000 <= ARCHIVE_PATH.stat().st_size <= 100_000_000
+
+    header, events, book_updates, trade_messages, reset_segments = _native_prefix(
+        ARCHIVE_PATH, minimum_book_updates=500
+    )
+    adapter_times = [
+        message[4] for message in events
+        if isinstance(message, list) and len(message) > 4
+        and message[0] in (0, 1, 2)
+        and isinstance(message[4], int) and not isinstance(message[4], bool)
+    ]
+    assert adapter_times
+    observed_at_ns = max(adapter_times) + 1
+
+    result = analyze_cryptostruct_native_archive(
+        header, events, observed_at_ns=observed_at_ns,
+        max_book_age_ns=86_400_000_000_000,
+        max_trade_age_ms=86_400_000,
+        max_depth=1000,
+    )
+    book = result["book"]
+    assert result["status"] == "available"
+    assert result["market_context_status"] == "verified"
+    assert book["status"] == "available"
+    assert book["event_chain_verified"] is True
+    assert book["sequence_continuity_verified"] is True
+    assert book["events_applied"] >= 500
+    assert book["best_bid"] < book["best_ask"]
+    assert book["ofi_event_count"] == book["events_applied"]
+    assert result["trade_count"] > 0
+    assert result["notional_unit"] == "USD"
+    assert result["market_context"]["quantity_unit"] == "ETH"
+    assert result["exchange_timestamp_used_for_alignment"] is False
+
+    print({
+        "archive": ARCHIVE_PATH.name,
+        "compressed_bytes": ARCHIVE_PATH.stat().st_size,
+        "instrument_id": result["instrument_metadata"]["id"],
+        "instrument": result["instrument_metadata"]["code"],
+        "venue": result["instrument_metadata"]["exchange_code"],
+        "snapshot_segments_seen": reset_segments,
+        "book_updates_replayed": book["events_applied"],
+        "last_event_id": book["last_event_id"],
+        "trades": result["trade_count"],
+        "trade_messages": trade_messages,
+        "buy_notional_usd": result["buy_notional"],
+        "sell_notional_usd": result["sell_notional"],
+        "ofi_top_of_book_sum": book["ofi_sum"],
+        "best_bid": book["best_bid"],
+        "best_ask": book["best_ask"],
+        "status": result["status"],
+    })
