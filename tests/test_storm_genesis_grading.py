@@ -58,3 +58,24 @@ def test_invalid_grade_never_enters_aggregate(grade):
     out = aggregate_lesson_grades({"lessons": {"1": lesson(grade)}})
     assert out["status"] == "registry_integrity_error"
     assert out["score_0_to_10"] is None
+
+
+
+def test_committed_lesson_registry_and_stored_aggregate_match_grade_policy():
+    import json
+    from pathlib import Path
+
+    registry_path = (
+        Path(__file__).resolve().parents[1]
+        / "backend" / "learning" / "storm_genesis_lesson_grade_registry.json"
+    )
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    result = aggregate_lesson_grades(registry)
+
+    assert result["status"] == "available"
+    assert result["eligible_lesson_ids"] == ["3", "4"]
+    assert result["score_0_to_10"] == 9.5
+    assert registry["current_aggregate"]["score_0_to_10"] == result["score_0_to_10"]
+    assert registry["current_aggregate"]["eligible_lessons"] == result["eligible_lesson_ids"]
+    assert registry["lessons"]["4"]["grade_0_to_10"] == 9
+    assert registry["lessons"]["4"]["grade_status"] == "approved"
