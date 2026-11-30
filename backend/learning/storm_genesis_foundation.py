@@ -940,7 +940,10 @@ def analyze_volume_quality(
 
     def safe_ratio(numerator: float | None, denominator: float | None,
                    field_name: str) -> float | None:
-        if numerator is None or denominator is None or denominator <= 0:
+        if numerator is None or denominator is None:
+            return None
+        if denominator <= 0:
+            invalid_numeric_outputs.append(f"{field_name}_denominator_nonpositive")
             return None
         value = numerator / denominator
         if not math.isfinite(value):
@@ -1034,10 +1037,35 @@ def analyze_volume_quality(
             bid_scaled, ask_scaled = bid_depth / depth_scale, ask_depth / depth_scale
             depth_imbalance = (bid_scaled - ask_scaled) / (bid_scaled + ask_scaled)
 
+    quote_data_present = any(
+        item["quote_volume"] is not None for item in parsed
+    )
+    quote_component_status = (
+        "not_supplied" if not quote_data_present else
+        ("available" if quote_baseline_complete
+         and last["quote_volume"] is not None
+         and invalid_quote_volume_count == 0 else "partial")
+    )
+    liquidity_component_status = (
+        "not_supplied" if not supplied_liquidity else
+        ("unavailable" if provenance_status != "validated" else
+         ("partial" if invalid_liquidity_fields else "available"))
+    )
+    required_metric_missing = [
+        name for name, value in (
+            ("relative_volume", relative_volume),
+            ("volume_change", volume_change),
+            ("latest_price_return", price_return),
+        )
+        if value is None
+    ]
     quality_is_partial = (
         source_status == "partial" or invalid_quote_volume_count > 0
         or not time_order_verified or (has_time_fields and not time_spacing_verified)
         or not closed_bars_verified or not baseline_complete
+        or bool(invalid_numeric_outputs) or bool(required_metric_missing)
+        or quote_component_status == "partial"
+        or liquidity_component_status in ("partial", "unavailable")
     )
     status = "partial" if quality_is_partial else "available"
     return {
@@ -1059,14 +1087,17 @@ def analyze_volume_quality(
         "median_prior_quote_volume": median_quote,
         "quote_baseline_sample_count": quote_baseline_sample_count,
         "quote_baseline_complete": quote_baseline_complete,
+        "quote_component_status": quote_component_status,
         "relative_quote_volume": relative_quote_volume,
         "volume_change": volume_change, "price_volume_divergence": divergence,
         "spread_bps": spread, "bid_depth_quote": bid_depth, "ask_depth_quote": ask_depth,
         "depth_imbalance": depth_imbalance,
         "invalid_liquidity_fields": invalid_liquidity_fields,
+        "liquidity_component_status": liquidity_component_status,
         "liquidity_provenance_status": provenance_status,
         "liquidity_evidence": provenance_summary,
         "invalid_numeric_outputs": invalid_numeric_outputs,
+        "required_metric_missing": required_metric_missing,
         "score": None,
         "limitations": [
             "Base volume is not comparable across different instruments without unit normalization.",

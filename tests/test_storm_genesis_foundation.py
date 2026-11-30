@@ -1385,3 +1385,106 @@ def test_lesson_3_historical_binance_ohlcv_across_market_regimes(
     assert risk["trade_instruction"] is None
     assert result["score_1_to_10"] is None
     assert result["real_orders_enabled"] is False
+
+
+
+def test_volume_quality_overflowing_required_ratios_cannot_be_available():
+    rows = make_bars(22)
+    for row in rows[:-1]:
+        row["volume"] = 1e-308
+    rows[-1]["volume"] = 1e308
+
+    out = analyze_volume_quality(
+        rows,
+        baseline_window=20,
+        observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["status"] == "partial"
+    assert "relative_volume" in out["invalid_numeric_outputs"]
+    assert "volume_change" in out["invalid_numeric_outputs"]
+    assert "relative_volume" in out["required_metric_missing"]
+    assert "volume_change" in out["required_metric_missing"]
+    assert out["score"] is None
+
+
+def test_volume_quality_zero_volume_baseline_cannot_claim_complete_relative_volume():
+    rows = make_bars(22)
+    for row in rows[:-1]:
+        row["volume"] = 0.0
+
+    out = analyze_volume_quality(
+        rows,
+        baseline_window=20,
+        observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["baseline_complete"] is True
+    assert out["relative_volume"] is None
+    assert out["status"] == "partial"
+    assert "relative_volume_denominator_nonpositive" in out["invalid_numeric_outputs"]
+
+
+def test_volume_quality_partially_missing_quote_baseline_is_explicit_and_partial():
+    rows = make_bars(22)
+    for row in rows[2:5]:
+        row.pop("quote_volume")
+
+    out = analyze_volume_quality(
+        rows,
+        baseline_window=20,
+        observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["quote_component_status"] == "partial"
+    assert out["quote_baseline_complete"] is False
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_invalid_optional_liquidity_value_is_not_full_available():
+    rows = make_bars(22)
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    evidence = {
+        "source": "historical-fixture-provider",
+        "instrument_identity_key": identity,
+        "timestamp_ms": NOW - 1000,
+        "received_at_ms": NOW - 500,
+    }
+    out = analyze_volume_quality(
+        rows,
+        baseline_window=20,
+        observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+        instrument_identity_key=identity,
+        spread_bps=-1,
+        bid_depth_quote=1000,
+        ask_depth_quote=900,
+        liquidity_evidence=evidence,
+    )
+
+    assert out["liquidity_provenance_status"] == "validated"
+    assert out["liquidity_component_status"] == "partial"
+    assert out["invalid_liquidity_fields"] == ["spread_bps"]
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_supplied_liquidity_without_provenance_is_partial():
+    rows = make_bars(22)
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    out = analyze_volume_quality(
+        rows,
+        baseline_window=20,
+        observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+        instrument_identity_key=identity,
+        spread_bps=2.0,
+        bid_depth_quote=1000,
+    )
+
+    assert out["liquidity_provenance_status"] == "missing"
+    assert out["liquidity_component_status"] == "unavailable"
+    assert out["spread_bps"] is None
+    assert out["status"] == "partial"
