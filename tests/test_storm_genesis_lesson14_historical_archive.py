@@ -19,7 +19,7 @@ from backend.learning.storm_genesis_advanced import analyze_leverage_liquidation
 ARCHIVE_DIR = Path(os.environ.get("STORM_GENESIS_L14_ARCHIVE_DIR", "/tmp/storm-genesis-lesson14"))
 INSTRUMENT = "BTCUSDT-PERP"
 QUOTE = "USDT"
-HOUR_START_MS = 1_788_350_400_000  # 2026-09-02 12:00:00 UTC
+HOUR_START_MS = 1_791_226_800_000  # 2026-10-05 19:00:00 UTC
 HOUR_END_MS = HOUR_START_MS + 60 * 60 * 1000
 
 
@@ -333,15 +333,12 @@ def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
         row for row in liquidity
         if HOUR_START_MS <= row["timestamp_ms"] <= observed_at_ms
     ]
-    # This archive hour may begin mid-stream without a checkpoint. In that case
-    # no spread/depth metrics are allowed; preserving UNKNOWN is the expected
-    # validation, not a reason to fabricate an initial book.
+    # This hour is chosen from the provider's published Binance snapshot/update
+    # example; if the checkpoint is absent from the downloaded archive, fail
+    # closed rather than attempting to seed an invented book.
+    assert book_stats["message_counts"]["snapshot"] > 0
     assert book_stats["message_counts"]["update"] > 0
-    if book_stats["message_counts"]["snapshot"] == 0:
-        assert book_stats["unbootstrapped_updates"] > 0
-        assert liquidity == []
-    else:
-        assert len(liquidity) >= 4, "snapshot-backed L2 replay did not produce enough samples"
+    assert len(liquidity) >= 4, "snapshot-backed L2 replay did not produce enough samples"
 
     out = analyze_leverage_liquidation_cascade(
         events, oi, liquidity, observed_at_ms=observed_at_ms,
@@ -374,14 +371,9 @@ def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
     assert out["liquidation_window"]["covers_all_market_liquidations"] is False
     assert out["liquidation_window"]["feed_capture_complete"] is False
     assert out["open_interest"]["sample_count"] >= 2
-    if book_stats["message_counts"]["snapshot"] == 0:
-        assert out["liquidity"]["sample_count"] == 0
-        assert out["liquidity"]["spread_ratio"] is None
-        assert out["liquidity"]["depth_ratio"] is None
-    else:
-        assert out["liquidity"]["sample_count"] >= 4
-        assert out["liquidity"]["spread_ratio"] is not None
-        assert out["liquidity"]["depth_ratio"] is not None
+    assert out["liquidity"]["sample_count"] >= 4
+    assert out["liquidity"]["spread_ratio"] is not None
+    assert out["liquidity"]["depth_ratio"] is not None
     assert out["score"] is None
     assert out["rule_supported"] is None
     assert out["causality_proven"] is False
