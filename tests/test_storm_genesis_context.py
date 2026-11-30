@@ -11,6 +11,33 @@ from backend.learning.storm_genesis_context import (
 NOW = 1_800_000_000_000
 
 
+
+DEFAULT_ORDER_FLOW_CONTEXT = {
+    "venue": "BINANCE",
+    "instrument_id": "BTCUSDT",
+    "quote_currency": "USDT",
+    "quantity_unit": "BTC",
+    "contract_multiplier": 1,
+}
+
+
+def __analyze_order_flow(trades, orderbook, **kwargs):
+    def enrich(row):
+        if not isinstance(row, dict):
+            return row
+        result = {**DEFAULT_ORDER_FLOW_CONTEXT, **row}
+        return result
+    if isinstance(trades, (list, tuple)):
+        trades = [enrich(row) for row in trades]
+    elif isinstance(trades, dict):
+        trades = enrich(trades)
+    if isinstance(orderbook, dict):
+        orderbook = enrich(orderbook)
+    kwargs.setdefault("expected_market_context", DEFAULT_ORDER_FLOW_CONTEXT)
+    kwargs.setdefault("expected_instrument_id", "BTCUSDT")
+    return _analyze_order_flow(trades, orderbook, **kwargs)
+
+
 def bars(n=100):
     rows = []
     price = 100.0
@@ -89,7 +116,7 @@ def test_order_flow_uses_explicit_aggressor_side():
         {"timestamp_ms": NOW-1000, "price": 10, "quantity": 2, "aggressor_side": "buy", "sequence": 1},
         {"timestamp_ms": NOW-900, "price": 10, "quantity": 1, "aggressor_side": "sell", "sequence": 2},
     ]
-    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    out = _analyze_order_flow(trades, None, observed_at_ms=NOW)
     assert out["buy_notional"] == 20
     assert out["sell_notional"] == 10
     assert out["delta_notional"] == 10
@@ -98,27 +125,27 @@ def test_order_flow_uses_explicit_aggressor_side():
 
 def test_order_flow_does_not_infer_side_from_missing_field():
     trades = [{"timestamp_ms": NOW-1000, "price": 10, "quantity": 2}]
-    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    out = _analyze_order_flow(trades, None, observed_at_ms=NOW)
     assert out["trade_count"] == 0
     assert out["status"] == "insufficient_data"
 
 
 def test_order_flow_accepts_array_orderbook_levels():
     book = {"timestamp_ms": NOW-1000, "bids": [[99, 3]], "asks": [[101, 1]]}
-    out = analyze_order_flow([], book, observed_at_ms=NOW)
+    out = _analyze_order_flow([], book, observed_at_ms=NOW)
     assert out["book"]["status"] == "available"
     assert out["book"]["imbalance"] == 0.5
 
 
 def test_order_flow_rejects_stale_orderbook():
     book = {"timestamp_ms": NOW-100_000, "bids": [[99, 3]], "asks": [[101, 1]]}
-    out = analyze_order_flow([], book, observed_at_ms=NOW, max_age_ms=1000)
+    out = _analyze_order_flow([], book, observed_at_ms=NOW, max_age_ms=1000)
     assert out["book"]["status"] == "stale"
 
 
 def test_order_flow_rejects_future_trade():
     trades = [{"timestamp_ms": NOW+1, "price": 10, "quantity": 2, "aggressor_side": "buy"}]
-    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    out = _analyze_order_flow(trades, None, observed_at_ms=NOW)
     assert out["trade_count"] == 0
 
 
@@ -549,7 +576,7 @@ def test_order_flow_excludes_stale_trades():
         "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
         "aggressor_side": "buy",
     }]
-    out = analyze_order_flow(trades, None, observed_at_ms=NOW, max_age_ms=100)
+    out = _analyze_order_flow(trades, None, observed_at_ms=NOW, max_age_ms=100)
     assert out["trade_count"] == 0
     assert out["rejected"]["stale"] == 1
     assert out["status"] == "insufficient_data"
@@ -560,7 +587,7 @@ def test_order_flow_deduplicates_identical_trade_ids():
         "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
         "aggressor_side": "buy", "trade_id": "t-1",
     }
-    out = analyze_order_flow([trade, dict(trade)], None, observed_at_ms=NOW)
+    out = _analyze_order_flow([trade, dict(trade)], None, observed_at_ms=NOW)
     assert out["trade_count"] == 1
     assert out["buy_notional"] == 20
     assert out["rejected"]["duplicate"] == 1
@@ -572,7 +599,7 @@ def test_order_flow_excludes_all_conflicting_copies_of_trade_id():
         "aggressor_side": "buy", "trade_id": "same-id",
     }
     second = {**first, "quantity": 3}
-    out = analyze_order_flow([first, second], None, observed_at_ms=NOW)
+    out = _analyze_order_flow([first, second], None, observed_at_ms=NOW)
     assert out["trade_count"] == 0
     assert out["conflicting_trade_ids_excluded"] == 1
     assert out["status"] == "insufficient_data"
@@ -585,7 +612,7 @@ def test_order_flow_counts_missing_sequence_numbers():
         {"timestamp_ms": NOW-900, "price": 10, "quantity": 1,
          "aggressor_side": "sell", "sequence": 102},
     ]
-    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    out = _analyze_order_flow(trades, None, observed_at_ms=NOW)
     assert out["sequence_gap_count"] == 1
 
 
@@ -595,7 +622,7 @@ def test_order_flow_aggregates_all_book_levels_after_sorting():
         "bids": [[98, 1], [99, 2]],
         "asks": [[103, 1], [101, 3]],
     }
-    out = analyze_order_flow([], book, observed_at_ms=NOW)
+    out = _analyze_order_flow([], book, observed_at_ms=NOW)
     assert out["book"]["status"] == "available"
     assert out["book"]["best_bid"] == 99
     assert out["book"]["best_ask"] == 101
@@ -611,7 +638,7 @@ def test_order_flow_rejects_entire_book_when_any_level_is_invalid():
         "bids": [[99, 2], [98, -1]],
         "asks": [[101, 1]],
     }
-    out = analyze_order_flow([], book, observed_at_ms=NOW)
+    out = _analyze_order_flow([], book, observed_at_ms=NOW)
     assert out["book"]["status"] == "invalid_levels"
     assert out["book"]["imbalance"] is None
 
@@ -623,8 +650,8 @@ def test_order_flow_rejects_crossed_or_duplicate_price_levels():
     duplicate = {
         "timestamp_ms": NOW-1000, "bids": [[99, 1], [99, 2]], "asks": [[101, 1]]
     }
-    assert analyze_order_flow([], crossed, observed_at_ms=NOW)["book"]["status"] == "crossed_or_locked_book"
-    assert analyze_order_flow([], duplicate, observed_at_ms=NOW)["book"]["status"] == "duplicate_price_levels"
+    assert _analyze_order_flow([], crossed, observed_at_ms=NOW)["book"]["status"] == "crossed_or_locked_book"
+    assert _analyze_order_flow([], duplicate, observed_at_ms=NOW)["book"]["status"] == "duplicate_price_levels"
 
 
 def test_order_flow_checks_orderbook_instrument_identity():
@@ -632,7 +659,7 @@ def test_order_flow_checks_orderbook_instrument_identity():
         "timestamp_ms": NOW-1000, "instrument_id": "ETH-USD",
         "bids": [[99, 1]], "asks": [[101, 1]],
     }
-    out = analyze_order_flow(
+    out = _analyze_order_flow(
         [], book, observed_at_ms=NOW, expected_instrument_id="BTC-USD"
     )
     assert out["book"]["status"] == "instrument_mismatch"
@@ -643,7 +670,7 @@ def test_order_flow_rejects_boolean_and_fractional_times():
         {"timestamp_ms": True, "price": 10, "quantity": 1, "aggressor_side": "buy"},
         {"timestamp_ms": NOW-500.5, "price": 10, "quantity": 1, "aggressor_side": "buy"},
     ]
-    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    out = _analyze_order_flow(trades, None, observed_at_ms=NOW)
     assert out["trade_count"] == 0
     assert out["rejected"]["invalid"] == 2
 
@@ -834,7 +861,7 @@ def test_order_flow_uses_equal_level_counts_for_depth_imbalance():
         "bids": [[99, 1], [98, 9], [97, 90]],
         "asks": [[101, 1]],
     }
-    out = analyze_order_flow([], book, observed_at_ms=NOW)
+    out = _analyze_order_flow([], book, observed_at_ms=NOW)
     parsed = out["book"]
     assert parsed["status"] == "available"
     assert parsed["depth_level_count"] == 1
@@ -852,7 +879,7 @@ def test_order_flow_invalid_sequence_does_not_poison_valid_duplicate_id():
         "aggressor_side": "buy", "trade_id": "same", "sequence": "not-an-int",
     }
     valid = {**invalid, "sequence": 7}
-    out = analyze_order_flow([invalid, valid], None, observed_at_ms=NOW)
+    out = _analyze_order_flow([invalid, valid], None, observed_at_ms=NOW)
     assert out["trade_count"] == 1
     assert out["buy_notional"] == 20
     assert out["rejected"]["invalid"] == 1
@@ -864,7 +891,7 @@ def test_order_flow_rejects_negative_sequence_numbers():
         "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
         "aggressor_side": "buy", "sequence": -1,
     }
-    out = analyze_order_flow([trade], None, observed_at_ms=NOW)
+    out = _analyze_order_flow([trade], None, observed_at_ms=NOW)
     assert out["trade_count"] == 0
     assert out["rejected"]["invalid"] == 1
     assert out["sequence_gap_count"] is None
@@ -875,7 +902,7 @@ def test_order_flow_reports_malformed_trade_rows_and_partial_status():
         "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
         "aggressor_side": "buy",
     }
-    out = analyze_order_flow([valid, ["not", "a", "trade"]], None, observed_at_ms=NOW)
+    out = _analyze_order_flow([valid, ["not", "a", "trade"]], None, observed_at_ms=NOW)
     assert out["trade_count"] == 1
     assert out["rejected"]["invalid"] == 1
     assert out["status"] == "partial"
@@ -890,7 +917,7 @@ def test_order_flow_marks_supplied_invalid_book_as_partial_with_valid_trades():
         "timestamp_ms": NOW-1000,
         "bids": [[102, 1]], "asks": [[101, 1]],
     }
-    out = analyze_order_flow([trade], invalid_book, observed_at_ms=NOW)
+    out = _analyze_order_flow([trade], invalid_book, observed_at_ms=NOW)
     assert out["trade_count"] == 1
     assert out["book"]["status"] == "crossed_or_locked_book"
     assert out["status"] == "partial"
@@ -906,7 +933,7 @@ def test_order_flow_conflicted_trade_ids_do_not_pollute_sequence_gaps():
         "timestamp_ms": NOW-800, "price": 10, "quantity": 1,
         "aggressor_side": "sell", "trade_id": "retained", "sequence": 5,
     }
-    out = analyze_order_flow([first, conflict, retained], None, observed_at_ms=NOW)
+    out = _analyze_order_flow([first, conflict, retained], None, observed_at_ms=NOW)
     assert out["trade_count"] == 1
     assert out["conflicting_trade_ids_excluded"] == 1
     assert out["sequence_gap_count"] == 0
@@ -917,7 +944,7 @@ def test_order_flow_rejects_trade_from_wrong_expected_instrument():
         "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
         "aggressor_side": "buy", "instrument_id": "ETH-USD",
     }
-    out = analyze_order_flow(
+    out = _analyze_order_flow(
         [trade], None, observed_at_ms=NOW, expected_instrument_id="BTC-USD"
     )
     assert out["trade_count"] == 0
@@ -936,5 +963,92 @@ def test_order_flow_sequence_gap_counts_missing_sequence_values_not_gap_events()
             "aggressor_side": "sell", "sequence": 15,
         },
     ]
-    out = analyze_order_flow(trades, None, observed_at_ms=NOW)
+    out = _analyze_order_flow(trades, None, observed_at_ms=NOW)
     assert out["sequence_gap_count"] == 4
+
+
+def test_order_flow_requires_complete_market_context_before_notional_math():
+    trade = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy",
+    }
+    out = analyze_order_flow([trade], None, observed_at_ms=NOW)
+    assert out["status"] == "insufficient_data"
+    assert out["buy_notional"] is None
+    assert out["market_context_status"] == "missing_or_invalid"
+
+
+def test_order_flow_applies_contract_multiplier_to_quote_notional():
+    trade = {
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy",
+    }
+    context = {**DEFAULT_ORDER_FLOW_CONTEXT, "contract_multiplier": 0.1}
+    enriched = {**context, **trade}
+    out = analyze_order_flow(
+        [enriched], None, observed_at_ms=NOW,
+        expected_market_context=context, expected_instrument_id="BTCUSDT",
+    )
+    assert out["trade_count"] == 1
+    assert out["buy_notional"] == 2
+    assert out["notional_unit"] == "USDT"
+    assert out["market_context_status"] == "verified"
+
+
+def test_order_flow_rejects_mixed_venue_quote_unit_and_multiplier():
+    rows = []
+    for field, bad_value in (
+        ("venue", "BYBIT"),
+        ("quote_currency", "USD"),
+        ("quantity_unit", "CONTRACT"),
+        ("contract_multiplier", 100),
+    ):
+        rows.append({
+            **DEFAULT_ORDER_FLOW_CONTEXT,
+            "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
+            "aggressor_side": "buy", field: bad_value,
+        })
+    out = analyze_order_flow(
+        rows, None, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["trade_count"] == 0
+    assert out["rejected"]["market_context_mismatch"] == 4
+    assert out["buy_notional"] is None
+    assert out["status"] == "insufficient_data"
+
+
+def test_order_flow_rejects_orderbook_with_mismatched_market_context():
+    book = {
+        **DEFAULT_ORDER_FLOW_CONTEXT, "venue": "BYBIT",
+        "timestamp_ms": NOW-1000, "bids": [[99, 1]], "asks": [[101, 1]],
+    }
+    out = analyze_order_flow(
+        [], book, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["book"]["status"] == "market_context_mismatch"
+    assert out["status"] == "insufficient_data"
+
+
+def test_order_flow_run_context_passes_market_context_without_enabling_side_effects():
+    payload = {
+        "observed_at_ms": NOW,
+        "instrument_id": "BTCUSDT",
+        "expected_interval_ms": 60_000,
+        "order_flow_market_context": DEFAULT_ORDER_FLOW_CONTEXT,
+        "trades": [{
+            **DEFAULT_ORDER_FLOW_CONTEXT,
+            "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+            "aggressor_side": "buy",
+        }],
+    }
+    out = run_context(payload)
+    lesson = out["lessons"]["8"]
+    assert out["status"] == "shadow_only"
+    assert lesson["buy_notional"] == 20
+    assert lesson["market_context_status"] == "verified"
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
