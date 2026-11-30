@@ -247,79 +247,236 @@ def synthesize_market_regime(
     correlation_evidence: dict | None = None,
     max_evidence_age_ms: int = 86400000,
 ) -> dict:
-    """Lesson 12: synthesize existing evidence without counting it a second time."""
-    base = {"version": VERSION, "lesson": 12, "score": None,
-            "is_aggregation_not_independent_signal": True}
+    """Lesson 12: point-in-time regime synthesis; never creates an independent vote."""
+    base = {
+        "version": VERSION,
+        "lesson": 12,
+        "score": None,
+        "directional_vote": False,
+        "is_aggregation_not_independent_signal": True,
+    }
     observed, age = _valid_age(observed_at_ms, max_evidence_age_ms)
-    if (observed is None or not all(isinstance(x, dict) for x in
-                                    (structure_evidence, volatility_evidence, breadth_evidence))):
-        return {**base, "status": "invalid_request", "market_regime": "unknown"}
+    if (observed is None
+            or not all(isinstance(item, dict) for item in (
+                structure_evidence, volatility_evidence, breadth_evidence
+            ))):
+        return {
+            **base,
+            "status": "invalid_request",
+            "market_regime": "unknown",
+            "reason_codes": ["INVALID_OBSERVATION_OR_EVIDENCE_INPUT"],
+            "component_coverage": {"available": 0, "required": 3},
+        }
 
-    structure_time = _time(structure_evidence.get("observation_time_ms"))
-    volatility_quality = volatility_evidence.get("quality", {})
-    volatility_time = (_time(volatility_quality.get("observed_at_ms"))
-                       if isinstance(volatility_quality, dict) else None)
-    breadth_time = _time(breadth_evidence.get("universe_timestamp_ms"))
-    required = (structure_time, volatility_time, breadth_time)
-    if any(item is None or item > observed or observed - item > age for item in required):
-        return {**base, "status": "insufficient_or_stale_evidence",
-                "market_regime": "unknown", "evidence_timestamps_ms": list(required)}
+    def _fresh_timestamp(timestamp_value: Any, available_value: Any = None) -> tuple[bool, str, int | None]:
+        timestamp = _time(timestamp_value)
+        if timestamp is None:
+            return False, "missing_or_invalid_timestamp", None
+        if timestamp > observed:
+            return False, "future_timestamp", timestamp
+        if observed - timestamp > age:
+            return False, "stale_timestamp", timestamp
+        if available_value is not None:
+            available = _time(available_value)
+            if available is None or available < timestamp:
+                return False, "invalid_availability_timestamp", timestamp
+            if available > observed:
+                return False, "future_availability", timestamp
+        return True, "fresh", timestamp
 
-    structure_status = structure_evidence.get("status")
-    volatility_status = volatility_evidence.get("status")
-    breadth_status = breadth_evidence.get("status")
-    structure = structure_evidence.get("structure")
-    volatility = volatility_evidence.get("regime")
-    if structure_status != "available" or structure_evidence.get("lookahead_safe") is not True:
-        structure = "unknown"
-    if volatility_status != "available" or volatility not in ("low", "normal", "high"):
-        volatility = "unknown"
-    if breadth_status != "available" or breadth_evidence.get("universe_complete") is not True:
-        breadth_state = "unknown"
+    # Lesson 5: only confirmed, interval-valid and look-ahead-safe structure.
+    structure_time_ok, structure_time_reason, structure_time = _fresh_timestamp(
+        structure_evidence.get("observation_time_ms"),
+        structure_evidence.get("available_at_ms"),
+    )
+    structure_value = structure_evidence.get("structure")
+    structure_valid = (
+        structure_time_ok
+        and structure_evidence.get("status") == "available"
+        and structure_evidence.get("lookahead_safe") is True
+        and structure_evidence.get("interval_integrity") is True
+        and structure_value in (
+            "uptrend_structure", "downtrend_structure", "mixed_or_range"
+        )
+    )
+    if not structure_time_ok:
+        structure_reason = structure_time_reason
+    elif structure_evidence.get("status") != "available":
+        structure_reason = "structure_source_not_available"
+    elif structure_evidence.get("lookahead_safe") is not True:
+        structure_reason = "structure_not_lookahead_safe"
+    elif structure_evidence.get("interval_integrity") is not True:
+        structure_reason = "structure_interval_integrity_unverified"
+    elif structure_value not in (
+        "uptrend_structure", "downtrend_structure", "mixed_or_range"
+    ):
+        structure_reason = "unsupported_or_insufficient_structure"
     else:
-        advancers = _int(breadth_evidence.get("advancers"))
-        decliners = _int(breadth_evidence.get("decliners"))
-        breadth_state = ("positive" if advancers is not None and decliners is not None
-                         and advancers > decliners else
-                         ("negative" if advancers is not None and decliners is not None
-                          and decliners > advancers else
-                          ("balanced" if advancers is not None and decliners is not None
-                           else "unknown")))
-    if structure == "uptrend_structure" and breadth_state == "positive":
-        coordination = "aligned_bullish"
-    elif structure == "downtrend_structure" and breadth_state == "negative":
-        coordination = "aligned_bearish"
-    elif structure in ("uptrend_structure", "downtrend_structure") and breadth_state in ("positive", "negative"):
-        coordination = "divergent"
-    elif structure == "mixed_or_range" and breadth_state in ("positive", "negative"):
-        coordination = "fragmented"
+        structure_reason = "available"
+    if not structure_valid:
+        structure_value = "unknown"
+
+    # Lesson 6: volatility is required context, but it casts no directional vote.
+    volatility_quality = volatility_evidence.get("quality")
+    if not isinstance(volatility_quality, dict):
+        volatility_quality = {}
+    volatility_time_ok, volatility_time_reason, volatility_time = _fresh_timestamp(
+        volatility_quality.get("observed_at_ms"),
+        volatility_quality.get("available_at_ms"),
+    )
+    volatility_value = volatility_evidence.get("regime")
+    volatility_valid = (
+        volatility_time_ok
+        and volatility_evidence.get("status") == "available"
+        and volatility_value in ("low", "normal", "high")
+        and volatility_quality.get("timestamps_strictly_increasing") is True
+        and volatility_quality.get("interval_spacing_verified") is True
+    )
+    if not volatility_time_ok:
+        volatility_reason = volatility_time_reason
+    elif volatility_evidence.get("status") != "available":
+        volatility_reason = "volatility_source_not_available"
+    elif volatility_value not in ("low", "normal", "high"):
+        volatility_reason = "volatility_regime_unknown"
+    elif (volatility_quality.get("timestamps_strictly_increasing") is not True
+          or volatility_quality.get("interval_spacing_verified") is not True):
+        volatility_reason = "volatility_time_integrity_unverified"
+    else:
+        volatility_reason = "available"
+    if not volatility_valid:
+        volatility_value = "unknown"
+
+    # Lesson 10: breadth is usable only for a complete point-in-time universe.
+    breadth_time_ok, breadth_time_reason, breadth_time = _fresh_timestamp(
+        breadth_evidence.get("universe_timestamp_ms"),
+        breadth_evidence.get("available_at_ms"),
+    )
+    advancers = _int(breadth_evidence.get("advancers"))
+    decliners = _int(breadth_evidence.get("decliners"))
+    unchanged = _int(breadth_evidence.get("unchanged"))
+    asset_count = _int(breadth_evidence.get("asset_count"))
+    counts_valid = (
+        advancers is not None and advancers >= 0
+        and decliners is not None and decliners >= 0
+        and unchanged is not None and unchanged >= 0
+        and asset_count is not None and asset_count >= 2
+        and advancers + decliners + unchanged == asset_count
+    )
+    breadth_valid = (
+        breadth_time_ok
+        and breadth_evidence.get("status") == "available"
+        and breadth_evidence.get("universe_complete") is True
+        and breadth_evidence.get("universe_is_point_in_time") is True
+        and counts_valid
+    )
+    if not breadth_time_ok:
+        breadth_reason = breadth_time_reason
+    elif breadth_evidence.get("status") != "available":
+        breadth_reason = "breadth_source_not_available"
+    elif (breadth_evidence.get("universe_complete") is not True
+          or breadth_evidence.get("universe_is_point_in_time") is not True):
+        breadth_reason = "breadth_universe_incomplete_or_not_point_in_time"
+    elif not counts_valid:
+        breadth_reason = "breadth_counts_invalid_or_inconsistent"
+    else:
+        breadth_reason = "available"
+
+    breadth_state = "unknown"
+    if breadth_valid:
+        breadth_state = (
+            "positive" if advancers > decliners else
+            ("negative" if decliners > advancers else "balanced")
+        )
+
+    # Correlation (Lesson 11) is cluster/dependency context only. It can never
+    # change direction, increase coverage, or create a second score contribution.
+    if correlation_evidence is None:
+        correlation_note = "not_supplied"
+    elif isinstance(correlation_evidence, dict):
+        raw_correlation_status = correlation_evidence.get("status")
+        correlation_note = (
+            raw_correlation_status
+            if isinstance(raw_correlation_status, str) and raw_correlation_status
+            else "invalid"
+        )
+    else:
+        correlation_note = "invalid"
+
+    components = {
+        "structure": {
+            "lesson": 5, "available": structure_valid,
+            "reason": structure_reason, "timestamp_ms": structure_time,
+        },
+        "volatility": {
+            "lesson": 6, "available": volatility_valid,
+            "reason": volatility_reason, "timestamp_ms": volatility_time,
+        },
+        "breadth": {
+            "lesson": 10, "available": breadth_valid,
+            "reason": breadth_reason, "timestamp_ms": breadth_time,
+        },
+    }
+    usable = sum(item["available"] for item in components.values())
+
+    # Only independently owned Lesson 5 structure and Lesson 10 breadth
+    # determine the alignment label. Lesson 6 supplies risk context, not bias.
+    if structure_valid and breadth_valid:
+        if structure_value == "uptrend_structure" and breadth_state == "positive":
+            coordination = "aligned_bullish"
+        elif structure_value == "downtrend_structure" and breadth_state == "negative":
+            coordination = "aligned_bearish"
+        elif structure_value in ("uptrend_structure", "downtrend_structure"):
+            coordination = "divergent"
+        elif structure_value == "mixed_or_range" and breadth_state in ("positive", "negative"):
+            coordination = "fragmented"
+        else:
+            coordination = "unknown"
     else:
         coordination = "unknown"
 
-    correlation_note = "not_supplied"
-    if isinstance(correlation_evidence, dict):
-        correlation_note = correlation_evidence.get("status", "invalid")
-        # Correlation describes dependency and clustering risk; it cannot cast a directional vote.
+    status = (
+        "available" if usable == 3 else
+        ("partial" if usable else
+         ("insufficient_or_stale_evidence"
+          if any(item["reason"] in (
+              "missing_or_invalid_timestamp", "future_timestamp", "stale_timestamp",
+              "invalid_availability_timestamp", "future_availability"
+          ) for item in components.values())
+          else "insufficient_data"))
+    )
+    reason_codes = [
+        f"{name.upper()}_{item['reason'].upper()}"
+        for name, item in components.items()
+        if not item["available"]
+    ]
 
-    components = [structure_status == "available" and structure != "unknown",
-                  volatility_status == "available" and volatility != "unknown",
-                  breadth_status == "available" and breadth_state != "unknown"]
-    usable = sum(components)
-    status = "available" if usable == 3 else ("partial" if usable else "insufficient_data")
     return {
-        **base, "status": status, "market_regime": coordination,
-        "structure": structure, "volatility_regime": volatility,
-        "breadth_state": breadth_state, "correlation_context_status": correlation_note,
+        **base,
+        "status": status,
+        "market_regime": coordination,
+        "structure": structure_value,
+        "volatility_regime": volatility_value,
+        "breadth_state": breadth_state,
+        "correlation_context_status": correlation_note,
+        "correlation_context_is_directional_vote": False,
+        "correlation_context_score_contribution": 0.0,
+        "volatility_is_directional_vote": False,
+        "component_statuses": components,
         "component_coverage": {"available": usable, "required": 3},
-        "evidence_timestamps_ms": list(required),
+        "directional_classification_requires_lessons": [5, 10],
         "source_lessons": [5, 6, 10, 11],
         "source_lesson_ownership": {
-            "structure": 5, "volatility": 6, "breadth": 10, "dependency": 11,
+            "structure": 5, "volatility": 6, "breadth": 10, "dependency_context": 11,
         },
         "duplicate_evidence_policy": "references_only_no_second_score_contribution",
+        "evidence_timestamps_ms": {
+            "structure": structure_time,
+            "volatility": volatility_time,
+            "breadth": breadth_time,
+        },
+        "reason_codes": reason_codes,
         "score": None,
     }
-
 
 def _prepare_liquidity_snapshots(
     snapshots: Any, *, observed_at_ms: int, max_age_ms: int,

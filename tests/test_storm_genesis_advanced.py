@@ -113,14 +113,16 @@ def _structure():
     return {
         "status": "available", "structure": "uptrend_structure",
         "observation_time_ms": NOW-1000, "lookahead_safe": True,
-        "score": None,
+        "interval_integrity": True, "score": None,
     }
 
 
 def _volatility():
     return {
         "status": "available", "regime": "normal",
-        "quality": {"observed_at_ms": NOW-1000},
+        "quality": {"observed_at_ms": NOW-1000,
+                    "timestamps_strictly_increasing": True,
+                    "interval_spacing_verified": True},
         "score": None,
     }
 
@@ -128,8 +130,9 @@ def _volatility():
 def _breadth():
     return {
         "status": "available", "universe_complete": True,
-        "universe_timestamp_ms": NOW-1000, "advancers": 80, "decliners": 20,
-        "score": None,
+        "universe_is_point_in_time": True, "asset_count": 100,
+        "universe_timestamp_ms": NOW-1000, "advancers": 80,
+        "decliners": 20, "unchanged": 0, "score": None,
     }
 
 
@@ -145,7 +148,8 @@ def test_regime_synchronization_is_aggregation_not_an_independent_score():
 
 
 def test_regime_synchronization_marks_btc_structure_breadth_divergence():
-    breadth = {**_breadth(), "advancers": 15, "decliners": 70}
+    breadth = {**_breadth(), "asset_count": 100, "advancers": 15,
+               "decliners": 70, "unchanged": 15}
     out = synthesize_market_regime(
         _structure(), _volatility(), breadth, observed_at_ms=NOW
     )
@@ -633,6 +637,150 @@ def test_full_genesis_runner_routes_lesson11_into_advanced_read_only_sidecar():
     assert lesson["causality_claimed"] is False
     assert lesson["independence_claimed"] is False
     assert out["status"] == "shadow_only"
+    assert out["read_only"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_regime_synchronization_rejects_negative_and_inconsistent_breadth_counts():
+    negative = {**_breadth(), "advancers": -1, "decliners": 101, "unchanged": 0}
+    inconsistent = {**_breadth(), "advancers": 75, "decliners": 20, "unchanged": 0}
+    for breadth in (negative, inconsistent):
+        out = synthesize_market_regime(
+            _structure(), _volatility(), breadth, observed_at_ms=NOW
+        )
+        assert out["market_regime"] == "unknown"
+        assert out["status"] == "partial"
+        assert out["component_statuses"]["breadth"]["available"] is False
+        assert out["score"] is None
+
+
+def test_regime_synchronization_rejects_bool_and_fractional_breadth_counts():
+    for field, value in (("advancers", True), ("decliners", 2.5)):
+        breadth = {**_breadth(), field: value}
+        out = synthesize_market_regime(
+            _structure(), _volatility(), breadth, observed_at_ms=NOW
+        )
+        assert out["market_regime"] == "unknown"
+        assert out["component_statuses"]["breadth"]["available"] is False
+
+
+def test_regime_synchronization_requires_complete_point_in_time_universe():
+    breadth = {**_breadth(), "universe_is_point_in_time": False}
+    out = synthesize_market_regime(
+        _structure(), _volatility(), breadth, observed_at_ms=NOW
+    )
+    assert out["market_regime"] == "unknown"
+    assert out["component_statuses"]["breadth"]["reason"] == (
+        "breadth_universe_incomplete_or_not_point_in_time"
+    )
+
+
+def test_regime_synchronization_rejects_stale_future_and_unverified_structure():
+    stale = {**_structure(), "observation_time_ms": NOW-86_400_001}
+    future = {**_structure(), "observation_time_ms": NOW+1}
+    unsafe = {**_structure(), "lookahead_safe": False}
+    for structure in (stale, future, unsafe):
+        out = synthesize_market_regime(
+            structure, _volatility(), _breadth(), observed_at_ms=NOW
+        )
+        assert out["market_regime"] == "unknown"
+        assert out["score"] is None
+
+
+def test_regime_synchronization_requires_valid_volatility_time_integrity():
+    bad_quality = {
+        **_volatility(),
+        "quality": {
+            "observed_at_ms": NOW-1000,
+            "timestamps_strictly_increasing": True,
+            "interval_spacing_verified": False,
+        },
+    }
+    out = synthesize_market_regime(
+        _structure(), bad_quality, _breadth(), observed_at_ms=NOW
+    )
+    assert out["status"] == "partial"
+    assert out["market_regime"] == "aligned_bullish"
+    assert out["volatility_regime"] == "unknown"
+    assert out["volatility_is_directional_vote"] is False
+
+
+def test_volatility_and_correlation_context_cannot_change_directional_alignment():
+    baseline = synthesize_market_regime(
+        _structure(), _volatility(), _breadth(), observed_at_ms=NOW
+    )
+    high_vol = synthesize_market_regime(
+        _structure(), {**_volatility(), "regime": "high"}, _breadth(),
+        observed_at_ms=NOW,
+    )
+    contrary_correlation = synthesize_market_regime(
+        _structure(), _volatility(), _breadth(), observed_at_ms=NOW,
+        correlation_evidence={"status": "available", "direction": "bearish"},
+    )
+    assert baseline["market_regime"] == "aligned_bullish"
+    assert high_vol["market_regime"] == baseline["market_regime"]
+    assert contrary_correlation["market_regime"] == baseline["market_regime"]
+    assert contrary_correlation["correlation_context_is_directional_vote"] is False
+    assert contrary_correlation["correlation_context_score_contribution"] == 0.0
+
+
+def test_regime_synchronization_invalid_request_never_emits_score():
+    out = synthesize_market_regime(
+        _structure(), _volatility(), _breadth(),
+        observed_at_ms=True,
+    )
+    assert out["status"] == "invalid_request"
+    assert out["market_regime"] == "unknown"
+    assert out["score"] is None
+    assert out["directional_vote"] is False
+
+
+def test_advanced_runner_routes_lesson12_without_order_or_radar_side_effects():
+    out = run_advanced({
+        "observed_at_ms": NOW,
+        "structure_evidence": _structure(),
+        "volatility_evidence": _volatility(),
+        "breadth_evidence": _breadth(),
+    })
+    lesson = out["lessons"]["12"]
+    assert lesson["status"] == "available"
+    assert lesson["market_regime"] == "aligned_bullish"
+    assert lesson["source_lessons"] == [5, 6, 10, 11]
+    assert lesson["score"] is None
+    assert lesson["directional_vote"] is False
+    assert out["status"] == "shadow_only"
+    assert out["read_only"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
+    assert out["candidate_membership_mutation"] is False
+    assert out["candidate_order_mutation"] is False
+    assert out["candidate_rank_mutation"] is False
+
+
+def test_full_genesis_runner_exposes_lesson12_in_the_read_only_candidate_sidecar():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "advanced_payload": {
+            "structure_evidence": _structure(),
+            "volatility_evidence": _volatility(),
+            "breadth_evidence": _breadth(),
+            "max_evidence_age_ms": 86_400_000,
+        },
+    })
+    lesson = out["lesson_11_to_15"]["lessons"]["12"]
+    assert lesson["status"] == "available"
+    assert lesson["market_regime"] == "aligned_bullish"
+    assert lesson["score"] is None
+    assert lesson["directional_vote"] is False
+    assert lesson["is_aggregation_not_independent_signal"] is True
+    assert out["mode"] == "SHADOW_ONLY"
     assert out["read_only"] is True
     assert out["real_orders_enabled"] is False
     assert out["affects_radar_membership"] is False
