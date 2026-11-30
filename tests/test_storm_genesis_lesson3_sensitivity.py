@@ -164,6 +164,8 @@ def test_lesson_3_one_close_has_no_return_observation():
     assert result["status"] == "insufficient_data"
     assert result["sample_size"] == 0
     assert result["timestamp_semantics"] == "price_observation_time_ms"
+    assert result["timestamp_order_verified"] is True
+    assert result["timestamp_spacing_verified"] is False
     assert result["point_in_time_verified"] is True
     assert result["score"] is None
 
@@ -235,4 +237,33 @@ def test_lesson_3_rejects_duplicate_reversed_or_gapped_observation_times(mutate,
     result = run_risk(2, timestamps=timestamps)
     assert result["status"] == "invalid_data"
     assert result["reason"] == reason
+    assert result["score"] is None
+
+
+def test_lesson_3_empty_close_series_does_not_claim_timestamp_verification():
+    result = analyze_return_risk(
+        [],
+        timestamps_ms=[],
+        expected_interval_ms=DAY_MS,
+        observed_at_ms=OBSERVED_AT,
+        min_returns=2,
+    )
+    assert result["status"] == "insufficient_data"
+    assert result["sample_size"] == 0
+    assert result["timestamp_order_verified"] is False
+    assert result["timestamp_spacing_verified"] is False
+    assert result["point_in_time_verified"] is False
+    assert result["score"] is None
+
+
+def test_lesson_3_rejects_boolean_close_values():
+    result = analyze_return_risk(
+        [100.0, True],
+        timestamps_ms=TIMESTAMPS[:2],
+        expected_interval_ms=DAY_MS,
+        observed_at_ms=TIMESTAMPS[1],
+        min_returns=2,
+    )
+    assert result["status"] == "invalid_data"
+    assert result["reason"] == "close_must_be_positive_finite"
     assert result["score"] is None

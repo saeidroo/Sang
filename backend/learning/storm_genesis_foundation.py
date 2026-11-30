@@ -605,11 +605,14 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     if any(value <= -1.0 for value in returns):
         return {"status": "invalid_data", "reason": "return_ratio_precision_underflow", "score": None}
     if not returns:
+        has_observation = bool(stamps)
         return {"status": "insufficient_data", "sample_size": 0, "score": None,
-                "timestamp_order_verified": True, "timestamp_spacing_verified": True,
+                "timestamp_order_verified": has_observation,
+                "timestamp_spacing_verified": len(stamps) >= 2,
                 "timestamp_semantics": "price_observation_time_ms",
                 "expected_interval_ms": expected_interval,
-                "observation_time_ms": observation_time, "point_in_time_verified": True,
+                "observation_time_ms": observation_time,
+                "point_in_time_verified": has_observation,
                 "first_timestamp_ms": stamps[0] if stamps else None,
                 "last_timestamp_ms": stamps[-1] if stamps else None}
 
