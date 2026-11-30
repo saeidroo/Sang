@@ -489,11 +489,11 @@ def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int,
         return unavailable
     if expected_market_context is None:
         return {**unavailable, "status": "market_context_missing"}
-    if not _row_matches_market_context(orderbook, expected_market_context):
-        return {**unavailable, "status": "market_context_mismatch"}
     if (expected_instrument_id is not None
             and orderbook.get("instrument_id") != expected_instrument_id):
         return {**unavailable, "status": "instrument_mismatch"}
+    if not _row_matches_market_context(orderbook, expected_market_context):
+        return {**unavailable, "status": "market_context_mismatch"}
     time_state = _time_state(orderbook, observed_at_ms, max_age_ms)
     if time_state != "valid":
         return {**unavailable, "status": "stale" if time_state == "stale" else time_state}
@@ -615,11 +615,11 @@ def analyze_order_flow(
             rejected["future" if time_state == "future" else
                      ("stale" if time_state == "stale" else "invalid")] += 1
             continue
-        if not _row_matches_market_context(trade, market_context):
-            rejected["market_context_mismatch"] += 1
-            continue
         if expected_instrument_id is not None and trade.get("instrument_id") != expected_instrument_id:
             rejected["instrument_mismatch"] += 1
+            continue
+        if not _row_matches_market_context(trade, market_context):
+            rejected["market_context_mismatch"] += 1
             continue
         price, quantity = _positive(trade, "price"), _positive(trade, "quantity")
         side_raw = trade.get("aggressor_side")
