@@ -308,6 +308,26 @@ def test_lesson23_requires_identical_period_windows_across_required_metrics():
     assert out["metric_period_alignment_valid"] is False
 
 
+def test_lesson23_excludes_unrequested_metric_from_evidence_provenance():
+    rows = _onchain_observations()
+    extra = dict(rows[-1])
+    extra.update({
+        "observation_id": "unrequested-extra",
+        "metric": "unrequested_metric",
+        "source_id": "unrequested-provider",
+        "period_start_ms": NOW - 500,
+        "period_end_ms": NOW - 400,
+        "available_at_ms": NOW - 300,
+    })
+    rows.append(extra)
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "available"
+    assert out["source_ids"] == ["indexer-a"]
+    assert all("unrequested" not in item for item in out["evidence_ids"])
+
+
 def test_lesson23_requires_contiguous_point_in_time_network_periods():
     rows = _onchain_observations()
     rows[0]["available_at_ms"] = NOW + 1
