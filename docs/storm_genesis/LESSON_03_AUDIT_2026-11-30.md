@@ -158,3 +158,25 @@ Verification:
 - Full Genesis workflow run `46373166393`: `completed / success`
 
 The hand-calculated fixtures validate arithmetic and tail aggregation only; they do not calibrate VaR/CVaR for trading decisions or establish out-of-sample performance.
+
+
+## Expanding-window historical walk-forward integrity — passed
+Added `tests/test_storm_genesis_lesson3_walk_forward.py`. It reads six consecutive Binance Spot BTCUSDT daily archives for January–June 2024 (182 daily OHLCV rows), each downloaded from the fixed historical archive and verified against its companion SHA-256 checksum in CI.
+
+The test runs four expanding-prefix folds:
+- 60 training candles → next 30 daily returns held out.
+- 90 training candles → next 30 returns held out.
+- 120 training candles → next 30 returns held out.
+- 150 training candles → next 30 returns held out.
+
+For every fold, only the chronological training prefix is passed to `analyze_return_risk`. The test asserts exact return sample size, strictly increasing daily spacing, point-in-time cutoff before the first holdout candle, and null score/trade instruction. Holdout returns are calculated separately after the risk estimate and are never fed back into it. A second regression mutates only bars after an earlier cutoff and confirms that the earlier fold's risk outputs remain unchanged.
+
+Verification:
+- Foundation workflow run: `46373429173`
+- Workflow commit: `60fbde67420f36617aade187967a68fff6826df6`
+- Result: `completed / success`
+- **127 passed in 0.36s**
+- All 10 archive checksum verifications in this job reported `OK` (four regime archives plus six consecutive walk-forward months; March 2024 is intentionally downloaded in both workflow groups).
+- Walk-forward test code commit: `20dca419c3575a7f4878f5d1b20cbbf2a67eb7f4`.
+
+Scope limitation: this is a chronological data-boundary and descriptive-risk-input walk-forward integrity test. It does not evaluate a strategy, generate forecasts, tune thresholds, establish predictive edge, or authorize trading. The 2024 six-month span is a limited sample and must be extended across more years, symbols and timeframes before making broader stability claims.
