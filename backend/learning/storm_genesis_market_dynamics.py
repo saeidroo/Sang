@@ -122,7 +122,8 @@ def evaluate_previous_day_candle_learning(
         span = hi - lo
         normalized.append({
             "evidence_id": evidence_id, "open_time_ms": opened,
-            "close_time_ms": closed, "direction": "bullish" if cl > op
+            "close_time_ms": closed, "available_at_ms": available,
+            "direction": "bullish" if cl > op
             else "bearish" if cl < op else "doji",
             "body_to_range": abs(cl-op)/span if span > 0 else 0.0,
         })
@@ -131,7 +132,7 @@ def evaluate_previous_day_candle_learning(
            for a, b in zip(normalized, normalized[1:])):
         return {**_base(26, "invalid_data", now), "reason": "daily_bar_gap_detected"}
     latest_close = max(row["close_time_ms"] for row in normalized)
-    latest_available = max(row["available_at_ms"] for row in bars)
+    latest_available = max(row["available_at_ms"] for row in normalized)
     if daily_available < latest_available or as_of - latest_close > max_bar_age:
         return {**_base(26, "partial", now),
                 "reason": "daily_feed_coverage_or_freshness_insufficient"}
