@@ -530,11 +530,12 @@ def analyze_onchain_network_activity(
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
                 "stale": 0, "duplicate_period": 0,
-                "unit_or_identity_mismatch": 0, "period_gap": 0,
-                "metric_window_mismatch": 0}
+                "unit_or_identity_mismatch": 0, "source_mismatch": 0,
+                "period_gap": 0, "metric_window_mismatch": 0}
     grouped: dict[tuple, dict[int, dict]] = {}
     conflicted_periods: set[tuple[str, str, int]] = set()
     metric_units: dict[str, str] = {}
+    metric_sources: dict[str, str] = {}
     observation_locations: dict[str, tuple[tuple[str, str], int]] = {}
     conflicted_observation_ids: set[str] = set()
     sources = set()
@@ -576,6 +577,10 @@ def analyze_onchain_network_activity(
         prior_unit = metric_units.setdefault(metric, unit)
         if prior_unit != unit:
             rejected["unit_or_identity_mismatch"] += 1
+            continue
+        prior_source = metric_sources.setdefault(metric, source)
+        if prior_source != source:
+            rejected["source_mismatch"] += 1
             continue
         if observation_id in conflicted_observation_ids:
             continue
