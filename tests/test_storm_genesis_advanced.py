@@ -760,3 +760,31 @@ def test_advanced_runner_routes_lesson12_without_order_or_radar_side_effects():
     assert out["candidate_membership_mutation"] is False
     assert out["candidate_order_mutation"] is False
     assert out["candidate_rank_mutation"] is False
+
+
+def test_full_genesis_runner_exposes_lesson12_in_the_read_only_candidate_sidecar():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "advanced_payload": {
+            "structure_evidence": _structure(),
+            "volatility_evidence": _volatility(),
+            "breadth_evidence": _breadth(),
+            "max_evidence_age_ms": 86_400_000,
+        },
+    })
+    lesson = out["lesson_11_to_15"]["lessons"]["12"]
+    assert lesson["status"] == "available"
+    assert lesson["market_regime"] == "aligned_bullish"
+    assert lesson["score"] is None
+    assert lesson["directional_vote"] is False
+    assert lesson["is_aggregation_not_independent_signal"] is True
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["read_only"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
