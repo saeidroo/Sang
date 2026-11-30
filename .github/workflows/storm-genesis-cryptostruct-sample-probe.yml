@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fetch keyless free sample catalog
+      - name: Fetch keyless sample catalog and one public ETHUSD tick file
         shell: bash
         run: |
           set -euo pipefail
@@ -24,14 +24,31 @@ jobs:
           import json
           from pathlib import Path
           data = json.loads(Path("/tmp/cryptostruct-samples.json").read_text())
-          print("TOP_LEVEL_TYPE", type(data).__name__)
-          if isinstance(data, dict):
-              print("TOP_LEVEL_KEYS", sorted(data.keys()))
-              rows = data.get("files", data.get("samples", data.get("results", data.get("items", []))))
-          else:
-              rows = data
-          print("SAMPLE_ROW_COUNT", len(rows) if isinstance(rows, list) else "not-list")
-          if isinstance(rows, list):
-              for row in rows[:20]:
-                  print("SAMPLE_ROW", json.dumps(row, sort_keys=True))
+          rows = data.get("files", [])
+          print("SAMPLE_ROW_COUNT", len(rows))
+          selected = next((row for row in rows
+                           if row.get("instrumentId") == 2431025
+                           and row.get("exchange_code") == "binance_spot"
+                           and row.get("date") == "2026-11-23"), None)
+          if selected is None:
+              raise SystemExit("expected free Binance Spot ETHUSD sample is not listed")
+          print("SELECTED_SAMPLE", json.dumps(selected, sort_keys=True))
+          PY
+          curl --fail --location --retry 3 \
+            "https://cryptostruct.com/api/download/sample/2431025/2026-11-23" \
+            -o /tmp/cryptostruct-ethusd.txt.zst
+          test -s /tmp/cryptostruct-ethusd.txt.zst
+          python -m pip install --upgrade zstandard
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import zstandard
+          path = Path("/tmp/cryptostruct-ethusd.txt.zst")
+          print("SAMPLE_COMPRESSED_BYTES", path.stat().st_size)
+          with zstandard.open(path, "rt", encoding="utf-8") as stream:
+              for index, line in enumerate(stream):
+                  value = json.loads(line)
+                  print("FILE_LINE", index, json.dumps(value, sort_keys=True)[:5000])
+                  if index >= 3:
+                      break
           PY
