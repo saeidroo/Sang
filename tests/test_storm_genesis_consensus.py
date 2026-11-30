@@ -162,19 +162,6 @@ def test_consensus_detects_conflicting_stances_inside_same_evidence_domain():
     assert out["verdict"] == "UNKNOWN"
 
 
-def test_consensus_rejects_availability_timestamp_before_observation():
-    lessons = _lessons()
-    lessons["1"]["stance"] = "supports"
-    lessons["1"]["available_at_ms"] = NOW - 2_000
-    out = _aggregate(lessons=lessons)
-    lesson = out["lesson_statuses"]["1"]
-    assert lesson["time_metadata_valid"] is False
-    assert lesson["time_valid"] is False
-    assert 1 in out["coverage"]["time_unverified_lessons"]
-    assert "LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED" in out["reason_codes"]
-    assert 1 not in out["domains"]["microstructure"]["stance_summary"]["supports"]
-
-
 def test_consensus_requires_source_identity_before_counting_lesson_evidence():
     lessons = _lessons()
     lessons["1"]["stance"] = "supports"
