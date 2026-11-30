@@ -130,7 +130,7 @@ def test_real_binance_btc_eth_daily_returns_replay_through_genesis_lesson11():
             "correlation_max_age_ms": 86_400_000,
         },
     })
-    lesson = out["lesson_11_to_15"]["11"]
+    lesson = out["lesson_11_to_15"]["lessons"]["11"]
     report = {
         "source": "Binance Vision monthly Spot 1d archives",
         "symbols": list(SYMBOLS),

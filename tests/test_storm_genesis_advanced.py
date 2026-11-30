@@ -31,8 +31,9 @@ def _returns(n=40, *, stale_latest=False):
         benchmark.append({"timestamp_ms": stamp, "available_at_ms": available,
                           "return_value": x})
     if stale_latest:
-        asset[-1]["available_at_ms"] = NOW - 5 * 86_400_000
-        benchmark[-1]["available_at_ms"] = NOW - 5 * 86_400_000
+        for row in asset + benchmark:
+            row["timestamp_ms"] -= 5 * 86_400_000
+            row["available_at_ms"] = row["timestamp_ms"]
     else:
         asset[-1]["available_at_ms"] = NOW - 1000
         benchmark[-1]["available_at_ms"] = NOW - 1000
@@ -624,7 +625,7 @@ def test_full_genesis_runner_routes_lesson11_into_advanced_read_only_sidecar():
             "correlation_max_age_ms": 86_400_000,
         },
     })
-    lesson = out["lesson_11_to_15"]["11"]
+    lesson = out["lesson_11_to_15"]["lessons"]["11"]
     assert lesson["status"] == "available"
     assert lesson["correlation"] > 0.999999
     assert abs(lesson["beta"] - 2.0) < 1e-8
