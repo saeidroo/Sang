@@ -38,12 +38,12 @@ def _valid_record(lesson_id, grade):
 def test_registered_lesson_3_grade_is_10_and_not_a_market_score():
     result = build_curriculum_grading()
     assert result["status"] == "available"
-    assert result["consensus_grade_0_to_10"] == 9.5
-    assert result["eligible_lesson_ids"] == [3, 4, 5, 6]
+    assert result["consensus_grade_0_to_10"] == 9.4
+    assert result["eligible_lesson_ids"] == [3, 4, 5, 6, 7]
     assert result["lesson_grades"]["3"]["grade_0_to_10"] == 10.0
     assert result["lesson_grades"]["4"]["grade_0_to_10"] == 9.0
-    assert result["coverage"]["graded_lesson_count"] == 4
-    assert result["coverage"]["ungraded_lesson_count"] == 60
+    assert result["coverage"]["graded_lesson_count"] == 5
+    assert result["coverage"]["ungraded_lesson_count"] == 59
     assert result["policy"]["genesis_market_score_activated"] is False
     assert result["policy"]["real_orders_enabled"] is False
 
@@ -143,8 +143,8 @@ def test_full_genesis_runner_exposes_curriculum_grade_without_market_score():
     result = run_full_genesis_evidence({"observed_at_ms": NOW})
     grade = result["curriculum_grading"]
     assert grade["status"] == "available"
-    assert grade["consensus_grade_0_to_10"] == 9.5
-    assert grade["eligible_lesson_ids"] == [3, 4, 5, 6]
+    assert grade["consensus_grade_0_to_10"] == 9.4
+    assert grade["eligible_lesson_ids"] == [3, 4, 5, 6, 7]
     assert result["genesis_score"] is None
     assert result["verdict"] == "UNKNOWN"
     assert result["real_orders_enabled"] is False
@@ -190,6 +190,26 @@ def test_approved_lesson_5_grade_is_included_in_curriculum_mean():
     assert result["coverage"]["graded_lesson_count"] == 4
     assert result["coverage"]["ungraded_lesson_count"] == 60
 
+
+
+def test_approved_lesson_7_grade_is_included_in_curriculum_mean():
+    registry = load_lesson_grade_registry()
+    lesson7 = registry["lessons"]["7"]
+
+    assert lesson7["grade_status"] == "approved"
+    assert lesson7["grade_0_to_10"] == 9
+    assert lesson7["information_complete"] is True
+    assert lesson7["known_bug_count"] == 0
+    assert lesson7["open_blocker_count"] == 0
+    assert lesson7["verification_status"] == "passed"
+
+    result = build_curriculum_grading()
+    assert result["consensus_grade_0_to_10"] == 9.4
+    assert result["eligible_lesson_ids"] == [3, 4, 5, 6, 7]
+    assert 7 not in result["ungraded_lesson_ids"]
+    assert result["lesson_grades"]["7"]["grade_0_to_10"] == 9.0
+    assert result["coverage"]["graded_lesson_count"] == 5
+    assert result["coverage"]["ungraded_lesson_count"] == 59
 
 
 def test_approved_lesson_6_grade_is_included_in_curriculum_mean():
