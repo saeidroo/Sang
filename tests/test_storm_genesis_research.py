@@ -275,6 +275,39 @@ def test_lesson23_detects_broad_network_activity_expansion():
     assert len(out["metric_summaries"]) == 2
 
 
+def test_lesson23_rejects_extra_malformed_observation_even_when_windows_are_complete():
+    rows = _onchain_observations()
+    rows.append({
+        "observation_id": "bad-extra", "metric": "active_addresses",
+        "asset_id": "COIN", "chain_id": "chain-a", "source_id": "indexer-a",
+        "unit": "count", "period_start_ms": NOW - 500,
+        "period_end_ms": NOW - 400, "available_at_ms": NOW - 300,
+        "value": float("nan"),
+    })
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["rejected"]["malformed"] == 1
+
+
+def test_lesson23_requires_identical_period_windows_across_required_metrics():
+    rows = _onchain_observations()
+    for row in rows:
+        if row["metric"] == "transaction_count":
+            row["period_start_ms"] -= 1_000
+            row["period_end_ms"] -= 1_000
+            row["available_at_ms"] -= 1_000
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["rejected"]["metric_window_mismatch"] == 1
+    assert out["metric_period_alignment_valid"] is False
+
+
 def test_lesson23_requires_contiguous_point_in_time_network_periods():
     rows = _onchain_observations()
     rows[0]["available_at_ms"] = NOW + 1
