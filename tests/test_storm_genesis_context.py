@@ -17,6 +17,7 @@ DEFAULT_ORDER_FLOW_CONTEXT = {
     "instrument_id": "BTCUSDT",
     "quote_currency": "USDT",
     "quantity_unit": "BTC",
+    "price_basis": "quote_per_quantity_unit",
     "contract_multiplier": 1,
     "sequence_scope_id": "BINANCE:BTCUSDT:trades:session-1",
 }
@@ -1004,6 +1005,7 @@ def test_order_flow_rejects_mixed_venue_quote_unit_and_multiplier():
         ("venue", "BYBIT"),
         ("quote_currency", "USD"),
         ("quantity_unit", "CONTRACT"),
+        ("price_basis", "inverse_quote_per_contract"),
         ("contract_multiplier", 100),
     ):
         rows.append({
@@ -1017,7 +1019,7 @@ def test_order_flow_rejects_mixed_venue_quote_unit_and_multiplier():
         expected_instrument_id="BTCUSDT",
     )
     assert out["trade_count"] == 0
-    assert out["rejected"]["market_context_mismatch"] == 4
+    assert out["rejected"]["market_context_mismatch"] == 5
     assert out["buy_notional"] is None
     assert out["status"] == "insufficient_data"
 
@@ -1177,3 +1179,37 @@ def test_order_flow_sequence_time_must_increase_with_sequence_id():
     assert out["trade_count"] == 2
     assert out["sequence_time_order_valid"] is False
     assert out["sequence_gap_count"] is None
+
+
+def test_order_flow_requires_explicit_linear_price_basis_for_notional():
+    trade = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy",
+    }
+    context = {key: value for key, value in DEFAULT_ORDER_FLOW_CONTEXT.items()
+               if key != "price_basis"}
+    out = analyze_order_flow(
+        [trade], None, observed_at_ms=NOW,
+        expected_market_context=context, expected_instrument_id="BTCUSDT",
+    )
+    assert out["status"] == "insufficient_data"
+    assert out["buy_notional"] is None
+    assert out["market_context_status"] == "missing_or_invalid"
+
+
+def test_order_flow_rejects_inverse_or_ambiguous_price_basis():
+    row = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "price_basis": "inverse_quote_per_contract",
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy",
+    }
+    out = analyze_order_flow(
+        [row], None, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["trade_count"] == 0
+    assert out["rejected"]["market_context_mismatch"] == 1
+    assert out["buy_notional"] is None
