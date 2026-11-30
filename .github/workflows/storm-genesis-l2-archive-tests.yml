@@ -1,0 +1,50 @@
+name: Storm Genesis Lesson 8 Real L2 Archive Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_context.py"
+      - "tests/test_storm_genesis_lesson8_archive_integration.py"
+      - ".github/workflows/storm-genesis-l2-archive-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_context.py"
+      - "tests/test_storm_genesis_lesson8_archive_integration.py"
+      - ".github/workflows/storm-genesis-l2-archive-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-l2-archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Parquet reader and test runner
+        run: python -m pip install --upgrade pytest pyarrow
+      - name: Download pinned public SOLUSDT L2 archive files
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="https://huggingface.co/datasets/Goooddy/crypto-lob-stream/resolve/6b223cb6df1aaf078868b25f1b094812ec3244cf"
+          mkdir -p /tmp/storm-genesis-l2
+          curl --fail --location --retry 3 "$repo/snapshots/binance/SOLUSDT/2026-06.parquet" -o /tmp/storm-genesis-l2/snapshots.parquet
+          curl --fail --location --retry 3 "$repo/depth/binance/SOLUSDT/2026-06.parquet" -o /tmp/storm-genesis-l2/depth.parquet
+          curl --fail --location --retry 3 "$repo/trades/binance/SOLUSDT/2026-06.parquet" -o /tmp/storm-genesis-l2/trades.parquet
+          cd /tmp/storm-genesis-l2
+          echo "fdef486c0b4a5bbe24d47e042a44c95062fe62c0376da85037f3cd7a1dec9d6e  snapshots.parquet" | sha256sum -c -
+          echo "ff1e76b1613f04c44f7578a85f97680cf038ea29dd962125f07ba3171e7d4dd9  depth.parquet" | sha256sum -c -
+          echo "3d4b599722f58f491f2f32c803268c760ae8693bd01f3105d7646724972e22aa  trades.parquet" | sha256sum -c -
+      - name: Replay a real sequence-contiguous L2 window
+        env:
+          STORM_GENESIS_L2_ARCHIVE_DIR: /tmp/storm-genesis-l2
+        run: python -m pytest -q -s tests/test_storm_genesis_lesson8_archive_integration.py
