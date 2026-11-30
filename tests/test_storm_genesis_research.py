@@ -58,6 +58,27 @@ def test_lesson21_aligns_confirmed_multitimeframe_structure():
     assert all(row["lookahead_safe"] for row in out["timeframes"])
 
 
+def test_lesson21_rejects_timeframe_label_interval_mismatch():
+    wrong = _frame("1h", 60_000)
+    out = analyze_multi_timeframe_structure(
+        [wrong, _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["timeframes"][0]["status"] == "invalid_data"
+    assert out["timeframes"][0]["reason"] == "timeframe_id_interval_mismatch_or_unsupported"
+
+
+def test_lesson21_rejects_aliases_of_the_same_interval_as_duplicate_timeframes():
+    out = analyze_multi_timeframe_structure(
+        [_frame("1h", 3_600_000), _frame("60m", 3_600_000)],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "timeframes_must_share_instrument_quote_and_unique_timeframe_ids"
+
+
 def test_lesson21_rejects_timeframe_gap_instead_of_filling_it():
     frame1 = _frame("1m", 60_000)
     frame2 = _frame("5m", 300_000)
