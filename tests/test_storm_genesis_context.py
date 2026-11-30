@@ -1949,3 +1949,53 @@ def test_cryptostruct_matches_trade_fill_even_when_depth_update_arrives_first():
     assert attribution["matched_execution_quantity"] == 1
     assert attribution["unattributed_depth_reduction_quantity"] == 0
     assert attribution["unmatched_trade_quantity"] == 0
+
+
+def test_cryptostruct_exact_match_is_labeled_candidate_not_causal_proof():
+    exchange_ts = NOW*1_000_000-800_000_000
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_trade_message(
+            "trade-event",
+            [[0, "101", "1", "trade-1", exchange_ts]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=exchange_ts,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert attribution["matched_execution_quantity"] == 1
+    assert attribution["execution_match_is_causal_proof"] is False
+    assert attribution["match_interpretation"] == "exact_timestamp_price_side_coincidence_candidate_only"
+    assert attribution["cancellation_is_not_inferred"] is True
+
+
+def test_cryptostruct_missing_exchange_timestamp_never_creates_execution_match():
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_trade_message(
+            "trade-event",
+            [[0, "101", "1", "trade-1", 0]],
+        ),
+        _cs_update(
+            "snapshot-id", "depth-event",
+            [[1, "101", "3", 1]],
+            exchange_timestamp_ns=0,
+        ),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    attribution = out["execution_attribution"]
+    assert attribution["matched_execution_quantity"] == 0
+    assert attribution["depth_reduction_without_exchange_timestamp"] == 1
+    assert attribution["trade_fill_without_exchange_timestamp"] == 1
+    assert attribution["execution_match_is_causal_proof"] is False
