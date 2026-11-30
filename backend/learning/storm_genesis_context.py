@@ -918,15 +918,16 @@ def replay_cryptostruct_orderbook_events(
         if not bids or not asks or last_event_id is None:
             return {**base, "status": "update_without_snapshot",
                     "message_index": index}
+        if book_suspect:
+            # After an ERROR state, skip all incremental book updates until
+            # a new full snapshot establishes a fresh authoritative baseline.
+            continue
         if previous_id != last_event_id:
             return {**base, "status": "event_chain_gap",
                     "message_index": index,
                     "expected_previous_event_id": last_event_id,
                     "received_previous_event_id": previous_id,
                     "last_verified_event_id": last_event_id}
-        if book_suspect:
-            return {**base, "status": "book_suspect_until_snapshot",
-                    "message_index": index, "last_verified_event_id": last_event_id}
         old_best = current_bests()
         if old_best is None:
             return {**base, "status": "empty_book_before_update",
