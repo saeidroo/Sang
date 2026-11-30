@@ -52,7 +52,7 @@
 | ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | کد و تست موجود؛ تست رگرسیون منفی اضافه و باگ رد کردن spread/depth منفی اصلاح شد؛ کل مجموعهٔ تست Genesis: 55 passed |
 | ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | تکمیل و تأیید شد؛ نمره ۹/۱۰؛ تست تاریخی BTC/ETH در روزانه، ساعتی و ۱۵ دقیقه‌ای؛ Foundation: 197 passed؛ Genesis: 440 passed, 10 skipped؛ محدودیت BOS/CHoCH/MTF ثبت شد |
 | ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | تکمیل و تأیید شد؛ نمره ۱۰/۱۰؛ interval اجباری، مرجع percentile فقط از دادهٔ قبلی، تست low/normal/high و آرشیوهای BTC/ETH روزانه/ساعتی/۱۵دقیقه‌ای؛ Foundation: 265 passed؛ Genesis: 447 passed, 17 skipped؛ ZIP Audit موفق |
-| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | کد v2؛ تست‌های قبلی و چهار regression جدید؛ pivot فقط پس از right-bar تأیید؛ زمان pivot و confirmation جدا؛ interval اختیاری و fail-closed؛ خوشه‌بندی greedy و sweep فقط روی آخرین کندل |
+| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | ممیزی تکمیلی در جریان؛ interval اکنون اجباری و gap fail-closed؛ تست synthetic برای زمان تأیید، duplicate، پارامتر نامعتبر و دو نوع failed-breakout؛ تست تاریخی BTC/ETH روزانه/ساعتی/۱۵دقیقه‌ای به CI افزوده شد؛ نمره هنوز ثبت نشده |
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ age filter، aggressor صریح، trade-ID dedup/conflict، sequence gaps، اعتبارسنجی همهٔ levelها، عمق چندسطحی و instrument check اختیاری؛ OFI کامل/cancellation flow پیاده نیست |
 | ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ freshness/unit/instrument checks، OI delta فقط در واحد یکسان، liquidation side محدود، event-ID dedup/conflict و totals تفکیک‌شده؛ cascade/squeeze پیاده نیست |
 | ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ snapshot مشترک، freshness و duplicate symbol checks؛ BTC dominance فقط با metadata ساختاری کامل و market cap تمام اعضا؛ اصالت provider یا universe تاریخی کامل هنوز اثبات نشده است |
@@ -788,3 +788,12 @@ Genesis همچنان `SHADOW_ONLY` و read-only است. Lesson 45 رأی معا�
 ۴ درس تأییدشده و ۶۰ درس بدون نمره‌اند. درس‌های بدون نمره از میانگین حذف می‌شوند و هرگز صفر فرض نمی‌شوند. این نمره‌ها کیفیت فنی درس‌ها را می‌سنجند، نه دقت پیش‌بینی یا سودآوری.
 
 Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار، verdict معاملاتی و سفارش واقعی فعال نشده‌اند. دادهٔ زنده نیز تا پایان ممیزی همهٔ ۶۴ درس ممنوع است.
+
+
+## شروع ممیزی درس ۷ — ۳۰ نوامبر ۲۰۲۶
+
+- مبنای شروع: commit `dff6b63e3506596f9e18b870367234a65397a407`؛ وضعیت اولیهٔ درس ۷ فقط مستندات و تست‌های محدود موجود بود و نتیجهٔ نهایی CI برای آن ثبت نشده بود.
+- ضعف قراردادی کشف‌شده: `expected_interval_ms` اختیاری بود؛ در نتیجه gapهای زمانی در صورت ارسال نکردن interval می‌توانستند بی‌صدا وارد استخراج pivot شوند.
+- اصلاح کد: interval اجباری شد؛ نبود interval به `invalid_request` و فاصلهٔ نامنظم به `invalid_data` منتهی می‌شود.
+- تست‌های جدید: نبود interval، gap، failed upside break و failed downside break؛ فایل تاریخی مستقل برای آرشیوهای checksum-verified نیز افزوده شد.
+- وضعیت درس ۷: `in_progress`؛ هیچ نمره‌ای ثبت نشده تا Foundation، Genesis و ZIP Audit روی commit نهایی موفق شوند.
