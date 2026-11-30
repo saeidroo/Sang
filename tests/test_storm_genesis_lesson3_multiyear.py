@@ -85,7 +85,7 @@ def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage()
         assert risk["score"] is None
         assert risk["trade_instruction"] is None
 
-        holdout = closes[train_end - 1:train_end + 89]
+        holdout = closes[train_end - 1:train_end + 90]
         holdout_returns = [
             holdout[index] / holdout[index - 1] - 1.0
             for index in range(1, len(holdout))
