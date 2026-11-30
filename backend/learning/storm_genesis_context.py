@@ -637,6 +637,10 @@ def replay_orderbook_diffs(
                 or quantity is None or quantity < 0):
             rejected_rows += 1
             continue
+        # Diffs already represented by the snapshot anchor are expected in
+        # overlapping archive windows and must be discarded before time checks.
+        if last_id <= anchor:
+            continue
         if event_time > observed:
             future_rows += 1
             continue
@@ -645,6 +649,10 @@ def replay_orderbook_diffs(
         key = (first_id, last_id, event_time)
         grouped.setdefault(key, []).append((side, price, quantity))
 
+    if rejected_rows:
+        return {**unavailable, "status": "invalid_event_rows",
+                "rejected_rows": rejected_rows,
+                "future_rows_excluded": future_rows}
     groups = sorted(grouped.items(), key=lambda item: (item[0][1], item[0][0], item[0][2]))
     previous_id = anchor
     previous_time = snapshot_time
