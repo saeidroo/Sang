@@ -1054,3 +1054,26 @@ def test_order_flow_run_context_passes_market_context_without_enabling_side_effe
     assert lesson["market_context_status"] == "verified"
     assert out["real_orders_enabled"] is False
     assert out["radar_mutation"] is False
+
+
+def test_order_flow_keeps_only_matching_contract_rows_and_marks_partial():
+    valid = {
+        **DEFAULT_ORDER_FLOW_CONTEXT,
+        "timestamp_ms": NOW-1000, "price": 10, "quantity": 2,
+        "aggressor_side": "buy",
+    }
+    wrong_unit = {
+        **DEFAULT_ORDER_FLOW_CONTEXT, "quantity_unit": "CONTRACT",
+        "timestamp_ms": NOW-900, "price": 10, "quantity": 100,
+        "aggressor_side": "sell",
+    }
+    out = analyze_order_flow(
+        [valid, wrong_unit], None, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["trade_count"] == 1
+    assert out["buy_notional"] == 20
+    assert out["sell_notional"] is None
+    assert out["rejected"]["market_context_mismatch"] == 1
+    assert out["status"] == "partial"
