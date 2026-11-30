@@ -238,3 +238,29 @@ No directional score is implemented by this Lesson 3 change. `genesis_score` rem
 2. Expand only with checksum-verified historical sources; consider intraday intervals and more symbols after assessing archive reliability and test cost.
 3. Re-verify the fail-closed path through downstream lessons whenever source behavior changes.
 4. Keep strategy-performance, directional-prediction and calibration claims out of this descriptive-risk audit. No live gateway or real-order path is to be introduced during this phase.
+
+
+## Return-risk edge regressions — passed
+
+The Lesson 3 sensitivity suite was extended to verify:
+- Fractional CVaR tail mass where the tail contains one full worst observation plus a fractional share of the next observation.
+- Linear-interpolated historical VaR for that same deterministic sample (expected 11% at the selected 70% confidence level).
+- Rejection of invalid confidence boundaries, boolean confidence, invalid minimum sample sizes and boolean minimums.
+- Rejection of boolean timestamps, duplicate timestamps, reversed timestamps and irregular gaps.
+- Rejection of price ratios that overflow or underflow floating-point range.
+- Correct `insufficient_data` behavior when only one close and therefore zero returns are supplied.
+- Continued null score and trade-instruction outputs for the risk-only component.
+
+Two test-fixture assumptions were corrected during CI iteration: the historical VaR expectation was aligned with the implementation's linear interpolation, and the irregular-gap fixture was kept within the point-in-time cutoff so it isolates the spacing failure rather than triggering an earlier timestamp/cutoff error. No risk formula was changed by these fixture corrections.
+
+### Final verification for this revision
+
+- Source/test commit: `61aeaad387f7b242efdac69ef2d3b09fbd54c954`.
+- Foundation run: `46375272952` — `completed / success`, **145 passed in 0.34s**.
+- Binance archive checksums: **82 reported OK** (46 BTCUSDT and 36 ETHUSDT archives).
+- Full Genesis run: `46375272932` — `completed / success`, **388 passed, 4 skipped in 1.01s**.
+- ZIP audit: `46375272969` — `completed / success`; extracted-source artifact uploaded successfully.
+
+The four skips are in the separate full Genesis unit workflow, which does not inject the historical archive paths. The dedicated Foundation workflow ran all archive-dependent tests against the verified archives.
+
+Lesson 3 remains open: these checks validate historical calculations, input quality, chronology and risk-only output behavior, not directional prediction or a profitable trading strategy.
