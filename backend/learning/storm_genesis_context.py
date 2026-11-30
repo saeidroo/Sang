@@ -646,14 +646,17 @@ def replay_orderbook_diffs(
             continue
         if event_time < snapshot_time:
             return {**unavailable, "status": "event_before_snapshot"}
-        key = (first_id, last_id, event_time)
-        grouped.setdefault(key, []).append((side, price, quantity))
+        key = (first_id, last_id)
+        if key in grouped and grouped[key][0] != event_time:
+            rejected_rows += 1
+            continue
+        grouped.setdefault(key, [event_time, []])[1].append((side, price, quantity))
 
     if rejected_rows:
         return {**unavailable, "status": "invalid_event_rows",
                 "rejected_rows": rejected_rows,
                 "future_rows_excluded": future_rows}
-    groups = sorted(grouped.items(), key=lambda item: (item[0][1], item[0][0], item[0][2]))
+    groups = sorted(grouped.items(), key=lambda item: (item[0][1], item[0][0]))
     previous_id = anchor
     previous_time = snapshot_time
     applied_groups = 0
@@ -667,7 +670,7 @@ def replay_orderbook_diffs(
         ask_price = min(sides["ask"])
         return bid_price, sides["bid"][bid_price], ask_price, sides["ask"][ask_price]
 
-    for (first_id, last_id, event_time), changes in groups:
+    for (first_id, last_id), (event_time, changes) in groups:
         if last_id <= previous_id:
             continue
         if event_time < previous_time:
