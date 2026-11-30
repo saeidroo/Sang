@@ -2456,3 +2456,27 @@ def test_run_context_routes_lesson10_breadth_read_only_without_final_score():
     assert out["real_orders_enabled"] is False
     assert out["score_1_to_10"] is None
     assert out["verdict"] == "NOT_EVALUATED"
+
+
+def test_breadth_rejects_asset_availability_before_its_snapshot_time():
+    assets = _breadth_assets()
+    assets[1]["available_at_ms"] = NOW - 1
+    out = analyze_market_breadth(
+        assets, observed_at_ms=NOW,
+        universe_metadata=_universe_metadata(len(assets)),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["invalid"] == 1
+    assert out["universe_complete"] is False
+    assert out["btc_dominance_pct"] is None
+
+
+def test_breadth_rejects_universe_metadata_available_before_snapshot():
+    meta = _universe_metadata(3)
+    meta["available_at_ms"] = NOW - 1
+    out = analyze_market_breadth(
+        _breadth_assets(), observed_at_ms=NOW, universe_metadata=meta,
+    )
+    assert out["status"] == "partial"
+    assert out["universe_complete"] is False
+    assert out["btc_dominance_pct"] is None
