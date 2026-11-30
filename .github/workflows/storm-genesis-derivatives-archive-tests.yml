@@ -25,7 +25,7 @@ permissions:
 jobs:
   real-native-derivatives:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -43,9 +43,16 @@ jobs:
             https://cryptostruct.com/api/download/sample/2449/2026-11-23 \
             -o /tmp/cryptostruct-bybit-btcusdt-perp-2026-11-23.txt.zst
           test -s /tmp/cryptostruct-bybit-btcusdt-perp-2026-11-23.txt.zst
-          stat -c 'ARCHIVE_BYTES=%s' /tmp/cryptostruct-bybit-btcusdt-perp-2026-11-23.txt.zst
+          stat -c 'BYBIT_ARCHIVE_BYTES=%s' /tmp/cryptostruct-bybit-btcusdt-perp-2026-11-23.txt.zst
           sha256sum /tmp/cryptostruct-bybit-btcusdt-perp-2026-11-23.txt.zst
+          curl --fail --location --retry 3 \
+            https://cryptostruct.com/api/download/sample/67824/2026-11-23 \
+            -o /tmp/cryptostruct-binance-btcusdt-perp-2026-11-23.txt.zst
+          test -s /tmp/cryptostruct-binance-btcusdt-perp-2026-11-23.txt.zst
+          stat -c 'BINANCE_ARCHIVE_BYTES=%s' /tmp/cryptostruct-binance-btcusdt-perp-2026-11-23.txt.zst
+          sha256sum /tmp/cryptostruct-binance-btcusdt-perp-2026-11-23.txt.zst
       - name: Replay actual funding, OI and liquidation event streams
         env:
           STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE: /tmp/cryptostruct-bybit-btcusdt-perp-2026-11-23.txt.zst
+          STORM_GENESIS_CRYPOSTRUCT_BINANCE_ARCHIVE: /tmp/cryptostruct-binance-btcusdt-perp-2026-11-23.txt.zst
         run: python -m pytest -q -s tests/test_storm_genesis_lesson9_cryptostruct_archive.py
