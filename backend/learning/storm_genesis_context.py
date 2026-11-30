@@ -615,6 +615,8 @@ def replay_orderbook_diffs(
         sides["ask"] = dict(sorted(sides["ask"].items())[:depth_limit])
 
     trim_book()
+    snapshot_bid_floor = min(sides["bid"]) if sides["bid"] else None
+    snapshot_ask_ceiling = max(sides["ask"]) if sides["ask"] else None
     if not sides["bid"] or not sides["ask"] or max(sides["bid"]) >= min(sides["ask"]):
         return {**unavailable, "status": "crossed_or_invalid_snapshot"}
 
@@ -720,6 +722,18 @@ def replay_orderbook_diffs(
                 "timestamp_ms": final_book_time,
                 "last_update_id": previous_id}
     bid_price, bid_qty, ask_price, ask_qty = bests()
+    # A snapshot is a finite depth window. Once the best known bid falls
+    # below its original captured floor, or the best known ask rises above
+    # its original ceiling, unseen levels may exist closer to the market.
+    # Do not publish a fabricated best price or OFI from an exhausted window.
+    if (snapshot_bid_floor is None or snapshot_ask_ceiling is None
+            or bid_price < snapshot_bid_floor
+            or ask_price > snapshot_ask_ceiling):
+        return {**unavailable, "status": "depth_window_exhausted",
+                "timestamp_ms": final_book_time,
+                "last_update_id": previous_id,
+                "snapshot_bid_floor": snapshot_bid_floor,
+                "snapshot_ask_ceiling": snapshot_ask_ceiling}
     bid_depth = _safe_sum(list(sides["bid"].values()))
     ask_depth = _safe_sum(list(sides["ask"].values()))
     total = (bid_depth + ask_depth) if bid_depth is not None and ask_depth is not None else None
@@ -1250,6 +1264,7 @@ def analyze_crypto_lob_stream_archive(
         "version": VERSION, "lesson": 8, "score": None,
         "archive_adapter": "crypto_lob_stream",
         "archive_timestamp_basis": "timestamp_ms_local_receive",
+        "archive_sequence_semantics": "real_exchange_update_ids_required",
         "exchange_ts_used_for_alignment": False,
     }
     context = _validated_market_context(expected_market_context)
@@ -1265,6 +1280,16 @@ def analyze_crypto_lob_stream_archive(
 
     expected_exchange = context["venue"].lower()
     expected_asset = context["instrument_id"]
+    # This replay requires genuine exchange update IDs, not timestamp fallbacks.
+    sequence_backed_venues = {
+        "binance", "binance_futures", "okx", "okx_swap",
+        "bybit", "bybit_linear",
+    }
+    if expected_exchange not in sequence_backed_venues:
+        return {**base, "status": "unsupported_sequence_semantics",
+                "trade_count": 0, "book": {"status": "unsupported_sequence_semantics"},
+                "archive_market_verified": True,
+                "archive_sequence_semantics": "real_exchange_update_ids_required"}
 
     def same_market(row: dict) -> bool:
         exchange = _valid_unit(row.get("exchange"))
@@ -1409,6 +1434,7 @@ def analyze_crypto_lob_stream_archive(
         "archive_adapter": base["archive_adapter"],
         "archive_timestamp_basis": base["archive_timestamp_basis"],
         "exchange_ts_used_for_alignment": False,
+        "archive_sequence_semantics": "real_exchange_update_ids_required",
         "archive_raw_counts": raw_counts,
         "archive_rejected": rejected,
         "archive_snapshot_timestamp_ms": snapshot_key[0],
