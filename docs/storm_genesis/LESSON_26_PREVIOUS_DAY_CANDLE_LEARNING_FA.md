@@ -8,9 +8,9 @@
 
 ## قرارداد
 - آموزش: `status=available`، شناسهٔ منبع، زمان دسترسی و `trained_rules[{rule_id}]`.
-- بازار: منبع، زمان دسترسی، `as_of_ms`، timezone صریح، `fully_closed=true` و OHLC روزانه با open/close/available timestamp و evidence_id.
-- کندل باز، زمان آینده، OHLC ناسازگار، شناسهٔ تکراری و منشأ/زمان نامعتبر fail-closed می‌شوند.
-- خروجی الگوها را صرفاً توصیف می‌کند؛ سودآوری یا جهت معامله از روی شکل کندل استنباط نمی‌شود.
+- بازار: منبع، زمان دسترسی، `as_of_ms` به‌عنوان cutoff تصمیم، `timezone=UTC`، `interval_ms=86400000`، `max_bar_age_ms` صریح، `fully_closed=true` و OHLC روزانه با open/close/available timestamp و evidence_id یکتا.
+- زمان دسترسی آموزش، snapshot روزانه، close و available هر کندل باید همگی حداکثر تا `as_of_ms` باشند؛ کندل‌های بعد از cutoff حتی اگر قبل از زمان اجرای فعلی باشند lookahead محسوب می‌شوند. کندل باز، interval غیرروزانه، timezone غیر UTC، gap روزانه، کندل stale، OHLC ناسازگار، evidence_id تکراری و منشأ/زمان نامعتبر fail-closed می‌شوند.
+- خروجی فعلی فقط وجود ruleهای آموزش‌دیده و ویژگی‌های توصیفی کندل را اعتبارسنجی می‌کند؛ ruleها هنوز روی کندل‌ها match نمی‌شوند و سودآوری یا جهت معامله از روی شکل کندل استنباط نمی‌شود. برای تبدیل آن به رأی/نمره، تعریف executable هر rule و آزمون OOS لازم است.
 - شناسه‌های قوانین آموزشی و evidence کندل‌ها دو خانوادهٔ مستقل‌اند و نباید دوباره‌شماری شوند.
 
 ## وضعیت
