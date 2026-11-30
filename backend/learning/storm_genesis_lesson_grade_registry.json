@@ -727,6 +727,13 @@
           "tests_passed": 1,
           "commit": "e2a4edd9d95853b457ed93edf27206e786547e10",
           "note": "Real Binance USD-M BTCUSDT liquidation, OI and snapshot-backed L2 archive replay; 61 valid book samples, zero sequence gaps. Sampled liquidation feed intentionally remained incomplete and Genesis abstained."
+        },
+        "icp_daily_1d_integration": {
+          "run_id": "46499902181",
+          "status": "success",
+          "tests_passed": 1,
+          "commit": "eda1de2c1408c25cfc481c166a1e8b97fd71d28c",
+          "evidence_scope": "Checksum-verified Binance USD-M ICPUSDT monthly 1d archives from 2025-11 through 2026-10; 365 consecutive daily candles, zero gaps; integrated Genesis 1-15 replay correctly left Lesson 14 invalid_request/score=None because daily OHLCV contains no liquidation, OI or timestamped L2 evidence; final score null/UNKNOWN, SHADOW_ONLY, no Radar mutation or real orders."
         }
       },
       "evidence_refs": [
@@ -736,7 +743,9 @@
         "docs/storm_genesis/LESSON_14_LEVERAGE_LIQUIDATION_CASCADE_FA.md",
         ".github/workflows/storm-genesis-lesson14-historical.yml",
         "https://github.com/saeidroo/Sang/actions/runs/46480869004",
-        "https://github.com/saeidroo/Sang/actions/runs/46480483191"
+        "https://github.com/saeidroo/Sang/actions/runs/46480483191",
+        "tests/test_storm_genesis_icp_historical_integration.py",
+        ".github/workflows/storm-genesis-icp-historical-integration.yml"
       ],
       "grading_note": "Approved at 8/10 for implementation and audit quality, not market prediction. The engine has strict point-in-time validation, multi-source checks, conflict deduplication, prior-only liquidity baseline controls, full-runner read-only routing, and regression plus real historical archive replay. Two points are withheld because the public liquidation history is sampled rather than a full market census, and venue-specific Mark Price, maintenance-margin tiers, cross-venue causal confirmation and end-to-end UI/manual-analysis validation are not completed. On sampled source data the engine is required to abstain; that is the correct result, not a cascade confirmation.",
       "non_blocking_limitations": [
