@@ -29,6 +29,7 @@ on:
       - "tests/test_storm_genesis_lesson3_sensitivity.py"
       - "tests/test_storm_genesis_lesson3_intraday.py"
       - "tests/test_storm_genesis_lesson3_15m.py"
+      - "tests/test_storm_genesis_lesson12_historical.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
 
 permissions:
