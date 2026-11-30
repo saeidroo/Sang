@@ -85,12 +85,14 @@ RV_t = stdev(r_{t-k+1},\ldots,r_t)
 
 خروجی شامل:
 - `version` و `lesson=6`
-- `status`: `available`، `insufficient_data`، `insufficient_history` یا `invalid_request`
+- `status`: `available`، `insufficient_data`، `insufficient_history`، `invalid_request`، `invalid_input`، `invalid_data` یا `invalid_numeric_output`
 - `sample_size`: تعداد کندل‌های بسته‌شدهٔ معتبر پس از بررسی کیفیت داده و interval
 - `atr`: میانگین سادهٔ True Range در واحد قیمت
 - `atr_pct`: ATR تقسیم بر آخرین Close
 - `realized_volatility`: انحراف معیار نمونه‌ای بازده‌های لگاریتمی
 - `regime`: `low`، `normal`، `high` یا `unknown`
+- `expected_interval_ms`، `rolling_reference_count`، `regime_q25` و `regime_q75`
+- `quality`: تعداد کندل‌های ورودی/پذیرفته‌شده، آینده‌های کنارگذاشته‌شده، ردیف‌های ردشده، زمان مشاهده و وضعیت interval
 - `directional_implication = "none"`
 - `score = None`
 
@@ -113,10 +115,10 @@ RV_t = stdev(r_{t-k+1},\ldots,r_t)
 
 1. ATR تابع از میانگین سادهٔ TR استفاده می‌کند، نه Wilder smoothing.
 2. realized volatility سالانه‌سازی نشده و به مقیاس تایم‌فریم وابسته است.
-3. `history_period` در محاسبهٔ realized volatility و تعیین تاریخچهٔ rolling استفاده می‌شود؛ طول مؤثر نمونهٔ ATR مرجع را باید با تست عددی دقیق تثبیت کرد.
+3. `history_period` سقف تعداد بازده‌های RV و تعداد ATR%های قبلی برای percentileها است؛ مرجع رژیم دست‌کم به ۱۰ مشاهدهٔ قبلی نیاز دارد.
 4. interval اجباری است؛ فاصلهٔ نامنظم، gap، duplicate و ترتیب نامعتبر باعث رد کل محاسبه می‌شود.
 5. ردیف بسته‌شدهٔ معیوب به‌صورت fail-closed رد می‌شود؛ ردیف آینده فقط با شمارندهٔ جداگانه از دید برش زمانی کنار گذاشته می‌شود.
-6. realized volatility سالانه‌سازی نشده و برای مقایسهٔ تایم‌فریم‌ها باید جداگانه هم‌مقیاس‌سازی شود. percentileها توصیفی و وابسته به پنجره‌اند، نه آستانهٔ پیش‌بینی یا کالیبراسیون سود.
+6. percentileها تجربی، مبتنی بر پنجره‌های هم‌پوشان و وابسته به بازهٔ تاریخی‌اند؛ آستانهٔ پیش‌بینی یا کالیبراسیون سود نیستند.
 7. مرزهای percentile با نمونهٔ محدود و رژیم‌های ساختاری متغیر ناپایدارند.
 8. این تابع جهش آینده، پیش‌بینی نوسان، جهت بازار یا احتمال سود را برآورد نمی‌کند.
 
