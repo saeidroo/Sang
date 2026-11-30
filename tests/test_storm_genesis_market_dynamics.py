@@ -244,6 +244,7 @@ def test_lesson28_requires_same_historical_universe_snapshot():
 
 def test_lesson29_detects_concentration_and_rejects_overallocation():
     policy={"source_id":"portfolio-snapshot","available_at_ms":NOW-10,
+            "snapshot_time_ms":NOW-20,"max_age_ms":1_000,
             "max_single_bucket_weight":0.6,"max_concentration_hhi":0.5}
     rows=[{"exposure_id":"e1","risk_bucket":"tech","weight":0.8},
           {"exposure_id":"e2","risk_bucket":"other","weight":0.2}]
@@ -251,6 +252,33 @@ def test_lesson29_detects_concentration_and_rejects_overallocation():
     assert out["status"]=="available" and out["stance"]=="contradicts"
     rows[0]["weight"]=1.1
     assert analyze_candidate_exposure_risk(rows,observed_at_ms=NOW,policy=policy)["status"]=="invalid_data"
+
+
+def test_lesson29_rejects_stale_exposure_snapshot():
+    policy={"source_id":"portfolio-snapshot","available_at_ms":NOW-1_000,
+            "snapshot_time_ms":NOW-2_000,"max_age_ms":1_000,
+            "max_single_bucket_weight":0.6,"max_concentration_hhi":0.5}
+    out=analyze_candidate_exposure_risk(
+        [{"exposure_id":"e1","risk_bucket":"tech","weight":1.0}],
+        observed_at_ms=NOW,policy=policy)
+    assert out["status"] == "insufficient_data"
+    assert out["reason"] == "portfolio_exposure_snapshot_stale"
+
+
+def test_lesson29_normalizes_bucket_and_exposure_identity_case():
+    policy={"source_id":"portfolio-snapshot","available_at_ms":NOW-10,
+            "snapshot_time_ms":NOW-20,"max_age_ms":1_000,
+            "max_single_bucket_weight":0.6,"max_concentration_hhi":0.5}
+    rows=[{"exposure_id":"e1","risk_bucket":"tech","weight":0.4},
+          {"exposure_id":"e2","risk_bucket":"TECH","weight":0.4},
+          {"exposure_id":"e3","risk_bucket":"other","weight":0.2}]
+    out=analyze_candidate_exposure_risk(rows,observed_at_ms=NOW,policy=policy)
+    assert out["risk_bucket_weights"]["tech"] == 0.8
+    assert out["stance"] == "contradicts"
+
+    rows[1]["exposure_id"] = "E1"
+    dup=analyze_candidate_exposure_risk(rows,observed_at_ms=NOW,policy=policy)
+    assert dup["status"] == "invalid_data"
 
 
 def test_lesson30_is_non_voting_and_fails_closed_on_missing_lessons():
