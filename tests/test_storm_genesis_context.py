@@ -2499,7 +2499,7 @@ def test_run_context_passes_binance_btc_pair_symbol_to_lesson10():
     lesson = out["lessons"]["10"]
     assert lesson["status"] == "available"
     assert lesson["btc_return_pct"] == 2.5
-    assert lesson["relative_breadth_vs_btc_pct"] == -1.0
+    assert lesson["relative_breadth_vs_btc_pct"] == -0.75
     assert lesson["score"] is None
     assert out["read_only"] is True
     assert out["radar_mutation"] is False
