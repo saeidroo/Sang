@@ -448,8 +448,9 @@ def _validated_market_context(value: Any) -> dict | None:
     instrument_id = _valid_unit(value.get("instrument_id"))
     quote_currency = _valid_unit(value.get("quote_currency"))
     quantity_unit = _valid_unit(value.get("quantity_unit"))
+    price_basis = _valid_unit(value.get("price_basis"))
     multiplier = _num(value.get("contract_multiplier"))
-    if not all((venue, instrument_id, quote_currency, quantity_unit)):
+    if not all((venue, instrument_id, quote_currency, quantity_unit, price_basis)):
         return None
     if multiplier is None or multiplier <= 0:
         return None
@@ -458,6 +459,7 @@ def _validated_market_context(value: Any) -> dict | None:
         "instrument_id": instrument_id,
         "quote_currency": quote_currency.upper(),
         "quantity_unit": quantity_unit,
+        "price_basis": price_basis,
         "contract_multiplier": multiplier,
         "sequence_scope_id": _valid_unit(value.get("sequence_scope_id")),
     }
@@ -468,12 +470,14 @@ def _row_matches_market_context(row: dict, context: dict) -> bool:
     instrument_id = _valid_unit(row.get("instrument_id"))
     quote_currency = _valid_unit(row.get("quote_currency"))
     quantity_unit = _valid_unit(row.get("quantity_unit"))
+    price_basis = _valid_unit(row.get("price_basis"))
     multiplier = _num(row.get("contract_multiplier"))
     return (
         venue is not None and venue.upper() == context["venue"]
         and instrument_id == context["instrument_id"]
         and quote_currency is not None and quote_currency.upper() == context["quote_currency"]
         and quantity_unit == context["quantity_unit"]
+        and price_basis == context["price_basis"]
         and multiplier is not None and multiplier == context["contract_multiplier"]
     )
 
