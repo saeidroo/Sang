@@ -213,6 +213,17 @@ def test_lesson22_rejects_non_finite_mark_index_deviation():
     assert out.get("stance") != "supports"
 
 
+def test_lesson22_deduplicates_venue_ids_case_insensitively():
+    rows = _venues()
+    rows[1]["venue_id"] = "a"
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["valid_venue_count"] == 1
+    assert out["rejected"]["duplicate_venue"] == 1
+
+
 def test_lesson22_requires_same_instrument_and_quote_currency():
     rows = _venues()
     rows[1]["quote_currency"] = "EUR"
