@@ -33,7 +33,7 @@ jobs:
           python-version: "3.11"
       - name: Install test and zstandard dependencies
         run: python -m pip install --upgrade pytest zstandard
-      - name: Download keyless public CryptoStruct ETHUSD sample
+      - name: Download two keyless public CryptoStruct L2 samples
         shell: bash
         run: |
           set -euo pipefail
@@ -42,43 +42,32 @@ jobs:
           import json
           from pathlib import Path
           rows = json.loads(Path("/tmp/cryptostruct-samples.json").read_text()).get("files", [])
-          sample = next((row for row in rows
-                         if row.get("instrumentId") == 2431025
-                         and row.get("exchange_code") == "binance_spot"
-                         and row.get("code") == "ETHUSD"
-                         and row.get("date") == "2026-11-23"), None)
-          if sample is None:
-              raise SystemExit("pinned free ETHUSD sample is no longer in the public catalog")
-          print("PINNED_FREE_SAMPLE", json.dumps(sample, sort_keys=True))
+          expected = [
+              (2431025, "binance_spot", "ETHUSD", "2026-11-23"),
+              (360000, "hyperliquid", "BTC", "2026-11-23"),
+          ]
+          for instrument_id, exchange_code, code, date in expected:
+              found = next((row for row in rows
+                            if row.get("instrumentId") == instrument_id
+                            and row.get("exchange_code") == exchange_code
+                            and row.get("code") == code
+                            and row.get("date") == date), None)
+              if found is None:
+                  raise SystemExit(f"free sample missing from catalog: {expected}")
+              print("PINNED_FREE_SAMPLE", json.dumps(found, sort_keys=True))
           PY
           curl --fail --location --retry 3 \
             https://cryptostruct.com/api/download/sample/2431025/2026-11-23 \
             -o /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
-          test -s /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
-          sha256sum /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
-      - name: Inspect a second free venue and contract header
-        shell: bash
-        run: |
-          set -euo pipefail
           curl --fail --location --retry 3 \
             https://cryptostruct.com/api/download/sample/360000/2026-11-23 \
             -o /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
+          test -s /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
           test -s /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
+          sha256sum /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
           sha256sum /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
-          python - <<'PY'
-          import json
-          import zstandard
-          path = "/tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst"
-          with zstandard.open(path, "rt", encoding="utf-8") as stream:
-              header = json.loads(stream.readline())
-              print("HYPERLIQUID_HEADER", json.dumps(header, sort_keys=True))
-              for index, line in enumerate(stream):
-                  event = json.loads(line)
-                  print("HYPERLIQUID_EVENT", index, json.dumps(event)[:2500])
-                  if index >= 4:
-                      break
-          PY
       - name: Replay verified real native snapshot and event chain
         env:
           STORM_GENESIS_CRYPOSTRUCT_ARCHIVE: /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
+          STORM_GENESIS_CRYPOSTRUCT_HYPERLIQUID_ARCHIVE: /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
         run: python -m pytest -q -s tests/test_storm_genesis_lesson8_cryptostruct_archive.py
