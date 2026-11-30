@@ -225,8 +225,8 @@ python -m pytest -q tests/test_storm_genesis_context.py -k zones
 
 همهٔ اجراها روی commit کد/تست `45344d2879c0830496e548439a6d117302807530` موفق بودند:
 - Foundation: run `46393641678` — **278 passed**؛ آرشیوهای BTCUSDT و ETHUSDT با checksum تأیید شدند.
-- Genesis نهایی پس از ثبت نمره و به‌روزرسانی آزمون‌های aggregate: run `46394166077` روی commit `c8d7561fe40f1106746e857458fffb564b252095` — **454 passed, 24 skipped**؛ تست‌های archive-dependent در Foundation اجرا شدند.
-- ZIP Audit نهایی: run `46394166063` روی همان commit — موفق.
+- Genesis نهایی پس از ثبت نمره و به‌روزرسانی آزمون‌های aggregate: run `46394339110` روی commit `406fd8a0fa0e0dfad2bcf49578dad145ab46eba3` — **454 passed, 24 skipped**؛ تست‌های archive-dependent در Foundation اجرا شدند.
+- ZIP Audit نهایی: run `46394339049` روی همان commit — موفق.
 
 ### قرارداد ایمنی و تفسیر
 
