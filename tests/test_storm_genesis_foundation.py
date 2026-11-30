@@ -1622,3 +1622,47 @@ def test_volume_quality_spread_only_observation_does_not_claim_depth_coverage():
     assert out["depth_imbalance"] is None
     assert out["liquidity_component_status"] == "available"
     assert out["status"] == "available"
+
+
+@pytest.mark.parametrize(
+    ("base_volume", "quote_volume"),
+    [(0.0, 25.0), (10.0, 0.0)],
+)
+def test_volume_quality_rejects_quote_volume_with_inconsistent_zero_base_pair(
+    base_volume, quote_volume,
+):
+    rows = make_bars(22)
+    rows[-1]["volume"] = base_volume
+    rows[-1]["quote_volume"] = quote_volume
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["invalid_quote_volume_count"] == 1
+    assert out["invalid_quote_volume_reasons"] == [
+        {"bar_index": 21, "reason": "quote_base_zero_mismatch"}
+    ]
+    assert out["latest_quote_volume"] is None
+    assert out["quote_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_accepts_zero_base_and_zero_quote_volume_together():
+    rows = make_bars(22)
+    rows[-1]["volume"] = 0.0
+    rows[-1]["quote_volume"] = 0.0
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["invalid_quote_volume_count"] == 0
+    assert out["latest_base_volume"] == 0.0
+    assert out["latest_quote_volume"] == 0.0
+    assert out["relative_volume"] == 0.0
+    assert out["relative_quote_volume"] == 0.0
+    assert out["quote_component_status"] == "available"
+    assert out["status"] == "available"
