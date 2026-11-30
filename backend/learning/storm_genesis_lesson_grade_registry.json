@@ -627,6 +627,60 @@
         "Lesson 6 volatility and Lesson 11 correlation remain non-directional context; Lesson 12 emits no independent score or vote.",
         "The Manual Analysis UI/API path is not verified as connected; the shared source-agnostic evaluation contract is an architectural requirement, not an operational integration claim."
       ]
+    },
+    "13": {
+      "lesson_id": 13,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-11-30",
+      "rubric": {
+        "scope_and_evidence_ownership": 2,
+        "point_in_time_validation_and_fail_closed_controls": 2,
+        "edge_case_regression_and_full_runner_safety": 2,
+        "checksum_verified_historical_depth_band_replay": 1,
+        "read_only_integration_and_no_trade_side_effects": 2
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46459928287",
+          "status": "success",
+          "tests_passed": 360,
+          "commit": "f8050444ee52abf957f071fad9332e4888ecdada",
+          "evidence_scope": "Checksum-verified Binance USD-M BTCUSDT bookDepth 2024-03-01 archive, ±1% band depth, actual Last-Modified availability metadata and point-in-time replay."
+        },
+        "genesis": {
+          "run_id": "46459928339",
+          "status": "success",
+          "tests_passed": 566,
+          "tests_skipped": 24,
+          "commit": "f8050444ee52abf957f071fad9332e4888ecdada",
+          "evidence_scope": "Full Genesis unit suite; includes lesson 13 edge cases, provider-scoped event IDs, independent flow freshness, sequence-gap reset, numeric guards, restored lesson 14 regression and advanced runner safety."
+        },
+        "zip_audit": {
+          "run_id": "46460178035",
+          "status": "success",
+          "commit": "09ca1fdc815e9add8f0a19d5a4ed69ce28fa2f38"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_13_LIQUIDITY_STRESS_AND_CAPITAL_FLOW_FA.md",
+        "backend/learning/storm_genesis_advanced.py",
+        "tests/test_storm_genesis_advanced.py",
+        "tests/test_storm_genesis_lesson13_historical.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml"
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality. One point is withheld because the historical Binance bookDepth archive verifies percentage-band notional depth only, not raw per-level L2 or real best-bid/ask spread, and no independently authenticated historical transfer-flow archive is connected; VWAP/slippage remain outside scope. This grade is not a market signal, profitability estimate or trade-quality score.",
+      "non_blocking_limitations": [
+        "Historical archive coverage is one day, one venue, one instrument, one USD-M futures market and the ±1% band.",
+        "Binance bookDepth is percentage-band depth/notional, not raw per-level L2 and does not provide best-bid/ask spread; spread and combined spread-depth stress remain unknown.",
+        "Historical capital transfer feed is not authenticated/verified; current provider transfer flow remains descriptive only.",
+        "VWAP, slippage and market impact are not implemented.",
+        "The Manual Analysis UI/API path is not verified as connected."
+      ]
     }
   },
   "aggregate_policy": {
@@ -659,9 +713,9 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.2,
-    "approved_lesson_count": 10,
-    "excluded_ungraded_lesson_count": 54,
+    "score_0_to_10": 9.18,
+    "approved_lesson_count": 11,
+    "excluded_ungraded_lesson_count": 53,
     "eligible_lessons": [
       "3",
       "4",
@@ -672,10 +726,11 @@
       "9",
       "10",
       "11",
-      "12"
+      "12",
+      "13"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9) / 10, 2) = 9.20",
-    "note": "Lessons 3 through 12 are approved and verified. The remaining 54 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9) / 11, 2) = 9.18",
+    "note": "Lessons 3 through 13 are approved and verified. The remaining 53 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
