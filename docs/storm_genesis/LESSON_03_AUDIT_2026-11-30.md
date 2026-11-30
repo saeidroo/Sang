@@ -202,3 +202,39 @@ Verification:
 - Multi-year test code commit: `bc618031a39dd7cfac84561bf0ddec99635af481`.
 
 This materially expands chronological integrity coverage but remains a single-symbol, daily-timeframe, three-calendar-year descriptive risk audit. It is not a strategy backtest, forecast evaluation, profitability test, or evidence of a predictive edge. Multi-symbol and intraday-timeframe historical coverage remains open. The Lesson 3 audit therefore remains open.
+
+
+## Cross-symbol three-year historical walk-forward — passed
+
+The three-year Binance Spot daily-history suite now covers **both BTCUSDT and ETHUSDT** for every month from January 2022 through December 2024. The tests read the source archive rows directly, require the expected calendar row count for each month, verify 1,096 observations per symbol (including leap day 2024), reject duplicate or irregular daily timestamps, and never fill missing bars.
+
+For each symbol, four expanding training prefixes (365, 545, 725 and 905 candles) are evaluated separately from the next 90-return holdout window. The held-out returns are calculated after the risk estimate and are not supplied to it. A future-mutation check changes all values beyond an earlier cutoff and confirms that the historical risk result from the prefix remains invariant.
+
+### Timestamp-boundary correction
+
+The return-risk API's timestamp contract is now explicit: each timestamp represents **when the corresponding close became observable**, not the candle's opening time. For Binance daily klines, the source close timestamp is inclusive; the historical tests convert it to the canonical exclusive close boundary by adding 1 ms. The observation cutoff is set to that final close boundary, and the result reports `timestamp_semantics=price_observation_time_ms`. The six-month and three-year walk-forward tests now use these close-observation timestamps consistently.
+
+Implementation and test commit: `bffd192b4e76f8d2a8adc09cb7dc5bed9d991548`.
+
+### Verification
+
+- Foundation run: `46374853138` — `completed / success`.
+- Dedicated Foundation suite: **135 passed in 0.34s**.
+- Archive checksums: **82 verified OK** (46 BTCUSDT archive instances and 36 ETHUSDT monthly archives).
+- Full Genesis unit run: `46374853010` — `completed / success`, **388 passed, 4 skipped in 1.17s**. The four skips are data-archive-dependent tests not supplied by that separate unit-test job; the dedicated Foundation job ran the historical archive suite.
+- ZIP audit run: `46374852900` — `completed / success`.
+
+This confirms two-symbol, three-year, daily historical data-boundary and descriptive-risk integrity. It still does **not** test a trading strategy, forecast direction, profitability, or predictive edge. Intraday and additional-symbol coverage remain open.
+
+## Directional-score separation requirement — recorded
+
+Lesson 3 remains a **risk-only** component. It must not be repurposed as a bullish/bearish score. The directional scoring layer, when audited later in the Genesis architecture, must keep separate outputs for bullish evidence, bearish evidence and neutral/indeterminate conditions; keep risk metrics independent from directional strength; identify the evaluation horizon and supporting evidence; and return `UNKNOWN` / `ABSTAIN` when evidence is inadequate or materially contradictory. A risk score must never be presented as a price-direction score.
+
+No directional score is implemented by this Lesson 3 change. `genesis_score` remains null, `trade_instruction` remains null, and Genesis remains **SHADOW_ONLY / NOT TRADE-READY**.
+
+## Remaining Lesson 3 work
+
+1. Continue independent edge-case review for timestamp misuse, confidence boundaries, tail-mass interpolation, extreme finite inputs and malformed types.
+2. Expand only with checksum-verified historical sources; consider intraday intervals and more symbols after assessing archive reliability and test cost.
+3. Re-verify the fail-closed path through downstream lessons whenever source behavior changes.
+4. Keep strategy-performance, directional-prediction and calibration claims out of this descriptive-risk audit. No live gateway or real-order path is to be introduced during this phase.
