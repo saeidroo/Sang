@@ -165,8 +165,10 @@ def analyze_volatility_clustering(
     min_count = _int(policy.get("min_samples"))
     max_age = _int(policy.get("max_age_ms"))
     threshold = _num(policy.get("high_persistence_threshold"), minimum=0.0)
-    if None in (source, instrument, interval, min_count, max_age, threshold) or threshold > 1:
-        return {**_base(27, "invalid_request", now), "reason": "explicit_volatility_policy_required"}
+    if (None in (source, instrument, interval, min_count, max_age, threshold)
+            or threshold > 1 or min_count < 5):
+        return {**_base(27, "invalid_request", now),
+                "reason": "explicit_volatility_policy_and_at_least_five_samples_required"}
     rows, seen = [], set()
     for row in returns:
         if not isinstance(row, dict):
@@ -175,6 +177,7 @@ def analyze_volatility_clustering(
         available = _int(row.get("available_at_ms"))
         value = _num(row.get("return_pct"))
         if (stamp is None or available is None or value is None
+                or value <= -100.0
                 or available < stamp or available > now or stamp > now
                 or stamp in seen):
             return {**_base(27, "invalid_data", now), "reason": "invalid_or_duplicate_return_observation"}
@@ -187,15 +190,40 @@ def analyze_volatility_clustering(
         return {**_base(27, "partial", now), "reason": "return_series_gap_or_interval_mismatch"}
     magnitudes = [abs(row[2]) for row in rows]
     left, right = magnitudes[:-1], magnitudes[1:]
-    mean_left, mean_right = sum(left)/len(left), sum(right)/len(right)
-    numerator = sum((a-mean_left)*(b-mean_right) for a, b in zip(left, right))
-    denominator = math.sqrt(sum((a-mean_left)**2 for a in left)
-                            * sum((b-mean_right)**2 for b in right))
-    persistence = numerator/denominator if denominator > 0 else None
-    if persistence is not None and not math.isfinite(persistence):
+
+    def _stable_mean(values):
+        scale = max((abs(value) for value in values), default=0.0)
+        if scale == 0:
+            return 0.0
+        return scale * (math.fsum(value / scale for value in values) / len(values))
+
+    mean_left, mean_right = _stable_mean(left), _stable_mean(right)
+    left_dev = [value - mean_left for value in left]
+    right_dev = [value - mean_right for value in right]
+    scale_left = max((abs(value) for value in left_dev), default=0.0)
+    scale_right = max((abs(value) for value in right_dev), default=0.0)
+    if scale_left == 0 or scale_right == 0:
+        persistence = None
+    else:
+        normalized_left = [value / scale_left for value in left_dev]
+        normalized_right = [value / scale_right for value in right_dev]
+        numerator = math.fsum(a * b for a, b in zip(normalized_left, normalized_right))
+        denominator = math.sqrt(
+            math.fsum(a * a for a in normalized_left)
+            * math.fsum(b * b for b in normalized_right)
+        )
+        persistence = numerator / denominator if denominator > 0 else None
+    if persistence is not None and (
+        not math.isfinite(persistence) or persistence < -1.000000000001
+        or persistence > 1.000000000001
+    ):
         return {**_base(27, "invalid_data", now), "reason": "non_finite_persistence"}
+    if persistence is not None:
+        persistence = min(1.0, max(-1.0, persistence))
+    if persistence is None:
+        return {**_base(27, "partial", now), "reason": "volatility_persistence_not_measurable"}
     stance = "neutral"
-    state = "not_measurable" if persistence is None else "low_or_mixed_persistence"
+    state = "low_or_mixed_persistence"
     if persistence is not None and persistence >= threshold:
         state = "high_volatility_clustering"
         stance = "contradicts"
