@@ -2251,7 +2251,8 @@ def run_context(payload: dict) -> dict:
                 payload.get("funding"), payload.get("open_interest"),
                 payload.get("liquidations"), observed_at_ms=observed,
                 max_age_ms=payload.get("derivatives_max_age_ms", 300000),
-                expected_instrument_id=instrument_id),
+                expected_instrument_id=instrument_id,
+                expected_market_context=payload.get("derivatives_market_context")),
             "10": analyze_market_breadth(
                 payload.get("assets"), observed_at_ms=observed,
                 max_age_ms=payload.get("breadth_max_age_ms", 86400000),
