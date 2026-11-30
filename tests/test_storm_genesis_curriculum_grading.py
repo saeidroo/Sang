@@ -141,8 +141,8 @@ def test_full_genesis_runner_exposes_curriculum_grade_without_market_score():
     result = run_full_genesis_evidence({"observed_at_ms": NOW})
     grade = result["curriculum_grading"]
     assert grade["status"] == "available"
-    assert grade["consensus_grade_0_to_10"] == 9.5
-    assert grade["eligible_lesson_ids"] == [3, 4]
+    assert grade["consensus_grade_0_to_10"] == 9.33
+    assert grade["eligible_lesson_ids"] == [3, 4, 5]
     assert result["genesis_score"] is None
     assert result["verdict"] == "UNKNOWN"
     assert result["real_orders_enabled"] is False
