@@ -1532,3 +1532,93 @@ def test_volume_quality_zero_quote_baseline_is_not_reported_as_quote_available()
     assert out["quote_component_status"] == "partial"
     assert "relative_quote_volume_denominator_nonpositive" in out["invalid_numeric_outputs"]
     assert out["status"] == "partial"
+
+
+def test_volume_quality_one_sided_depth_is_partial_not_available():
+    rows = make_bars(22)
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    evidence = {
+        "source": "historical-orderbook-fixture",
+        "instrument_identity_key": identity,
+        "timestamp_ms": NOW - 1000,
+        "received_at_ms": NOW - 500,
+    }
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE, instrument_identity_key=identity,
+        bid_depth_quote=1000, liquidity_evidence=evidence,
+    )
+
+    assert out["liquidity_provenance_status"] == "validated"
+    assert out["bid_depth_quote"] == 1000
+    assert out["ask_depth_quote"] is None
+    assert out["depth_imbalance"] is None
+    assert out["depth_component_status"] == "partial"
+    assert out["liquidity_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_two_sided_zero_depth_has_no_imbalance_and_is_partial():
+    rows = make_bars(22)
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    evidence = {
+        "source": "historical-orderbook-fixture",
+        "instrument_identity_key": identity,
+        "timestamp_ms": NOW - 1000,
+        "received_at_ms": NOW - 500,
+    }
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE, instrument_identity_key=identity,
+        bid_depth_quote=0, ask_depth_quote=0, liquidity_evidence=evidence,
+    )
+
+    assert out["bid_depth_quote"] == 0
+    assert out["ask_depth_quote"] == 0
+    assert out["depth_imbalance"] is None
+    assert out["depth_component_status"] == "partial"
+    assert out["liquidity_component_status"] == "partial"
+    assert out["status"] == "partial"
+
+
+def test_volume_quality_zero_depth_on_one_side_is_a_valid_boundary_imbalance():
+    rows = make_bars(22)
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    evidence = {
+        "source": "historical-orderbook-fixture",
+        "instrument_identity_key": identity,
+        "timestamp_ms": NOW - 1000,
+        "received_at_ms": NOW - 500,
+    }
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE, instrument_identity_key=identity,
+        bid_depth_quote=0, ask_depth_quote=1000, liquidity_evidence=evidence,
+    )
+
+    assert out["depth_imbalance"] == -1.0
+    assert out["depth_component_status"] == "available"
+    assert out["liquidity_component_status"] == "available"
+    assert out["status"] == "available"
+
+
+def test_volume_quality_spread_only_observation_does_not_claim_depth_coverage():
+    rows = make_bars(22)
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    evidence = {
+        "source": "historical-spread-fixture",
+        "instrument_identity_key": identity,
+        "timestamp_ms": NOW - 1000,
+        "received_at_ms": NOW - 500,
+    }
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE, instrument_identity_key=identity,
+        spread_bps=2.5, liquidity_evidence=evidence,
+    )
+
+    assert out["spread_component_status"] == "available"
+    assert out["depth_component_status"] == "not_supplied"
+    assert out["depth_imbalance"] is None
+    assert out["liquidity_component_status"] == "available"
+    assert out["status"] == "available"
