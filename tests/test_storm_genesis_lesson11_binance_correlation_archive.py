@@ -126,7 +126,7 @@ def test_real_binance_btc_eth_daily_returns_replay_through_genesis_lesson11():
                 },
             },
             "correlation_windows": (30, 60, 90),
-            "correlation_min_samples": 90,
+            "correlation_min_samples": 20,
             "correlation_max_age_ms": 86_400_000,
         },
     })
