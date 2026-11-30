@@ -82,11 +82,17 @@ def _extract_lesson(item: Any) -> dict:
     nested = item.get("result")
     if isinstance(nested, dict):
         outer_status, inner_status = item.get("status"), nested.get("status")
-        conflict = (outer_status is not None and inner_status is not None
-                    and outer_status != inner_status)
-        return {"status": "invalid_data" if conflict else
+        outer_stance, inner_stance = item.get("stance"), nested.get("stance")
+        status_conflict = (outer_status is not None and inner_status is not None
+                           and outer_status != inner_status)
+        stance_conflict = (outer_stance is not None and inner_stance is not None
+                           and outer_stance != inner_stance)
+        metadata_conflict = status_conflict or stance_conflict
+        return {"status": "invalid_data" if metadata_conflict else
                 (inner_status if inner_status is not None else outer_status or "not_evaluated"),
-                "wrapper": item, "result": nested, "status_conflict": conflict}
+                "wrapper": item, "result": nested,
+                "status_conflict": status_conflict,
+                "stance_conflict": stance_conflict}
     return {"status": item.get("status", "not_evaluated"),
             "wrapper": item, "result": item, "status_conflict": False}
 
