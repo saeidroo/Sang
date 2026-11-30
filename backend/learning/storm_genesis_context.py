@@ -2260,11 +2260,12 @@ def analyze_market_breadth(
         if not symbol or return_pct is None:
             rejected["invalid"] += 1
             continue
-        available_at = _valid_time(row.get("available_at_ms")) if row.get("available_at_ms") is not None else _ts(row)
-        if available_at is None:
+        availability_supplied = row.get("available_at_ms") is not None
+        available_at = _valid_time(row.get("available_at_ms")) if availability_supplied else None
+        if availability_supplied and available_at is None:
             rejected["invalid"] += 1
             continue
-        if available_at > observed:
+        if available_at is not None and available_at > observed:
             rejected["future_availability"] += 1
             continue
         cap_raw = row.get("market_cap")
@@ -2275,6 +2276,7 @@ def analyze_market_breadth(
         candidates.append({
             "symbol": symbol, "return_pct": return_pct,
             "timestamp_ms": _ts(row), "market_cap": market_cap,
+            "availability_verified": available_at is not None,
         })
 
     if not candidates:
@@ -2312,6 +2314,7 @@ def analyze_market_breadth(
         and universe_id is not None and source is not None
         and rejected["invalid"] == 0 and rejected["future_availability"] == 0
         and rejected["future"] == 0 and rejected["stale"] == 0
+        and all(item["availability_verified"] for item in selected)
         and duplicate_symbols == 0
     )
 
