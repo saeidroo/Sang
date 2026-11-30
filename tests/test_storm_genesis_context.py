@@ -4,6 +4,7 @@ from backend.learning.storm_genesis_context import (
     analyze_order_flow,
     analyze_volatility_regime,
     build_support_resistance_zones,
+    _cluster_price_pivots,
     run_context,
 )
 
@@ -422,6 +423,34 @@ def _pivot_bars():
             "close": 10.0,
         })
     return result
+
+
+def test_zone_clusters_never_chain_beyond_total_tolerance_width():
+    pivots = [
+        {"price": 100.0, "pivot_at_ms": 1},
+        {"price": 100.2, "pivot_at_ms": 2},
+        {"price": 100.4, "pivot_at_ms": 3},
+    ]
+    clusters = _cluster_price_pivots(pivots, 0.003)
+    assert [len(cluster) for cluster in clusters] == [2, 1]
+    for cluster in clusters:
+        prices = [item["price"] for item in cluster]
+        midpoint = (min(prices) + max(prices)) / 2.0
+        assert (max(prices) - min(prices)) / midpoint <= 0.003
+
+
+def test_zone_clustering_is_deterministic_for_input_permutations():
+    pivots = [
+        {"price": 100.0, "pivot_at_ms": 1},
+        {"price": 100.2, "pivot_at_ms": 2},
+        {"price": 100.4, "pivot_at_ms": 3},
+        {"price": 101.0, "pivot_at_ms": 4},
+    ]
+    first = _cluster_price_pivots(pivots, 0.003)
+    second = _cluster_price_pivots(list(reversed(pivots)), 0.003)
+    assert [[x["pivot_at_ms"] for x in group] for group in first] == [
+        [x["pivot_at_ms"] for x in group] for group in second
+    ]
 
 
 def test_zones_publish_pivot_confirmation_time_not_pivot_time():
