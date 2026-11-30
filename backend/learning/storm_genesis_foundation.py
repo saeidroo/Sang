@@ -693,8 +693,19 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     downside_deviation = (downside_scale * math.sqrt(
         math.fsum((x / downside_scale) ** 2 for x in downside) / len(downside)
     )) if downside_scale else 0.0
+    if not math.isfinite(downside_deviation):
+        downside_deviation = None
+        numeric_warnings.append("downside_deviation_out_of_float_range")
+
     enough = len(returns) >= min_returns
-    return {"version": VERSION, "lesson": 3, "status": "available" if enough else "insufficient_data",
+    required_metrics = (
+        cumulative_return, mean_return, volatility, downside_deviation, var, cvar
+    )
+    metrics_complete = all(value is not None and math.isfinite(value)
+                           for value in required_metrics)
+    result_status = ("insufficient_data" if not enough else
+                     ("available" if metrics_complete and not numeric_warnings else "partial"))
+    return {"version": VERSION, "lesson": 3, "status": result_status,
             "sample_size": len(returns), "returns": returns,
             "cumulative_return": cumulative_return, "mean_return": mean_return,
             "volatility_sample": volatility, "downside_deviation": downside_deviation,
