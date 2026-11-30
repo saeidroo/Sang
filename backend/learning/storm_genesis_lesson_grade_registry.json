@@ -80,16 +80,17 @@
           "tests_passed": 187
         },
         "genesis": {
-          "run_id": "46384297474",
+          "run_id": "46384857380",
           "status": "success",
-          "commit": "ded61c5d1f322506a0e17fd61fe634cf1b4316ec",
-          "tests_passed": 433,
-          "tests_skipped": 4
+          "commit": "435934377aa396a7f83d30df69934aaea85e055a",
+          "tests_passed": 434,
+          "tests_skipped": 4,
+          "note": "Includes committed registry/aggregate consistency test and updated curriculum expectations after Lesson 4 approval."
         },
         "zip_audit": {
-          "run_id": "46384297620",
+          "run_id": "46384857381",
           "status": "success",
-          "commit": "ded61c5d1f322506a0e17fd61fe634cf1b4316ec"
+          "commit": "435934377aa396a7f83d30df69934aaea85e055a"
         },
         "historical_trade_flow": {
           "run_id": "46383957723",
@@ -102,6 +103,12 @@
             "archived 15-minute samples",
             "trade_count and taker-buy component assertions"
           ]
+        },
+        "grading_registry_consistency": {
+          "run_id": "46384857380",
+          "status": "success",
+          "commit": "435934377aa396a7f83d30df69934aaea85e055a",
+          "tests_passed": 434
         }
       },
       "evidence_refs": [
