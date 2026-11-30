@@ -830,6 +830,5 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - اصلاح تکمیلی: sequenceهای trade IDهای متعارضِ حذف‌شده دیگر وارد محاسبهٔ sequence_gap_count نمی‌شوند؛ تستی هم افزوده شد که فاصلهٔ ۱۰ تا ۱۵ را چهار مقدار میانی می‌شمارد.
 - Genesis run 46414294140: موفق، 462 passed و 24 skipped.
 - ZIP Audit run 46414294135: موفق.
-- Foundation run 46414097838: موفق، 285 passed با آرشیوهای OHLCV checksum-verified؛ یک تست اضافه‌شده پس از این اجرا در Genesis اجرا و قبول شده است.
-- Foundation rerun مربوط به تست آخر در زمان این ثبت کامل نشده بود؛ نتیجهٔ نهایی Genesis و ZIP Audit موفق است.
+- Foundation run 46414294114: موفق، 286 passed با آرشیوهای OHLCV checksum-verified؛ روی همان commit نهایی تست‌ها.
 - وضعیت درس ۸ همچنان in_progress و فاقد نمره است؛ هیچ رکوردی به grade registry یا میانگین 9.4 اضافه نشده است.
