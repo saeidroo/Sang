@@ -28,7 +28,8 @@ def test_lesson16_accepts_future_scheduled_event_only_when_published_before_cuto
         "available_at_ms": NOW - 900, "event_time_ms": NOW + 3_600_000,
     }]
     out = analyze_news_event_risk(
-        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True,
+        max_age_ms=5_000,
     )
     assert out["status"] == "available"
     assert out["event_count"] == 1
@@ -47,11 +48,33 @@ def test_lesson16_rejects_future_information_and_marks_incomplete_feed_partial()
         "event_time_ms": NOW + 3,
     }]
     out = analyze_news_event_risk(
-        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=False
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=False,
+        max_age_ms=5_000,
     )
     assert out["status"] == "partial"
     assert out["rejected"]["future_or_unavailable"] == 1
     assert out["event_ids"] == []
+
+
+def test_lesson16_requires_explicit_freshness_and_rejects_stale_news():
+    events = [{
+        "event_id": "stale-news", "source_id": "wire-a",
+        "source_group": "group-a", "asset_ids": ["BTC"],
+        "category": "macro_rate_decision", "impact_direction": "unknown",
+        "severity": 5, "published_at_ms": NOW - 10_000,
+        "available_at_ms": NOW - 9_000, "event_time_ms": NOW - 8_000,
+    }]
+    missing_policy = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+    )
+    assert missing_policy["status"] == "invalid_request"
+    stale = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True,
+        max_age_ms=5_000,
+    )
+    assert stale["status"] == "partial"
+    assert stale["rejected"]["stale"] == 1
+    assert stale["event_ids"] == []
 
 
 def test_lesson16_corroborates_same_event_without_counting_it_twice():
@@ -65,7 +88,8 @@ def test_lesson16_corroborates_same_event_without_counting_it_twice():
             "available_at_ms": NOW - 900, "event_time_ms": NOW - 800,
         })
     out = analyze_news_event_risk(
-        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True,
+        max_age_ms=5_000,
     )
     assert out["event_count"] == 1
     assert out["corroborated_event_ids"] == ["exploit-1"]
@@ -369,6 +393,7 @@ def test_full_pipeline_wires_lessons_16_to_19_into_lesson20_consensus():
         "extended_payload": {
             "news_payload": {
                 "events": [], "feed_metadata": _feed(), "feed_complete": True,
+                "max_age_ms": 5_000,
             },
             "sentiment_payload": {
                 "observations": _sentiment_observations(),
