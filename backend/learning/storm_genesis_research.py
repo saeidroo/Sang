@@ -748,6 +748,7 @@ def evaluate_walk_forward_outcomes(
     negative_label = _number(policy.get("negative_label_threshold_bps"), minimum=0.0)
     min_oos_positive = _integer(policy.get("min_oos_positive"))
     min_oos_negative = _integer(policy.get("min_oos_negative"))
+    min_oos_instruments = _integer(policy.get("min_oos_instruments"))
     dataset_version = _text(dataset_metadata.get("dataset_version"))
     universe_snapshot = _text(dataset_metadata.get("universe_snapshot_id"))
     label_version = _text(dataset_metadata.get("label_policy_version"))
@@ -755,7 +756,7 @@ def evaluate_walk_forward_outcomes(
     dataset_available = _integer(dataset_metadata.get("available_at_ms"))
     if (None in (train_fraction, min_train, min_oos, embargo,
                  positive_label, negative_label, min_oos_positive,
-                 min_oos_negative, dataset_available)
+                 min_oos_negative, min_oos_instruments, dataset_available)
             or train_fraction >= 1.0 or positive_label <= 0 or negative_label <= 0
             or None in (dataset_version, universe_snapshot, label_version)
             or dataset_available > now):
@@ -876,9 +877,10 @@ def evaluate_walk_forward_outcomes(
         and all(row["outcome_available_at_ms"] < purge_boundary for row in train)
     )
     outcome_clean = not any(rejected.values())
+    oos_instrument_coverage = len(oos_instruments) >= min_oos_instruments
     validation_pass = (
         split_valid and outcome_clean and universe_controlled
-        and bool(ordered) and len(oos_instruments) >= 1 and oos_class_covered
+        and bool(ordered) and oos_instrument_coverage and oos_class_covered
     )
     reasons = []
     if not split_valid:
@@ -889,6 +891,8 @@ def evaluate_walk_forward_outcomes(
         reasons.append("SURVIVORSHIP_CONTROL_NOT_VERIFIED")
     if not oos_class_covered:
         reasons.append("OOS_POSITIVE_AND_NEGATIVE_CLASS_COVERAGE_INSUFFICIENT")
+    if not oos_instrument_coverage:
+        reasons.append("OOS_INSTRUMENT_COVERAGE_INSUFFICIENT")
     if not ordered:
         reasons.append("NO_VALID_HISTORICAL_OUTCOME_SAMPLES")
     status = "available" if validation_pass else "partial"
@@ -927,6 +931,8 @@ def evaluate_walk_forward_outcomes(
             "purge_embargo_ms": embargo,
             "purge_boundary_ms": purge_boundary,
             "oos_instrument_count": len(oos_instruments),
+            "required_oos_instrument_count": min_oos_instruments,
+            "oos_instrument_coverage": oos_instrument_coverage,
             "oos_instrument_ids": oos_instruments,
         },
         "oos_metrics": {
