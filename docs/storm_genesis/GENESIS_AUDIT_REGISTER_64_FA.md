@@ -412,3 +412,6 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 - این درس هنوز model fit یا probability/score calibration انجام نمی‌دهد؛ `calibration_activated=false` باقی می‌ماند.
 
 **CI روی commit کد مربوط به این دور:** run `46511409583` — **610 passed, 24 skipped**. آرشیوهای تاریخی اختصاصی Lesson 21–24 هنوز در دسترس/اجرا نشده‌اند؛ این نتایج تست‌های واحد و fixture هستند و برای آن چهار درس نمرهٔ رسمی ایجاد نمی‌کنند.
+
+
+**تکمیل مرزبندی News Bridge:** در مخزن GitHub، `run_full_genesis_evidence` در صورت دریافت `news_alert/genesis_news_feed` می‌تواند آن را به Lesson 56 و Lesson 64 تحویل دهد؛ پس bridge در سطح runner وجود دارد. اما route برنامهٔ V23.0.334 هنوز این runner را فراخوانی نمی‌کند و فقط پنل خبر را می‌سازد. این feed همچنین به ساختار eventهای Lesson 16 (category/severity/impact_direction معتبر) تبدیل نشده است؛ بنابراین هیچ رأی جهت‌دار Lesson 16 از headline خام ساخته نمی‌شود.
