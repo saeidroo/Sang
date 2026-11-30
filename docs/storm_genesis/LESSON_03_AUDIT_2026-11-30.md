@@ -33,3 +33,23 @@ When the sample count meets `min_returns`, the function currently returns `statu
 
 ## Verification boundary
 This is a source-code audit finding, not a completed patch. No Lesson 3 code change or CI pass is claimed in this record. Lesson 3 remains **AUDIT FINDING OPEN / SHADOW_ONLY** until the correction, regression tests, and runner-level gate tests are committed and CI passes. Historical risk metrics remain descriptive and do not account for trading costs, funding, slippage, or execution.
+
+
+## Patch committed — verification pending
+Commits:
+- Code: `db8edef212ee00fc18028270f5ccde8d28262c92`
+- Regression tests: `b28f620535676a78129d1f89581944616b55ea01`
+
+Changes:
+- Lesson 3 now reports `partial` if any required risk metric is unavailable or any numeric warning is present, even when the return sample reaches the configured minimum.
+- Downside deviation is checked for finiteness; an out-of-range result is nulled and recorded as a warning.
+- The compounded-return overflow regression now expects `partial`, not `available`.
+- Added a regression assertion that partial results never produce a score or trade instruction.
+- The existing `run_foundation` aggregate gate only treats lesson states `available`, `ok`, and `not_supplied` as complete; `partial` therefore keeps execution status from becoming available.
+
+Verification:
+- Source and test changes are committed on `main`.
+- GitHub combined status query currently returned no status entries for the test commit; a green CI run has **not** been verified yet.
+- Do not mark Lesson 3 complete until the relevant test workflow passes and the aggregate-gate regression is verified.
+
+Current state: **PATCHED / CI-PENDING / SHADOW_ONLY**.
