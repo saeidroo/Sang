@@ -502,6 +502,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from .storm_genesis_lessons_36_40 import run_lessons_36_to_40
     from .storm_genesis_lessons_41_45 import run_lessons_41_to_45
     from .storm_genesis_lessons_46_50 import run_lessons_46_to_50
+    from .storm_genesis_curriculum_grading import build_curriculum_grading
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -902,6 +903,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         lessons64_payload["news_alert"] = payload["news_alert"]
     lessons64_payload["lesson_results_1_to_60"] = upstream_60
     lessons64 = run_lessons_61_to_64(lessons64_payload, observed_at_ms=observed)
+    curriculum_grading = build_curriculum_grading()
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -909,6 +911,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "affects_radar_membership": False, "affects_radar_order": False,
         "affects_radar_rank": False,
         "as_of_ms": observed,
+        "curriculum_grading": curriculum_grading,
         "lesson_1_to_5": foundation,
         "lesson_6_to_10": context,
         "lesson_11_to_15": advanced,
