@@ -939,6 +939,11 @@ def replay_cryptostruct_orderbook_events(
             else:
                 target[price] = quantity
         trim()
+        if not bids or not asks:
+            return {**base, "status": "depth_window_exhausted",
+                    "message_index": index,
+                    "snapshot_bid_floor": bid_floor,
+                    "snapshot_ask_ceiling": ask_ceiling}
         new_best = current_bests()
         if new_best is None:
             return {**base, "status": "empty_book_after_update",
