@@ -317,7 +317,8 @@ def test_lesson23_excludes_unrequested_metric_from_evidence_provenance():
         "source_id": "unrequested-provider",
         "period_start_ms": NOW - 500,
         "period_end_ms": NOW - 400,
-        "available_at_ms": NOW - 300,
+        "available_at_ms": NOW + 500,
+        "value": float("nan"),
     })
     rows.append(extra)
     out = analyze_onchain_network_activity(
@@ -325,6 +326,8 @@ def test_lesson23_excludes_unrequested_metric_from_evidence_provenance():
     )
     assert out["status"] == "available"
     assert out["source_ids"] == ["indexer-a"]
+    assert out["rejected"]["malformed"] == 0
+    assert out["rejected"]["future_or_unavailable"] == 0
     assert all("unrequested" not in item for item in out["evidence_ids"])
 
 
