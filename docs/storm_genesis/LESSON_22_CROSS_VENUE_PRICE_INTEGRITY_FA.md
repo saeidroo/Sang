@@ -20,7 +20,7 @@ policy صریح:
 - spread به basis point؛
 - dispersion بین بیشترین و کمترین mid نسبت به median؛
 - انحراف mark از index؛
-- freshness، time skew، duplicate venue و هویت instrument/quote.
+- freshness، time skew، duplicate venue (با مقایسهٔ case-insensitive شناسهٔ venue) و هویت instrument/quote.
 
 اگر حداقل تعداد venueها یا پوشش mark/index حاضر نباشد، نتیجه partial است. محاسبهٔ mid، spread، dispersion و mark/index deviation باید finite بماند؛ overflow یا مقدار غیرمتناهی باعث رد ردیف/خروجی invalid می‌شود. دادهٔ ناسازگار باعث تأیید مصنوعی نمی‌شود و stance نهایی unknown می‌ماند.
 
