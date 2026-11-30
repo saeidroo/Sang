@@ -1864,3 +1864,80 @@ def test_volume_quality_propagates_normalizer_rejections_for_optional_components
         "invalid_taker_buy_volume": 5,
     }
     assert out["status"] == "partial"
+
+
+
+def _lesson5_swing_bars(highs, lows):
+    assert len(highs) == len(lows)
+    rows = []
+    for index, (high, low) in enumerate(zip(highs, lows)):
+        midpoint = (high + low) / 2
+        rows.append({
+            "open_time_ms": index * MINUTE + 1,
+            "close_time_ms": (index + 1) * MINUTE + 1,
+            "open": midpoint,
+            "high": high,
+            "low": low,
+            "close": midpoint,
+            "volume": 1,
+        })
+    return rows
+
+
+def test_lesson5_equal_high_candidates_are_not_published_as_unique_swings():
+    bars = _lesson5_swing_bars(
+        [2, 5, 3, 5, 2],
+        [4, 3, 4, 2, 3],
+    )
+    out = detect_swings(
+        bars, left_bars=1, right_bars=1,
+        expected_interval_ms=MINUTE, observed_at_ms=NOW,
+    )
+    # The two equal highs invalidate both high candidates; a tied level is
+    # not arbitrarily selected as a confirmed swing.
+    assert not [s for s in out["swings"] if s["type"] == "swing_high"]
+    assert out["score"] is None
+    assert out["lookahead_safe"] is True
+
+
+def test_lesson5_rejects_confirmation_bar_not_yet_closed_at_observation_time():
+    bars = _lesson5_swing_bars([2, 5, 3, 4, 2], [4, 3, 4, 2, 3])
+    confirmation_close = bars[2]["close_time_ms"]
+    out = detect_swings(
+        bars, left_bars=1, right_bars=1,
+        expected_interval_ms=MINUTE,
+        observed_at_ms=confirmation_close - 1,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["lookahead_safe"] is False
+    assert out["swings"] == []
+
+
+def test_lesson5_classifies_higher_highs_and_higher_lows_as_uptrend_structure():
+    bars = _lesson5_swing_bars(
+        [2, 5, 3, 4, 6, 4, 5, 7, 6],
+        [5, 3, 4, 2, 4, 3, 5, 4, 5],
+    )
+    out = detect_swings(
+        bars, left_bars=1, right_bars=1,
+        expected_interval_ms=MINUTE, observed_at_ms=NOW,
+    )
+    assert out["structure"] == "uptrend_structure"
+    assert out["swing_high_count"] >= 2
+    assert out["swing_low_count"] >= 2
+    assert out["score"] is None
+
+
+def test_lesson5_classifies_lower_highs_and_lower_lows_as_downtrend_structure():
+    bars = _lesson5_swing_bars(
+        [2, 7, 4, 6, 3, 5, 2, 4, 3],
+        [5, 4, 6, 3, 5, 2, 4, 1, 3],
+    )
+    out = detect_swings(
+        bars, left_bars=1, right_bars=1,
+        expected_interval_ms=MINUTE, observed_at_ms=NOW,
+    )
+    assert out["structure"] == "downtrend_structure"
+    assert out["swing_high_count"] >= 2
+    assert out["swing_low_count"] >= 2
+    assert out["score"] is None
