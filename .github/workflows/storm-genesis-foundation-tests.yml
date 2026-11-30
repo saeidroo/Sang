@@ -42,7 +42,20 @@ jobs:
           curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
           cd /tmp
           sha256sum -c "$file.CHECKSUM"
+      - name: Download and verify historical Binance OHLCV regime archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1d"
+          for file in BTCUSDT-1d-2020-03.zip BTCUSDT-1d-2022-06.zip BTCUSDT-1d-2024-03.zip; do
+            curl --fail --location --retry 3 "$base/$file" -o "/tmp/$file"
+            curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+            (cd /tmp && sha256sum -c "$file.CHECKSUM")
+          done
       - name: Run Storm Genesis foundation regression suite
         env:
           STORM_GENESIS_BTCUSDT_OHLCV_ZIP: /tmp/BTCUSDT-1d-2021-05.zip
+          STORM_GENESIS_BTCUSDT_2020_03_ZIP: /tmp/BTCUSDT-1d-2020-03.zip
+          STORM_GENESIS_BTCUSDT_2022_06_ZIP: /tmp/BTCUSDT-1d-2022-06.zip
+          STORM_GENESIS_BTCUSDT_2024_03_ZIP: /tmp/BTCUSDT-1d-2024-03.zip
         run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py -q
