@@ -1957,6 +1957,8 @@ def analyze_cryptostruct_derivatives_archive(
         "future": 0, "stale": 0,
     }
     chain = {
+        "funding": {"events": 0, "gaps": 0, "first_predecessor": None,
+                    "last_event_id": None},
         "liquidations": {"events": 0, "gaps": 0, "first_predecessor": None,
                          "last_event_id": None},
         "open_interest": {"events": 0, "gaps": 0, "first_predecessor": None,
@@ -2032,6 +2034,8 @@ def analyze_cryptostruct_derivatives_archive(
         event_id = raw[3]
 
         if msg_type == 9:
+            if not check_chain(raw, "funding"):
+                continue
             if funding_interval_ms is None:
                 rejected["invalid_funding"] += 1
                 continue
