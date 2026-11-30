@@ -8,6 +8,7 @@ on:
       - "backend/learning/storm_genesis_market_structure.py"
       - "tests/test_storm_genesis_foundation.py"
       - "tests/test_storm_genesis_lesson3_sensitivity.py"
+      - "tests/test_storm_genesis_lesson3_walk_forward.py"
       - ".github/workflows/storm-genesis-foundation-tests.yml"
   pull_request:
     paths:
@@ -52,10 +53,27 @@ jobs:
             curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
             (cd /tmp && sha256sum -c "$file.CHECKSUM")
           done
+      - name: Download and verify consecutive Binance history for walk-forward
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1d"
+          for month in 2024-01 2024-02 2024-03 2024-04 2024-05 2024-06; do
+            file="BTCUSDT-1d-$month.zip"
+            curl --fail --location --retry 3 "$base/$file" -o "/tmp/$file"
+            curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+            (cd /tmp && sha256sum -c "$file.CHECKSUM")
+          done
       - name: Run Storm Genesis foundation regression suite
         env:
           STORM_GENESIS_BTCUSDT_OHLCV_ZIP: /tmp/BTCUSDT-1d-2021-05.zip
           STORM_GENESIS_BTCUSDT_2020_03_ZIP: /tmp/BTCUSDT-1d-2020-03.zip
           STORM_GENESIS_BTCUSDT_2022_06_ZIP: /tmp/BTCUSDT-1d-2022-06.zip
           STORM_GENESIS_BTCUSDT_2024_03_ZIP: /tmp/BTCUSDT-1d-2024-03.zip
-        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py -q
+          STORM_GENESIS_BTCUSDT_2024_01_ZIP: /tmp/BTCUSDT-1d-2024-01.zip
+          STORM_GENESIS_BTCUSDT_2024_02_ZIP: /tmp/BTCUSDT-1d-2024-02.zip
+          STORM_GENESIS_BTCUSDT_2024_03_ZIP: /tmp/BTCUSDT-1d-2024-03.zip
+          STORM_GENESIS_BTCUSDT_2024_04_ZIP: /tmp/BTCUSDT-1d-2024-04.zip
+          STORM_GENESIS_BTCUSDT_2024_05_ZIP: /tmp/BTCUSDT-1d-2024-05.zip
+          STORM_GENESIS_BTCUSDT_2024_06_ZIP: /tmp/BTCUSDT-1d-2024-06.zip
+        run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py -q
