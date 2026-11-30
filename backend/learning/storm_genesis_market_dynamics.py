@@ -490,11 +490,30 @@ def coordinate_lessons_1_to_29(
     evidence_overlap = [{"evidence_id": key, "lesson_ids": sorted(set(value))}
                         for key, value in sorted(evidence_owners.items()) if len(set(value)) > 1]
     overlap_found = bool(event_overlap or evidence_overlap)
-    ready = (
+    overlap_affected = {
+        lesson_id for entry in event_overlap + evidence_overlap
+        for lesson_id in entry["lesson_ids"]
+    }
+    local_invalid = {
+        entry["lesson_id"] for entry in invalid_id_fields + duplicate_ids_within_lesson
+    }
+    excluded = (
+        set(unavailable) | set(invalid) | set(provenance_invalid)
+        | local_invalid | overlap_affected
+    )
+    voting_lesson_ids = [lesson_id for lesson_id in range(1, 30)
+                         if lesson_id not in (20, 25)]
+    eligible_lessons = [
+        lesson_id for lesson_id in voting_lesson_ids
+        if lesson_id not in excluded
+        and statuses.get(str(lesson_id)) in ("available", "ok")
+    ]
+    coverage_complete = (
         not missing and not invalid and not unavailable and not provenance_invalid
         and not invalid_id_fields and not duplicate_ids_within_lesson
         and not overlap_found and training["status"] == "available"
     )
+    integration_ready = bool(eligible_lessons)
     reasons = []
     if missing: reasons.append("LESSON_1_TO_29_COVERAGE_INCOMPLETE")
     if invalid: reasons.append("INVALID_LESSON_STATUS")
@@ -505,18 +524,23 @@ def coordinate_lessons_1_to_29(
     if overlap_found: reasons.append("CROSS_LESSON_OVERLAP_REQUIRES_DEDUPLICATION")
     if training["status"] != "available": reasons.append("PREVIOUS_DAY_CANDLE_LEARNING_GATE_BLOCKED")
     return {
-        **_base(30, "available" if ready else "partial", now),
+        **_base(30, "available" if coverage_complete else "partial", now),
         "role": "non_voting_final_integration_audit", "independent_vote": False,
         "lesson_statuses": statuses, "missing_lessons": missing,
         "invalid_lessons": invalid, "unavailable_lessons": unavailable,
         "provenance_invalid_lessons": provenance_invalid,
+        "excluded_lessons": sorted(set(voting_lesson_ids) - set(eligible_lessons)),
+        "eligible_lessons": eligible_lessons,
+        "overlap_affected_lessons": sorted(overlap_affected),
+        "coverage_complete": coverage_complete,
+        "non_voting_lessons": [20, 25],
         "invalid_id_fields": invalid_id_fields,
         "duplicate_ids_within_lesson": duplicate_ids_within_lesson,
         "previous_day_candle_learning": training,
         "cross_lesson_overlap": {"event_overlaps": event_overlap,
                                  "evidence_overlaps": evidence_overlap,
                                  "deduplication_required": overlap_found},
-        "integration_gate": "pass" if ready else "blocked",
+        "integration_gate": "pass" if integration_ready else "blocked",
         "reason_codes": reasons,
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
         "mode": "SHADOW_ONLY", "affects_radar_membership": False,
