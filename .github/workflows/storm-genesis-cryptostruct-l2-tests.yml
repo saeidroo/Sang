@@ -1,0 +1,62 @@
+name: Storm Genesis Lesson 8 CryptoStruct Native L2 Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_context.py"
+      - "tests/test_storm_genesis_context.py"
+      - "tests/test_storm_genesis_lesson8_cryptostruct_archive.py"
+      - ".github/workflows/storm-genesis-cryptostruct-l2-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_context.py"
+      - "tests/test_storm_genesis_context.py"
+      - "tests/test_storm_genesis_lesson8_cryptostruct_archive.py"
+      - ".github/workflows/storm-genesis-cryptostruct-l2-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-native-l2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test and zstandard dependencies
+        run: python -m pip install --upgrade pytest zstandard
+      - name: Download keyless public CryptoStruct ETHUSD sample
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 https://cryptostruct.com/api/samples -o /tmp/cryptostruct-samples.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          rows = json.loads(Path("/tmp/cryptostruct-samples.json").read_text()).get("files", [])
+          sample = next((row for row in rows
+                         if row.get("instrumentId") == 2431025
+                         and row.get("exchange_code") == "binance_spot"
+                         and row.get("code") == "ETHUSD"
+                         and row.get("date") == "2026-11-23"), None)
+          if sample is None:
+              raise SystemExit("pinned free ETHUSD sample is no longer in the public catalog")
+          print("PINNED_FREE_SAMPLE", json.dumps(sample, sort_keys=True))
+          PY
+          curl --fail --location --retry 3 \
+            https://cryptostruct.com/api/download/sample/2431025/2026-11-23 \
+            -o /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
+          test -s /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
+          sha256sum /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
+      - name: Replay verified real native snapshot and event chain
+        env:
+          STORM_GENESIS_CRYPOSTRUCT_ARCHIVE: /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
+        run: python -m pytest -q -s tests/test_storm_genesis_lesson8_cryptostruct_archive.py
