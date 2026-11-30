@@ -1222,6 +1222,187 @@ def analyze_market_breadth(
     }
 
 
+def analyze_crypto_lob_stream_archive(
+    snapshot_rows: Any,
+    depth_rows: Any,
+    trade_rows: Any,
+    *,
+    observed_at_ms: int,
+    expected_market_context: dict,
+    max_age_ms: int = 5000,
+    max_depth: int = 100,
+) -> dict:
+    """Adapt crypto-lob-stream Parquet row schemas into the offline Lesson 8 engine.
+
+    timestamp_ms is intentionally the shared local receive clock. exchange_ts
+    is preserved as provenance but never mixed into receive-time ordering.
+    """
+    base = {
+        "version": VERSION, "lesson": 8, "score": None,
+        "archive_adapter": "crypto_lob_stream",
+        "archive_timestamp_basis": "timestamp_ms_local_receive",
+        "exchange_ts_used_for_alignment": False,
+    }
+    context = _validated_market_context(expected_market_context)
+    observed = _valid_time(observed_at_ms)
+    age = _valid_nonnegative_int(max_age_ms)
+    depth_limit = _valid_nonnegative_int(max_depth)
+    if (context is None or observed is None or age is None
+            or depth_limit is None or depth_limit < 1
+            or not all(isinstance(rows, (list, tuple))
+                       for rows in (snapshot_rows, depth_rows, trade_rows))):
+        return {**base, "status": "invalid_request", "trade_count": 0,
+                "book": {"status": "unavailable"}, "score": None}
+
+    expected_exchange = context["venue"].lower()
+    expected_asset = context["instrument_id"]
+
+    def same_market(row: dict) -> bool:
+        exchange = _valid_unit(row.get("exchange"))
+        asset = _valid_unit(row.get("asset"))
+        return (exchange is not None and exchange.lower() == expected_exchange
+                and asset == expected_asset)
+
+    raw_counts = {
+        "snapshot_rows": len(snapshot_rows),
+        "depth_rows": len(depth_rows),
+        "trade_rows": len(trade_rows),
+    }
+    rejected = {"malformed_snapshot": 0, "malformed_depth": 0,
+                "malformed_trade": 0, "market_mismatch": 0,
+                "missing_exchange_ts_schema": 0}
+    snapshot_groups: dict[tuple[int, int], dict] = {}
+    for row in snapshot_rows:
+        if not isinstance(row, dict):
+            rejected["malformed_snapshot"] += 1
+            continue
+        if not same_market(row):
+            rejected["market_mismatch"] += 1
+            continue
+        timestamp = _valid_time(row.get("timestamp_ms"))
+        anchor = _integer(row.get("last_update_id"))
+        side = row.get("side")
+        price, quantity = _positive(row, "price"), _positive(row, "quantity")
+        if (timestamp is None or anchor is None or anchor < 0
+                or side not in ("bid", "ask") or price is None or quantity is None):
+            rejected["malformed_snapshot"] += 1
+            continue
+        if timestamp > observed:
+            continue
+        key = (timestamp, anchor)
+        group = snapshot_groups.setdefault(key, {"bids": [], "asks": []})
+        group["bids" if side == "bid" else "asks"].append([price, quantity])
+
+    if rejected["malformed_snapshot"]:
+        return {**base, "status": "invalid_snapshot_rows", "trade_count": 0,
+                "book": {"status": "invalid_snapshot_rows"},
+                "archive_raw_counts": raw_counts, "archive_rejected": rejected}
+    if not snapshot_groups:
+        return {**base, "status": "insufficient_data", "trade_count": 0,
+                "book": {"status": "snapshot_not_found_before_observation"},
+                "archive_raw_counts": raw_counts, "archive_rejected": rejected}
+
+    snapshot_key = max(snapshot_groups, key=lambda key: (key[0], key[1]))
+    selected = snapshot_groups[snapshot_key]
+    if not selected["bids"] or not selected["asks"]:
+        return {**base, "status": "invalid_snapshot_levels", "trade_count": 0,
+                "book": {"status": "invalid_snapshot_levels"},
+                "archive_snapshot_timestamp_ms": snapshot_key[0],
+                "archive_snapshot_last_update_id": snapshot_key[1]}
+    for side in ("bids", "asks"):
+        prices = [level[0] for level in selected[side]]
+        if len(prices) != len(set(prices)):
+            return {**base, "status": "invalid_snapshot_levels", "trade_count": 0,
+                    "book": {"status": "duplicate_snapshot_price_levels"},
+                    "archive_snapshot_timestamp_ms": snapshot_key[0],
+                    "archive_snapshot_last_update_id": snapshot_key[1]}
+
+    snapshot = {
+        **context, "timestamp_ms": snapshot_key[0],
+        "last_update_id": snapshot_key[1],
+        "bids": selected["bids"], "asks": selected["asks"],
+    }
+
+    normalized_depth = []
+    for row in depth_rows:
+        if not isinstance(row, dict):
+            rejected["malformed_depth"] += 1
+            continue
+        if not same_market(row):
+            rejected["market_mismatch"] += 1
+            continue
+        if "exchange_ts" not in row:
+            rejected["missing_exchange_ts_schema"] += 1
+        normalized_depth.append({
+            **context,
+            "timestamp_ms": row.get("timestamp_ms"),
+            "exchange_ts": row.get("exchange_ts"),
+            "side": row.get("side"),
+            "price": row.get("price"),
+            "quantity": row.get("quantity"),
+            "first_update_id": row.get("first_update_id"),
+            "last_update_id": row.get("last_update_id"),
+        })
+
+    normalized_trades = []
+    exchange_ts_present = 0
+    exchange_ts_null = 0
+    for row in trade_rows:
+        if not isinstance(row, dict):
+            rejected["malformed_trade"] += 1
+            continue
+        if not same_market(row):
+            rejected["market_mismatch"] += 1
+            continue
+        if "exchange_ts" not in row:
+            rejected["missing_exchange_ts_schema"] += 1
+        elif row.get("exchange_ts") is None:
+            exchange_ts_null += 1
+        else:
+            exchange_ts_present += 1
+        buyer_maker = row.get("buyer_maker")
+        aggressor_side = ("sell" if buyer_maker else "buy") if isinstance(buyer_maker, bool) else ""
+        normalized_trades.append({
+            **context,
+            "timestamp_ms": row.get("timestamp_ms"),
+            "exchange_ts": row.get("exchange_ts"),
+            "price": row.get("price"),
+            "quantity": row.get("quantity"),
+            "trade_id": row.get("trade_id"),
+            "aggressor_side": aggressor_side,
+        })
+
+    if rejected["missing_exchange_ts_schema"]:
+        return {**base, "status": "unsupported_archive_timestamp_schema",
+                "trade_count": 0, "book": {"status": "timestamp_schema_unverified"},
+                "archive_raw_counts": raw_counts, "archive_rejected": rejected,
+                "archive_snapshot_timestamp_ms": snapshot_key[0],
+                "archive_snapshot_last_update_id": snapshot_key[1]}
+
+    result = analyze_order_flow(
+        normalized_trades, snapshot, observed_at_ms=observed,
+        max_age_ms=age, expected_instrument_id=context["instrument_id"],
+        expected_market_context=context, depth_events=normalized_depth,
+    )
+    result.update({
+        "archive_adapter": base["archive_adapter"],
+        "archive_timestamp_basis": base["archive_timestamp_basis"],
+        "exchange_ts_used_for_alignment": False,
+        "archive_raw_counts": raw_counts,
+        "archive_rejected": rejected,
+        "archive_snapshot_timestamp_ms": snapshot_key[0],
+        "archive_snapshot_last_update_id": snapshot_key[1],
+        "archive_exchange_ts_present_trade_rows": exchange_ts_present,
+        "archive_exchange_ts_null_trade_rows": exchange_ts_null,
+        "archive_market_verified": True,
+        "archive_depth_row_count_adapted": len(normalized_depth),
+        "archive_trade_row_count_adapted": len(normalized_trades),
+    })
+    if (any(rejected.values()) and result.get("status") == "available"):
+        result["status"] = "partial"
+    return result
+
+
 def run_context(payload: dict) -> dict:
     """Produce a read-only sidecar; never alter Radar candidates or ranking."""
     if not isinstance(payload, dict):
@@ -1232,6 +1413,25 @@ def run_context(payload: dict) -> dict:
 
     expected_interval = payload.get("expected_interval_ms")
     instrument_id = payload.get("instrument_id")
+    archive_payload = payload.get("order_flow_archive")
+    if isinstance(archive_payload, dict):
+        order_flow_result = analyze_crypto_lob_stream_archive(
+            archive_payload.get("snapshot_rows"),
+            archive_payload.get("depth_rows"),
+            archive_payload.get("trade_rows"),
+            observed_at_ms=observed,
+            expected_market_context=archive_payload.get("market_context"),
+            max_age_ms=archive_payload.get("max_age_ms", 5000),
+            max_depth=archive_payload.get("max_depth", 100),
+        )
+    else:
+        order_flow_result = analyze_order_flow(
+            payload.get("trades"), payload.get("orderbook"),
+            observed_at_ms=observed,
+            max_age_ms=payload.get("order_flow_max_age_ms", 5000),
+            expected_instrument_id=instrument_id,
+            expected_market_context=payload.get("order_flow_market_context"),
+            depth_events=payload.get("order_flow_depth_events"))
     return {
         "version": VERSION, "status": "shadow_only", "read_only": True,
         "real_orders_enabled": False, "radar_mutation": False,
@@ -1244,13 +1444,7 @@ def run_context(payload: dict) -> dict:
             "7": build_support_resistance_zones(
                 payload.get("bars", []), observed_at_ms=observed,
                 expected_interval_ms=expected_interval),
-            "8": analyze_order_flow(
-                payload.get("trades"), payload.get("orderbook"),
-                observed_at_ms=observed,
-                max_age_ms=payload.get("order_flow_max_age_ms", 5000),
-                expected_instrument_id=instrument_id,
-                expected_market_context=payload.get("order_flow_market_context"),
-                depth_events=payload.get("order_flow_depth_events")),
+            "8": order_flow_result,
             "9": analyze_derivatives_context(
                 payload.get("funding"), payload.get("open_interest"),
                 payload.get("liquidations"), observed_at_ms=observed,
