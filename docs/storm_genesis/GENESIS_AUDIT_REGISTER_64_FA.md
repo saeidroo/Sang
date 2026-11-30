@@ -415,3 +415,6 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 
 
 **تکمیل مرزبندی News Bridge:** در مخزن GitHub، `run_full_genesis_evidence` در صورت دریافت `news_alert/genesis_news_feed` می‌تواند آن را به Lesson 56 و Lesson 64 تحویل دهد؛ پس bridge در سطح runner وجود دارد. اما route برنامهٔ V23.0.334 هنوز این runner را فراخوانی نمی‌کند و فقط پنل خبر را می‌سازد. این feed همچنین به ساختار eventهای Lesson 16 (category/severity/impact_direction معتبر) تبدیل نشده است؛ بنابراین هیچ رأی جهت‌دار Lesson 16 از headline خام ساخته نمی‌شود.
+
+
+**آخرین اجرای تست واحد پس از اصلاحات Lessons 21–24 و diagnostics درس ۲۵:** run `46512296029` روی commit کد `ba37d7293aee374b16f2da0a4e774186aa94ed95` با **611 passed, 24 skipped** موفق شد. Foundation و Lesson 14 archive در همان push هنوز در حال اجرا بودند؛ نتیجهٔ آن‌ها تا زمان این ثبت، موفق اعلام نمی‌شود.
