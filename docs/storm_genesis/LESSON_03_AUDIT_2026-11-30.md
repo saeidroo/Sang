@@ -85,3 +85,7 @@ https://github.com/binance/binance-public-data
 Archive pattern for the required sample:
 `https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2021-05.zip`
 The archive URL/pattern was identified, but the archive and checksum were not retrieved in this session. Do not claim an exchange-origin OHLCV test has passed.
+
+
+## اصل قطعی کاربر دربارهٔ منابع داده
+تا پایان ساخت و ممیزی کل Genesis، تمام بررسی‌ها و تست‌های درس ۳ و سایر درس‌ها فقط با تاریخچهٔ واقعی/آرشیوشده و fixtureهای برچسب‌خورده انجام می‌شود. هیچ اتصال زنده، API جاری، WebSocket، stream یا polling در مرحلهٔ فعلی اجرا یا اضافه نمی‌شود. درگاه زنده به بعد از تکمیل پروژه و فعال‌سازی برنامه موکول است. برای ادامهٔ همین درس، مرحلهٔ بعدی دریافت آرشیو تاریخی OHLCV بایننس و تست آن در مسیر normalizer و runner است؛ این کار اتصال زنده محسوب نمی‌شود. مرجع الزام سراسری: `docs/storm_genesis/DATA_SOURCE_POLICY_FA.md`.
