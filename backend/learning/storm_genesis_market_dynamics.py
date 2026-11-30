@@ -443,19 +443,23 @@ def coordinate_lessons_1_to_29(
         # Lesson 20 is a non-voting checkpoint; Lesson 25 is the coordinator.
         # All other available lessons must carry point-in-time source metadata.
         if accepted_status and lesson_id not in (20, 25):
-            source_id = _str(result.get("source_id", item.get("source_id")))
-            source_ids = result.get("source_ids", item.get("source_ids", []))
+            source_id = _str(result.get("source_id") or item.get("source_id"))
+            source_ids = result.get("source_ids") or item.get("source_ids", [])
             source_list_valid = (
                 isinstance(source_ids, (list, tuple))
-                and any(_str(value) is not None for value in source_ids)
+                and bool(source_ids)
+                and all(_str(value) is not None for value in source_ids)
             )
-            observed = _int(result.get("observed_at_ms", item.get("observed_at_ms")))
-            available = _int(result.get("available_at_ms", item.get("available_at_ms")))
+            observed = _int(result.get("observed_at_ms") or item.get("observed_at_ms"))
+            available = _int(result.get("available_at_ms") or item.get("available_at_ms"))
             if (source_id is None and not source_list_valid
                     or observed is None or available is None
                     or observed > now or available > now):
                 provenance_invalid.append(lesson_id)
 
+        # Lesson 20 and 25 are orchestration/checkpoint layers, not evidence owners.
+        if lesson_id in (20, 25):
+            continue
         for field, owners in (("event_ids", event_owners), ("evidence_ids", evidence_owners)):
             values = item.get(field, result.get(field, []))
             if values is None:
