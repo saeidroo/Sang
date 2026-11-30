@@ -276,6 +276,8 @@ def test_lesson20_checkpoint_has_no_independent_vote_in_domain_aggregation():
     lessons["20"]["stance"] = "supports"
     out = _aggregate(lessons=lessons)
     assert out["domains"]["coordination_checkpoint"]["stance_summary"]["supports"] == []
+    assert out["domains"]["coordination_checkpoint"]["stance_summary"]["unknown"] == []
+    assert out["domains"]["coordination_checkpoint"]["stance_summary"]["neutral"] == []
     assert out["domains"]["coordination_checkpoint"]["conflict"] is False
 
 
