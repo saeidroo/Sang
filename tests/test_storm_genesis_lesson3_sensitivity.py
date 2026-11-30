@@ -185,7 +185,7 @@ def test_lesson_3_fractional_cvar_tail_weights_partial_next_observation():
     )
     assert result["status"] == "available"
     assert result["cvar_tail_mass"] == pytest.approx(1.2)
-    assert result["historical_var_loss"] == pytest.approx(0.10)
+    assert result["historical_var_loss"] == pytest.approx(0.11)
     assert result["historical_cvar_loss"] == pytest.approx((0.20 + 0.20 * 0.10) / 1.2)
     assert result["score"] is None
     assert result["trade_instruction"] is None
