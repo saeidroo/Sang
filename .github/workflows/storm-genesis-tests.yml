@@ -33,7 +33,7 @@ jobs:
         run: python -m pip install --upgrade pip pytest
       - name: Run Storm Genesis unit tests
         run: >-
-          python -m pytest -q
+          python -m pytest -q -rs
           tests/test_storm_genesis_foundation.py
           tests/test_storm_genesis_lesson5_historical.py
           tests/test_storm_genesis_lesson6_historical.py
