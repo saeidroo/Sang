@@ -124,6 +124,13 @@ def test_real_icpusdt_archive_through_genesis_lessons_1_to_15():
     # Calibration is intentionally inactive: never invent a numeric coin score.
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
+    # Historical archive structure does not prove point-in-time provider availability.
+    # Lesson 15 must remain time-unverified until an authentic availability timestamp is supplied.
+    lesson15_consensus = output["lesson_statuses"]["15"]
+    assert lesson15_consensus["time_valid"] is False
+    assert lesson15_consensus["available_at_ms"] is None
+    assert 15 in output["coverage"]["time_unverified_lessons"]
+    assert "LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED" in output["reason_codes"]
     assert len(statuses) == 15
     assert statuses["2"] in {"available", "ok"}
     assert statuses["3"] in {"available", "ok"}
