@@ -49,19 +49,12 @@ def _read_snapshot_candidates(path: Path) -> list[dict]:
         if group["bids"] and group["asks"]
     ]
     candidates.sort(key=lambda row: (row["timestamp_ms"], row["last_update_id"]))
-    if len(candidates) > 12:
-        # Sample candidate anchors across the month without loading every diff
-        # row around every snapshot.
-        indices = sorted({
-            round(i * (len(candidates) - 1) / 11) for i in range(12)
-        })
-        candidates = [candidates[i] for i in indices]
     return candidates
 
 
 def _collect_depth_windows(path: Path, candidates: list[dict]) -> list[list[dict]]:
     starts = [candidate["timestamp_ms"] - 120_000 for candidate in candidates]
-    ends = [candidate["timestamp_ms"] + 120_000 for candidate in candidates]
+    ends = [candidate["timestamp_ms"] + 3_600_000 for candidate in candidates]
     windows: list[list[dict]] = [[] for _ in candidates]
     parquet = pq.ParquetFile(path)
     columns = [
@@ -168,67 +161,7 @@ def test_real_solusdt_parquet_archive_replays_a_sequence_contiguous_l2_window():
     assert candidates, "no valid SOLUSDT Binance snapshot groups found"
     depth_windows = _collect_depth_windows(depth_path, candidates)
 
-    parquet_depth = pq.ParquetFile(depth_path)
-    depth_sample = []
-    depth_id_ranges = []
-    for batch in parquet_depth.iter_batches(batch_size=100_000, columns=[
-        "timestamp_ms", "exchange_ts", "exchange", "asset",
-        "first_update_id", "last_update_id", "side", "price", "quantity"
-    ]):
-        for row in batch.to_pylist():
-            if row.get("exchange") == "binance" and row.get("asset") == "SOLUSDT":
-                if len(depth_sample) < 8:
-                    depth_sample.append(row)
-                if isinstance(row.get("first_update_id"), int) and isinstance(row.get("last_update_id"), int):
-                    depth_id_ranges.append((row["first_update_id"], row["last_update_id"], row["timestamp_ms"]))
-        if len(depth_sample) >= 8 and len(depth_id_ranges) > 10000:
-            break
-    print("DEPTH_SCHEMA", str(parquet_depth.schema_arrow), flush=True)
-    print("DEPTH_SAMPLE", depth_sample, flush=True)
-    depth_future_stats = [
-        {"anchor": snap["last_update_id"], "snapshot_ts": snap["timestamp_ms"],
-         "count": 0, "first": None, "last": None, "earliest_samples": []}
-        for snap in candidates
-    ]
-    parquet_full = pq.ParquetFile(depth_path)
-    for batch in parquet_full.iter_batches(batch_size=100_000, columns=[
-        "timestamp_ms", "exchange", "asset", "first_update_id", "last_update_id"
-    ]):
-        for row in batch.to_pylist():
-            if row.get("exchange") != "binance" or row.get("asset") != "SOLUSDT":
-                continue
-            first_id, last_id, timestamp = row.get("first_update_id"), row.get("last_update_id"), row.get("timestamp_ms")
-            if not all(isinstance(x, int) and not isinstance(x, bool)
-                       for x in (first_id, last_id, timestamp)):
-                continue
-            for stat in depth_future_stats:
-                if last_id > stat["anchor"]:
-                    stat["count"] += 1
-                    if stat["first"] is None:
-                        stat["first"] = {"timestamp_ms": timestamp, "first": first_id, "last": last_id}
-                    stat["last"] = {"timestamp_ms": timestamp, "first": first_id, "last": last_id}
-                    if len(stat["earliest_samples"]) < 3:
-                        stat["earliest_samples"].append({"timestamp_ms": timestamp,
-                                                         "first": first_id, "last": last_id})
-    print("DEPTH_AFTER_ANCHOR_GLOBAL", depth_future_stats, flush=True)
-    print("DEPTH_ID_RANGE", {
-        "min_first": min((r[0] for r in depth_id_ranges), default=None),
-        "max_last": max((r[1] for r in depth_id_ranges), default=None),
-        "min_ts": min((r[2] for r in depth_id_ranges), default=None),
-        "max_ts": max((r[2] for r in depth_id_ranges), default=None),
-    }, flush=True)
-    print("NONEMPTY_WINDOW_EXAMPLES", [
-        {"index": i, "snapshot_anchor": candidates[i]["last_update_id"],
-         "snapshot_ts": candidates[i]["timestamp_ms"], "rows": len(rows),
-         "sample": rows[:8],
-         "first_groups": sorted({
-             (r.get("first_update_id"), r.get("last_update_id"))
-             for r in rows
-             if isinstance(r.get("first_update_id"), int)
-             and isinstance(r.get("last_update_id"), int)
-         }, key=lambda x: (x[1], x[0]))[:8]}
-        for i, rows in enumerate(depth_windows) if rows
-    ], flush=True)
+    print("SNAPSHOT_CANDIDATE_COUNT", len(candidates), flush=True)
     print("ARCHIVE_DIAGNOSTICS", {
         "snapshot_candidates": len(candidates),
         "snapshot_examples": [
@@ -252,17 +185,10 @@ def test_real_solusdt_parquet_archive_replays_a_sequence_contiguous_l2_window():
     for snapshot, depth_rows in zip(candidates, depth_windows):
         selected_depth, book_time = _find_contiguous_prefix(snapshot, depth_rows)
         if not selected_depth:
-            groups = sorted({
-                (row.get("first_update_id"), row.get("last_update_id"))
-                for row in depth_rows if isinstance(row.get("first_update_id"), int)
-                and isinstance(row.get("last_update_id"), int)
-                and row.get("last_update_id") > snapshot["last_update_id"]
-            }, key=lambda pair: (pair[1], pair[0]))
             prefix_diagnostics.append({
                 "anchor": snapshot["last_update_id"],
+                "snapshot_time": snapshot["timestamp_ms"],
                 "window_rows": len(depth_rows),
-                "groups_after_anchor": len(groups),
-                "first_groups": groups[:8],
             })
             continue
         trades = _read_trades_after_book(trades_path, book_time)
