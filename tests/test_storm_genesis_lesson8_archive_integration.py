@@ -168,6 +168,41 @@ def test_real_solusdt_parquet_archive_replays_a_sequence_contiguous_l2_window():
     assert candidates, "no valid SOLUSDT Binance snapshot groups found"
     depth_windows = _collect_depth_windows(depth_path, candidates)
 
+    parquet_depth = pq.ParquetFile(depth_path)
+    depth_sample = []
+    depth_id_ranges = []
+    for batch in parquet_depth.iter_batches(batch_size=100_000, columns=[
+        "timestamp_ms", "exchange_ts", "exchange", "asset",
+        "first_update_id", "last_update_id", "side", "price", "quantity"
+    ]):
+        for row in batch.to_pylist():
+            if row.get("exchange") == "binance" and row.get("asset") == "SOLUSDT":
+                if len(depth_sample) < 8:
+                    depth_sample.append(row)
+                if isinstance(row.get("first_update_id"), int) and isinstance(row.get("last_update_id"), int):
+                    depth_id_ranges.append((row["first_update_id"], row["last_update_id"], row["timestamp_ms"]))
+        if len(depth_sample) >= 8 and len(depth_id_ranges) > 10000:
+            break
+    print("DEPTH_SCHEMA", str(parquet_depth.schema_arrow), flush=True)
+    print("DEPTH_SAMPLE", depth_sample, flush=True)
+    print("DEPTH_ID_RANGE", {
+        "min_first": min((r[0] for r in depth_id_ranges), default=None),
+        "max_last": max((r[1] for r in depth_id_ranges), default=None),
+        "min_ts": min((r[2] for r in depth_id_ranges), default=None),
+        "max_ts": max((r[2] for r in depth_id_ranges), default=None),
+    }, flush=True)
+    print("NONEMPTY_WINDOW_EXAMPLES", [
+        {"index": i, "snapshot_anchor": candidates[i]["last_update_id"],
+         "snapshot_ts": candidates[i]["timestamp_ms"], "rows": len(rows),
+         "sample": rows[:8],
+         "first_groups": sorted({
+             (r.get("first_update_id"), r.get("last_update_id"))
+             for r in rows
+             if isinstance(r.get("first_update_id"), int)
+             and isinstance(r.get("last_update_id"), int)
+         }, key=lambda x: (x[1], x[0]))[:8]}
+        for i, rows in enumerate(depth_windows) if rows
+    ], flush=True)
     print("ARCHIVE_DIAGNOSTICS", {
         "snapshot_candidates": len(candidates),
         "snapshot_examples": [
