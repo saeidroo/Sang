@@ -461,6 +461,12 @@ def analyze_market_structure(
     if not parsed_trades and trade_rows_requested and trade_status == "insufficient_data":
         if ignored["invalid"] > 0 or ignored["conflicting_duplicate_trade_id"] > 0:
             trade_status = "invalid_data"
+        elif ignored["identity_missing"] > 0 and ignored["instrument_mismatch"] > 0:
+            trade_status = "invalid_data"
+        elif ignored["instrument_mismatch"] > 0:
+            trade_status = "instrument_mismatch"
+        elif ignored["identity_missing"] > 0:
+            trade_status = "identity_missing"
         elif ignored["stale"] > 0 and ignored["future"] == 0:
             trade_status = "stale"
         elif ignored["future"] > 0 and ignored["stale"] == 0:
