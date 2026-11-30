@@ -364,6 +364,7 @@ def analyze_market_structure(
         "invalid": 0, "stale": 0, "future": 0, "numeric_overflow": 0,
         "identity_missing": 0, "instrument_mismatch": 0,
         "duplicate_trade_id": 0, "conflicting_duplicate_trade_id": 0,
+        "missing_trade_id": 0,
     }
     parsed_trades: list[tuple[str, float, int]] = []
     valid_trade_timestamps: list[int] = []
@@ -399,6 +400,7 @@ def analyze_market_structure(
         raw_id = row.get("trade_id")
         if raw_id is None:
             rows_without_id.append(row)
+            ignored["missing_trade_id"] += 1
         elif isinstance(raw_id, (str, int)) and not isinstance(raw_id, bool) and str(raw_id).strip():
             rows_by_id.setdefault(str(raw_id).strip(), []).append(row)
         else:
@@ -486,7 +488,8 @@ def analyze_market_structure(
             trade_status = "partial" if any(ignored[key] for key in
                                                ("invalid", "stale", "future", "numeric_overflow",
                                                 "identity_missing", "instrument_mismatch",
-                                                "conflicting_duplicate_trade_id")) else "available"
+                                                "conflicting_duplicate_trade_id",
+                                                "missing_trade_id")) else "available"
             taker_imbalance = (buy_quote - sell_quote) / total_quote if total_quote > 0 else None
             buy_share = buy_quote / total_quote if total_quote > 0 else None
         else:
