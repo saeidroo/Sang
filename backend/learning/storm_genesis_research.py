@@ -294,7 +294,7 @@ def analyze_multi_timeframe_structure(
     if len(identities) > 1 or duplicate_frames:
         return {
             **_base(21, "invalid_data", now),
-            "reason": "timeframes_must_share_instrument_quote_and_unique_timeframe_ids",
+            "reason": "timeframes_must_share_instrument_quote_and_unique_intervals",
             "timeframes": results,
         }
     if len(valid) < min_timeframes:
