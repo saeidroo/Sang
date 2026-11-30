@@ -29,3 +29,8 @@
 
 ## ایمنی
 درس ۲۰ و درس ۲۵ sidecar و read-only هستند. هیچ تغییری در Radar، مدل پایهٔ ۱۳ ویژگی یا سفارش واقعی ایجاد نمی‌شود.
+
+
+## رفع ابهام کلیدهای خروجی runner
+
+`lesson_20_coordination_checkpoint` همان checkpoint داخلی و غیررأی‌دهنده است. کلید قدیمی `lesson_20_final_coordination` صرفاً alias سازگاری برای خروجی consensus نهایی درس ۲۵ است؛ نباید آن را رأی یا نمرهٔ مستقل درس ۲۰ شمرد. مرجع نهایی همچنان `consensus` / `aggregate_genesis_evidence` است.
