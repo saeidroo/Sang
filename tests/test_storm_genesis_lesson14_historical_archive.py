@@ -7,6 +7,7 @@ and expects Genesis to abstain rather than claim a complete market census.
 from __future__ import annotations
 
 import hashlib
+import math
 import os
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
