@@ -189,6 +189,26 @@ def test_pipeline_is_shadow_only_and_never_scores():
     assert out["lesson_5_trend_structure"]["interval_integrity"] is True
 
 
+def test_foundation_execution_gate_blocks_partial_lesson_3_risk_metrics():
+    closes = [1e-200, 1.0, 1e200]
+    bars = []
+    for i, close in enumerate(closes):
+        bars.append({
+            "open_time_ms": NOW - (2 - i) * MINUTE,
+            "close_time_ms": NOW - (1 - i) * MINUTE,
+            "open": close, "high": close, "low": close, "close": close,
+            "volume": 1.0,
+        })
+    out = run_foundation({
+        "bars": bars, "observed_at_ms": NOW, "interval_ms": MINUTE,
+        "minimum_returns": 2,
+    })
+    assert out["lesson_3_returns_risk"]["status"] == "partial"
+    assert out["execution_status"] == "partial"
+    assert out["score_1_to_10"] is None
+    assert out["real_orders_enabled"] is False
+
+
 def test_cli_accepts_json_and_outputs_json():
     payload = {"bars": make_bars(4), "observed_at_ms": NOW, "interval_ms": MINUTE,
                "minimum_returns": 2}
