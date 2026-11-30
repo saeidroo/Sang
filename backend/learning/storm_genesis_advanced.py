@@ -1154,7 +1154,7 @@ def analyze_leverage_liquidation_cascade(
     liq_rejected = {
         "malformed": malformed_liquidity_rows, "invalid": 0, "future": 0,
         "stale_current": 0, "identity_mismatch": 0, "ordering_error": 0,
-        "snapshot_gap": 0, "out_of_window": 0,
+        "snapshot_gap": 0, "out_of_window": 0, "baseline_insufficient": 0,
     }
     valid_liquidity = []
     liquidity_integrity_ok = malformed_liquidity_rows == 0
@@ -1217,7 +1217,7 @@ def analyze_leverage_liquidation_cascade(
                 if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
                     spread_ratio = depth_ratio = None
         elif current_is_fresh:
-            liq_rejected["invalid"] += 1  # baseline count/span is insufficient
+            liq_rejected["baseline_insufficient"] += 1
     elif valid_liquidity and observed - valid_liquidity[-1]["available_at_ms"] > age:
         liq_rejected["stale_current"] += 1
 
