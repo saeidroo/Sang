@@ -1021,6 +1021,8 @@ def analyze_leverage_liquidation_cascade(
     min_oi_drop_pct: float = 1.0,
     max_age_ms: int = 300000,
     min_liquidity_baseline_samples: int = 3,
+    min_liquidity_baseline_span_ms: int | None = None,
+    max_liquidity_snapshot_gap_ms: int | None = None,
 ) -> dict:
     """Lesson 14: multi-source cascade hypothesis; never claim causal confirmation."""
     base = {"version": VERSION, "lesson": 14, "score": None,
@@ -1032,16 +1034,24 @@ def analyze_leverage_liquidation_cascade(
     spread_min = _num(cascade_policy.get("spread_ratio_min")) if isinstance(cascade_policy, dict) else None
     depth_max = _num(cascade_policy.get("depth_ratio_max")) if isinstance(cascade_policy, dict) else None
     min_liquidity_baseline = _int(min_liquidity_baseline_samples)
+    min_liquidity_span = _int(
+        window if min_liquidity_baseline_span_ms is None else min_liquidity_baseline_span_ms)
+    liquidity_gap_limit = _int(
+        age if max_liquidity_snapshot_gap_ms is None else max_liquidity_snapshot_gap_ms)
     if (observed is None or not isinstance(instrument_id, str) or not instrument_id.strip()
             or not isinstance(quote_currency, str) or not quote_currency.strip()
             or window is None or window <= 0 or baseline_count is None or baseline_count < 5
             or min_liquidity_baseline is None or min_liquidity_baseline < 3
+            or min_liquidity_span is None or min_liquidity_span <= 0
+            or liquidity_gap_limit is None or liquidity_gap_limit <= 0
             or oi_drop is None or oi_drop <= 0 or z_threshold is None or z_threshold <= 0
             or spread_min is None or spread_min <= 1
             or depth_max is None or not 0 < depth_max < 1):
         return {**base, "status": "invalid_request", "cascade_hypothesis": "unknown"}
 
     feed = event_feed_quality if isinstance(event_feed_quality, dict) else {}
+    source_feed_is_sampled = feed.get("is_sampled") is True
+    covers_all_market_liquidations = feed.get("covers_all_market_liquidations") is True
     coverage_start = _time(feed.get("coverage_start_ms"))
     feed_available = _time(feed.get("available_at_ms"))
     feed_source = _unit(feed.get("source"))
@@ -1140,41 +1150,76 @@ def analyze_leverage_liquidation_cascade(
         if not math.isfinite(oi_change_pct):
             oi_change_pct = None
 
-    liq_rows, liq_rejected = _rows(liquidity_snapshots)
+    liq_rows, malformed_liquidity_rows = _rows(liquidity_snapshots)
+    liq_rejected = {
+        "malformed": malformed_liquidity_rows, "invalid": 0, "future": 0,
+        "stale_current": 0, "identity_mismatch": 0, "ordering_error": 0,
+        "snapshot_gap": 0, "out_of_window": 0,
+    }
     valid_liquidity = []
-    previous = None
+    liquidity_integrity_ok = malformed_liquidity_rows == 0
+    previous_stamp = previous_available = None
     for row in liq_rows:
         stamp, available = _time(row.get("timestamp_ms")), _time(row.get("available_at_ms"))
         spread, depth = _num(row.get("spread_bps")), _num(row.get("depth_quote"))
         if (stamp is None or available is None or available < stamp
                 or spread is None or depth is None or spread <= 0 or depth <= 0):
+            liq_rejected["invalid"] += 1
+            liquidity_integrity_ok = False
             continue
-        if (stamp < oi_window_start or stamp > observed
-                or available > observed or observed - available > age):
+        if stamp > observed or available > observed:
+            liq_rejected["future"] += 1
+            liquidity_integrity_ok = False
             continue
         if row.get("instrument_id") != instrument_id or row.get("quote_currency") != quote_currency:
+            liq_rejected["identity_mismatch"] += 1
+            liquidity_integrity_ok = False
             continue
-        if previous is not None and stamp <= previous:
-            valid_liquidity = []
-            liq_rejected.append("ordering_error")
-            break
-        valid_liquidity.append({"timestamp_ms": stamp, "spread": spread, "depth": depth})
-        previous = stamp
+        if stamp < oi_window_start:
+            liq_rejected["out_of_window"] += 1
+            continue
+        if previous_stamp is not None:
+            if stamp <= previous_stamp or available < previous_available:
+                liq_rejected["ordering_error"] += 1
+                liquidity_integrity_ok = False
+                break
+            if stamp - previous_stamp > liquidity_gap_limit:
+                liq_rejected["snapshot_gap"] += 1
+                liquidity_integrity_ok = False
+        valid_liquidity.append({
+            "timestamp_ms": stamp, "available_at_ms": available,
+            "spread": spread, "depth": depth,
+        })
+        previous_stamp, previous_available = stamp, available
+
     spread_ratio = depth_ratio = None
-    if (len(valid_liquidity) - 1 >= min_liquidity_baseline
+    if (liquidity_integrity_ok and len(valid_liquidity) - 1 >= min_liquidity_baseline
             and valid_liquidity
             and valid_liquidity[-1]["timestamp_ms"] > event_window_start):
-        # The latest snapshot is the current observation. Only earlier snapshots
-        # form the baseline; require a minimum sample count to avoid a one-point
-        # or two-point reference masquerading as a stable liquidity regime.
+        # The latest snapshot is the current observation. Earlier snapshots are
+        # historical baseline and are not incorrectly discarded merely because
+        # they are older than the current-quote freshness threshold.
+        current_liquidity = valid_liquidity[-1]
         baseline = valid_liquidity[:-1]
-        spread_base = _median([row["spread"] for row in baseline])
-        depth_base = _median([row["depth"] for row in baseline])
-        if spread_base is not None and depth_base is not None and spread_base > 0 and depth_base > 0:
-            spread_ratio = valid_liquidity[-1]["spread"] / spread_base
-            depth_ratio = valid_liquidity[-1]["depth"] / depth_base
-            if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
-                spread_ratio = depth_ratio = None
+        baseline_span = (
+            baseline[-1]["timestamp_ms"] - baseline[0]["timestamp_ms"]
+            if len(baseline) >= 2 else 0
+        )
+        current_is_fresh = observed - current_liquidity["available_at_ms"] <= age
+        if not current_is_fresh:
+            liq_rejected["stale_current"] += 1
+        if current_is_fresh and baseline_span >= min_liquidity_span:
+            spread_base = _median([row["spread"] for row in baseline])
+            depth_base = _median([row["depth"] for row in baseline])
+            if spread_base is not None and depth_base is not None and spread_base > 0 and depth_base > 0:
+                spread_ratio = current_liquidity["spread"] / spread_base
+                depth_ratio = current_liquidity["depth"] / depth_base
+                if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
+                    spread_ratio = depth_ratio = None
+        elif current_is_fresh:
+            liq_rejected["invalid"] += 1  # baseline count/span is insufficient
+    elif valid_liquidity and observed - valid_liquidity[-1]["available_at_ms"] > age:
+        liq_rejected["stale_current"] += 1
 
     all_components = (
         event_feed_complete and event_z is not None
@@ -1202,6 +1247,9 @@ def analyze_leverage_liquidation_cascade(
             "baseline_mad": mad_events, "baseline_windows": baseline_count,
             "window_ms": window, "feed_complete": event_feed_complete,
             "feed_source": feed_source, "valid_event_count": len(valid_events),
+            "feed_capture_complete": event_feed_complete,
+            "source_feed_is_sampled": source_feed_is_sampled,
+            "covers_all_market_liquidations": covers_all_market_liquidations,
             "rejected": event_rejected,
             "conflicting_event_ids_excluded": len(conflicts),
         },
@@ -1211,13 +1259,20 @@ def analyze_leverage_liquidation_cascade(
         },
         "liquidity": {
             "spread_ratio": spread_ratio, "depth_ratio": depth_ratio,
-            "sample_count": len(valid_liquidity), "rejected": liq_rejected,
+            "sample_count": len(valid_liquidity),
+            "baseline_sample_count": max(0, len(valid_liquidity) - 1),
+            "baseline_min_span_ms": min_liquidity_span,
+            "maximum_snapshot_gap_ms": liquidity_gap_limit,
+            "integrity_ok": liquidity_integrity_ok,
+            "rejected": liq_rejected,
         },
         "policy": {
             "liquidation_robust_z_min": z_threshold,
             "oi_drop_pct_min": oi_drop, "spread_ratio_min": spread_min,
             "depth_ratio_max": depth_max,
             "min_liquidity_baseline_samples": min_liquidity_baseline,
+            "min_liquidity_baseline_span_ms": min_liquidity_span,
+            "max_liquidity_snapshot_gap_ms": liquidity_gap_limit,
             "caller_configured_not_universal": True,
         },
         "rule_supported": supported, "causality_proven": False, "score": None,
@@ -1366,6 +1421,10 @@ def run_advanced(payload: dict) -> dict:
         max_age_ms=payload.get("cascade_max_age_ms", 300000),
         min_liquidity_baseline_samples=payload.get(
             "cascade_min_liquidity_baseline_samples", 3),
+        min_liquidity_baseline_span_ms=payload.get(
+            "cascade_min_liquidity_baseline_span_ms"),
+        max_liquidity_snapshot_gap_ms=payload.get(
+            "cascade_max_liquidity_snapshot_gap_ms"),
     )
     integrity = analyze_data_integrity(
         payload.get("bars"), observed_at_ms=observed,
