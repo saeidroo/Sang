@@ -1074,6 +1074,6 @@ def test_order_flow_keeps_only_matching_contract_rows_and_marks_partial():
     )
     assert out["trade_count"] == 1
     assert out["buy_notional"] == 20
-    assert out["sell_notional"] is None
+    assert out["sell_notional"] == 0
     assert out["rejected"]["market_context_mismatch"] == 1
     assert out["status"] == "partial"
