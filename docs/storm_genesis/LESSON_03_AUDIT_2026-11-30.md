@@ -52,10 +52,10 @@ GitHub Actions run: `46371644577`
 The workflow ran against commit `97927a3`, which contains the current Lesson 3 code and tests. The later documentation-only commit does not change the tested source or tests.
 
 ## Remaining work — Lesson 3 stays open
-1. Retrieve an exchange-origin historical BTCUSDT daily OHLCV archive (prefer Binance's official public-data archive), verify its published checksum, and preserve the raw source/provenance.
-2. Add a fixture from the actual OHLCV rows and pass it through `normalize_ohlcv` and `run_foundation`; do not synthesize missing OHLCV fields from the close-only calendar.
-3. Verify the full runner's Lesson 3 status and fail-closed aggregate behavior on that historical input without stubbing other lessons.
-4. Downstream propagation has now been inspected and regression-tested: Lesson 25 excludes a partial Lesson 3 from available risk-domain coverage; Lesson 30 blocks its integration gate; and an end-to-end `run_full_genesis_evidence` test confirms Lesson 35 and Lesson 40 remain not-ready / `ABSTAIN`.
+1. Expand exchange-origin historical OHLCV coverage across materially different market regimes (bear/crash, recovery and bull periods), with a published checksum for every archive.
+2. Audit return/risk metric definitions and edge cases against independent hand-calculated fixtures, including small samples, flat prices, gaps, and extreme returns.
+3. Run larger chronological walk-forward partitions and parameter sensitivity checks; do not use in-sample results as evidence of predictive performance.
+4. Preserve downstream fail-closed propagation: Lesson 25 excludes partial Lesson 3 evidence, Lesson 30 blocks its integration gate, and Lessons 35/40 remain not-ready / `ABSTAIN` when upstream evidence is incomplete.
 
 ## Safety boundary
 Lesson 3 is a descriptive historical-risk component only. It does not account for trading costs, funding, slippage, liquidity impact or execution. It does not generate a directional signal, score, or trade instruction. Genesis remains **SHADOW_ONLY / NOT TRADE-READY**; this audit does not authorize live trading.
@@ -79,12 +79,8 @@ GitHub Actions run: `46371957326`
 
 The earlier dedicated foundation run `46371644577` also passed **113 tests**, including the historical BTC close-series regression and foundation-level aggregate gate test.
 
-## Remaining blocker
-The exchange-origin OHLCV sample has not yet been downloaded and checksum-verified. Binance's official public archive documents daily/monthly kline files containing OHLC, base volume, close time, quote volume, trade count and taker-buy volume:
-https://github.com/binance/binance-public-data
-Archive pattern for the required sample:
-`https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2021-05.zip`
-The archive URL/pattern was identified, but the archive and checksum were not retrieved in this session. Do not claim an exchange-origin OHLCV test has passed.
+## Historical OHLCV status update
+The previous blocker above was superseded by the verified archive run recorded below. The May 2021 Binance Spot BTCUSDT daily archive and its checksum were downloaded and validated in CI. Do not treat this single-month sample as coverage of multiple market regimes.
 
 
 ## اصل قطعی کاربر دربارهٔ منابع داده
@@ -115,3 +111,14 @@ GitHub Actions verification:
 - Full Genesis suite on source/test commit `b0a9b2d266c0a82e960129f7bb3219536810ae9b`: `completed / success`.
 
 This is now an exchange-origin **historical OHLCV** integration regression. It is not a strategy backtest, a prediction-quality evaluation, or a live-feed test. No live API, WebSocket or polling is used by this work.
+
+
+## Sample-size and confidence sensitivity regressions — added
+A separate deterministic test module, `tests/test_storm_genesis_lesson3_sensitivity.py`, now checks:
+- availability against explicit minimum-return thresholds using the same chronological historical sample;
+- that raising the required sample threshold blocks the status from becoming available, while descriptive metrics remain inspectable;
+- confidence-level changes are applied to the same unchanged sample;
+- a timestamp later than the observation cutoff is rejected as invalid data;
+- score and trade instruction remain null in every case.
+
+The first CI attempt exposed three incorrect test assumptions (sample size is the number of returns, descriptive VaR/CVaR remain populated when the status is insufficient, and invalid-input responses do not promise a `point_in_time_verified` field). The test expectations were corrected to match the actual documented API behavior; the follow-up CI run is pending/being verified. These tests do not modify the risk formula or establish predictive validity.
