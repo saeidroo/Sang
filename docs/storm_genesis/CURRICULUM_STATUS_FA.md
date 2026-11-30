@@ -1054,3 +1054,11 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - `candidate_id` هنوز شناسهٔ ردیابی است، نه instrument binding؛ انتخاب asset-specific برای Radar و Manual Analysis و امتیاز عددی ۱ تا ۱۰ هنوز پیاده/تأیید نشده است.
 - `genesis_score=null` و `verdict=UNKNOWN` باقی می‌ماند؛ هیچ calibration یا average عددی فعال نیست.
 - آخرین suite واحد: **611 passed, 24 skipped** (run `46512296029`).
+
+
+## ممیزی Lesson 26 — ۳۰ نوامبر ۲۰۲۶
+
+- کنترل lookahead بر اساس `as_of_ms` برای training و تمام کندل‌ها اضافه شد؛ دادهٔ بعد از cutoff حتی اگر قبل از اجرای فعلی رسیده باشد رد می‌شود.
+- قرارداد UTC روزانه، interval یک‌روزه، max age صریح، پیوستگی کندل‌ها و evidence ID یکتا اجباری شد.
+- GitHub Actions run `46513353750`: **615 passed, 24 skipped**.
+- Lesson 26 هنوز rule matching واقعی انجام نمی‌دهد؛ فعلاً فقط داده و rule IDs را اعتبارسنجی می‌کند، پس نمرهٔ بازار یا نمرهٔ رسمی درس ندارد.
