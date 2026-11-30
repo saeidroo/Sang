@@ -1115,3 +1115,29 @@ def test_normalizer_without_interval_is_partial_and_never_claims_spacing_verifie
     volume = analyze_volume_quality(out, baseline_window=2)
     assert volume["status"] == "partial"
     assert volume["time_spacing_verified"] is False
+
+def test_lesson_1_runs_independently_when_ohlcv_bars_are_missing():
+    instrument = {
+        "venue": "binance", "symbol": "BTCUSDT", "instrument_type": "spot",
+        "base_asset": "BTC", "quote_asset": "USDT",
+    }
+    identity = "binance|BTCUSDT|spot|BTC|USDT||"
+    orderbook = {
+        "timestamp_ms": NOW - 100,
+        "instrument_identity_key": identity,
+        "bids": [[99.0, 2.0], [98.0, 1.0]],
+        "asks": [[101.0, 1.0], [102.0, 2.0]],
+    }
+    out = run_foundation({
+        "observed_at_ms": NOW,
+        "interval_ms": MINUTE,
+        "instrument": instrument,
+        "orderbook": orderbook,
+        "microstructure_observed_at_ms": NOW,
+    })
+    assert out["status"] == "invalid_input"
+    assert out["lesson_1_market_structure"]["status"] == "ok"
+    assert out["lesson_1_market_structure"]["orderbook"]["status"] == "available"
+    assert out["lesson_1_market_structure"]["score"] is None
+    assert out["lesson_1_market_structure"]["entry_ready"] is False
+
