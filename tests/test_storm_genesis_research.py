@@ -293,6 +293,22 @@ def test_lesson23_rejects_extra_malformed_observation_even_when_windows_are_comp
     assert out["rejected"]["malformed"] == 1
 
 
+def test_lesson23_scopes_observation_ids_by_metric_and_source():
+    rows = _onchain_observations()
+    active_id = next(row["observation_id"] for row in rows
+                     if row["metric"] == "active_addresses")
+    transaction_row = next(row for row in rows
+                           if row["metric"] == "transaction_count")
+    transaction_row["observation_id"] = active_id
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "available"
+    assert out["rejected"]["duplicate_period"] == 0
+    assert len(out["metric_summaries"]["active_addresses"]["observation_ids"]) == 4
+    assert len(out["metric_summaries"]["transaction_count"]["observation_ids"]) == 4
+
+
 def test_lesson23_rejects_source_switch_inside_one_metric_series():
     rows = _onchain_observations()
     transaction_rows = [row for row in rows if row["metric"] == "transaction_count"]
