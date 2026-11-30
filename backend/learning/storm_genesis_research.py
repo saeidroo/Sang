@@ -407,16 +407,12 @@ def analyze_cross_venue_integrity(
             rejected["stale"] += 1
             continue
         identity = (instrument, quote)
-        if instrument_identity is None:
-            instrument_identity = identity
-        if identity != instrument_identity:
+        if instrument_identity is not None and identity != instrument_identity:
             rejected["identity_mismatch"] += 1
             continue
         if venue_key in venue_ids:
             rejected["duplicate_venue"] += 1
             continue
-        venue_ids.add(venue_key)
-        sources.add(source)
         # Avoid overflow in bid + ask while preserving the midpoint.
         mid = bid + (ask - bid) / 2.0
         spread = (ask - bid) / mid * 10_000.0
@@ -428,6 +424,10 @@ def analyze_cross_venue_integrity(
                 or (mark_index is not None and not math.isfinite(mark_index))):
             rejected["malformed"] += 1
             continue
+        if instrument_identity is None:
+            instrument_identity = identity
+        venue_ids.add(venue_key)
+        sources.add(source)
         valid.append({
             "venue_id": venue, "instrument_id": instrument,
             "quote_currency": quote, "source_id": source,
