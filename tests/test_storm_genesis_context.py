@@ -1795,3 +1795,41 @@ def test_run_context_routes_cryptostruct_native_archive_and_remains_shadow_only(
     assert lesson["buy_notional"] == 50
     assert out["real_orders_enabled"] is False
     assert out["radar_mutation"] is False
+
+
+def test_cryptostruct_opening_snapshot_uses_first_following_event_time():
+    old_snapshot = _cs_snapshot(
+        "old-snapshot", timestamp_ns=NOW*1_000_000-3_600_000_000_000,
+    )
+    first_event = [
+        2, 123456, "trade-prev", "trade-id",
+        NOW*1_000_000-1_000_000_000, 0,
+        [[0, "100", "0.1", "fill-1", NOW*1_000_000-1_000_000_000]],
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        [old_snapshot, first_event],
+        expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000,
+        max_age_ns=5_000_000_000,
+    )
+    assert out["status"] == "available"
+    assert out["events_applied"] == 0
+    assert out["timestamp_ns"] == NOW*1_000_000-1_000_000_000
+    assert out["snapshot_effective_timestamp_verified"] is True
+
+
+def test_cryptostruct_opening_snapshot_is_unavailable_before_first_following_event():
+    old_snapshot = _cs_snapshot(
+        "old-snapshot", timestamp_ns=NOW*1_000_000-3_600_000_000_000,
+    )
+    future_event = [
+        6, 123456, "top-prev", "top-event",
+        NOW*1_000_000+1, 0, [[0, "99", "1", 1]],
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        [old_snapshot, future_event],
+        expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000,
+        max_age_ns=5_000_000_000,
+    )
+    assert out["status"] == "snapshot_not_yet_effective"
