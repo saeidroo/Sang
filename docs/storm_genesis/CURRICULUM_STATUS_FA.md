@@ -852,3 +852,5 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - ترتیب timestamp باید با sequence افزایشی سازگار باشد؛ در صورت وارونگی، gap null و sequence_time_order_valid=false می‌شود.
 - تست‌های chronology، stale snapshot، scope ناقص و sequence/time inversion افزوده شده‌اند.
 - این هنوز replay کامل L2 event و OFI/cancellation flow نیست؛ درس ۸ بدون نمره باقی است تا CI نهایی و داده تاریخی واقعی بررسی شود.
+
+- کنترل تکمیلی قرارداد: `price_basis` هم اجباری شد؛ فعلاً فقط `quote_per_quantity_unit` پشتیبانی می‌شود و قراردادهای inverse یا مبهم برای جلوگیری از فرمول notional اشتباه رد می‌شوند.
