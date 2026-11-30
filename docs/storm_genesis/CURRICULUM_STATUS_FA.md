@@ -880,3 +880,15 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - Coinbase و Kraken به علت نداشتن update ID واقعی exchange-assigned از مسیر replay ترتیبی رد می‌شوند؛ فقط شش venue دارای sequence واقعی پذیرفته می‌شوند.
 - وقتی best bid/ask از مرز پنجره snapshot خارج شود، status برابر `depth_window_exhausted` می‌شود و OFI منتشر نمی‌شود.
 - بررسی منبع: دوره Binance BTC/ETH/SOL ژوئن-اوت ۲۰۲۶ در dataset دارای نقص ثبت‌شده است؛ پوشه snapshot BTCUSDT روی شاخه فعلی فقط سه ماه ژوئن-اوت را نشان می‌دهد. فایل خام Parquet در این اجرا دانلود و پردازش نشده؛ پس هنوز آزمون تاریخی L2 واقعی ادعا نمی‌شود.
+
+
+### ممیزی هشتم درس ۸: اولین replay موفق روی L2 واقعی
+
+- مسیر قبلی Goooddy Binance SOLUSDT به‌دلیل شکاف واقعی بین snapshot anchor و اولین updateها برای اعتبارسنجی مثبت مناسب نبود؛ تست آن حذف شد و کنترل sequence عمداً شل نشد.
+- موتور جدید `replay_cryptostruct_orderbook_events` زنجیره opaque `prevEventId → eventId` را در ترتیب اصلی فایل کنترل می‌کند؛ snapshot reset، state=ERROR و future cutoff نیز لحاظ شده‌اند.
+- `analyze_cryptostruct_native_archive` header واقعی را می‌خواند، واحد base/quote و multiplier را استخراج می‌کند، inverse/quanto را fail-closed نگه می‌دارد و side معاملات را به aggressor buy/sell تبدیل می‌کند.
+- فایل رایگان واقعی Binance Spot ETHUSD در 2026-11-23، instrument ID 2431025، اندازه 15,037,340 bytes و SHA-256 برابر `32fcf1c3dbf81d2b3184692d9f529f7bdc07a377e6edf461c8395bf56b1fdb22` با موفقیت دریافت و پردازش شد.
+- روی یک snapshot segment، 500 book update متوالی و سه trade message/fill replay شد؛ buy notional=1019.228105 USD، sell notional=0 USD، OFI best-level=1.3287، best bid=1720.87 و best ask=1721.62؛ status=`available`.
+- Real archive workflow run 46422608559 موفق شد (1 passed). Genesis 46422442066: 502 passed, 24 skipped؛ Foundation 46422444065: 326 passed؛ ZIP Audit 46422442245 موفق.
+- محدوده شواهد: فقط یک روز و یک نماد spot و 500 update؛ سه معامله برای نتیجه‌گیری آماری کافی نیست. چند روز/چند venue، inverse/quanto، تفکیک cancel از execution و OFI چندسطحی همچنان باقی‌اند.
+- **درس ۸ همچنان in_progress و بدون نمره است**؛ grade registry دست‌نخورده و aggregate برابر 9.4 از پنج درس تأییدشده است.
