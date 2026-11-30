@@ -1527,3 +1527,33 @@ def test_run_context_routes_archive_rows_and_remains_shadow_only():
     assert out["lessons"]["8"]["buy_notional"] == 50
     assert out["real_orders_enabled"] is False
     assert out["radar_mutation"] is False
+
+
+def test_l2_replay_uses_update_id_anchor_not_snapshot_receive_timestamp_as_lower_bound():
+    # A buffered event may be received before the REST snapshot response is
+    # written locally while still carrying an update ID beyond the anchor.
+    events = [
+        _l2_diff(101, 101, NOW-3500, "bid", 99, 6),
+    ]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(timestamp_ms=NOW-3000), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "available"
+    assert out["last_update_id"] == 101
+    assert out["timestamp_ms"] == NOW-3500
+    assert out["bid_levels"][0] == [99.0, 6.0]
+
+
+def test_l2_replay_rejects_conflicting_first_update_ids_for_same_last_id():
+    events = [
+        _l2_diff(101, 102, NOW-2000, "bid", 99, 6),
+        _l2_diff(100, 102, NOW-2000, "ask", 101, 3),
+    ]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "invalid_event_rows"
+    assert out["rejected_rows"] == 1
+    assert out["ofi_sum"] is None
