@@ -142,6 +142,25 @@ def test_lesson17_rejects_future_availability_and_stale_observations():
     assert out["rejected"]["stale"] == 1
 
 
+def test_lesson17_rejects_reused_observation_id_with_conflicting_provenance_or_events():
+    for field, conflicting_value in (
+        ("source_id", "forged-provider"),
+        ("event_ids", ["different-headline"]),
+    ):
+        rows = _sentiment_observations()
+        duplicate = dict(rows[0])
+        duplicate[field] = conflicting_value
+        rows.append(duplicate)
+        out = analyze_crowd_sentiment(
+            rows, observed_at_ms=NOW, feed_metadata=_feed(),
+            feed_complete=True, policy=_sentiment_policy(),
+        )
+        assert out["status"] == "partial"
+        assert out["rejected"]["duplicate_conflict"] == 1
+        assert "social-a" not in out["asset_summaries"].get("BTC", {}).get(
+            "observation_ids", [])
+
+
 def test_lesson17_rejects_invalid_policy_instead_of_using_magic_thresholds():
     out = analyze_crowd_sentiment(
         [], observed_at_ms=NOW, feed_metadata=_feed(),
