@@ -24,18 +24,18 @@
       },
       "verification_runs": {
         "foundation": {
-          "run_id": "46377740040",
+          "run_id": "46380308287",
           "status": "success",
-          "tests_passed": 160
+          "tests_passed": 170
         },
         "genesis": {
-          "run_id": "46378979954",
+          "run_id": "46380767257",
           "status": "success",
-          "tests_passed": 398,
+          "tests_passed": 406,
           "tests_skipped": 4
         },
         "zip_audit": {
-          "run_id": "46378979968",
+          "run_id": "46380767265",
           "status": "success"
         }
       },
@@ -73,13 +73,13 @@
           "tests_passed": 170
         },
         "genesis": {
-          "run_id": "46380345534",
+          "run_id": "46380767257",
           "status": "success",
-          "tests_passed": 405,
+          "tests_passed": 406,
           "tests_skipped": 4
         },
         "zip_audit": {
-          "run_id": "46380345572",
+          "run_id": "46380767265",
           "status": "success"
         }
       },
