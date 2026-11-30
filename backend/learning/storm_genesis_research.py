@@ -277,9 +277,13 @@ def analyze_multi_timeframe_structure(
     right = _integer(policy.get("right_bars"))
     max_age = _integer(policy.get("max_bar_age_ms"))
     min_timeframes = _integer(policy.get("min_timeframes"))
+    candidate_side = _text(policy.get("candidate_side"))
     if None in (left, right, max_age, min_timeframes) or min_timeframes < 2:
         return {**_base(21, "invalid_request", now),
                 "reason": "explicit_swing_age_and_min_timeframe_policy_required"}
+    if candidate_side not in (None, "long", "short"):
+        return {**_base(21, "invalid_request", now),
+                "reason": "candidate_side_must_be_long_or_short_when_supplied"}
     if len(timeframes) > 8:
         return {**_base(21, "invalid_request", now), "reason": "too_many_timeframes"}
     results = [
@@ -311,15 +315,24 @@ def analyze_multi_timeframe_structure(
     bearish = bool(biases) and all(item == "bearish" for item in biases)
     conflict = "bullish" in biases and "bearish" in biases
     if conflict:
-        alignment, stance = "divergent_timeframes", "unknown"
+        alignment, market_bias = "divergent_timeframes", "unknown"
     elif bullish:
-        alignment, stance = "aligned_bullish", "supports"
+        alignment, market_bias = "aligned_bullish", "bullish"
     elif bearish:
-        alignment, stance = "aligned_bearish", "contradicts"
+        alignment, market_bias = "aligned_bearish", "bearish"
     elif all(item == "neutral" for item in biases):
-        alignment, stance = "no_directional_alignment", "neutral"
+        alignment, market_bias = "no_directional_alignment", "neutral"
     else:
-        alignment, stance = "incomplete_timeframe_alignment", "unknown"
+        alignment, market_bias = "incomplete_timeframe_alignment", "unknown"
+    if market_bias == "neutral":
+        stance = "neutral"
+    elif candidate_side is None or market_bias == "unknown":
+        stance = "unknown"
+    elif ((candidate_side == "long" and market_bias == "bullish")
+          or (candidate_side == "short" and market_bias == "bearish")):
+        stance = "supports"
+    else:
+        stance = "contradicts"
     latest_available = max(row["available_at_ms"] for row in valid)
     sources = sorted({row["source_id"] for row in valid})
     events = sorted({row["event_id"] for row in valid if row["event_id"]})
@@ -331,6 +344,7 @@ def analyze_multi_timeframe_structure(
         "source_id": sources[0] if len(sources) == 1 else None,
         "source_ids": sources, "evidence_ids": evidences,
         "event_ids": events, "stance": stance,
+        "candidate_side": candidate_side, "market_bias": market_bias,
         "alignment": alignment, "conflict": conflict,
         "valid_timeframe_count": len(valid),
         "required_timeframe_count": min_timeframes,
