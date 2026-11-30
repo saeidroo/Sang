@@ -2357,3 +2357,25 @@ def test_cryptostruct_derivatives_archive_marks_instrument_error_partial():
     assert out["instrument_state_error_count"] == 1
     assert out["instrument_state_ready_count"] == 1
     assert out["status"] == "partial"
+
+
+
+def test_cryptostruct_derivatives_archive_skips_uninitialized_zero_oi():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    events = _cryptostruct_derivatives_events()
+    ns = NOW*1_000_000
+    events.insert(2, [
+        18, 4242, "oi-1", "oi-zero", ns-2_500_000_000,
+        ns-2_500_000_000, "0",
+    ])
+    # Repair the next OI event predecessor to follow the zero placeholder.
+    events[-1][2] = "oi-zero"
+    out = analyze_cryptostruct_derivatives_archive(
+        _cryptostruct_derivatives_header(), events, observed_at_ns=ns,
+    )
+    assert out["open_interest"]["value"] == 1100
+    assert out["open_interest_zero_placeholder_count"] == 1
+    assert out["archive_rejected"]["invalid_open_interest"] == 0
+    assert out["status"] == "available"
