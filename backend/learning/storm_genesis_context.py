@@ -769,6 +769,248 @@ def replay_orderbook_diffs(
     }
 
 
+def replay_cryptostruct_orderbook_events(
+    events: Any,
+    *,
+    expected_instrument_id: int | str,
+    observed_at_ns: int,
+    max_age_ns: int = 5_000_000_000,
+    max_depth: int = 1000,
+) -> dict:
+    """Replay a CryptoStruct JSON-array depth stream using its opaque event-ID chain.
+
+    Keep file order: adapter timestamps are receive times and are not guaranteed
+    to be strictly monotonic. Event-ID predecessor equality is authoritative.
+    """
+    base = {
+        "status": "unavailable", "best_bid": None, "best_ask": None,
+        "bid_depth_quantity": None, "ask_depth_quantity": None,
+        "spread_bps": None, "imbalance": None, "ofi_sum": None,
+        "ofi_event_count": 0, "events_applied": 0, "snapshot_count": 0,
+        "sequence_continuity_verified": False,
+        "exchange_ts_used_for_alignment": False,
+    }
+    observed = _valid_time(observed_at_ns)
+    age = _valid_nonnegative_int(max_age_ns)
+    depth_limit = _valid_nonnegative_int(max_depth)
+    if (not isinstance(events, (list, tuple)) or observed is None or age is None
+            or depth_limit is None or depth_limit < 1
+            or isinstance(expected_instrument_id, bool)
+            or not isinstance(expected_instrument_id, (int, str))
+            or (isinstance(expected_instrument_id, str)
+                and not expected_instrument_id.strip())):
+        return {**base, "status": "invalid_request"}
+
+    bids: dict[float, float] = {}
+    asks: dict[float, float] = {}
+    bid_floor = None
+    ask_ceiling = None
+    last_event_id = None
+    snapshot_effective_ts = None
+    last_book_ts = None
+    book_suspect = True
+    snapshot_count = 0
+    events_applied = 0
+    ofi_values = []
+    future_truncated = False
+    future_events_excluded = 0
+    ignored_message_count = 0
+
+    def trim():
+        nonlocal bids, asks
+        bids = dict(sorted(bids.items(), reverse=True)[:depth_limit])
+        asks = dict(sorted(asks.items())[:depth_limit])
+
+    def levels_from_event(value):
+        if not isinstance(value, (list, tuple)):
+            return None
+        parsed = []
+        for level in value:
+            if (not isinstance(level, (list, tuple)) or len(level) < 3
+                    or isinstance(level[0], bool) or level[0] not in (0, 1)):
+                return None
+            price = _num(level[1])
+            quantity = _num(level[2])
+            if price is None or price <= 0 or quantity is None or quantity < 0:
+                return None
+            parsed.append((level[0], price, quantity))
+        return parsed if parsed else None
+
+    def current_bests():
+        if not bids or not asks:
+            return None
+        bid_price = max(bids)
+        ask_price = min(asks)
+        return bid_price, bids[bid_price], ask_price, asks[ask_price]
+
+    for index, message in enumerate(events):
+        if not isinstance(message, (list, tuple)) or not message:
+            return {**base, "status": "malformed_message",
+                    "message_index": index, "last_event_id": last_event_id}
+        msg_type = message[0]
+        if isinstance(msg_type, bool) or not isinstance(msg_type, int):
+            return {**base, "status": "malformed_message", "message_index": index}
+        if msg_type == 5:
+            if len(message) < 5 or message[1] != expected_instrument_id:
+                return {**base, "status": "instrument_mismatch",
+                        "message_index": index}
+            state_time = _valid_time(message[2])
+            if state_time is None:
+                return {**base, "status": "invalid_state_timestamp",
+                        "message_index": index}
+            if state_time > observed:
+                future_truncated = True
+                future_events_excluded = len(events) - index
+                break
+            state = message[3]
+            if state == "ERROR":
+                book_suspect = True
+            elif state not in ("READY",):
+                return {**base, "status": "unknown_instrument_state",
+                        "message_index": index}
+            continue
+        if msg_type not in (0, 1):
+            ignored_message_count += 1
+            continue
+        if len(message) < 7 or message[1] != expected_instrument_id:
+            return {**base, "status": "instrument_mismatch",
+                    "message_index": index}
+        previous_id, event_id = message[2], message[3]
+        adapter_ts = _valid_time(message[4])
+        if adapter_ts is None:
+            return {**base, "status": "invalid_adapter_timestamp",
+                    "message_index": index}
+        if adapter_ts > observed:
+            future_truncated = True
+            future_events_excluded = len(events) - index
+            break
+        if not isinstance(event_id, str) or not event_id.strip():
+            return {**base, "status": "invalid_event_id",
+                    "message_index": index}
+        parsed_levels = levels_from_event(message[6])
+        if parsed_levels is None:
+            return {**base, "status": "invalid_book_levels",
+                    "message_index": index}
+        if msg_type == 0:
+            # A full snapshot starts a new authoritative book segment.
+            bids, asks = {}, {}
+            for side, price, quantity in parsed_levels:
+                target = bids if side == 0 else asks
+                if price in target:
+                    return {**base, "status": "duplicate_snapshot_price",
+                            "message_index": index}
+                if quantity > 0:
+                    target[price] = quantity
+            trim()
+            best = current_bests()
+            if best is None or best[0] >= best[2]:
+                return {**base, "status": "crossed_or_invalid_snapshot",
+                        "message_index": index}
+            bid_floor = min(bids)
+            ask_ceiling = max(asks)
+            last_event_id = event_id
+            snapshot_effective_ts = None
+            last_book_ts = adapter_ts
+            book_suspect = False
+            snapshot_count += 1
+            continue
+
+        if not bids or not asks or last_event_id is None:
+            return {**base, "status": "update_without_snapshot",
+                    "message_index": index}
+        if previous_id != last_event_id:
+            return {**base, "status": "event_chain_gap",
+                    "message_index": index,
+                    "expected_previous_event_id": last_event_id,
+                    "received_previous_event_id": previous_id,
+                    "last_verified_event_id": last_event_id}
+        if book_suspect:
+            return {**base, "status": "book_suspect_until_snapshot",
+                    "message_index": index, "last_verified_event_id": last_event_id}
+        old_best = current_bests()
+        if old_best is None:
+            return {**base, "status": "empty_book_before_update",
+                    "message_index": index}
+        for side, price, quantity in parsed_levels:
+            target = bids if side == 0 else asks
+            if quantity == 0:
+                target.pop(price, None)
+            else:
+                target[price] = quantity
+        trim()
+        new_best = current_bests()
+        if new_best is None:
+            return {**base, "status": "empty_book_after_update",
+                    "message_index": index}
+        if new_best[0] >= new_best[2]:
+            return {**base, "status": "crossed_book_after_update",
+                    "message_index": index}
+        bid_ofi = (new_best[1] if new_best[0] > old_best[0] else
+                   (new_best[1] - old_best[1] if new_best[0] == old_best[0]
+                    else -old_best[1]))
+        ask_ofi = (-new_best[3] if new_best[2] < old_best[2] else
+                   (old_best[3] - new_best[3] if new_best[2] == old_best[2]
+                    else old_best[3]))
+        ofi = bid_ofi + ask_ofi
+        if not math.isfinite(ofi):
+            return {**base, "status": "invalid_ofi", "message_index": index}
+        ofi_values.append(ofi)
+        last_event_id = event_id
+        last_book_ts = adapter_ts
+        if snapshot_effective_ts is None:
+            # Opening snapshots may carry the recorder's old resubscribe time.
+            # The first following depth event is the effective anchor time.
+            snapshot_effective_ts = adapter_ts
+        events_applied += 1
+
+    if not bids or not asks or snapshot_count == 0 or last_event_id is None:
+        return {**base, "status": "insufficient_book_data",
+                "snapshot_count": snapshot_count}
+    if book_suspect:
+        return {**base, "status": "book_suspect_until_snapshot",
+                "snapshot_count": snapshot_count}
+    best = current_bests()
+    if best is None:
+        return {**base, "status": "empty_book"}
+    if (bid_floor is None or ask_ceiling is None
+            or best[0] < bid_floor or best[2] > ask_ceiling):
+        return {**base, "status": "depth_window_exhausted",
+                "snapshot_bid_floor": bid_floor,
+                "snapshot_ask_ceiling": ask_ceiling,
+                "last_verified_event_id": last_event_id}
+    effective_ts = last_book_ts if events_applied else last_book_ts
+    if observed - effective_ts > age:
+        return {**base, "status": "stale_book",
+                "timestamp_ns": effective_ts,
+                "last_verified_event_id": last_event_id}
+    bid_depth = _safe_sum(list(bids.values()))
+    ask_depth = _safe_sum(list(asks.values()))
+    total = (bid_depth + ask_depth) if bid_depth is not None and ask_depth is not None else None
+    midpoint = best[0] / 2.0 + best[2] / 2.0
+    spread = ((best[2] - best[0]) / midpoint * 10000.0) if midpoint > 0 else None
+    imbalance = ((bid_depth - ask_depth) / total) if total and total > 0 else None
+    ofi_sum = _safe_sum(ofi_values)
+    if any(value is None or not math.isfinite(value)
+           for value in (bid_depth, ask_depth, spread, imbalance, ofi_sum)):
+        return {**base, "status": "invalid_numeric_output"}
+    return {
+        "status": "available", "best_bid": best[0], "best_ask": best[2],
+        "bid_depth_quantity": bid_depth, "ask_depth_quantity": ask_depth,
+        "spread_bps": spread, "imbalance": imbalance, "ofi_sum": ofi_sum,
+        "ofi_event_count": len(ofi_values), "events_applied": events_applied,
+        "snapshot_count": snapshot_count, "last_event_id": last_event_id,
+        "timestamp_ns": effective_ts, "snapshot_bid_floor": bid_floor,
+        "snapshot_ask_ceiling": ask_ceiling,
+        "sequence_continuity_verified": True,
+        "event_chain_verified": True,
+        "future_events_truncated": future_truncated,
+        "future_events_excluded": future_events_excluded,
+        "ignored_message_count": ignored_message_count,
+        "ofi_method": "top_of_book_queue_change_per_depth_event",
+        "exchange_ts_used_for_alignment": False,
+    }
+
+
 def analyze_order_flow(
     trades: Any,
     orderbook: Any,
