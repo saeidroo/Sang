@@ -62,3 +62,9 @@ Current state: **PATCHED / CI-PENDING / SHADOW_ONLY**.
 - Test commit: `6be01ab559675fc743267e5cfbd47fb3d1f0ced5`.
 
 CI verification was queried for this commit. The GitHub connector returned no workflow runs and no status entries, so execution of the new test is not independently verified here. Lesson 3 remains **PATCHED / RUNNER-TEST-ADDED / CI-UNVERIFIED / SHADOW_ONLY**.
+
+
+### Runner-test fixture correction
+A follow-up review caught that the newly added runner-level test initially placed its final candle close one interval after the observation timestamp. That would make the fixture invalid for point-in-time normalization and would test the wrong gate. The candle timestamps were corrected so the three candles are contiguous and the final close equals `observed_at_ms`.
+- Correction commit: `3a3a5c19cf07f4622081c88331129b7e6a625f5f`.
+- The test still requires execution in CI or a local test environment; it is not claimed as passing.
