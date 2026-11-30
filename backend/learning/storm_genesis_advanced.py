@@ -460,7 +460,7 @@ def synthesize_market_regime(
         "breadth_state": breadth_state,
         "correlation_context_status": correlation_note,
         "correlation_context_is_directional_vote": False,
-        "correlation_context_score_contribution": 0.0,
+        "correlation_context_score_contribution": None,
         "volatility_is_directional_vote": False,
         "component_statuses": components,
         "component_coverage": {"available": usable, "required": 3},
