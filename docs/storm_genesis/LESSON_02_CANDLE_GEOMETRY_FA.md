@@ -171,3 +171,16 @@ GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529*
 ## ممیزی نهایی اجرایی درس‌های ۱ تا ۵ — ۲۹ نوامبر ۲۰۲۶
 
 اجرای GitHub Actions با Python 3.11.18: **156 passed in 0.34s**. Run: [46240219050](https://github.com/saeidroo/Sang/actions/runs/46240219050). Commit تست: `1fa81d766999faa77e05a834fae12c64fdfa8d2d`.
+
+
+## ممیزی تکمیلی اجرایی — ۳۰ نوامبر ۲۰۲۶
+
+یک خطای مهم در تشخیص زمان بسته‌شدن پیدا و اصلاح شد: پیش از اصلاح، `close_time_ms: null` مانند «فیلد اصلاً ارسال نشده» تلقی می‌شد و در صورت وجود `expected_interval_ms` زمان بسته‌شدن به‌صورت محاسباتی ساخته می‌شد. این رفتار می‌توانست دادهٔ ناقص provider را به شکل کندل بسته‌شده جلوه دهد. اکنون فقط وقتی کلید `close_time_ms` واقعاً در ردیف وجود ندارد، مشتق‌سازی از interval مجاز است؛ اگر کلید وجود دارد ولی مقدار آن null، boolean یا غیرصحیح باشد، ردیف malformed رد می‌شود.
+
+دو تست رگرسیون افزوده شد:
+- `test_normalizer_rejects_explicit_null_close_time_instead_of_deriving_it`
+- `test_normalizer_derives_close_time_only_when_field_is_absent`
+
+GitHub Actions run `46369129354` روی commit `5e0fe73e3a05c158c1495203cc37478e0770d16a`: **۳۸۲ passed in 0.96s**. این CI، unit/regression tests با fixture است و صحت دادهٔ زندهٔ provider یا اتصال production را اثبات نمی‌کند.
+
+**وضعیت درس ۲:** کد نرمال‌سازی/هندسه از نظر این ممیزی و regressionهای اجراشده PASS؛ اتصال مستقیم کندل‌های زندهٔ Binance و مسیر fallback به runner و کنترل مستقل اصالت/توالی provider هنوز BLOCKED است. تا آن زمان خروجی صرفاً SHADOW_ONLY است و score یا مجوز معامله تولید نمی‌کند.
