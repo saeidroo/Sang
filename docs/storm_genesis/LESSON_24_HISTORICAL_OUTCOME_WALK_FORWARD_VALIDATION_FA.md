@@ -13,7 +13,7 @@
 
 metadata مجموعه باید dataset_version، universe_snapshot_id، label_policy_version، survivorship_controlled و available_at_ms داشته باشد.
 
-policy باید train_fraction، حداقل تعداد train/OOS، embargo_ms، آستانهٔ برچسب مثبت/منفی و حداقل تعداد کلاس مثبت/منفی در OOS را تعیین کند.
+policy باید train_fraction، حداقل تعداد train/OOS، embargo_ms، آستانهٔ برچسب مثبت/منفی، حداقل تعداد کلاس مثبت/منفی و حداقل تعداد instrumentهای مستقل در OOS (`min_oos_instruments`) را صریح تعیین کند.
 
 ## محاسبات و کنترل نشت
 1. دادهٔ تصمیم باید تا decision_time قابل دسترس بوده باشد.
@@ -24,7 +24,7 @@ policy باید train_fraction، حداقل تعداد train/OOS، embargo_ms، 
 6. تقسیم train/OOS فقط به‌ترتیب زمان تصمیم انجام می‌شود؛ shuffle ممنوع است.
 7. نمونهٔ train فقط وقتی حفظ می‌شود که outcome_available_at_ms آن پیش از مرز اولین تصمیم OOS منهای embargo باشد؛ صرفاً exit_time کافی نیست.
 8. شناسهٔ sample تکراری یا متعارض حذف و گزارش می‌شود.
-9. پوشش هر دو کلاس مثبت و منفی در OOS لازم است.
+9. پوشش هر دو کلاس مثبت و منفی و حداقل تعداد instrumentهای OOS مطابق policy لازم است؛ مقدار حداقل instrument نباید به‌صورت ثابت و پنهان روی یک نماد فرض شود.
 
 ## خروجی
 تعداد و توزیع برچسب‌ها، شناسهٔ trainهای نگه‌داشته‌شده و purged، اندازهٔ OOS، میانگین net return، directional hit rate و reason codeها.
