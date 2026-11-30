@@ -626,6 +626,55 @@ def test_data_integrity_rejects_invalid_close_semantics_and_interval():
         close_time_semantics="unknown",
     )["status"] == "invalid_request"
 
+def test_data_integrity_invalid_requested_resampling_blocks_combined_evidence_gate():
+    out = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        target_interval_ms=90_000,
+    )
+    assert out["status"] == "available"
+    assert out["normalization_gate"] == "pass"
+    assert out["resampling_requested"] is True
+    assert out["resampling_status"] == "invalid_request"
+    assert out["resampling_gate"] == "blocked"
+    assert out["evidence_gate"] == "blocked"
+    assert out["score"] is None
+
+
+def test_data_integrity_requested_resampling_is_blocked_when_source_is_unusable():
+    out = analyze_data_integrity(
+        [], observed_at_ms=NOW, expected_interval_ms=60_000,
+        target_interval_ms=300_000,
+    )
+    assert out["status"] == "insufficient_data"
+    assert out["resampling_status"] == "blocked_source_normalization_unusable"
+    assert out["resampling_gate"] == "blocked"
+    assert out["evidence_gate"] == "blocked"
+
+
+def test_data_integrity_reports_resampling_not_requested_without_false_failure():
+    out = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+    )
+    assert out["normalization_gate"] == "pass"
+    assert out["resampling_requested"] is False
+    assert out["resampling_status"] == "not_requested"
+    assert out["resampling_gate"] == "not_requested"
+    assert out["evidence_gate"] == "pass"
+
+
+def test_data_integrity_propagates_partial_resampling_to_combined_gate():
+    rows = _ohlcv()
+    rows[2] = {**rows[2], "open_time_ms": rows[2]["open_time_ms"] + 60_000,
+               "close_time_ms": rows[2]["close_time_ms"] + 60_000}
+    out = analyze_data_integrity(
+        rows, observed_at_ms=NOW, expected_interval_ms=60_000,
+        target_interval_ms=120_000,
+    )
+    assert out["normalization_gate"] == "partial"
+    assert out["resampling_gate"] == "partial"
+    assert out["evidence_gate"] == "partial"
+    assert out["score"] is None
+
 
 def test_advanced_runner_is_shadow_only_and_does_not_issue_final_decision():
     out = run_advanced({
