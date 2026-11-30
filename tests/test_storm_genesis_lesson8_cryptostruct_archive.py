@@ -183,6 +183,7 @@ def _verify_native_sample(
         "buy_notional": result["buy_notional"],
         "sell_notional": result["sell_notional"],
         "ofi_top_of_book_sum": book["ofi_sum"],
+        "execution_attribution": book.get("execution_attribution"),
         "best_bid": book["best_bid"],
         "best_ask": book["best_ask"],
         "status": result["status"],
