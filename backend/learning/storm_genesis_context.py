@@ -2636,6 +2636,7 @@ def run_context(payload: dict) -> dict:
             "9": derivatives_result,
             "10": analyze_market_breadth(
                 payload.get("assets"), observed_at_ms=observed,
+                btc_symbol=payload.get("breadth_btc_symbol", "BTC"),
                 max_age_ms=payload.get("breadth_max_age_ms", 86400000),
                 universe_metadata=payload.get("universe_metadata")),
         },
