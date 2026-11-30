@@ -604,6 +604,29 @@ def test_data_integrity_reuses_canonical_normalizer_and_never_fills_gaps():
     assert out["provider_authenticity_verified"] is False
 
 
+def test_data_integrity_exposes_explicit_availability_metadata_without_inventing_it():
+    missing = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+    )
+    assert missing["observed_at_ms"] == NOW
+    assert missing["available_at_ms"] is None
+    assert missing["availability_metadata_status"] == "missing"
+
+    declared = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        available_at_ms=NOW-500,
+    )
+    assert declared["available_at_ms"] == NOW-500
+    assert declared["availability_metadata_status"] == "declared_point_in_time"
+
+    future = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        available_at_ms=NOW+1,
+    )
+    assert future["available_at_ms"] == NOW+1
+    assert future["availability_metadata_status"] == "invalid_or_future"
+
+
 def test_data_integrity_propagates_gap_and_resampling_metadata():
     rows = _ohlcv()
     rows[2] = {**rows[2], "open_time_ms": rows[2]["open_time_ms"] + 60_000,
@@ -674,6 +697,17 @@ def test_data_integrity_propagates_partial_resampling_to_combined_gate():
     assert out["resampling_gate"] == "partial"
     assert out["evidence_gate"] == "partial"
     assert out["score"] is None
+
+
+def test_advanced_runner_propagates_explicit_lesson15_availability_timestamp():
+    out = run_advanced({
+        "observed_at_ms": NOW, "available_at_ms": NOW-500,
+        "bars": _ohlcv(), "expected_interval_ms": 60_000,
+    })
+    lesson15 = out["lessons"]["15"]
+    assert lesson15["observed_at_ms"] == NOW
+    assert lesson15["available_at_ms"] == NOW-500
+    assert lesson15["availability_metadata_status"] == "declared_point_in_time"
 
 
 def test_advanced_runner_is_shadow_only_and_does_not_issue_final_decision():
