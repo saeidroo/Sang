@@ -108,6 +108,17 @@ jobs:
               (cd /tmp && sha256sum -c "$file.CHECKSUM")
             done
           done
+      - name: Download and verify May 2022 hourly history for two-asset walk-forward
+        shell: bash
+        run: |
+          set -euo pipefail
+          for symbol in BTCUSDT ETHUSDT; do
+            base="https://data.binance.vision/data/spot/monthly/klines/$symbol/1h"
+            file="$symbol-1h-2022-05.zip"
+            curl --fail --location --retry 3 "$base/$file" -o "/tmp/$file"
+            curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+            (cd /tmp && sha256sum -c "$file.CHECKSUM")
+          done
       - name: Run Storm Genesis foundation regression suite
         env:
           STORM_GENESIS_BTCUSDT_OHLCV_ZIP: /tmp/BTCUSDT-1d-2021-05.zip
@@ -188,4 +199,6 @@ jobs:
           STORM_GENESIS_BTCUSDT_1H_2024_03_ZIP: /tmp/BTCUSDT-1h-2024-03.zip
           STORM_GENESIS_ETHUSDT_1H_2022_06_ZIP: /tmp/ETHUSDT-1h-2022-06.zip
           STORM_GENESIS_ETHUSDT_1H_2024_03_ZIP: /tmp/ETHUSDT-1h-2024-03.zip
+          STORM_GENESIS_BTCUSDT_1H_2022_05_ZIP: /tmp/BTCUSDT-1h-2022-05.zip
+          STORM_GENESIS_ETHUSDT_1H_2022_05_ZIP: /tmp/ETHUSDT-1h-2022-05.zip
         run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py tests/test_storm_genesis_lesson3_intraday.py -q

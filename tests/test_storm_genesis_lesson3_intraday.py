@@ -86,3 +86,130 @@ def test_lesson_3_hourly_binance_archive_is_complete_and_point_in_time(symbol, y
     assert risk["trade_instruction"] is None
     assert result["score_1_to_10"] is None
     assert result["real_orders_enabled"] is False
+
+
+
+def _read_hourly_month(symbol, year, month):
+    from datetime import datetime, timezone
+
+    env_key = f"STORM_GENESIS_{symbol}_1H_{year}_{month:02d}_ZIP"
+    archive_path = os.environ.get(env_key)
+    if not archive_path:
+        pytest.skip(f"verified hourly Binance archive supplied by CI: {env_key}")
+    archive = Path(archive_path)
+    assert archive.is_file(), f"missing archive: {archive}"
+    with zipfile.ZipFile(archive) as bundle:
+        csv_names = [name for name in bundle.namelist() if name.lower().endswith(".csv")]
+        assert len(csv_names) == 1
+        with bundle.open(csv_names[0]) as raw:
+            rows = list(csv.reader(line.decode("utf-8") for line in raw))
+    expected_bars = calendar.monthrange(year, month)[1] * 24
+    assert len(rows) == expected_bars
+    bars = []
+    for row in rows:
+        assert len(row) == 12
+        open_time = int(row[0])
+        close_time = int(row[6]) + 1
+        assert close_time - open_time == HOUR_MS
+        bars.append({
+            "open_time_ms": open_time,
+            "close_time_ms": close_time,
+            "close": float(row[4]),
+        })
+    assert all(
+        current["open_time_ms"] - previous["open_time_ms"] == HOUR_MS
+        for previous, current in zip(bars, bars[1:])
+    )
+    assert len({bar["open_time_ms"] for bar in bars}) == expected_bars
+    return bars
+
+
+@pytest.mark.parametrize("symbol", ["BTCUSDT", "ETHUSDT"])
+def test_lesson_3_hourly_two_month_expanding_walk_forward_is_point_in_time(symbol):
+    from backend.learning.storm_genesis_foundation import analyze_return_risk
+
+    bars = (
+        _read_hourly_month(symbol, 2022, 5)
+        + _read_hourly_month(symbol, 2022, 6)
+    )
+    bars.sort(key=lambda bar: bar["open_time_ms"])
+    assert len(bars) == 61 * 24
+    assert all(
+        current["open_time_ms"] - previous["open_time_ms"] == HOUR_MS
+        for previous, current in zip(bars, bars[1:])
+    )
+    closes = [bar["close"] for bar in bars]
+    close_observation_times = [bar["close_time_ms"] for bar in bars]
+
+    # Increasing history windows are followed by disjoint, seven-day holdouts.
+    training_ends = [360, 720, 1080]
+    fold_results = []
+    for fold, train_end in enumerate(training_ends, start=1):
+        train_closes = closes[:train_end]
+        train_times = close_observation_times[:train_end]
+        cutoff = train_times[-1]
+        risk = analyze_return_risk(
+            train_closes,
+            timestamps_ms=train_times,
+            expected_interval_ms=HOUR_MS,
+            observed_at_ms=cutoff,
+            confidence=0.95,
+            min_returns=100,
+        )
+        assert risk["status"] == "available", f"fold {fold}: {risk}"
+        assert risk["sample_size"] == train_end - 1
+        assert risk["timestamp_semantics"] == "price_observation_time_ms"
+        assert risk["timestamp_spacing_verified"] is True
+        assert risk["point_in_time_verified"] is True
+        assert risk["last_timestamp_ms"] == risk["observation_time_ms"] == cutoff
+        assert risk["last_timestamp_ms"] < close_observation_times[train_end]
+        assert risk["score"] is None
+        assert risk["trade_instruction"] is None
+
+        holdout = closes[train_end - 1:train_end + 168]
+        holdout_returns = [
+            holdout[index] / holdout[index - 1] - 1.0
+            for index in range(1, len(holdout))
+        ]
+        assert len(holdout_returns) == 168
+        assert all(__import__("math").isfinite(value) for value in holdout_returns)
+        fold_results.append({
+            "fold": fold,
+            "training_candles": train_end,
+            "training_returns": risk["sample_size"],
+            "holdout_returns": len(holdout_returns),
+            "cutoff": cutoff,
+        })
+
+    assert len(fold_results) == 3
+    assert [item["training_candles"] for item in fold_results] == training_ends
+    assert all(
+        fold_results[index]["cutoff"] < fold_results[index + 1]["cutoff"]
+        for index in range(len(fold_results) - 1)
+    )
+
+    # Changing only observations after the 720-candle cutoff cannot alter
+    # a risk estimate that was computed solely from that historical prefix.
+    prefix = bars[:720]
+
+    def prefix_risk():
+        return analyze_return_risk(
+            [bar["close"] for bar in prefix],
+            timestamps_ms=[bar["close_time_ms"] for bar in prefix],
+            expected_interval_ms=HOUR_MS,
+            observed_at_ms=prefix[-1]["close_time_ms"],
+            confidence=0.95,
+            min_returns=100,
+        )
+
+    before = prefix_risk()
+    for bar in bars[720:]:
+        bar["close"] *= 1.9
+    after = prefix_risk()
+    for key in (
+        "status", "sample_size", "cumulative_return", "mean_return",
+        "volatility_sample", "downside_deviation", "max_drawdown",
+        "historical_var_loss", "historical_cvar_loss", "last_timestamp_ms",
+        "observation_time_ms",
+    ):
+        assert after[key] == before[key], key
