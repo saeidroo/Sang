@@ -1055,11 +1055,17 @@ def analyze_leverage_liquidation_cascade(
     coverage_start = _time(feed.get("coverage_start_ms"))
     feed_available = _time(feed.get("available_at_ms"))
     feed_source = _unit(feed.get("source"))
-    event_feed_complete = (
+    feed_capture_complete = (
         feed.get("is_complete") is True and coverage_start is not None
         and coverage_start <= observed - window * (baseline_count + 1)
         and feed_available is not None and feed_available <= observed
         and feed_source is not None
+    )
+    # A provider file can be completely captured while its exchange stream is
+    # still sampled. A sampled feed that does not cover all market liquidations
+    # must never be used to confirm a market-wide liquidation burst.
+    event_feed_complete = (
+        feed_capture_complete and covers_all_market_liquidations
     )
     events, malformed_event_rows = _rows(liquidation_events)
     event_rejected = {
@@ -1247,7 +1253,9 @@ def analyze_leverage_liquidation_cascade(
             "baseline_mad": mad_events, "baseline_windows": baseline_count,
             "window_ms": window, "feed_complete": event_feed_complete,
             "feed_source": feed_source, "valid_event_count": len(valid_events),
+            "archive_capture_complete": feed_capture_complete,
             "feed_capture_complete": event_feed_complete,
+            "market_census_complete": covers_all_market_liquidations,
             "source_feed_is_sampled": source_feed_is_sampled,
             "covers_all_market_liquidations": covers_all_market_liquidations,
             "rejected": event_rejected,
