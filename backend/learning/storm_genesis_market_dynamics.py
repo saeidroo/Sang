@@ -73,17 +73,23 @@ def evaluate_previous_day_candle_learning(
     daily_available = _int(daily_candles.get("available_at_ms"))
     as_of = _int(daily_candles.get("as_of_ms"))
     timezone = _str(daily_candles.get("timezone"))
+    interval = _int(daily_candles.get("interval_ms"))
+    max_bar_age = _int(daily_candles.get("max_bar_age_ms"))
     bars = daily_candles.get("bars")
     if (training.get("status") != "available" or train_source is None
-            or train_available is None or train_available > now
+            or train_available is None
             or not isinstance(rules, (list, tuple)) or not rules
             or daily_candles.get("status") != "available" or daily_source is None
-            or daily_available is None or daily_available > now
-            or as_of is None or as_of > now or timezone is None
+            or daily_available is None
+            or as_of is None or as_of > now or timezone != "UTC"
+            or interval != 86_400_000 or max_bar_age is None
             or daily_candles.get("fully_closed") is not True
             or not isinstance(bars, (list, tuple)) or not bars):
         return {**_base(26, "partial", now),
-                "reason": "trained_rules_and_closed_daily_candles_with_provenance_required"}
+                "reason": "training_and_explicit_utc_daily_candle_policy_with_provenance_required"}
+    if train_available > as_of or daily_available > as_of:
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_or_daily_feed_available_after_as_of_cutoff"}
     rule_ids = []
     for rule in rules:
         if not isinstance(rule, dict) or _str(rule.get("rule_id")) is None:
@@ -93,6 +99,7 @@ def evaluate_previous_day_candle_learning(
         return {**_base(26, "invalid_data", now), "reason": "duplicate_trained_rule_id"}
     normalized = []
     seen = set()
+    seen_evidence_ids = set()
     for row in bars:
         if not isinstance(row, dict):
             return {**_base(26, "invalid_data", now), "reason": "daily_bar_must_be_object"}
@@ -104,11 +111,14 @@ def evaluate_previous_day_candle_learning(
         if (None in (op, hi, lo, cl, opened, closed, available, evidence_id)
                 or min(op, hi, lo, cl) <= 0 or hi < max(op, cl, lo)
                 or lo > min(op, cl, hi) or closed <= opened
-                or closed > now or available < closed or available > now
-                or opened in seen):
+                or closed > as_of or available < closed or available > as_of
+                or closed - opened not in (86_400_000 - 1, 86_400_000)
+                or opened % 86_400_000 != 0
+                or opened in seen or evidence_id in seen_evidence_ids):
             return {**_base(26, "invalid_data", now),
                     "reason": "daily_ohlc_time_or_identity_invalid"}
         seen.add(opened)
+        seen_evidence_ids.add(evidence_id)
         span = hi - lo
         normalized.append({
             "evidence_id": evidence_id, "open_time_ms": opened,
@@ -117,12 +127,19 @@ def evaluate_previous_day_candle_learning(
             "body_to_range": abs(cl-op)/span if span > 0 else 0.0,
         })
     normalized.sort(key=lambda item: item["open_time_ms"])
-    if any(a["open_time_ms"] >= b["open_time_ms"]
+    if any(b["open_time_ms"] - a["open_time_ms"] != 86_400_000
            for a, b in zip(normalized, normalized[1:])):
-        return {**_base(26, "invalid_data", now), "reason": "daily_bars_not_chronological"}
+        return {**_base(26, "invalid_data", now), "reason": "daily_bar_gap_detected"}
+    latest_close = max(row["close_time_ms"] for row in normalized)
+    latest_available = max(row["available_at_ms"] for row in bars)
+    if daily_available < latest_available or as_of - latest_close > max_bar_age:
+        return {**_base(26, "partial", now),
+                "reason": "daily_feed_coverage_or_freshness_insufficient"}
     return {
         **_base(26, "available", now), "stance": "neutral",
         "available_at_ms": max(train_available, daily_available),
+        "as_of_ms": as_of, "interval_ms": interval,
+        "max_bar_age_ms": max_bar_age,
         "source_ids": sorted({train_source, daily_source}),
         "evidence_ids": sorted({row["evidence_id"] for row in normalized}),
         "trained_rule_ids": sorted(set(rule_ids)),
