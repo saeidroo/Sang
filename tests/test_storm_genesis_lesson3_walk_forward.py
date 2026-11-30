@@ -78,6 +78,7 @@ def test_lesson_3_expanding_window_walk_forward_is_chronological_and_point_in_ti
         )
         assert result["status"] == "available", f"fold {fold_number}"
         assert result["sample_size"] == train_end - 1
+        assert result["expected_interval_ms"] == DAY_MS
         assert result["last_timestamp_ms"] == train_timestamps[-1]
         assert result["timestamp_semantics"] == "price_observation_time_ms"
         assert result["observation_time_ms"] == observation_cutoff

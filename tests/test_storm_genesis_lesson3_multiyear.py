@@ -80,6 +80,7 @@ def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage(s
         )
         assert risk["status"] == "available", f"fold {fold_index}: {risk}"
         assert risk["sample_size"] == train_end - 1
+        assert risk["expected_interval_ms"] == DAY_MS
         assert risk["first_timestamp_ms"] == train_stamps[0]
         assert risk["last_timestamp_ms"] == train_stamps[-1]
         assert risk["last_timestamp_ms"] < stamps[train_end]

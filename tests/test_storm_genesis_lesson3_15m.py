@@ -86,6 +86,7 @@ def test_lesson_3_15m_archived_month_normalizes_with_complete_closed_bars(symbol
     assert all(value == 0 for value in normalization["quality"]["rejected"].values())
     assert risk["status"] == "available"
     assert risk["sample_size"] == expected_bars - 1
+    assert risk["expected_interval_ms"] == INTERVAL_MS
     assert risk["timestamp_semantics"] == "price_observation_time_ms"
     assert risk["timestamp_spacing_verified"] is True
     assert risk["point_in_time_verified"] is True
@@ -127,6 +128,7 @@ def test_lesson_3_15m_two_month_expanding_walk_forward_is_point_in_time(symbol):
         )
         assert risk["status"] == "available", f"fold {fold}: {risk}"
         assert risk["sample_size"] == train_end - 1
+        assert risk["expected_interval_ms"] == INTERVAL_MS
         assert risk["timestamp_semantics"] == "price_observation_time_ms"
         assert risk["timestamp_spacing_verified"] is True
         assert risk["point_in_time_verified"] is True
