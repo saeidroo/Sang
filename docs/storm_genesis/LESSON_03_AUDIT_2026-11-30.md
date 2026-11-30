@@ -336,3 +336,21 @@ New verified archives were added for May 2022 BTCUSDT and ETHUSDT 1h. The June 2
 - ZIP audit run: `46376338274` — `completed / success`.
 
 This establishes two-symbol hourly ingestion and a limited two-month hourly walk-forward integrity check. It does not establish hourly predictive performance or strategy profitability, and it does not replace longer historical hourly testing across more regimes.
+
+
+## Invalid-data fail-closed propagation — passed
+
+In addition to the previously covered partial Lesson 3 condition, an end-to-end regression now supplies otherwise valid hourly candles with a deliberate timestamp gap. The normalizer preserves the observed gap without filling it; Lesson 3 returns `invalid_data` with `timestamps_must_match_expected_interval`. The full Genesis chain then:
+- Marks Lesson 3 unavailable for consensus coverage and excludes it from available risk-domain evidence.
+- Blocks the Lesson 30 integration gate.
+- Keeps Lessons 35 and 40 at `ABSTAIN` / not vote-ready.
+- Keeps Genesis score null, verdict UNKNOWN and real orders disabled.
+
+No missing bar is synthesized and no risk or directional score is manufactured.
+
+Verification:
+- Regression commit: `caa23cb8cbcfcd37d742086d71c80a90e868240f`.
+- Full Genesis run: `46376608478` — `completed / success`, **389 passed, 4 skipped in 1.01s**.
+- ZIP audit run: `46376608503` — `completed / success`.
+
+This confirms both partial and invalid-data failure paths are fail-closed through the downstream coordinators.
