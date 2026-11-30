@@ -267,3 +267,30 @@ def test_lesson_3_rejects_boolean_close_values():
     assert result["status"] == "invalid_data"
     assert result["reason"] == "close_must_be_positive_finite"
     assert result["score"] is None
+
+
+
+def test_lesson_3_flags_long_compounding_that_rounds_to_total_loss():
+    base = int(datetime(2024, 5, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    count = 4001
+    closes = [0.99 ** index for index in range(count)]
+    timestamps = [base + index * 60_000 for index in range(count)]
+
+    result = analyze_return_risk(
+        closes,
+        timestamps_ms=timestamps,
+        expected_interval_ms=60_000,
+        observed_at_ms=timestamps[-1],
+        min_returns=100,
+    )
+
+    # Every observed close remains strictly positive, so a displayed -100%
+    # total return / drawdown is a floating-point precision boundary.
+    assert closes[-1] > 0.0
+    assert result["cumulative_return"] == -1.0
+    assert result["max_drawdown"] == 1.0
+    assert result["status"] == "partial"
+    assert "cumulative_return_rounds_to_total_loss" in result["numeric_warnings"]
+    assert "max_drawdown_rounds_to_full_loss" in result["numeric_warnings"]
+    assert result["score"] is None
+    assert result["trade_instruction"] is None

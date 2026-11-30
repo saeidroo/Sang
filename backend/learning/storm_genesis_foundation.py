@@ -619,6 +619,7 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
     log_equity = 0.0
     peak_log_equity = 0.0
     max_dd = 0.0
+    max_drawdown_rounds_to_full_loss = False
     cumulative_logs = []
     for ret in returns:
         if ret <= -1.0:
@@ -633,9 +634,13 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
             peak_log_equity = max(peak_log_equity, log_equity)
             log_gap = log_equity - peak_log_equity
             drawdown = 1.0 if log_gap < -745.0 else 1.0 - math.exp(log_gap)
+            if drawdown == 1.0:
+                max_drawdown_rounds_to_full_loss = True
             max_dd = max(max_dd, drawdown)
 
     numeric_warnings = []
+    if max_drawdown_rounds_to_full_loss:
+        numeric_warnings.append("max_drawdown_rounds_to_full_loss")
     if any(value == -math.inf for value in cumulative_logs):
         cumulative_return = -1.0
     else:
@@ -649,6 +654,8 @@ def analyze_return_risk(closes: Any, *, timestamps_ms: Any = None,
                 if not math.isfinite(cumulative_return):
                     cumulative_return = None
                     numeric_warnings.append("cumulative_return_out_of_float_range")
+                elif cumulative_return == -1.0 and math.isfinite(total_log_return):
+                    numeric_warnings.append("cumulative_return_rounds_to_total_loss")
         except (OverflowError, ValueError):
             cumulative_return = None
             numeric_warnings.append("cumulative_return_numeric_failure")
