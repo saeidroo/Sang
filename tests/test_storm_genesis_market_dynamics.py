@@ -356,6 +356,8 @@ def test_lesson30_rejects_partial_lesson20_checkpoint_and_duplicate_local_ids():
     )
     assert out["status"] == "partial"
     assert 20 in out["unavailable_lessons"]
+    assert 4 in out["excluded_lessons"]
+    assert out["integration_gate"] == "pass"
     assert out["duplicate_ids_within_lesson"]
 
 
