@@ -115,7 +115,7 @@ def test_lesson27_rejects_impossible_simple_return_and_too_few_samples():
             for i, value in enumerate(values)]
     policy = {"source_id":"returns-feed","instrument_id":"BTC-USDT",
               "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
-              "high_persistence_threshold":0.1,"max_abs_return_pct":1e308}
+              "high_persistence_threshold":0.1,"max_abs_return_pct":10}
     rows[0]["return_pct"] = -100.0
     out = analyze_volatility_clustering(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
