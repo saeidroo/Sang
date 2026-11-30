@@ -107,6 +107,57 @@ def test_lesson27_measures_abs_return_persistence_without_forecast():
     assert out["status"]=="available" and out["forecast_generated"] is False
 
 
+def test_lesson27_rejects_impossible_simple_return_and_too_few_samples():
+    values = [1, -1, 2, -2, 3]
+    rows = [{"close_time_ms": NOW - 4_000 + i * 1_000,
+             "available_at_ms": NOW - 4_000 + i * 1_000,
+             "return_pct": value}
+            for i, value in enumerate(values)]
+    policy = {"source_id":"returns-feed","instrument_id":"BTC-USDT",
+              "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
+              "high_persistence_threshold":0.1}
+    rows[0]["return_pct"] = -100.0
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+
+    rows[0]["return_pct"] = 1
+    policy["min_samples"] = 4
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_request"
+
+
+def test_lesson27_abstains_when_absolute_return_variance_is_zero():
+    rows = [{"close_time_ms": NOW - 4_000 + i * 1_000,
+             "available_at_ms": NOW - 4_000 + i * 1_000,
+             "return_pct": value}
+            for i, value in enumerate([1, -1, 1, -1, 1])]
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW,
+        policy={"source_id":"returns-feed","instrument_id":"BTC-USDT",
+                "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
+                "high_persistence_threshold":0.1},
+    )
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["reason"] == "volatility_persistence_not_measurable"
+
+
+def test_lesson27_scaled_correlation_remains_finite_for_extreme_returns():
+    values = [1e308, -99.0, 1e308, -98.0, 1e308, -97.0]
+    rows = [{"close_time_ms": NOW - 5_000 + i * 1_000,
+             "available_at_ms": NOW - 5_000 + i * 1_000,
+             "return_pct": value}
+            for i, value in enumerate(values)]
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW,
+        policy={"source_id":"returns-feed","instrument_id":"BTC-USDT",
+                "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
+                "high_persistence_threshold":0.1},
+    )
+    assert out["status"] == "available"
+    assert -1.0 <= out["lag1_abs_return_correlation"] <= 1.0
+
+
 def test_lesson28_requires_survivorship_control_and_common_snapshot():
     rows=[{"instrument_id":x,"source_id":"feed","snapshot_time_ms":NOW-100,
            "available_at_ms":NOW-50,"return_pct":r}
