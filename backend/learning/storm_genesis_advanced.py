@@ -922,8 +922,10 @@ def analyze_liquidity_stress_and_capital_flow(
         "malformed", "invalid", "future", "stale", "identity_mismatch",
         "conflicting_duplicate", "missing_event_id",
     ))
-    flow_status = "partial" if flow_quality_problem else (
-        "available" if recent_flow_rows else "insufficient_data"
+    flow_status = (
+        "partial" if (recent_flow_rows and flow_quality_problem)
+        or flow_rejected["conflicting_duplicate"] > 0
+        else ("available" if recent_flow_rows else "insufficient_data")
     )
     flow_out = {
         "status": flow_status, "groups": flow_summary,
@@ -936,7 +938,7 @@ def analyze_liquidity_stress_and_capital_flow(
 
     overall = "available"
     if not evaluations and not recent_flow_rows:
-        overall = "insufficient_data"
+        overall = "partial" if flow_status == "partial" else "insufficient_data"
     elif liquidity_out.get("status") != "available" or flow_status != "available":
         overall = "partial"
     return {
@@ -952,6 +954,55 @@ def analyze_liquidity_stress_and_capital_flow(
         },
         "real_capital_flow_authentication": False, "score": None,
     }
+
+
+
+def _validate_ordered_series(
+    value: Any, *, observed_at_ms: int, max_age_ms: int,
+    instrument_id: str, value_key: str, unit_key: str,
+    allow_zero: bool = False,
+) -> tuple[list[dict], dict]:
+    rows, malformed = _rows(value)
+    rejected = {"malformed": malformed, "invalid": 0, "future": 0,
+                "stale": 0, "identity_mismatch": 0, "unit_mismatch": 0}
+    parsed = []
+    previous = None
+    for row in rows:
+        stamp, available = _time(row.get("timestamp_ms")), _time(row.get("available_at_ms"))
+        val, unit = _num(row.get(value_key)), _unit(row.get(unit_key))
+        if stamp is None or available is None or val is None or unit is None:
+            rejected["invalid"] += 1
+            continue
+        if available < stamp:
+            rejected["invalid"] += 1
+            continue
+        if stamp > observed_at_ms or available > observed_at_ms:
+            rejected["future"] += 1
+            continue
+        if row.get("instrument_id") != instrument_id:
+            rejected["identity_mismatch"] += 1
+            continue
+        if (val < 0 if allow_zero else val <= 0):
+            rejected["invalid"] += 1
+            continue
+        if previous is not None and stamp <= previous:
+            return [], {**rejected, "ordering_error": True}
+        parsed.append({"timestamp_ms": stamp, "available_at_ms": available,
+                       "value": val, "unit": unit})
+        previous = stamp
+    if len({row["unit"] for row in parsed}) > 1:
+        return [], {**rejected, "unit_change": True}
+    return parsed, rejected
+
+
+def _robust_z(value: float, baseline: list[float]) -> tuple[float | None, float | None, float | None]:
+    median = _median(baseline)
+    deviations = [abs(item - median) for item in baseline] if median is not None else []
+    mad = _median(deviations)
+    if median is None or mad is None or mad <= 0:
+        return None, median, mad
+    result = (value - median) / (1.4826 * mad)
+    return (result if math.isfinite(result) else None), median, mad
 
 
 
