@@ -60,7 +60,7 @@
 | ۱۲ | رژیم بازار و هم‌زمانی روندها | `storm_genesis_advanced.py` / `synthesize_market_regime` | پیاده‌سازی تقویت‌شده با کنترل timestamp/freshness و chronology اختیاری، صحت interval/point-in-time، شمارش سازگار breadth، طبقه‌بندی aligned/divergent/fragmented/unknown، تفکیک رأی‌دهنده از context؛ تست منفی/مرزی و replay آرشیو BTC/ETH روزانه؛ aggregation بدون score یا رأی مستقل؛ HMM و persistence چندsnapshot خارج از دامنه |
 | ۱۳ | فشار نقدشوندگی و جریان سرمایه | `storm_genesis_advanced.py` / `analyze_liquidity_stress_and_capital_flow` + `analyze_binance_bookdepth_depth_stress` | baseline prior-only و persistence با reset در gap؛ freshness جدا برای book و flow؛ dedup در scope منبع+event؛ آرشیو واقعی Binance BookDepth با باندهای ±۱٪ برای فشار عمق؛ spread از این آرشیو قابل استخراج نیست و `unknown` می‌ماند؛ capital flow اصالت‌سنجی‌شده یا رأی خرید/فروش نیست؛ VWAP/slippage و اتصال مستقل transfer feeds خارج از دامنهٔ تأیید فعلی |
 | ۱۴ | اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها | `storm_genesis_advanced.py` / `analyze_leverage_liquidation_cascade` | تأییدشده با نمرهٔ کیفیت پیاده‌سازی ۸/۱۰؛ baseline نقدشوندگی با حداقل ۳ snapshot قبلی، حداقل span و حداکثر gap؛ کنترل هویت/زمان/ترتیب؛ feed نمونه‌برداری‌شده هرگز تأیید آبشار بازار نمی‌دهد؛ replay تاریخی واقعی Binance USD-M برای liquidation + OI + L2 با ۶۱ نمونهٔ معتبر و صفر sequence gap؛ Genesis در feed ناقص abstain می‌کند. محدودیت‌ها: Mark Price، maintenance tiers و تأیید چندvenue/causality. جزئیات: `LESSON_14_LEVERAGE_LIQUIDATION_CASCADE_FA.md` |
-| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `storm_genesis_advanced.py` / `analyze_data_integrity` به‌علاوهٔ normalizer/resampler اصلی در `storm_genesis_foundation.py` | adapter درس ۱۵ همان normalizer/resampler اصلی را فراخوانی می‌کند؛ quality gate، gap/rejection، interval و resampling را گزارش می‌کند؛ no synthetic fill و provider authentication همچنان محدودیت صریح‌اند |
+| ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `storm_genesis_advanced.py` / `analyze_data_integrity` به‌علاوهٔ `normalize_ohlcv` و `resample_ohlcv` در `storm_genesis_foundation.py` | پیاده‌سازی موجود در ممیزی تکمیلی است؛ gate نرمال‌سازی از gate بازنمونه‌سازی جدا شد؛ خطای target نامعتبر دیگر پشت pass نرمال‌سازی پنهان نمی‌ماند؛ تست رگرسیون و replay رسمی Binance USD-M در حال افزودن است؛ هنوز نمره ندارد و وارد میانگین نمی‌شود |
 | ۱۶–۱۹ | ماژول توسعه‌یافتهٔ رویداد، احساسات، عرضه و هزینهٔ اجرا | `storm_genesis_extended.py` | کد موجود؛ اتصال دادهٔ واقعی و ممیزی کامل جداگانه لازم است |
 | ۲۰ | checkpoint هماهنگی | `storm_genesis_consensus.py` | غیررأی‌دهنده |
 | ۲۱–۲۴ | ساختار چندتایم‌فریمی، سلامت venue، فعالیت شبکه، walk-forward | `storm_genesis_research.py` | کد و تست موجود؛ بدون فعال‌سازی امتیاز |
@@ -1001,3 +1001,14 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - **درس ۱۳ تأیید شد: ۹ از ۱۰.** یک امتیاز بابت محدودیت دادهٔ تاریخی به عمق باندی یک نماد/venue/روز و نبود آرشیو transfer-flow مستقل و spread خام کسر شد. نمره، کیفیت پیاده‌سازی و ممیزی است؛ نه جهت بازار، احتمال سود یا توصیهٔ معامله.
 - میانگین رسمی درس‌های تأییدشدهٔ ۳ تا ۱۳ برابر **9.18 از 10** است: ۱۱ درس approved و **۵۳ درس** ungraded و خارج از مخرج؛ درس بدون نمره صفر محسوب نمی‌شود.
 - SHADOW_ONLY/read-only برقرار است؛ سفارش واقعی، دادهٔ زنده و تغییر رتبه/ترتیب/عضویت Radar فعال نشده‌اند.
+
+
+## ادامهٔ ممیزی درس ۱۵ — 2026-11-30
+
+- مبنای پیاده‌سازی همان normalizer و resampler canonical در درس‌های پایه است؛ کپی یا الگوریتم موازی برای تفسیر OHLCV ساخته نمی‌شود.
+- کشف ممیزی: در صورت درخواست resampling با target interval نامعتبر، وضعیت normalization می‌توانست available/pass باقی بماند و خطای resampling را در gate نهایی منعکس نکند.
+- اصلاح در شاخهٔ `lesson-15-data-integrity`: خروجی‌های `normalization_gate` و `resampling_gate` مستقل شدند؛ `evidence_gate` اکنون هر دو را ترکیب می‌کند. درخواست نامعتبر یا منبع غیرقابل استفاده، gate نهایی را blocked می‌کند؛ دادهٔ ناقص partial می‌ماند.
+- هیچ کندل مصنوعی، gap fill، دادهٔ زنده، API زنده یا سفارش واقعی اضافه نمی‌شود.
+- شناسهٔ منبع و ابزار فقط metadata اعلام‌شده از سوی فراخواننده هستند؛ اصالت provider مستقلانه احراز نمی‌شود و این محدودیت در خروجی حفظ می‌شود.
+- تست‌های منفی برای target نامعتبر، منبع خالی، عدم درخواست resampling و propagation وضعیت partial اضافه شدند.
+- نمرهٔ درس ۱۵ تا موفقیت تست‌های کامل، replay تاریخی و ممیزی PR برابر null/ثبت‌نشده است.
