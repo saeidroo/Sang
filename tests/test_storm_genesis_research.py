@@ -200,6 +200,19 @@ def test_lesson22_marks_large_cross_venue_dislocation_as_contradictory_evidence(
     assert out["integrity_state"] == "venue_dislocation_or_quote_integrity_stress"
 
 
+def test_lesson22_rejects_non_finite_mark_index_deviation():
+    rows = _venues()
+    rows[0]["mark_price"] = 1e308
+    rows[0]["index_price"] = 1e-308
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["valid_venue_count"] == 1
+    assert out["rejected"]["malformed"] == 1
+    assert out.get("stance") != "supports"
+
+
 def test_lesson22_requires_same_instrument_and_quote_currency():
     rows = _venues()
     rows[1]["quote_currency"] = "EUR"
