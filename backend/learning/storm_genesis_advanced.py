@@ -1312,23 +1312,59 @@ def analyze_data_integrity(
         bars, observed_at_ms=observed, expected_interval_ms=interval,
         require_closed=True, close_time_semantics=close_time_semantics,
     )
+    requested_resampling = target_interval_ms is not None
     resampled = None
-    if target_interval_ms is not None:
+    if requested_resampling:
         target = _int(target_interval_ms)
         if target is None or target <= interval or target % interval:
-            resampled = {"status": "invalid_request", "bars": [],
-                         "reason": "target_interval_must_be_multiple_of_base"}
+            resampled = {
+                "status": "invalid_request", "bars": [],
+                "reason": "target_interval_must_be_multiple_of_base",
+            }
         elif normalized.get("status") in ("available", "partial"):
             resampled = resample_ohlcv(
                 normalized, base_interval_ms=interval, target_interval_ms=target)
+        else:
+            resampled = {
+                "status": "blocked_source_normalization_unusable", "bars": [],
+                "reason": "source_normalization_not_usable",
+                "source_status": normalized.get("status"),
+            }
     quality = normalized.get("quality", {})
     if not isinstance(quality, dict):
         quality = {}
     status = normalized.get("status", "invalid_data")
-    resample_status = resampled.get("status") if isinstance(resampled, dict) else None
+    resample_status = (
+        resampled.get("status") if isinstance(resampled, dict)
+        else ("not_requested" if not requested_resampling else "not_run")
+    )
+    normalization_gate = (
+        "pass" if status == "available"
+        and quality.get("interval_spacing_verified") is True
+        and quality.get("require_closed") is True
+        and quality.get("no_synthetic_fill") is True
+        else ("partial" if status == "partial" else "blocked")
+    )
+    if not requested_resampling:
+        resampling_gate = "not_requested"
+        evidence_gate = normalization_gate
+    else:
+        resampling_gate = (
+            "pass" if resample_status == "available"
+            else ("partial" if resample_status == "partial" else "blocked")
+        )
+        if normalization_gate == "blocked" or resampling_gate == "blocked":
+            evidence_gate = "blocked"
+        elif normalization_gate == "partial" or resampling_gate == "partial":
+            evidence_gate = "partial"
+        else:
+            evidence_gate = "pass"
     return {
         **base, "status": status, "normalization": normalized,
         "resampling": resampled, "resampling_status": resample_status,
+        "normalization_gate": normalization_gate,
+        "resampling_gate": resampling_gate,
+        "resampling_requested": requested_resampling,
         "quality": quality,
         "source_id": _unit(source_id), "instrument_id": _unit(instrument_id),
         "provenance_status": "caller_declared_not_independently_authenticated",
@@ -1337,6 +1373,7 @@ def analyze_data_integrity(
             "close_time_semantics_input": close_time_semantics,
             "interval_spacing_verified": quality.get("interval_spacing_verified") is True,
             "require_closed": quality.get("require_closed") is True,
+            "close_time_semantics_output": quality.get("close_time_semantics_output"),
         },
         "coverage": {
             "input_count": quality.get("input_count"),
@@ -1345,10 +1382,7 @@ def analyze_data_integrity(
             "gap_count": quality.get("gap_count"),
             "no_synthetic_fill": quality.get("no_synthetic_fill") is True,
         },
-        "evidence_gate": (
-            "pass" if status == "available" and quality.get("interval_spacing_verified") is True
-            else ("partial" if status == "partial" else "blocked")
-        ),
+        "evidence_gate": evidence_gate,
         "score": None,
     }
 
