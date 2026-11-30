@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.learning.storm_genesis_foundation import analyze_return_risk
+from backend.learning.storm_genesis_foundation import analyze_return_risk, analyze_volume_quality, run_foundation
 
 DAY_MS = 86_400_000
 MONTHS = [(year, month) for year in (2022, 2023, 2024) for month in range(1, 13)]
@@ -36,10 +36,19 @@ def _load_three_year_history(symbol):
         assert len(rows) == expected_rows, f"{year}-{month:02d}"
         for row in rows:
             assert len(row) == 12
+            close_observation_time = int(row[6]) + 1  # Binance close time is inclusive.
             bars.append({
                 "open_time_ms": int(row[0]),
-                "close_observation_time_ms": int(row[6]) + 1,  # inclusive -> exclusive.
+                "close_time_ms": close_observation_time,
+                "close_observation_time_ms": close_observation_time,
+                "open": float(row[1]),
+                "high": float(row[2]),
+                "low": float(row[3]),
                 "close": float(row[4]),
+                "volume": float(row[5]),
+                "quote_volume": float(row[7]),
+                "trade_count": int(row[8]),
+                "taker_buy_base_volume": float(row[9]),
             })
 
     bars.sort(key=lambda item: item["open_time_ms"])
@@ -149,3 +158,106 @@ def test_lesson_3_three_year_fold_risk_is_invariant_to_future_archive_mutation(s
         assert after[key] == before[key], key
     assert after["score"] is None
     assert after["trade_instruction"] is None
+
+
+@pytest.mark.parametrize("symbol", ["BTCUSDT", "ETHUSDT"])
+def test_lesson_4_volume_quality_is_complete_on_three_year_archived_ohlcv(symbol):
+    bars = _load_three_year_history(symbol)
+    cutoff = bars[-1]["close_observation_time_ms"]
+    result = run_foundation({
+        "bars": bars,
+        "observed_at_ms": cutoff,
+        "interval_ms": DAY_MS,
+        "minimum_returns": 100,
+        "volume_baseline_window": 20,
+    })
+    volume = result["lesson_4_volume_quality"]
+
+    assert result["normalization"]["status"] == "available"
+    assert result["normalization"]["quality"]["gap_count"] == 0
+    assert volume["status"] == "available", f"{symbol}: {volume}"
+    assert volume["valid_bars"] == 1096
+    assert volume["expected_interval_ms"] == DAY_MS
+    assert volume["time_order_verified"] is True
+    assert volume["time_spacing_verified"] is True
+    assert volume["closed_bars_verified"] is True
+    assert volume["baseline_sample_count"] == 20
+    assert volume["baseline_complete"] is True
+    assert volume["relative_volume"] is not None
+    assert math.isfinite(volume["relative_volume"])
+    assert volume["quote_component_status"] == "available"
+    assert volume["quote_baseline_complete"] is True
+    assert volume["quote_baseline_sample_count"] == 20
+    assert volume["relative_quote_volume"] is not None
+    assert math.isfinite(volume["relative_quote_volume"])
+    assert volume["liquidity_component_status"] == "not_supplied"
+    assert volume["score"] is None
+    assert result["score_1_to_10"] is None
+    assert result["real_orders_enabled"] is False
+
+
+@pytest.mark.parametrize("symbol", ["BTCUSDT", "ETHUSDT"])
+def test_lesson_4_volume_baseline_is_prior_only_across_expanding_historical_folds(symbol):
+    bars = _load_three_year_history(symbol)
+    fold_ends = [365, 545, 725, 905]
+    fold_outputs = []
+
+    for fold_index, train_end in enumerate(fold_ends, start=1):
+        prefix = bars[:train_end]
+        volume = analyze_volume_quality(
+            prefix,
+            baseline_window=20,
+            observed_at_ms=prefix[-1]["close_observation_time_ms"],
+            expected_interval_ms=DAY_MS,
+        )
+        assert volume["status"] == "available", f"{symbol} fold {fold_index}: {volume}"
+        assert volume["valid_bars"] == train_end
+        assert volume["baseline_sample_count"] == 20
+        assert volume["baseline_complete"] is True
+        assert volume["relative_volume"] is not None
+        assert math.isfinite(volume["relative_volume"])
+        assert volume["quote_baseline_sample_count"] == 20
+        assert volume["quote_component_status"] == "available"
+        assert volume["relative_quote_volume"] is not None
+        assert math.isfinite(volume["relative_quote_volume"])
+        assert volume["time_spacing_verified"] is True
+        assert volume["closed_bars_verified"] is True
+        fold_outputs.append({
+            "training_bars": train_end,
+            "cutoff": volume["time_integrity"].get("observed_at_ms")
+            if isinstance(volume.get("time_integrity"), dict) else
+            prefix[-1]["close_observation_time_ms"],
+            "relative_volume": volume["relative_volume"],
+            "relative_quote_volume": volume["relative_quote_volume"],
+        })
+
+    assert [item["training_bars"] for item in fold_outputs] == fold_ends
+    assert all(
+        fold_outputs[index]["cutoff"] < fold_outputs[index + 1]["cutoff"]
+        for index in range(len(fold_outputs) - 1)
+    )
+
+    # Explicitly changing future archive values cannot affect the already
+    # computed output from a historical prefix.
+    prefix = bars[:545]
+    before = analyze_volume_quality(
+        prefix,
+        baseline_window=20,
+        observed_at_ms=prefix[-1]["close_observation_time_ms"],
+        expected_interval_ms=DAY_MS,
+    )
+    for future_bar in bars[545:]:
+        future_bar["volume"] *= 2.0
+        future_bar["quote_volume"] *= 2.0
+    after = analyze_volume_quality(
+        prefix,
+        baseline_window=20,
+        observed_at_ms=prefix[-1]["close_observation_time_ms"],
+        expected_interval_ms=DAY_MS,
+    )
+    for key in (
+        "status", "relative_volume", "relative_quote_volume",
+        "median_prior_base_volume", "median_prior_quote_volume",
+        "baseline_sample_count", "quote_baseline_sample_count",
+    ):
+        assert after[key] == before[key], key
