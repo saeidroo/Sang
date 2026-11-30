@@ -275,6 +275,6 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 
 - Genesis run `46414294140` روی commit تست `b8bb922f27acb53afd796ed2d1a78ea7125ca4f3`: **462 passed, 24 skipped**.
 - ZIP Audit run `46414294135` روی همان commit: موفق.
-- Foundation run `46414097838` روی commit `11bba79e04a16de1c4221be9b47a1274fd5eaf13`: **285 passed**؛ checksum آرشیوهای OHLCV تأیید شد. یک تست اضافی sequence که پس از آن به مجموعه افزوده شد نیز در Genesis run 46414294140 اجرا و قبول شد.
-- این CIها regression و صحت کد را تأیید می‌کنند، اما **تست تاریخی L2/Order Book یا OFI نیستند**.
+- Foundation run `46414294114` روی همان commit `b8bb922f27acb53afd796ed2d1a78ea7125ca4f3`: **286 passed**؛ checksum آرشیوهای OHLCV تأیید شد.
+- هر سه workflow Genesis، Foundation و ZIP Audit روی commit `b8bb922f27acb53afd796ed2d1a78ea7125ca4f3` موفق‌اند. این CIها regression و صحت کد را تأیید می‌کنند، اما **تست تاریخی L2/Order Book یا OFI نیستند**.
 - درس ۸ هنوز `in_progress` و بدون نمره است؛ تا قرارداد واحدها/بازار و scope جریان sequence تکمیل یا به‌صورت fail-closed محدود نشود و شواهد تاریخی مناسب بررسی نشوند، grade ثبت نمی‌شود.
