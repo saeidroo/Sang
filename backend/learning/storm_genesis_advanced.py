@@ -1335,6 +1335,12 @@ def analyze_data_integrity(
     if not isinstance(quality, dict):
         quality = {}
     status = normalized.get("status", "invalid_data")
+    availability_value = _time(available_at_ms) if available_at_ms is not None else None
+    availability_status = (
+        "missing" if available_at_ms is None else
+        ("invalid_or_future" if availability_value is None or availability_value > observed
+         else "declared_point_in_time")
+    )
     resample_status = (
         resampled.get("status") if isinstance(resampled, dict)
         else ("not_requested" if not requested_resampling else "not_run")
@@ -1360,6 +1366,11 @@ def analyze_data_integrity(
             evidence_gate = "partial"
         else:
             evidence_gate = "pass"
+    # An explicitly supplied availability timestamp is a point-in-time claim.
+    # If it is malformed or later than the decision cutoff, it cannot pass the
+    # evidence gate even when OHLCV normalization itself is otherwise valid.
+    if available_at_ms is not None and availability_status == "invalid_or_future":
+        evidence_gate = "blocked"
     return {
         **base, "status": status, "normalization": normalized,
         "resampling": resampled, "resampling_status": resample_status,
@@ -1369,12 +1380,8 @@ def analyze_data_integrity(
         "quality": quality,
         "source_id": _unit(source_id), "instrument_id": _unit(instrument_id),
         "observed_at_ms": observed,
-        "available_at_ms": _time(available_at_ms),
-        "availability_metadata_status": (
-            "missing" if available_at_ms is None else
-            ("invalid_or_future" if _time(available_at_ms) is None
-             or _time(available_at_ms) > observed else "declared_point_in_time")
-        ),
+        "available_at_ms": availability_value,
+        "availability_metadata_status": availability_status,
         "provenance_status": "caller_declared_not_independently_authenticated",
         "time_contract": {
             "observed_at_ms": observed, "expected_interval_ms": interval,
