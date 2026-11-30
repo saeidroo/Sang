@@ -1045,3 +1045,12 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 
 
 **به‌روزرسانی CI:** آخرین suite واحد Genesis، run `46512296029`، با **611 passed, 24 skipped** موفق است. دو workflow جداگانهٔ Foundation و Lesson 14 archive در زمان ثبت هنوز در حال اجرا بودند و تا دریافت نتیجه، تأیید نمی‌شوند.
+
+
+## ممیزی Lesson 25 — ۳۰ نوامبر ۲۰۲۶
+
+- خلاصهٔ دامنه دیگر درس‌های invalid یا فاقد source/time را به‌صورت neutral/unknown نشان نمی‌دهد؛ فهرست `excluded_lessons` اضافه شد.
+- Lesson 20 checkpoint از تمام خلاصه‌های رأی مستقل حذف شد.
+- `candidate_id` هنوز شناسهٔ ردیابی است، نه instrument binding؛ انتخاب asset-specific برای Radar و Manual Analysis و امتیاز عددی ۱ تا ۱۰ هنوز پیاده/تأیید نشده است.
+- `genesis_score=null` و `verdict=UNKNOWN` باقی می‌ماند؛ هیچ calibration یا average عددی فعال نیست.
+- آخرین suite واحد: **611 passed, 24 skipped** (run `46512296029`).
