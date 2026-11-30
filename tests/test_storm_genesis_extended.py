@@ -167,7 +167,31 @@ def test_lesson17_does_not_double_count_authors_across_same_group_snapshots():
     )
     summary = out["asset_summaries"]["BTC"]
     assert summary["reported_source_unique_author_count_sum"] == 90
+    assert summary["sample_count_total"] == 150
+    assert summary["sample_count_aggregation"] == "sum_of_group_maxima"
+    assert summary["bot_fraction_aggregation"] == "sample_weighted_median_per_source_group"
     assert summary["author_count_aggregation"].startswith("sum_of_group_maxima")
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
+
+
+def test_lesson17_repeated_snapshot_cannot_dilute_group_bot_fraction():
+    rows = _sentiment_observations()
+    rows[0]["bot_fraction"] = 0.0
+    rows[1]["bot_fraction"] = 0.50
+    repeated = dict(rows[0])
+    repeated["observation_id"] = "social-a-repeat"
+    rows.append(repeated)
+    policy = _sentiment_policy()
+    policy["max_source_concentration"] = 0.85
+    policy["max_bot_fraction"] = 0.12
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=policy,
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert summary["sample_count_total"] == 150
+    assert summary["weighted_bot_fraction"] > 0.12
     assert summary["status"] == "partial"
     assert summary["stance"] == "unknown"
 
