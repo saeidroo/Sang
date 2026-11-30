@@ -579,3 +579,65 @@ def test_precision_limited_long_loss_in_lesson_3_stays_blocked_full_genesis():
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
     assert output["real_orders_enabled"] is False
+
+
+
+def test_partial_lesson_4_volume_quality_is_excluded_and_blocks_genesis_consensus():
+    minute_ms = 60_000
+    candle_count = 22
+    first_open = NOW - candle_count * minute_ms
+    bars = []
+    for index in range(candle_count):
+        price = 100.0 + index * 0.25
+        open_time = first_open + index * minute_ms
+        bars.append({
+            "open_time_ms": open_time,
+            "close_time_ms": open_time + minute_ms,
+            "open": price,
+            "high": price,
+            "low": price,
+            "close": price,
+            "volume": 0.0,
+            "quote_volume": 0.0,
+        })
+
+    output = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "foundation_payload": {
+            "bars": bars,
+            "interval_ms": minute_ms,
+            "minimum_returns": 2,
+            "volume_baseline_window": 20,
+        },
+    })
+
+    lesson4 = output["lesson_1_to_5"]["lesson_4_volume_quality"]
+    assert lesson4["status"] == "partial"
+    assert lesson4["relative_volume"] is None
+    assert lesson4["relative_quote_volume"] is None
+    assert "relative_volume" in lesson4["required_metric_missing"]
+    assert "volume_change" in lesson4["required_metric_missing"]
+    assert lesson4["quote_component_status"] == "partial"
+
+    consensus = output["consensus"]
+    assert consensus["lesson_statuses"]["4"]["status"] == "partial"
+    assert 4 in consensus["coverage"]["partial_lessons"]
+    assert 4 not in consensus["domains"]["volume_liquidity"]["available_lessons"]
+    assert 4 in consensus["domains"]["volume_liquidity"]["partial_lessons"]
+
+    lesson30 = output["lesson_30_final_integration_audit"]
+    assert lesson30["lesson_statuses"]["4"] == "partial"
+    assert 4 in lesson30["unavailable_lessons"]
+    assert output["lesson_30_integration_gate"] == "blocked"
+
+    lesson35 = output["lesson_35_final_consensus"]
+    lesson40 = output["lesson_40_final_consensus"]
+    assert 4 in lesson35["partial_lessons"]
+    assert lesson35["vote_ready"] is False
+    assert lesson35["consensus_vote"] == "ABSTAIN"
+    assert 4 in lesson40["partial_lessons"]
+    assert lesson40["vote_ready"] is False
+    assert lesson40["consensus_vote"] == "ABSTAIN"
+    assert output["genesis_score"] is None
+    assert output["verdict"] == "UNKNOWN"
+    assert output["real_orders_enabled"] is False
