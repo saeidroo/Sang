@@ -405,7 +405,7 @@ def test_approved_lesson_14_grade_is_included_in_curriculum_mean():
         for key in ("foundation", "genesis", "zip_audit", "real_historical_liquidation_oi_l2_replay")
     )
     assert lesson14["verification_runs"]["foundation"]["tests_passed"] == 170
-    assert lesson14["verification_runs"]["genesis"]["tests_passed"] == 576
+    assert lesson14["verification_runs"]["genesis"]["tests_passed"] == 577
     assert lesson14["verification_runs"]["real_historical_liquidation_oi_l2_replay"]["tests_passed"] == 1
 
     result = build_curriculum_grading()
