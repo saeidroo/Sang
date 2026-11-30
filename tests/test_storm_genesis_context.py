@@ -2,6 +2,7 @@ from backend.learning.storm_genesis_context import (
     analyze_derivatives_context,
     analyze_market_breadth,
     analyze_order_flow,
+    replay_cryptostruct_orderbook_events,
     analyze_crypto_lob_stream_archive,
     replay_orderbook_diffs,
     analyze_volatility_regime,
@@ -1601,3 +1602,108 @@ def test_crypto_lob_archive_adapter_rejects_non_null_invalid_exchange_timestamp(
     )
     assert out["archive_rejected"]["invalid_exchange_ts"] == 1
     assert out["status"] == "partial"
+
+def _cs_snapshot(event_id, timestamp_ns=NOW*1_000_000-3_000_000_000,
+                 instrument=123456):
+    return [
+        0, instrument, "0", event_id, timestamp_ns, 0,
+        [[0, "99", "5", 1], [0, "98", "3", 1],
+         [1, "101", "4", 1], [1, "102", "2", 1]],
+        True,
+    ]
+
+
+def _cs_update(prev, event_id, levels, timestamp_ns=NOW*1_000_000-1_000_000_000,
+               instrument=123456):
+    return [1, instrument, prev, event_id, timestamp_ns, 0, levels]
+
+
+def test_cryptostruct_event_chain_replays_opaque_ids_and_atomic_batches():
+    events = [
+        _cs_snapshot("opaque-snapshot"),
+        _cs_update("opaque-snapshot", "hash-1",
+                   [[0, "99", "6", 1], [1, "101", "4", 1]]),
+        _cs_update("hash-1", "hash-2", [[1, "101", "2", 1]]),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    assert out["status"] == "available"
+    assert out["event_chain_verified"] is True
+    assert out["last_event_id"] == "hash-2"
+    assert out["events_applied"] == 2
+    assert out["best_bid"] == 99
+    assert out["best_ask"] == 101
+    assert out["ofi_sum"] == 1
+
+
+def test_cryptostruct_event_chain_fails_closed_on_opaque_predecessor_gap():
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_update("unexpected-predecessor", "hash-1", [[0, "99", "6", 1]]),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    assert out["status"] == "event_chain_gap"
+    assert out["expected_previous_event_id"] == "snapshot-id"
+    assert out["ofi_sum"] is None
+
+
+def test_cryptostruct_snapshot_resets_chain_after_instrument_error():
+    events = [
+        _cs_snapshot("snapshot-id"),
+        [5, 123456, NOW*1_000_000-2_000_000_000, "ERROR", "connection lost"],
+        [5, 123456, NOW*1_000_000-1_500_000_000, "READY", ""],
+        _cs_update("snapshot-id", "bad-chain", [[0, "99", "6", 1]]),
+        _cs_snapshot("reconnected-snapshot",
+                     timestamp_ns=NOW*1_000_000-1_000_000_000),
+        _cs_update("reconnected-snapshot", "reconnected-update",
+                   [[0, "99", "7", 1]],
+                   timestamp_ns=NOW*1_000_000-500_000_000),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    assert out["status"] == "available"
+    assert out["snapshot_count"] == 2
+    assert out["last_event_id"] == "reconnected-update"
+    assert out["events_applied"] == 1
+
+
+def test_cryptostruct_event_chain_truncates_at_first_future_message_in_file_order():
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_update("snapshot-id", "future-update",
+                   [[0, "99", "8", 1]],
+                   timestamp_ns=NOW*1_000_000+1),
+        _cs_update("future-update", "later-lower-time",
+                   [[0, "99", "9", 1]],
+                   timestamp_ns=NOW*1_000_000-1),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    assert out["status"] == "available"
+    assert out["last_event_id"] == "snapshot-id"
+    assert out["future_events_truncated"] is True
+    assert out["future_events_excluded"] == 2
+
+
+def test_cryptostruct_event_chain_rejects_depth_window_exhaustion():
+    events = [
+        _cs_snapshot("snap"),
+        _cs_update("snap", "u1", [[0, "99", "0", 1]]),
+        _cs_update("u1", "u2", [[0, "98", "0", 1]]),
+        _cs_update("u2", "u3", [[0, "97", "5", 1]]),
+    ]
+    out = replay_cryptostruct_orderbook_events(
+        events, expected_instrument_id=123456,
+        observed_at_ns=NOW*1_000_000, max_age_ns=10_000_000_000,
+    )
+    assert out["status"] == "depth_window_exhausted"
+    assert out["ofi_sum"] is None
