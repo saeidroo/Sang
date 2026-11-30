@@ -8,7 +8,7 @@
 
 ## قرارداد
 - هر مشاهده شامل `close_time_ms`، `available_at_ms` و `return_pct` است.
-- instrument، source، interval، حداقل ۵ نمونه، حداکثر عمر داده و آستانه باید صریح باشند؛ `return_pct` باید بازده سادهٔ معتبر و بزرگ‌تر از ‎−۱۰۰٪ باشد.
+- instrument، source، interval، حداقل ۵ نمونه، حداکثر عمر داده، حداکثر قدرمطلق بازده (`max_abs_return_pct`) و آستانه باید صریح باشند؛ `return_pct` باید بازده سادهٔ معتبر و بزرگ‌تر از ‎−۱۰۰٪ باشد.
 - timestamp تکراری، دادهٔ آینده، فاصلهٔ نامنظم، تاریخچهٔ کم یا دادهٔ کهنه رد می‌شود. اگر واریانس قدرمطلق بازده صفر باشد و correlation قابل محاسبه نباشد، درس partial/unknown می‌شود نه neutral.
 - correlation با مقیاس‌بندی عددی محاسبه می‌شود تا overflow در سری‌های بزرگ باعث خروجی گمراه‌کننده نشود؛ خروجی `lag1_abs_return_correlation` و وضعیت persistence را گزارش می‌کند و forecast تولید نمی‌شود.
 
