@@ -530,7 +530,8 @@ def analyze_onchain_network_activity(
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
                 "stale": 0, "duplicate_period": 0,
-                "unit_or_identity_mismatch": 0, "period_gap": 0}
+                "unit_or_identity_mismatch": 0, "period_gap": 0,
+                "metric_window_mismatch": 0}
     grouped: dict[tuple, dict[int, dict]] = {}
     conflicted_periods: set[tuple[str, str, int]] = set()
     metric_units: dict[str, str] = {}
@@ -601,6 +602,7 @@ def analyze_onchain_network_activity(
     summaries = {}
     evidence_ids = []
     event_ids = []
+    metric_windows = {}
     for (metric, unit), periods in sorted(grouped.items()):
         if metric not in metrics:
             continue
@@ -619,6 +621,9 @@ def analyze_onchain_network_activity(
             summaries[metric] = {"status": "partial", "unit": unit,
                                  "reason": "periods_must_be_contiguous_and_equal"}
             continue
+        metric_windows[metric] = tuple(
+            (row["period_start_ms"], row["period_end_ms"]) for row in chosen
+        )
         baseline = chosen[:baseline_count]
         current = chosen[baseline_count:]
         baseline_median = _median_or_none([row["value"] for row in baseline])
@@ -659,7 +664,13 @@ def analyze_onchain_network_activity(
         isinstance(item, dict) and item.get("status") == "available"
         for item in required_summaries
     )
-    if not all_available:
+    metric_period_alignment_valid = (
+        all(metric in metric_windows for metric in metrics)
+        and len({metric_windows[metric] for metric in metrics}) == 1
+    )
+    if not metric_period_alignment_valid and all_available:
+        rejected["metric_window_mismatch"] += 1
+    if not all_available or any(rejected.values()) or not metric_period_alignment_valid:
         status, stance, state = "partial", "unknown", "incomplete_network_evidence"
     else:
         metric_stances = [item["stance"] for item in required_summaries]
@@ -672,6 +683,15 @@ def analyze_onchain_network_activity(
         else:
             stance, state = "unknown", "mixed_metric_activity"
         status = "available"
+    # Recompute provenance after duplicate/conflicting observations have been removed.
+    sources = {
+        row["source_id"] for periods in grouped.values() for row in periods.values()
+    }
+    remaining_identities = {
+        (row["asset_id"], row["chain_id"])
+        for periods in grouped.values() for row in periods.values()
+    }
+    asset_chain = next(iter(remaining_identities)) if len(remaining_identities) == 1 else None
     return {
         **_base(23, status, now),
         "available_at_ms": max((row["available_at_ms"] for rows in grouped.values()
@@ -683,6 +703,7 @@ def analyze_onchain_network_activity(
         "asset_id": asset_chain[0] if asset_chain else None,
         "chain_id": asset_chain[1] if asset_chain else None,
         "required_metrics": list(metrics), "metric_summaries": summaries,
+        "metric_period_alignment_valid": metric_period_alignment_valid,
         "activity_state": state, "stance": stance,
         "rejected": rejected,
         "does_not_claim_wallet_identity_or_exchange_netflow": True,
