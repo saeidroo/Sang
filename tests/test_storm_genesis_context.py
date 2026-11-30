@@ -343,6 +343,41 @@ def test_volatility_requires_ten_prior_reference_observations():
     assert sufficient["rolling_reference_count"] == 10
 
 
+def _volatility_bars_from_widths(widths):
+    count = len(widths)
+    return [
+        {
+            "close_time_ms": NOW - (count - index - 1) * 60_000,
+            "open": 100.0,
+            "high": 100.0 + width / 2.0,
+            "low": 100.0 - width / 2.0,
+            "close": 100.0,
+        }
+        for index, width in enumerate(widths)
+    ]
+
+
+def test_volatility_classifies_low_normal_and_high_against_prior_distribution():
+    cases = [
+        ([8.0] * 10 + [0.5, 0.5, 0.5], "low"),
+        ([float(i) for i in range(1, 12)] + [0.5, 0.5], "normal"),
+        ([1.0] * 12 + [10.0], "high"),
+    ]
+    for widths, expected_regime in cases:
+        out = analyze_volatility_regime(
+            _volatility_bars_from_widths(widths),
+            observed_at_ms=NOW,
+            atr_period=2,
+            history_period=20,
+            expected_interval_ms=60_000,
+        )
+        assert out["status"] == "available", out
+        assert out["regime"] == expected_regime, out
+        assert out["rolling_reference_count"] == 10
+        assert out["score"] is None
+        assert out["directional_implication"] == "none"
+
+
 def test_volatility_true_range_includes_up_and_down_gaps():
     import math
 
