@@ -906,6 +906,7 @@ def analyze_volume_quality(
 
     parsed = []
     invalid_quote_volume_count = 0
+    invalid_quote_volume_reasons = []
     for index, row in enumerate(bars):
         if not isinstance(row, dict):
             return {"status": "invalid_data", "lesson": 4, "score": None,
@@ -920,9 +921,23 @@ def analyze_volume_quality(
                     "time_integrity": source_quality}
         quote_raw = row.get("quote_volume")
         quote = _number(quote_raw) if quote_raw is not None else None
-        if quote_raw is not None and (quote is None or quote < 0):
-            quote = None
-            invalid_quote_volume_count += 1
+        if quote_raw is not None:
+            invalid_reason = None
+            if quote is None:
+                invalid_reason = "quote_volume_non_numeric_or_nonfinite"
+            elif quote < 0:
+                invalid_reason = "quote_volume_negative"
+            elif (volume == 0 and quote > 0) or (volume > 0 and quote == 0):
+                # With a positive close price, base and quote traded amounts
+                # cannot have opposite zero/nonzero states. Keep OHLCV usable,
+                # but exclude the inconsistent optional quote metric.
+                invalid_reason = "quote_base_zero_mismatch"
+            if invalid_reason is not None:
+                quote = None
+                invalid_quote_volume_count += 1
+                invalid_quote_volume_reasons.append({
+                    "bar_index": index, "reason": invalid_reason,
+                })
         parsed.append({"close": price, "volume": volume, "quote_volume": quote})
 
     if len(parsed) < 2:
@@ -1092,6 +1107,7 @@ def analyze_volume_quality(
         "version": VERSION, "lesson": 4, "status": status,
         "valid_bars": len(parsed), "invalid_bar_count": 0,
         "invalid_quote_volume_count": invalid_quote_volume_count,
+        "invalid_quote_volume_reasons": invalid_quote_volume_reasons,
         "time_integrity": source_quality,
         "time_order_verified": time_order_verified,
         "time_spacing_verified": time_spacing_verified,
