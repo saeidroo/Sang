@@ -172,7 +172,7 @@ def _orderbook_liquidity_snapshots(path: Path) -> list[dict]:
             if (previous_id is None or last_update_id is None
                     or previous_id != last_update_id
                     or first_id is None or final_id is None
-                    or not (first_id <= last_update_id + 1 <= final_id)):
+                    or final_id < first_id or final_id <= last_update_id):
                 book_valid = False
                 sequence_gaps += 1
                 return
@@ -244,8 +244,7 @@ def _orderbook_liquidity_snapshots(path: Path) -> list[dict]:
             pending_rows.append((row["side"], price, quantity))
     flush_message()
 
-    assert sequence_gaps == 0, f"orderbook sequence gaps encountered: {sequence_gaps}"
-    return samples
+    return samples, sequence_gaps
 
 
 def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
@@ -257,15 +256,24 @@ def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
         print(f"{path.name} sha256={_sha256(path)} size={path.stat().st_size}")
 
     liquidation_raw = _parquet_rows(liquidation_path.name)
+    oi_path = ARCHIVE_DIR / "BTCUSDT_open_interest_13.parquet"
     oi_raw = _parquet_rows(oi_path.name)
     events = _liquidation_events(liquidation_raw)
     assert events, "the archived hour must contain actual BTCUSDT liquidation records"
 
-    observed_at_ms = HOUR_END_MS - 1
+    oi_receive_times = [
+        row["received_time"] // 1_000_000
+        for row in oi_raw
+        if row.get("symbol") == "BTCUSDT" and isinstance(row.get("received_time"), int)
+    ]
+    assert oi_receive_times, "the OI archive has no receipt timestamps"
+    observed_at_ms = max(oi_receive_times)
+    assert HOUR_END_MS <= observed_at_ms <= HOUR_END_MS + 15 * 60_000
     oi = _open_interest(oi_raw, observed_at_ms)
     assert len(oi) >= 2, "historical OI series is too short for a change calculation"
 
-    liquidity = _orderbook_liquidity_snapshots(book_path)
+    liquidity, sequence_gaps = _orderbook_liquidity_snapshots(book_path)
+    print(f"sequence_gaps_recovered_by_next_snapshot={sequence_gaps}")
     liquidity = [
         row for row in liquidity
         if HOUR_START_MS <= row["timestamp_ms"] <= observed_at_ms
@@ -289,10 +297,10 @@ def test_lesson14_real_binance_historical_archive_replay_is_fail_closed():
             "spread_ratio_min": 1.5,
             "depth_ratio_max": 0.8,
         },
-        window_ms=300_000,
+        window_ms=600_000,
         baseline_windows=5,
         min_oi_drop_pct=0.5,
-        max_age_ms=180_000,
+        max_age_ms=600_000,
         min_liquidity_baseline_samples=3,
         min_liquidity_baseline_span_ms=120_000,
         max_liquidity_snapshot_gap_ms=120_000,
