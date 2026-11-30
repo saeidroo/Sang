@@ -74,3 +74,11 @@ A follow-up review caught that the newly added runner-level test initially place
 A second review found that the runner-level regression could pass because other lessons (especially the short volume baseline / swing sample) were partial, even if the Lesson 3 gate were broken. The test now stubs Lessons 2, 4, and 5 as available and asserts those statuses explicitly; Lesson 3 is the only partial lesson in the fixture. This isolates the exact fail-closed condition under test.
 - Test isolation commit: `e187be5df3e54bcce1d6ee4299dd14096574231a`.
 - CI and local execution remain unverified.
+
+
+### Dedicated CI workflow added
+- Added `.github/workflows/storm-genesis-foundation-tests.yml`.
+- Runs the complete `tests/test_storm_genesis_foundation.py` suite on pushes to `main` and pull requests when the foundation source/test files or workflow change.
+- Uses Python 3.11 and installs pytest before running the suite.
+- Workflow commit: `b19e93eb5d90a980b60cfb4562a1b6ee0fc93fe7`.
+- Immediate status/run lookup returned no check entries or workflow runs. This means CI has been configured but is **not yet proven to have executed**; do not treat it as green.
