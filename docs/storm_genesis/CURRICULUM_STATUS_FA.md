@@ -1042,3 +1042,6 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - Lesson 24: side-aware outcome برای long/short، الزام حداقل instrumentهای OOS با policy صریح و محدودیت spot/linear ثبت شد؛ inverse/funding/leverage هنوز پشتیبانی نمی‌شود.
 - GitHub Actions run `46511409583`: **610 passed, 24 skipped**.
 - برای Lessons 21–24 هنوز replay تاریخی مستقل و چندنمادی وجود ندارد؛ این درس‌ها فعلاً unit/fixture verified هستند و نمرهٔ رسمی نگرفته‌اند.
+
+
+**به‌روزرسانی CI:** آخرین suite واحد Genesis، run `46512296029`، با **611 passed, 24 skipped** موفق است. دو workflow جداگانهٔ Foundation و Lesson 14 archive در زمان ثبت هنوز در حال اجرا بودند و تا دریافت نتیجه، تأیید نمی‌شوند.
