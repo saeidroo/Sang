@@ -596,7 +596,7 @@ def replay_orderbook_diffs(
     snapshot_time = _valid_time(_ts(snapshot))
     anchor = _integer(snapshot.get("last_update_id"))
     if (snapshot_time is None or snapshot_time > observed
-            or observed - snapshot_time > age or anchor is None or anchor < 0):
+            or anchor is None or anchor < 0):
         return {**unavailable, "status": "invalid_or_stale_snapshot"}
 
     sides = {"bid": {}, "ask": {}}
@@ -699,6 +699,10 @@ def replay_orderbook_diffs(
         previous_id = last_id
         previous_time = event_time
 
+    if observed - previous_time > age:
+        return {**unavailable, "status": "stale_replayed_book",
+                "timestamp_ms": previous_time,
+                "last_update_id": previous_id}
     bid_price, bid_qty, ask_price, ask_qty = bests()
     bid_depth = _safe_sum(list(sides["bid"].values()))
     ask_depth = _safe_sum(list(sides["ask"].values()))
@@ -1234,7 +1238,8 @@ def run_context(payload: dict) -> dict:
                 observed_at_ms=observed,
                 max_age_ms=payload.get("order_flow_max_age_ms", 5000),
                 expected_instrument_id=instrument_id,
-                expected_market_context=payload.get("order_flow_market_context")),
+                expected_market_context=payload.get("order_flow_market_context"),
+                depth_events=payload.get("order_flow_depth_events")),
             "9": analyze_derivatives_context(
                 payload.get("funding"), payload.get("open_interest"),
                 payload.get("liquidations"), observed_at_ms=observed,
