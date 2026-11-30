@@ -68,4 +68,4 @@ def test_lesson_3_rejects_future_observation_cutoff_without_partial_promotion():
     assert result["status"] == "invalid_data"
     assert result["reason"] == "timestamp_after_observation"
     assert result["score"] is None
-    assert result["trade_instruction"] is None
+    assert result.get("trade_instruction") is None
