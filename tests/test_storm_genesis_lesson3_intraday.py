@@ -4,6 +4,7 @@ Only fixed archived Spot klines are used; this is not a strategy backtest.
 """
 import calendar
 import csv
+import math
 import os
 import zipfile
 from pathlib import Path
@@ -172,7 +173,7 @@ def test_lesson_3_hourly_two_month_expanding_walk_forward_is_point_in_time(symbo
             for index in range(1, len(holdout))
         ]
         assert len(holdout_returns) == 168
-        assert all(__import__("math").isfinite(value) for value in holdout_returns)
+        assert all(math.isfinite(value) for value in holdout_returns)
         fold_results.append({
             "fold": fold,
             "training_candles": train_end,
