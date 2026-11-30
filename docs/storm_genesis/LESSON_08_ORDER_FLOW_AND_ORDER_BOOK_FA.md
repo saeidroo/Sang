@@ -161,7 +161,7 @@ Trade imbalance از خرید/فروش اجراشده ساخته می‌شود. 
 - `test_order_flow_rejects_stale_orderbook`
 - `test_order_flow_rejects_future_trade`
 
-تست‌های موجود و جدید در `tests/test_storm_genesis_context.py` اجرا شدند. در CI نهایی، workflow Genesis روی commit کد/تست `ef90953751b0383c6dd643d6764139e3f8fd4d4e` با 459 passed و 24 skipped موفق شد؛ تست‌های skip شده به آرشیوهای خارج از workflow واحد وابسته‌اند. Foundation historical workflow برای این اصلاحات هنوز در حال اجراست.
+تست‌های موجود و جدید در `tests/test_storm_genesis_context.py` اجرا شدند. در CI نهایی، workflow Genesis روی commit کد/تست `ef90953751b0383c6dd643d6764139e3f8fd4d4e` با 459 passed و 24 skipped موفق شد؛ تست‌های skip شده به آرشیوهای خارج از workflow واحد وابسته‌اند. Foundation workflow نیز بعداً روی همان commit با نتیجهٔ 283 passed تکمیل شد؛ این اجرای Foundation صحت آرشیوهای OHLCV و regression suite عمومی را تأیید می‌کند، نه وجود یا صحت آرشیو تاریخی L2 برای درس ۸.
 
 ### تست‌های تکمیلی ضروری
 - رد aggressor side ناشناخته، quantity/price صفر، منفی، NaN و infinity.
@@ -222,7 +222,7 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - تمام bid و ask levelهای ورودی بررسی می‌شوند. یک level خراب باعث کنار گذاشتن کل book می‌شود، چون ممکن است بهترین قیمت را پنهان کرده باشد.
 - price level تکراری و دفتر قفل‌شده یا متقاطع پذیرفته نمی‌شود.
 - levelها بر اساس قیمت مرتب می‌شوند؛ بهترین bid و ask برای spread استفاده می‌شوند.
-- imbalance از مجموع quantity تمام levelهای معتبر محاسبه می‌شود؛ top_level_imbalance فقط بهترین level هر سمت را می‌سنجد.
+- imbalance از N level برتر با تعداد برابر در دو سمت محاسبه می‌شود؛ top_level_imbalance فقط بهترین level هر سمت را می‌سنجد. مجموع همهٔ levelهای دریافتی در bid_available_depth_quantity و ask_available_depth_quantity جداگانه گزارش می‌شود.
 - depth با واحد quantity خام ورودی گزارش می‌شود. تا وقتی قرارداد ابزار و تبدیل واحد اثبات نشده، quote notional از آن حدس زده نمی‌شود.
 
 ### محدودیت استنباط
@@ -257,3 +257,11 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - OFI رویدادمحور، cancellation flow، absorption و spoofing هنوز پیاده نشده‌اند؛ از snapshot یا trade delta برای ادعای مشاهدهٔ آن‌ها استفاده نمی‌شود.
 
 **وضعیت درس ۸: in_progress — بدون نمره.** تا رفع/مرزبندی قرارداد واحد و stream، اجرای Foundation CI و تکمیل بازبینی point-in-time، درس وارد میانگین نمرات نمی‌شود.
+
+
+### تکمیل CI مرحلهٔ آغازین درس ۸
+
+- Genesis: run 46413555315، موفق، 459 passed و 24 skipped.
+- Foundation: run 46413554996، موفق، 283 passed؛ فایل‌های CHECKSUM آرشیوهای OHLCV دریافت و تأیید شدند. این داده‌ها دفتر سفارش تاریخی نیستند.
+- ZIP Audit: run 46413554900، موفق.
+- هر سه workflow کد/تست را روی commit نهایی `ef90953751b0383c6dd643d6764139e3f8fd4d4e` بررسی کردند. نمره درس ۸ همچنان ثبت نشده است.
