@@ -231,7 +231,7 @@ def analyze_market_structure(
     base = {
         "version": VERSION, "read_only": True, "paper_only": True,
         "entry_ready": False, "real_orders_enabled": False,
-        "score": None, "score_contribution": 0.0,
+        "score": None, "score_contribution": None,
         "affects_candidate_membership": False, "affects_candidate_order": False,
         "affects_candidate_score": False,
     }
