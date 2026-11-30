@@ -418,3 +418,12 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 
 
 **آخرین اجرای تست واحد پس از اصلاحات Lessons 21–24 و diagnostics درس ۲۵:** run `46512296029` روی commit کد `ba37d7293aee374b16f2da0a4e774186aa94ed95` با **611 passed, 24 skipped** موفق شد. Foundation و Lesson 14 archive در همان push هنوز در حال اجرا بودند؛ نتیجهٔ آن‌ها تا زمان این ثبت، موفق اعلام نمی‌شود.
+
+
+## ممیزی Lesson 25 — Final Genesis Coordinator — ۳۰ نوامبر ۲۰۲۶
+
+- ایراد تشخیصی: وضعیت invalid_data/invalid_request یا شواهد فاقد source/time می‌توانستند در خلاصهٔ دامنه به‌صورت neutral/unknown نمایش داده شوند؛ اکنون فقط درس‌های available با source/time معتبر وارد خلاصهٔ stance می‌شوند و `excluded_lessons` همهٔ درس‌های غیرقابل رأی را مشخص می‌کند.
+- Lesson 20 از تمام خلاصه‌های stance مستقل حذف شد؛ checkpoint آن نه supports، نه contradicts، نه neutral و نه unknown vote تولید می‌کند.
+- **محدودیت هویت نامزد:** `candidate_id` اختیاری و صرفاً شناسهٔ ردیابی است؛ هنوز `candidate_instrument_id` اجباری و انتخاب asset-specific برای خروجی‌های چنددارایی Lesson 16–18 وجود ندارد. بنابراین نمی‌توان ادعا کرد این coordinator برای هر نماد Radar یا Manual Analysis رأی مستقل و کاملاً هم‌نماد ساخته است.
+- **محدودیت امتیاز:** coordinator فقط evidence coverage، source/time validity، conflict و readiness را می‌سنجد؛ هیچ score عددی ۱ تا ۱۰ تولید یا میانگین‌گیری نمی‌کند. `calibration_registry` عمداً قادر به فعال‌کردن score نیست؛ `genesis_score=null` و `verdict=UNKNOWN` پابرجاست.
+- GitHub Actions run `46512296029`: **611 passed, 24 skipped**. این تست‌ها unit/fixture هستند؛ برای identity binding per-asset و calibrated OOS score تأیید معاملاتی محسوب نمی‌شوند.
