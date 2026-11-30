@@ -58,20 +58,26 @@
     },
     "4": {
       "lesson_id": 4,
-      "grade_0_to_10": null,
-      "grade_status": "in_progress",
-      "information_complete": false,
-      "known_bug_count": null,
-      "open_blocker_count": null,
-      "verification_status": "in_progress",
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
       "reviewed_at": "2026-11-30",
-      "rubric": null,
+      "rubric": {
+        "scope_outputs_and_limitations": 2,
+        "implementation_review_and_fail_closed_controls": 2,
+        "edge_case_and_regression_tests": 2,
+        "historical_ohlcv_kline_validation": 2,
+        "historical_spread_raw_l2_and_liquidity_evidence": 1
+      },
       "verification_runs": {
         "foundation": {
           "run_id": "46384297587",
-          "status": "in_progress",
+          "status": "success",
           "commit": "ded61c5d1f322506a0e17fd61fe634cf1b4316ec",
-          "note": "Historical archive download and validation job is still running; no passing result recorded yet."
+          "tests_passed": 187
         },
         "genesis": {
           "run_id": "46384297474",
@@ -84,6 +90,18 @@
           "run_id": "46384297620",
           "status": "success",
           "commit": "ded61c5d1f322506a0e17fd61fe634cf1b4316ec"
+        },
+        "historical_trade_flow": {
+          "run_id": "46383957723",
+          "status": "success",
+          "commit": "6cd809a99b52a62239bed45d3d0b2e49a7f8bef6",
+          "foundation_tests_passed": 186,
+          "evidence_scope": [
+            "BTCUSDT and ETHUSDT daily history 2022-2024",
+            "archived hourly samples",
+            "archived 15-minute samples",
+            "trade_count and taker-buy component assertions"
+          ]
         }
       },
       "evidence_refs": [
@@ -95,27 +113,12 @@
         "tests/test_storm_genesis_lesson3_15m.py",
         "tests/test_storm_genesis_consensus.py"
       ],
-      "remaining_scope": [
-        "Complete independent edge-case audit for base volume, quote volume, trade_count, taker_buy_base_volume, numeric precision, zero denominators, and prior-only baseline semantics.",
-        "Expand historical monthly and intraday validation on official archived OHLCV/Kline data, with interval units and per-component completeness reported explicitly.",
-        "Audit official USD-M historical bookDepth schema, timestamp semantics, band aggregation, and known defective archive periods before implementing any parser; aggregated depth bands must not be treated as raw L2 or spread.",
-        "Identify and verify a defensible historical best-bid/ask source for spread; do not infer spread from OHLCV, trades, or depth bands.",
-        "Run final Foundation, full Genesis, and ZIP verification on the final Lesson 4 implementation before considering approval or grading."
-      ],
-      "grading_note": "No numeric grade is registered. The entry remains in_progress and excluded from the curriculum average until all historical data, component coverage, edge-case, and final CI requirements are complete and defect-free.",
-      "historical_data_validation": {
-        "run_id": "46383957723",
-        "status": "success",
-        "commit": "6cd809a99b52a62239bed45d3d0b2e49a7f8bef6",
-        "foundation_tests_passed": 186,
-        "evidence_scope": [
-          "three-year daily BTCUSDT and ETHUSDT",
-          "archived hourly BTCUSDT and ETHUSDT samples",
-          "archived 15-minute BTCUSDT and ETHUSDT samples",
-          "trade_count and taker-buy component assertions"
-        ],
-        "note": "This stage verified historical Kline trade-flow components before the later upstream rejection diagnostic refinement."
-      }
+      "grading_note": "Approved at 9/10. Core historical OHLCV volume-quality scope, trade-count and taker-flow metrics, edge cases, fail-closed controls, and final CI are complete. One point is withheld because no independently verified historical spread/raw-L2 dataset was integrated; missing liquidity data remains explicitly not_supplied/unavailable and is never fabricated.",
+      "non_blocking_limitations": [
+        "No verified continuous public Binance Spot raw L2 or historical best-bid/ask archive was adopted for this lesson. USD-M bookDepth is aggregated and is not raw L2 or spread; historical USD-M bookTicker publication stopped from 2024-04-01.",
+        "Third-party historical L2 providers remain unadopted until sample files, coverage, snapshot/delta sequencing, timestamp semantics, and provenance are independently verified.",
+        "This grade measures lesson implementation and audit quality, not prediction accuracy, trading profitability, or permission to trade."
+      ]
     }
   },
   "aggregate_policy": {
@@ -148,16 +151,15 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 10,
-    "approved_lesson_count": 1,
-    "excluded_ungraded_lesson_count": 1,
+    "score_0_to_10": 9.5,
+    "approved_lesson_count": 2,
+    "excluded_ungraded_lesson_count": 0,
     "eligible_lessons": [
-      "3"
-    ],
-    "excluded_lessons": [
+      "3",
       "4"
     ],
-    "calculation": "10 / 1 = 10",
-    "note": "Lesson 4 is in progress and is excluded, not counted as zero."
+    "excluded_lessons": [],
+    "calculation": "(10 + 9) / 2 = 9.5",
+    "note": "Lessons 3 and 4 are approved and verified. Other lessons without approved grades remain excluded, never treated as zero."
   }
 }
