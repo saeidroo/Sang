@@ -192,7 +192,14 @@ def test_full_pipeline_runs_all_24_lessons_and_lesson25_vote_stays_unknown():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["lesson_25_final_coordination"] == out["consensus"]
     assert out["lesson_20_final_coordination"] == out["consensus"]
-    assert out["lesson_20_coordination_checkpoint"]["independent_vote"] is False
+    checkpoint = out["lesson_20_coordination_checkpoint"]
+    assert checkpoint["independent_vote"] is False
+    assert checkpoint["score"] is None
+    assert checkpoint["stance"] == "unknown"
+    assert checkpoint["upstream_lesson_statuses"]["16"] == "invalid_data"
+    assert checkpoint["upstream_lesson_statuses"]["17"] == "invalid_request"
+    assert checkpoint["upstream_lesson_statuses"]["18"] == "invalid_request"
+    assert checkpoint["upstream_lesson_statuses"]["19"] == "invalid_request"
     assert set(out["consensus"]["lesson_statuses"]) == {
         *(str(i) for i in range(1, 25)), *(str(i) for i in range(26, 30))
     }
