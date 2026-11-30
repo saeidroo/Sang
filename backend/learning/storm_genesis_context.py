@@ -459,6 +459,7 @@ def _validated_market_context(value: Any) -> dict | None:
         "quote_currency": quote_currency.upper(),
         "quantity_unit": quantity_unit,
         "contract_multiplier": multiplier,
+        "sequence_scope_id": _valid_unit(value.get("sequence_scope_id")),
     }
 
 
@@ -600,8 +601,8 @@ def analyze_order_flow(
 
     valid = []
     rejected = {"invalid": 0, "future": 0, "stale": 0, "instrument_mismatch": 0,
-                "market_context_mismatch": 0, "duplicate": 0,
-                "conflicting_duplicate": 0}
+                "market_context_mismatch": 0, "sequence_scope_unverified": 0,
+                "duplicate": 0, "conflicting_duplicate": 0}
     ids: dict[str, tuple] = {}
     conflicting_ids = set()
     if trades is not None:
@@ -636,6 +637,14 @@ def analyze_order_flow(
                 and (sequence is None or sequence < 0)):
             rejected["invalid"] += 1
             continue
+        if sequence is not None:
+            expected_scope = market_context.get("sequence_scope_id")
+            row_scope = _valid_unit(trade.get("sequence_scope_id"))
+            if expected_scope is None or row_scope != expected_scope:
+                # Trade remains usable for notional, but its sequence cannot
+                # safely be compared with IDs from an unknown/different stream.
+                sequence = None
+                rejected["sequence_scope_unverified"] += 1
         trade_id = trade.get("trade_id")
         if trade_id is not None:
             if not isinstance(trade_id, (str, int)) or isinstance(trade_id, bool):
@@ -670,13 +679,18 @@ def analyze_order_flow(
 
     # Build sequence diagnostics only from trades that survived all deduplication
     # and conflict exclusion. A conflicted trade ID must not create fake gaps.
-    unique_sequences = sorted({
-        row["sequence"] for row in valid if row["sequence"] is not None
-    })
-    sequence_gap_count = (sum(max(0, current - previous - 1)
-                              for previous, current in
-                              zip(unique_sequences, unique_sequences[1:]))
-                          if unique_sequences else None)
+    sequenced_rows = [row for row in valid if row["sequence"] is not None]
+    sequence_ordered = sorted(sequenced_rows, key=lambda row: row["sequence"])
+    sequence_time_order_valid = all(
+        current["timestamp_ms"] > previous["timestamp_ms"]
+        for previous, current in zip(sequence_ordered, sequence_ordered[1:])
+    )
+    unique_sequences = sorted({row["sequence"] for row in sequenced_rows})
+    sequence_gap_count = (
+        sum(max(0, current - previous - 1)
+            for previous, current in zip(unique_sequences, unique_sequences[1:]))
+        if unique_sequences and sequence_time_order_valid else None
+    )
     # For a combined trade-flow/book observation, the book snapshot must
     # not post-date the latest accepted trade. A later snapshot would leak
     # state that was not available at the trade event's point in time.
@@ -723,6 +737,8 @@ def analyze_order_flow(
         "latest_trade_timestamp_ms": latest_trade_timestamp_ms,
         "book_trade_alignment": book_trade_alignment,
         "book_age_at_latest_trade_ms": book_age_at_latest_trade_ms,
+        "sequence_scope_id": market_context.get("sequence_scope_id"),
+        "sequence_time_order_valid": sequence_time_order_valid if sequenced_rows else None,
         "rejected": rejected, "conflicting_trade_ids_excluded": len(conflicting_ids),
         "instrument_identity_checked": True,
         "market_context_status": "verified",
