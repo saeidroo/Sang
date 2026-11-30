@@ -107,7 +107,7 @@ def test_lesson6_historical_volatility_is_point_in_time_and_interval_verified(
     }
     assert result["quality"]["interval_spacing_verified"] is True
     assert result["quality"]["timestamps_strictly_increasing"] is True
-    assert result["expected_interval_ms"] if "expected_interval_ms" in result else interval_ms
+    assert result["quality"]["expected_interval_ms"] == interval_ms
     assert result["atr"] is not None and math.isfinite(result["atr"])
     assert result["atr"] > 0
     assert result["atr_pct"] is not None and math.isfinite(result["atr_pct"])
