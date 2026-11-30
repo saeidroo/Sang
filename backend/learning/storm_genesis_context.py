@@ -1278,8 +1278,10 @@ def analyze_crypto_lob_stream_archive(
         "trade_rows": len(trade_rows),
     }
     rejected = {"malformed_snapshot": 0, "malformed_depth": 0,
-                "malformed_trade": 0, "market_mismatch": 0,
-                "missing_exchange_ts_schema": 0}
+                "malformed_trade": 0, "invalid_exchange_ts": 0,
+                "market_mismatch": 0, "missing_exchange_ts_schema": 0}
+    exchange_ts_depth_present = 0
+    exchange_ts_depth_null = 0
     snapshot_groups: dict[tuple[int, int], dict] = {}
     for row in snapshot_rows:
         if not isinstance(row, dict):
@@ -1342,6 +1344,13 @@ def analyze_crypto_lob_stream_archive(
             continue
         if "exchange_ts" not in row:
             rejected["missing_exchange_ts_schema"] += 1
+        elif row.get("exchange_ts") is None:
+            exchange_ts_depth_null += 1
+        else:
+            exchange_ts_depth_present += 1
+            if _valid_time(row.get("exchange_ts")) is None:
+                rejected["invalid_exchange_ts"] += 1
+                continue
         normalized_depth.append({
             **context,
             "timestamp_ms": row.get("timestamp_ms"),
@@ -1369,6 +1378,9 @@ def analyze_crypto_lob_stream_archive(
             exchange_ts_null += 1
         else:
             exchange_ts_present += 1
+            if _valid_time(row.get("exchange_ts")) is None:
+                rejected["invalid_exchange_ts"] += 1
+                continue
         buyer_maker = row.get("buyer_maker")
         aggressor_side = ("sell" if buyer_maker else "buy") if isinstance(buyer_maker, bool) else ""
         normalized_trades.append({
@@ -1403,6 +1415,8 @@ def analyze_crypto_lob_stream_archive(
         "archive_snapshot_last_update_id": snapshot_key[1],
         "archive_exchange_ts_present_trade_rows": exchange_ts_present,
         "archive_exchange_ts_null_trade_rows": exchange_ts_null,
+        "archive_exchange_ts_present_depth_rows": exchange_ts_depth_present,
+        "archive_exchange_ts_null_depth_rows": exchange_ts_depth_null,
         "archive_market_verified": True,
         "archive_depth_row_count_adapted": len(normalized_depth),
         "archive_trade_row_count_adapted": len(normalized_trades),
