@@ -345,6 +345,25 @@ def test_market_structure_deduplicates_identical_trade_ids_and_rejects_conflicts
     assert rejected["trade_flow"]["ignored"]["conflicting_duplicate_trade_id"] == 2
 
 
+def test_market_structure_rejects_duplicate_trade_id_with_conflicting_instrument_identity():
+    foreign = identity_key({
+        **INSTRUMENT, "symbol": "ETHUSDT", "base_asset": "ETH",
+    })
+    trades = [
+        {"trade_id": "same-id", "instrument_identity_key": IDENTITY_KEY,
+         "price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 2},
+        {"trade_id": "same-id", "instrument_identity_key": foreign,
+         "price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 2},
+    ]
+    out = analyze_market_structure(
+        INSTRUMENT, book(), trades,
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    assert out["trade_flow"]["valid_trade_count"] == 0
+    assert out["trade_flow"]["status"] == "invalid_data"
+    assert out["trade_flow"]["ignored"]["conflicting_duplicate_trade_id"] == 2
+
+
 def test_market_structure_distinguishes_empty_trade_batch_from_unsupplied():
     absent = analyze_market_structure(INSTRUMENT, book(), None, observed_at_ms=NOW)
     empty = analyze_market_structure(INSTRUMENT, book(), [], observed_at_ms=NOW)
