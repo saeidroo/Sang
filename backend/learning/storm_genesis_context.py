@@ -806,7 +806,7 @@ def replay_cryptostruct_orderbook_events(
     bid_floor = None
     ask_ceiling = None
     last_event_id = None
-    snapshot_effective_ts = None
+    snapshot_effective_pending = False
     last_book_ts = None
     book_suspect = True
     snapshot_count = 0
@@ -859,9 +859,16 @@ def replay_cryptostruct_orderbook_events(
                 return {**base, "status": "invalid_state_timestamp",
                         "message_index": index}
             if state_time > observed:
+                if snapshot_effective_pending:
+                    return {**base, "status": "snapshot_not_yet_effective",
+                            "message_index": index,
+                            "snapshot_count": snapshot_count}
                 future_truncated = True
                 future_events_excluded = len(events) - index
                 break
+            if snapshot_effective_pending:
+                last_book_ts = state_time
+                snapshot_effective_pending = False
             state = message[3]
             if state == "ERROR":
                 book_suspect = True
@@ -870,6 +877,20 @@ def replay_cryptostruct_orderbook_events(
                         "message_index": index}
             continue
         if msg_type not in (0, 1):
+            if snapshot_effective_pending:
+                if len(message) < 5 or message[1] != expected_instrument_id:
+                    return {**base, "status": "invalid_first_event_after_snapshot",
+                            "message_index": index}
+                first_after_snapshot_ts = _valid_time(message[4])
+                if first_after_snapshot_ts is None:
+                    return {**base, "status": "invalid_first_event_timestamp",
+                            "message_index": index}
+                if first_after_snapshot_ts > observed:
+                    return {**base, "status": "snapshot_not_yet_effective",
+                            "message_index": index,
+                            "snapshot_count": snapshot_count}
+                last_book_ts = first_after_snapshot_ts
+                snapshot_effective_pending = False
             ignored_message_count += 1
             continue
         if len(message) < 7 or message[1] != expected_instrument_id:
@@ -881,6 +902,9 @@ def replay_cryptostruct_orderbook_events(
             return {**base, "status": "invalid_adapter_timestamp",
                     "message_index": index}
         if adapter_ts > observed:
+            if snapshot_effective_pending:
+                return {**base, "status": "snapshot_not_yet_effective",
+                        "message_index": index, "snapshot_count": snapshot_count}
             future_truncated = True
             future_events_excluded = len(events) - index
             break
@@ -909,8 +933,8 @@ def replay_cryptostruct_orderbook_events(
             bid_floor = min(bids)
             ask_ceiling = max(asks)
             last_event_id = event_id
-            snapshot_effective_ts = None
             last_book_ts = adapter_ts
+            snapshot_effective_pending = True
             book_suspect = False
             snapshot_count += 1
             continue
@@ -963,14 +987,14 @@ def replay_cryptostruct_orderbook_events(
         ofi_values.append(ofi)
         last_event_id = event_id
         last_book_ts = adapter_ts
-        if snapshot_effective_ts is None:
-            # Opening snapshots may carry the recorder's old resubscribe time.
-            # The first following depth event is the effective anchor time.
-            snapshot_effective_ts = adapter_ts
+        snapshot_effective_pending = False
         events_applied += 1
 
     if not bids or not asks or snapshot_count == 0 or last_event_id is None:
         return {**base, "status": "insufficient_book_data",
+                "snapshot_count": snapshot_count}
+    if snapshot_effective_pending:
+        return {**base, "status": "snapshot_effective_timestamp_missing",
                 "snapshot_count": snapshot_count}
     if book_suspect:
         return {**base, "status": "book_suspect_until_snapshot",
@@ -984,7 +1008,7 @@ def replay_cryptostruct_orderbook_events(
                 "snapshot_bid_floor": bid_floor,
                 "snapshot_ask_ceiling": ask_ceiling,
                 "last_verified_event_id": last_event_id}
-    effective_ts = last_book_ts if events_applied else last_book_ts
+    effective_ts = last_book_ts
     if observed - effective_ts > age:
         return {**base, "status": "stale_book",
                 "timestamp_ns": effective_ts,
@@ -1009,6 +1033,7 @@ def replay_cryptostruct_orderbook_events(
         "snapshot_ask_ceiling": ask_ceiling,
         "sequence_continuity_verified": True,
         "event_chain_verified": True,
+        "snapshot_effective_timestamp_verified": True,
         "future_events_truncated": future_truncated,
         "future_events_excluded": future_events_excluded,
         "ignored_message_count": ignored_message_count,
