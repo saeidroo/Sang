@@ -338,7 +338,7 @@ def test_lesson23_excludes_unrequested_metric_from_evidence_provenance():
         rows, observed_at_ms=NOW, policy=_onchain_policy()
     )
     assert out["status"] == "available"
-    assert out["source_ids"] == ["indexer-a"]
+    assert out["source_ids"] == ["chain-indexer"]
     assert out["rejected"]["malformed"] == 0
     assert out["rejected"]["future_or_unavailable"] == 0
     assert all("unrequested" not in item for item in out["evidence_ids"])
