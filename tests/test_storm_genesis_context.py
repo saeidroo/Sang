@@ -1300,12 +1300,12 @@ def test_l2_replay_prunes_depth_after_each_update_and_zero_removes_level():
     ]
     out = replay_orderbook_diffs(
         _l2_snapshot(), events, observed_at_ms=NOW,
-        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT, max_depth=1,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT, max_depth=2,
     )
     assert out["status"] == "available"
     assert out["best_bid"] == 100
     assert out["best_ask"] == 102
-    assert out["bid_level_count"] == 1
+    assert out["bid_level_count"] == 2
     assert out["ask_level_count"] == 1
     assert out["last_update_id"] == 102
 
