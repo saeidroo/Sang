@@ -1012,3 +1012,16 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - شناسهٔ منبع و ابزار فقط metadata اعلام‌شده از سوی فراخواننده هستند؛ اصالت provider مستقلانه احراز نمی‌شود و این محدودیت در خروجی حفظ می‌شود.
 - تست‌های منفی برای target نامعتبر، منبع خالی، عدم درخواست resampling و propagation وضعیت partial اضافه شدند.
 - نمرهٔ درس ۱۵ تا موفقیت تست‌های کامل، replay تاریخی و ممیزی PR برابر null/ثبت‌نشده است.
+
+
+## ممیزی یکپارچهٔ درس‌های ۱ تا ۲۰ — ۳۰ نوامبر ۲۰۲۶
+
+- آخرین commit کد بررسی‌شده: `8667849a40e30dc86d3e751378c536399d46ebb8`؛ ثبت ممیزی و مستندات تکمیلی در commitهای بعدی همین شاخه انجام شده است.
+- تست‌های واحد Genesis: **595 passed, 24 skipped**؛ Foundation: **360 passed**؛ Lesson 11 archive: **92 returns، 0 missing joins**؛ Lesson 14 replay: **136,169 updates، 61 valid samples، 0 sequence gaps**؛ Lesson 15 historical replay: **1 passed**.
+- ICPUSDT daily replay: **365 کندل / 12 ماه / 0 gap**؛ Lessons 2–7 و 15 available، اما Lesson 1 missing، Lessons 8–9 insufficient_data، Lesson 10 insufficient_universe، Lesson 11 incompatible_market_metadata، Lesson 12 insufficient_or_stale_evidence و Lessons 13–14 invalid_request. این نتیجه اثبات پوشش کامل ۱ تا ۱۵ نیست.
+- Lessons 16–19 کد و تست اختصاصی دارند؛ اصلاحات تازه شامل الزام freshness صریح برای خبر، جلوگیری از دوباره‌شماری observation/snapshot در sentiment، محافظت overflow/underflow عرضه و شفاف‌سازی محاسبهٔ هزینهٔ اجرا است. **اتصال تاریخی واقعی providerها هنوز اثبات نشده است.**
+- Lesson 20 فقط checkpoint داخلی است و رأی/نمرهٔ مستقل ندارد.
+- Consensus اکنون برای هر درس available/ok وجود source identity را الزام می‌کند؛ زمان metadata و source identity جداگانه گزارش می‌شوند. نبود source/time باعث استفاده‌نشدن evidence در رأی می‌شود.
+- فایل `TradingSignalAIPro_V23.0.334_GENESIS_NEWS_BRIDGE.zip` از نظر ساختار ZIP سالم است؛ اما endpoint خبر فقط پنل `NEWS_PANEL_ONLY` را می‌سازد و runner کامل Genesis را اجرا نمی‌کند. این bridge هنوز به رأی Lesson 16 یا اجرای کامل ۱ تا ۶۴ متصل نیست.
+- **نمرهٔ بازار ۱ تا ۱۰ هنوز فعال نیست**؛ `genesis_score=null`، `verdict=UNKNOWN` و `SHADOW_ONLY` باقی می‌مانند. نمرهٔ کیفیت درس‌ها نیز در این ممیزی تغییر نکرد.
+- وضعیت release: **کد و تست‌های اصلاحی موفق؛ اتصال کامل برنامه، دادهٔ تاریخی چندنمادی، کالیبراسیون OOS و تأیید معاملاتی همچنان مسدود**.
