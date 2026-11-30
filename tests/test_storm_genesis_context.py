@@ -21,21 +21,23 @@ DEFAULT_ORDER_FLOW_CONTEXT = {
 }
 
 
-def __analyze_order_flow(trades, orderbook, **kwargs):
+def _analyze_order_flow(trades, orderbook, **kwargs):
+    context = {**DEFAULT_ORDER_FLOW_CONTEXT}
+    if kwargs.get("expected_instrument_id") is not None:
+        context["instrument_id"] = kwargs["expected_instrument_id"]
     def enrich(row):
         if not isinstance(row, dict):
             return row
-        result = {**DEFAULT_ORDER_FLOW_CONTEXT, **row}
-        return result
+        return {**context, **row}
     if isinstance(trades, (list, tuple)):
         trades = [enrich(row) for row in trades]
     elif isinstance(trades, dict):
         trades = enrich(trades)
     if isinstance(orderbook, dict):
         orderbook = enrich(orderbook)
-    kwargs.setdefault("expected_market_context", DEFAULT_ORDER_FLOW_CONTEXT)
-    kwargs.setdefault("expected_instrument_id", "BTCUSDT")
-    return _analyze_order_flow(trades, orderbook, **kwargs)
+    kwargs.setdefault("expected_market_context", context)
+    kwargs.setdefault("expected_instrument_id", context["instrument_id"])
+    return analyze_order_flow(trades, orderbook, **kwargs)
 
 
 def bars(n=100):
