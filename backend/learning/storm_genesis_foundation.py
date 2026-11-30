@@ -944,19 +944,20 @@ def analyze_volume_quality(
                 })
         trade_count_raw = row.get("trade_count")
         trade_count = _integer(trade_count_raw) if trade_count_raw is not None else None
-        if trade_count_raw is not None and (
-            trade_count is None or trade_count < 0 or trade_count > (2**53 - 1)
-        ):
-            invalid_trade_count_count += 1
-            reason = (
-                "trade_count_must_be_nonnegative_integer"
-                if trade_count is None or trade_count < 0
-                else "trade_count_exceeds_exact_float_integer_range"
-            )
-            invalid_trade_count_reasons.append({
-                "bar_index": index, "reason": reason,
-            })
-            trade_count = None
+        if trade_count_raw is not None:
+            trade_count_reason = None
+            if trade_count is None or trade_count < 0:
+                trade_count_reason = "trade_count_must_be_nonnegative_integer"
+            elif trade_count > (2**53 - 1):
+                trade_count_reason = "trade_count_exceeds_exact_float_integer_range"
+            elif (trade_count == 0) != (volume == 0):
+                trade_count_reason = "trade_count_volume_zero_mismatch"
+            if trade_count_reason is not None:
+                invalid_trade_count_count += 1
+                invalid_trade_count_reasons.append({
+                    "bar_index": index, "reason": trade_count_reason,
+                })
+                trade_count = None
 
         taker_buy_raw = row.get("taker_buy_base_volume")
         taker_buy = _number(taker_buy_raw) if taker_buy_raw is not None else None
@@ -1139,6 +1140,7 @@ def analyze_volume_quality(
         ("available" if trade_count_baseline_complete
          and last["trade_count"] is not None
          and relative_trade_count is not None
+         and trade_count_change is not None
          and invalid_trade_count_count == 0 else "partial")
     )
     taker_buy_data_present = any(
