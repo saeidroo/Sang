@@ -68,6 +68,19 @@ jobs:
             curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
             (cd /tmp && sha256sum -c "$file.CHECKSUM")
           done
+      - name: Download and verify three years of historical Binance ETHUSDT daily data
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://data.binance.vision/data/spot/monthly/klines/ETHUSDT/1d"
+          for year in 2022 2023 2024; do
+            for month in $(seq -w 1 12); do
+              file="ETHUSDT-1d-$year-$month.zip"
+              curl --fail --location --retry 3 "$base/$file" -o "/tmp/$file"
+              curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+              (cd /tmp && sha256sum -c "$file.CHECKSUM")
+            done
+          done
       - name: Download and verify three years of historical Binance BTCUSDT daily data
         shell: bash
         run: |
@@ -121,4 +134,40 @@ jobs:
           STORM_GENESIS_BTCUSDT_2024_10_ZIP: /tmp/BTCUSDT-1d-2024-10.zip
           STORM_GENESIS_BTCUSDT_2024_11_ZIP: /tmp/BTCUSDT-1d-2024-11.zip
           STORM_GENESIS_BTCUSDT_2024_12_ZIP: /tmp/BTCUSDT-1d-2024-12.zip
+          STORM_GENESIS_ETHUSDT_2022_01_ZIP: /tmp/ETHUSDT-1d-2022-01.zip
+          STORM_GENESIS_ETHUSDT_2022_02_ZIP: /tmp/ETHUSDT-1d-2022-02.zip
+          STORM_GENESIS_ETHUSDT_2022_03_ZIP: /tmp/ETHUSDT-1d-2022-03.zip
+          STORM_GENESIS_ETHUSDT_2022_04_ZIP: /tmp/ETHUSDT-1d-2022-04.zip
+          STORM_GENESIS_ETHUSDT_2022_05_ZIP: /tmp/ETHUSDT-1d-2022-05.zip
+          STORM_GENESIS_ETHUSDT_2022_06_ZIP: /tmp/ETHUSDT-1d-2022-06.zip
+          STORM_GENESIS_ETHUSDT_2022_07_ZIP: /tmp/ETHUSDT-1d-2022-07.zip
+          STORM_GENESIS_ETHUSDT_2022_08_ZIP: /tmp/ETHUSDT-1d-2022-08.zip
+          STORM_GENESIS_ETHUSDT_2022_09_ZIP: /tmp/ETHUSDT-1d-2022-09.zip
+          STORM_GENESIS_ETHUSDT_2022_10_ZIP: /tmp/ETHUSDT-1d-2022-10.zip
+          STORM_GENESIS_ETHUSDT_2022_11_ZIP: /tmp/ETHUSDT-1d-2022-11.zip
+          STORM_GENESIS_ETHUSDT_2022_12_ZIP: /tmp/ETHUSDT-1d-2022-12.zip
+          STORM_GENESIS_ETHUSDT_2023_01_ZIP: /tmp/ETHUSDT-1d-2023-01.zip
+          STORM_GENESIS_ETHUSDT_2023_02_ZIP: /tmp/ETHUSDT-1d-2023-02.zip
+          STORM_GENESIS_ETHUSDT_2023_03_ZIP: /tmp/ETHUSDT-1d-2023-03.zip
+          STORM_GENESIS_ETHUSDT_2023_04_ZIP: /tmp/ETHUSDT-1d-2023-04.zip
+          STORM_GENESIS_ETHUSDT_2023_05_ZIP: /tmp/ETHUSDT-1d-2023-05.zip
+          STORM_GENESIS_ETHUSDT_2023_06_ZIP: /tmp/ETHUSDT-1d-2023-06.zip
+          STORM_GENESIS_ETHUSDT_2023_07_ZIP: /tmp/ETHUSDT-1d-2023-07.zip
+          STORM_GENESIS_ETHUSDT_2023_08_ZIP: /tmp/ETHUSDT-1d-2023-08.zip
+          STORM_GENESIS_ETHUSDT_2023_09_ZIP: /tmp/ETHUSDT-1d-2023-09.zip
+          STORM_GENESIS_ETHUSDT_2023_10_ZIP: /tmp/ETHUSDT-1d-2023-10.zip
+          STORM_GENESIS_ETHUSDT_2023_11_ZIP: /tmp/ETHUSDT-1d-2023-11.zip
+          STORM_GENESIS_ETHUSDT_2023_12_ZIP: /tmp/ETHUSDT-1d-2023-12.zip
+          STORM_GENESIS_ETHUSDT_2024_01_ZIP: /tmp/ETHUSDT-1d-2024-01.zip
+          STORM_GENESIS_ETHUSDT_2024_02_ZIP: /tmp/ETHUSDT-1d-2024-02.zip
+          STORM_GENESIS_ETHUSDT_2024_03_ZIP: /tmp/ETHUSDT-1d-2024-03.zip
+          STORM_GENESIS_ETHUSDT_2024_04_ZIP: /tmp/ETHUSDT-1d-2024-04.zip
+          STORM_GENESIS_ETHUSDT_2024_05_ZIP: /tmp/ETHUSDT-1d-2024-05.zip
+          STORM_GENESIS_ETHUSDT_2024_06_ZIP: /tmp/ETHUSDT-1d-2024-06.zip
+          STORM_GENESIS_ETHUSDT_2024_07_ZIP: /tmp/ETHUSDT-1d-2024-07.zip
+          STORM_GENESIS_ETHUSDT_2024_08_ZIP: /tmp/ETHUSDT-1d-2024-08.zip
+          STORM_GENESIS_ETHUSDT_2024_09_ZIP: /tmp/ETHUSDT-1d-2024-09.zip
+          STORM_GENESIS_ETHUSDT_2024_10_ZIP: /tmp/ETHUSDT-1d-2024-10.zip
+          STORM_GENESIS_ETHUSDT_2024_11_ZIP: /tmp/ETHUSDT-1d-2024-11.zip
+          STORM_GENESIS_ETHUSDT_2024_12_ZIP: /tmp/ETHUSDT-1d-2024-12.zip
         run: python -m pytest tests/test_storm_genesis_foundation.py tests/test_storm_genesis_lesson3_sensitivity.py tests/test_storm_genesis_lesson3_walk_forward.py tests/test_storm_genesis_lesson3_multiyear.py -q
