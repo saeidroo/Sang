@@ -291,6 +291,70 @@
         "Historical archive validation covers BTCUSDT and ETHUSDT daily 2023, hourly May-June 2022, and 15-minute May-June 2022; it does not establish performance across all symbols or market regimes.",
         "Grade measures implementation and audit quality, not price-direction accuracy, profitability, or permission to trade."
       ]
+    },
+    "8": {
+      "lesson_id": 8,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-11-30",
+      "rubric": {
+        "scope_and_output_contract": 2,
+        "market_identity_units_and_fail_closed_validation": 2,
+        "temporal_sequence_and_replay_regression_tests": 2,
+        "real_native_l2_archives_and_two_venue_validation": 2,
+        "execution_attribution_and_multilevel_depth_coverage": 1
+      },
+      "verification_runs": {
+        "genesis": {
+          "run_id": "46425601651",
+          "status": "success",
+          "commit": "6109df32c04a7eda6b155abf041151d9610a718e",
+          "tests_passed": 512,
+          "tests_skipped": 24
+        },
+        "cryptostruct_native_l2": {
+          "run_id": "46425601662",
+          "status": "success",
+          "commit": "6109df32c04a7eda6b155abf041151d9610a718e",
+          "tests_passed": 2,
+          "evidence_scope": "Checksum-verified Binance Spot ETHUSD and Hyperliquid BTC perpetual native archives; 500 and 300 continuous book updates respectively."
+        },
+        "zip_audit": {
+          "run_id": "46425601683",
+          "status": "success",
+          "commit": "6109df32c04a7eda6b155abf041151d9610a718e"
+        },
+        "foundation": {
+          "run_id": "46425601741",
+          "status": "success",
+          "commit": "6109df32c04a7eda6b155abf041151d9610a718e",
+          "tests_passed": 336
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_08_ORDER_FLOW_AND_ORDER_BOOK_FA.md",
+        "backend/learning/storm_genesis_context.py",
+        "tests/test_storm_genesis_context.py",
+        "tests/test_storm_genesis_lesson8_cryptostruct_archive.py",
+        ".github/workflows/storm-genesis-cryptostruct-l2-tests.yml",
+        ".github/workflows/storm-genesis-tests.yml",
+        ".github/workflows/storm-genesis-foundation-tests.yml"
+      ],
+      "grading_note": "Approved at 9/10. Trade aggressor flow, orderbook validation, market identity and contract units, temporal alignment, scoped sequence diagnostics, offline snapshot/delta replay, native CryptoStruct event-chain replay, and candidate-only execution attribution are implemented and CI-verified. One point is withheld because OFI remains top-of-book rather than multi-level and the real archive evidence is limited to one day/prefix per venue; cancellation versus execution is not asserted causally.",
+      "non_blocking_limitations": [
+        "Historical native L2 evidence covers one date (2026-11-23) and bounded prefixes for Binance Spot ETHUSD and Hyperliquid BTC perpetual; it is not multi-day or broad-market validation.",
+        "OFI is calculated at best bid/ask only, not across multiple book levels.",
+        "Depth reductions that do not match exact exchange timestamp, price, and consumed side remain unattributed; exact matches are coincidence candidates, not proof of causal execution.",
+        "Cancellation cannot be inferred reliably from the available archive fields; no cancellation classification is emitted.",
+        "Binance Spot sample contains only three fills and is insufficient for statistical conclusions.",
+        "Inverse and quanto contract conventions are deliberately rejected; only supported linear/spot quantity semantics are accepted.",
+        "At 400 Hyperliquid updates the recorded snapshot depth window is exhausted; the verified replay is conservatively capped at 300 updates.",
+        "This grade measures implementation and audit quality, not prediction accuracy, profitability, or permission to trade."
+      ]
     }
   },
   "aggregate_policy": {
@@ -323,18 +387,19 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.4,
-    "approved_lesson_count": 5,
-    "excluded_ungraded_lesson_count": 59,
+    "score_0_to_10": 9.33,
+    "approved_lesson_count": 6,
+    "excluded_ungraded_lesson_count": 58,
     "eligible_lessons": [
       "3",
       "4",
       "5",
       "6",
-      "7"
+      "7",
+      "8"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9) / 5, 2) = 9.4",
-    "note": "Lessons 3, 4, 5, 6, and 7 are approved and verified. The remaining 59 curriculum lessons are ungraded and remain excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9) / 6, 2) = 9.33",
+    "note": "Lessons 3 through 8 are approved and verified. The remaining 58 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
