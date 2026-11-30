@@ -278,3 +278,43 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - Foundation run `46414294114` روی همان commit `b8bb922f27acb53afd796ed2d1a78ea7125ca4f3`: **286 passed**؛ checksum آرشیوهای OHLCV تأیید شد.
 - هر سه workflow Genesis، Foundation و ZIP Audit روی commit `b8bb922f27acb53afd796ed2d1a78ea7125ca4f3` موفق‌اند. این CIها regression و صحت کد را تأیید می‌کنند، اما **تست تاریخی L2/Order Book یا OFI نیستند**.
 - درس ۸ هنوز `in_progress` و بدون نمره است؛ تا قرارداد واحدها/بازار و scope جریان sequence تکمیل یا به‌صورت fail-closed محدود نشود و شواهد تاریخی مناسب بررسی نشوند، grade ثبت نمی‌شود.
+
+
+## ممیزی سوم: قرارداد اجباری بازار و واحدها — ۳۰ نوامبر ۲۰۲۶
+
+### تغییر رفتاری مهم
+
+محاسبهٔ notional دیگر با `price × quantity` خام و بدون تعریف قرارداد انجام نمی‌شود. برای فعال‌شدن محاسبات درس ۸، caller باید `expected_market_context` را صریحاً ارسال کند که شامل تمام این فیلدهاست:
+
+- `venue`: بازار/صرافی دقیق؛
+- `instrument_id`: شناسهٔ دقیق ابزار در همان venue؛
+- `quote_currency`: ارز مظنه؛
+- `quantity_unit`: واحد quantity (مثلاً BTC یا قرارداد)؛
+- `contract_multiplier`: ضریب مثبت و finite قرارداد.
+
+هر trade و snapshot دفتر سفارش باید همین پنج مشخصه را داشته باشد و دقیقاً با context مورد انتظار تطبیق کند. ردیف ناسازگار حذف و در `rejected.market_context_mismatch` ثبت می‌شود؛ دفتر سفارش ناسازگار با `market_context_mismatch` رد می‌شود. اگر context موجود/معتبر نباشد، خروجی `insufficient_data` است و هیچ notional محاسبه نمی‌شود.
+
+فرمول notional پذیرفته‌شده:
+
+`quote_notional = price × quantity × contract_multiplier`
+
+مقدار خروجی در ارز `quote_currency` گزارش می‌شود (`notional_unit`). multiplier یک قرارداد از پیش تعریف‌شده در ورودی است و از داده حدس زده نمی‌شود. تطبیق context جلوی جمع‌زدن venue، ابزار، ارز مظنه، واحد quantity یا multiplier متفاوت را می‌گیرد؛ تبدیل خودکار بین بازارها انجام نمی‌شود.
+
+`run_context(payload)` اکنون context را از `payload.order_flow_market_context` به درس ۸ منتقل می‌کند. اگر این payload موجود نباشد، درس ۸ عمداً دادهٔ کافی اعلام نمی‌کند. هیچ feed زنده‌ای فعال نشده و هیچ side effect معاملاتی اضافه نشده است.
+
+### تست‌های افزوده‌شده
+- رد محاسبهٔ notional در نبود context کامل.
+- اعمال multiplier در محاسبهٔ quote notional.
+- رد venue، quote currency، quantity unit و multiplier ناسازگار.
+- رد orderbook دارای context متفاوت.
+- عبور context از run_context همراه با تأیید `shadow_only` و غیرفعال‌بودن سفارش واقعی و mutation رادار.
+
+### وضعیت پذیرش به‌روزشده
+- [x] قرارداد اجباری venue / instrument / quote currency / quantity unit / contract multiplier.
+- [x] محاسبهٔ notional فقط با multiplier تأییدشده و واحد quote مشخص.
+- [x] تطبیق مستقل context در تمام tradeها و snapshot دفتر سفارش.
+- [x] انتقال context از payload اصلی Genesis.
+- [ ] اعتبارسنجی روی feed تاریخی مستقل trades + L2؛ آرشیوهای OHLCV جایگزین آن نیستند.
+- [ ] OFI رویدادمحور و تغییرات سفارش/لغو فقط پس از دسترسی به دادهٔ LOB event واقعی.
+
+**نکتهٔ سازگاری:** فراخوانی مستقیم `analyze_order_flow` بدون `expected_market_context` اکنون fail-closed و بدون notional است. مصرف‌کننده‌ها باید context کامل را اضافه کنند؛ این رفتار عمدی است تا حجم‌های ناسازگار هرگز بی‌صدا جمع نشوند.
