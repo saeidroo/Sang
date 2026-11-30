@@ -411,24 +411,72 @@ def coordinate_lessons_1_to_29(
     now = _int(observed_at_ms)
     if now is None or not isinstance(lesson_results, dict):
         return {**_base(30, "invalid_request", now), "reason": "lesson_results_and_time_required"}
-    statuses, missing, invalid, event_owners, evidence_owners = {}, [], [], {}, {}
+    statuses, missing, invalid, unavailable = {}, [], [], []
+    provenance_invalid, invalid_id_fields, duplicate_ids_within_lesson = [], [], []
+    event_owners, evidence_owners = {}, {}
     for lesson_id in range(1, 30):
         item = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
         if not isinstance(item, dict):
-            missing.append(lesson_id); statuses[str(lesson_id)] = "missing"; continue
+            missing.append(lesson_id)
+            statuses[str(lesson_id)] = "missing"
+            continue
         result = item.get("result") if isinstance(item.get("result"), dict) else item
-        status = result.get("status", "not_evaluated")
+        status = result.get("status", item.get("status", "not_evaluated"))
+        accepted_status = status in {"available", "ok"} or (
+            lesson_id == 25 and status == "evidence_assembled_not_decision_ready"
+        )
         if status not in {"available", "ok", "partial", "insufficient_data",
                           "insufficient_history", "unavailable", "invalid_data",
-                          "invalid_input", "invalid_request", "not_evaluated"}:
-            invalid.append(lesson_id); status = "invalid_status"
+                          "invalid_input", "invalid_request", "not_evaluated",
+                          "evidence_assembled_not_decision_ready"}:
+            invalid.append(lesson_id)
+            status = "invalid_status"
+            accepted_status = False
+        elif status == "evidence_assembled_not_decision_ready" and lesson_id != 25:
+            invalid.append(lesson_id)
+            status = "invalid_status"
+            accepted_status = False
         statuses[str(lesson_id)] = status
+        if not accepted_status:
+            unavailable.append(lesson_id)
+
+        # Lesson 20 is a non-voting checkpoint; Lesson 25 is the coordinator.
+        # All other available lessons must carry point-in-time source metadata.
+        if accepted_status and lesson_id not in (20, 25):
+            source_id = _str(result.get("source_id", item.get("source_id")))
+            source_ids = result.get("source_ids", item.get("source_ids", []))
+            source_list_valid = (
+                isinstance(source_ids, (list, tuple))
+                and any(_str(value) is not None for value in source_ids)
+            )
+            observed = _int(result.get("observed_at_ms", item.get("observed_at_ms")))
+            available = _int(result.get("available_at_ms", item.get("available_at_ms")))
+            if (source_id is None and not source_list_valid
+                    or observed is None or available is None
+                    or observed > now or available > now):
+                provenance_invalid.append(lesson_id)
+
         for field, owners in (("event_ids", event_owners), ("evidence_ids", evidence_owners)):
             values = item.get(field, result.get(field, []))
-            if isinstance(values, (list, tuple)):
-                for value in values:
-                    if isinstance(value, str) and value.strip():
-                        owners.setdefault(value.strip(), []).append(lesson_id)
+            if values is None:
+                values = []
+            if not isinstance(values, (list, tuple)):
+                invalid_id_fields.append({"lesson_id": lesson_id, "field": field})
+                continue
+            local_seen = set()
+            for value in values:
+                if not isinstance(value, str) or not value.strip():
+                    invalid_id_fields.append({"lesson_id": lesson_id, "field": field})
+                    continue
+                value = value.strip()
+                if value in local_seen:
+                    duplicate_ids_within_lesson.append({
+                        "lesson_id": lesson_id, "field": field, "id": value,
+                    })
+                    continue
+                local_seen.add(value)
+                owners.setdefault(value, []).append(lesson_id)
+
     training = evaluate_previous_day_candle_learning(
         previous_day_candle_training, previous_day_candle_observations,
         observed_at_ms=now,
@@ -437,26 +485,34 @@ def coordinate_lessons_1_to_29(
                      for key, value in sorted(event_owners.items()) if len(set(value)) > 1]
     evidence_overlap = [{"evidence_id": key, "lesson_ids": sorted(set(value))}
                         for key, value in sorted(evidence_owners.items()) if len(set(value)) > 1]
-    unavailable = [int(key) for key, value in statuses.items()
-                   if value not in ("available", "ok") and int(key) != 20]
-    # Lesson 20 is a checkpoint, never an independent vote.
-    ready = not missing and not invalid and not unavailable and training["status"] == "available"
+    overlap_found = bool(event_overlap or evidence_overlap)
+    ready = (
+        not missing and not invalid and not unavailable and not provenance_invalid
+        and not invalid_id_fields and not duplicate_ids_within_lesson
+        and not overlap_found and training["status"] == "available"
+    )
     reasons = []
     if missing: reasons.append("LESSON_1_TO_29_COVERAGE_INCOMPLETE")
     if invalid: reasons.append("INVALID_LESSON_STATUS")
     if unavailable: reasons.append("LESSON_EVIDENCE_NOT_COMPLETE")
+    if provenance_invalid: reasons.append("LESSON_PROVENANCE_OR_TIME_INVALID")
+    if invalid_id_fields: reasons.append("EVENT_OR_EVIDENCE_ID_SCHEMA_INVALID")
+    if duplicate_ids_within_lesson: reasons.append("DUPLICATE_ID_WITHIN_LESSON")
+    if overlap_found: reasons.append("CROSS_LESSON_OVERLAP_REQUIRES_DEDUPLICATION")
     if training["status"] != "available": reasons.append("PREVIOUS_DAY_CANDLE_LEARNING_GATE_BLOCKED")
-    if event_overlap or evidence_overlap: reasons.append("CROSS_LESSON_OVERLAP_REQUIRES_DEDUPLICATION")
     return {
         **_base(30, "available" if ready else "partial", now),
         "role": "non_voting_final_integration_audit", "independent_vote": False,
         "lesson_statuses": statuses, "missing_lessons": missing,
         "invalid_lessons": invalid, "unavailable_lessons": unavailable,
+        "provenance_invalid_lessons": provenance_invalid,
+        "invalid_id_fields": invalid_id_fields,
+        "duplicate_ids_within_lesson": duplicate_ids_within_lesson,
         "previous_day_candle_learning": training,
         "cross_lesson_overlap": {"event_overlaps": event_overlap,
                                  "evidence_overlaps": evidence_overlap,
-                                 "deduplication_required": bool(event_overlap or evidence_overlap)},
-        "integration_gate": "pass" if ready and not event_overlap and not evidence_overlap else "blocked",
+                                 "deduplication_required": overlap_found},
+        "integration_gate": "pass" if ready else "blocked",
         "reason_codes": reasons,
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
         "mode": "SHADOW_ONLY", "affects_radar_membership": False,
