@@ -170,9 +170,11 @@ def test_consensus_requires_source_identity_before_counting_lesson_evidence():
     out = _aggregate(lessons=lessons)
     lesson = out["lesson_statuses"]["1"]
     assert lesson["source_identity_valid"] is False
+    assert lesson["time_metadata_valid"] is True
     assert lesson["time_valid"] is False
     assert 1 in out["coverage"]["source_unverified_lessons"]
     assert "LESSON_SOURCE_IDENTITY_UNVERIFIED" in out["reason_codes"]
+    assert "LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED" not in out["reason_codes"]
     assert 1 not in out["domains"]["microstructure"]["stance_summary"]["supports"]
 
 
