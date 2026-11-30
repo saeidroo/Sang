@@ -320,9 +320,15 @@ def aggregate_genesis_evidence(
 
     lesson15_result = normalized[15].get("result", {})
     lesson15_quality = lesson15_result.get("quality", {}) if isinstance(lesson15_result, dict) else {}
+    lesson15_source_identity_present = (
+        normalized[15].get("source_id") is not None
+        and isinstance(lesson15_result, dict)
+        and _string(lesson15_result.get("instrument_id")) is not None
+    )
     data_gate = (
         normalized[15]["status"] == "available"
         and normalized[15].get("time_valid") is True
+        and lesson15_source_identity_present
         and isinstance(lesson15_result, dict)
         and lesson15_result.get("evidence_gate") == "pass"
         and isinstance(lesson15_quality, dict)
@@ -419,6 +425,7 @@ def aggregate_genesis_evidence(
                 isinstance(lesson15_quality, dict)
                 and lesson15_quality.get("interval_spacing_verified") is True
             ),
+            "source_identity_present": lesson15_source_identity_present,
             "time_metadata_valid": normalized[15].get("time_valid") is True,
         },
         "walk_forward_validation_gate": {
