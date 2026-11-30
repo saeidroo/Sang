@@ -52,8 +52,8 @@ GitHub Actions run: `46371644577`
 The workflow ran against commit `97927a3`, which contains the current Lesson 3 code and tests. The later documentation-only commit does not change the tested source or tests.
 
 ## Remaining work — Lesson 3 stays open
-1. Expand exchange-origin historical OHLCV coverage across materially different market regimes (bear/crash, recovery and bull periods), with a published checksum for every archive.
-2. Audit return/risk metric definitions and edge cases against independent hand-calculated fixtures, including small samples, flat prices, gaps, and extreme returns.
+1. Expand historical coverage beyond monthly samples into multiple chronological partitions and additional symbols/timeframes, each with verified provenance and checksum.
+2. Audit remaining return/risk metric definitions and edge cases against independent hand-calculated fixtures, including flat prices, gaps, and extreme returns.
 3. Run larger chronological walk-forward partitions and parameter sensitivity checks; do not use in-sample results as evidence of predictive performance.
 4. Preserve downstream fail-closed propagation: Lesson 25 excludes partial Lesson 3 evidence, Lesson 30 blocks its integration gate, and Lessons 35/40 remain not-ready / `ABSTAIN` when upstream evidence is incomplete.
 
@@ -121,4 +121,23 @@ A separate deterministic test module, `tests/test_storm_genesis_lesson3_sensitiv
 - a timestamp later than the observation cutoff is rejected as invalid data;
 - score and trade instruction remain null in every case.
 
-The first CI attempt exposed three incorrect test assumptions (sample size is the number of returns, descriptive VaR/CVaR remain populated when the status is insufficient, and invalid-input responses do not promise a `point_in_time_verified` field). The test expectations were corrected to match the actual documented API behavior; the follow-up CI run is pending/being verified. These tests do not modify the risk formula or establish predictive validity.
+The first CI attempts exposed incorrect test assumptions and these were corrected against the actual API contract. The latest dedicated CI run passed. These tests do not modify the risk formula or establish predictive validity.
+
+## Multi-regime historical OHLCV verification — passed
+The dedicated Foundation workflow now downloads four fixed Binance Spot BTCUSDT daily archives and verifies each companion SHA-256 checksum before tests:
+- May 2021 — sharp selloff sample already used in the initial OHLCV regression.
+- March 2020 — COVID-era crash window.
+- June 2022 — bear-market window.
+- March 2024 — bull-market window.
+
+For the additional three windows, parametrized tests read the actual 12-column archived kline rows, verify expected calendar row counts and daily timestamp spacing, normalize the inclusive close-time semantics, reject gaps/malformed/invalid OHLCV, and pass the same bars through `run_foundation`. Lesson 3 must report the expected return sample count, verified spacing and point-in-time cutoff, with score and trade instruction null; Genesis aggregate score remains null and real orders disabled.
+
+GitHub Actions:
+- Foundation run: `46373056504`
+- Tested workflow commit: `7051eb4b24a14dccd0a5bd68ef257fd1fc3e93f6`
+- Result: `completed / success`
+- Result: **123 passed in 0.25s**
+- All four archive checksum lines reported `OK`.
+- Full Genesis run for test commit `e9a447b9be8576fd79581b826d80b1d28cec529d`: `completed / success`.
+
+This validates ingestion and descriptive risk calculation on four historical monthly windows. It is not a multi-year walk-forward, strategy backtest, predictive-performance study, or live-data integration.
