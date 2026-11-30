@@ -677,10 +677,36 @@ def analyze_order_flow(
                               for previous, current in
                               zip(unique_sequences, unique_sequences[1:]))
                           if unique_sequences else None)
+    # For a combined trade-flow/book observation, the book snapshot must
+    # not post-date the latest accepted trade. A later snapshot would leak
+    # state that was not available at the trade event's point in time.
+    latest_trade_timestamp_ms = (
+        max(row["timestamp_ms"] for row in valid) if valid else None
+    )
     book = _parse_orderbook(
         orderbook, observed_at_ms=observed, max_age_ms=age,
         expected_instrument_id=expected_instrument_id,
         expected_market_context=market_context)
+    book_trade_alignment = "not_comparable"
+    book_age_at_latest_trade_ms = None
+    if book["status"] == "available" and latest_trade_timestamp_ms is not None:
+        book_timestamp_ms = book["timestamp_ms"]
+        if book_timestamp_ms > latest_trade_timestamp_ms:
+            book = {**book, "status": "snapshot_after_latest_trade",
+                    "imbalance": None, "spread_bps": None,
+                    "bid_depth_quantity": None, "ask_depth_quantity": None}
+            book_trade_alignment = "future_relative_to_latest_trade"
+        else:
+            book_age_at_latest_trade_ms = latest_trade_timestamp_ms - book_timestamp_ms
+            if book_age_at_latest_trade_ms > age:
+                book = {**book, "status": "stale_at_latest_trade",
+                        "imbalance": None, "spread_bps": None,
+                        "bid_depth_quantity": None, "ask_depth_quantity": None}
+                book_trade_alignment = "too_old_at_latest_trade"
+            else:
+                book_trade_alignment = "snapshot_at_or_before_latest_trade"
+    elif book["status"] == "available":
+        book_trade_alignment = "no_accepted_trades"
     usable = bool(valid) or book["status"] == "available"
     # Missing book data is allowed; a supplied but invalid/stale book is not
     # silently hidden by otherwise-valid trade data.
@@ -694,6 +720,9 @@ def analyze_order_flow(
         "sell_notional": sell if numeric_ok and valid else None,
         "delta_notional": delta if valid and numeric_ok else None,
         "book": book, "sequence_gap_count": sequence_gap_count,
+        "latest_trade_timestamp_ms": latest_trade_timestamp_ms,
+        "book_trade_alignment": book_trade_alignment,
+        "book_age_at_latest_trade_ms": book_age_at_latest_trade_ms,
         "rejected": rejected, "conflicting_trade_ids_excluded": len(conflicting_ids),
         "instrument_identity_checked": True,
         "market_context_status": "verified",
