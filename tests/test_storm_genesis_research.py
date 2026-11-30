@@ -80,6 +80,17 @@ def test_lesson21_rejects_aliases_of_the_same_interval_as_duplicate_timeframes()
     assert out["reason"] == "timeframes_must_share_instrument_quote_and_unique_intervals"
 
 
+def test_lesson21_rejects_unknown_candidate_side_policy():
+    policy = _mtf_policy()
+    policy["candidate_side"] = "sideways"
+    out = analyze_multi_timeframe_structure(
+        [_frame("1m", 60_000), _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=policy,
+    )
+    assert out["status"] == "invalid_request"
+    assert out["reason"] == "candidate_side_must_be_long_or_short_when_supplied"
+
+
 def test_lesson21_does_not_cast_bullish_bias_as_support_without_candidate_side():
     policy = _mtf_policy()
     policy.pop("candidate_side")
