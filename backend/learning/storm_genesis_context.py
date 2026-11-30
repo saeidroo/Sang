@@ -482,9 +482,19 @@ def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int,
     if best_bid >= best_ask:
         return {**unavailable, "status": "crossed_or_locked_book"}
 
-    bid_depth = _safe_sum([quantity for _, quantity in bids])
-    ask_depth = _safe_sum([quantity for _, quantity in asks])
-    if bid_depth is None or ask_depth is None:
+    # Compare equal numbers of levels on both sides.  Summing every
+    # available bid against every available ask can create a false imbalance
+    # when the snapshot is truncated asymmetrically.
+    depth_level_count = min(len(bids), len(asks))
+    matched_bids = bids[:depth_level_count]
+    matched_asks = asks[:depth_level_count]
+    bid_depth = _safe_sum([quantity for _, quantity in matched_bids])
+    ask_depth = _safe_sum([quantity for _, quantity in matched_asks])
+    bid_available_depth = _safe_sum([quantity for _, quantity in bids])
+    ask_available_depth = _safe_sum([quantity for _, quantity in asks])
+    if any(value is None for value in (
+        bid_depth, ask_depth, bid_available_depth, ask_available_depth
+    )):
         return {**unavailable, "status": "invalid_numeric_output"}
     total = bid_depth + ask_depth
     top_total = best_bid_qty + best_ask_qty
@@ -499,9 +509,12 @@ def _parse_orderbook(orderbook: Any, *, observed_at_ms: int, max_age_ms: int,
         return {**unavailable, "status": "invalid_numeric_output"}
     return {
         "status": "available", "imbalance": imbalance,
+        "imbalance_method": "matched_top_n_levels",
         "top_level_imbalance": top_imbalance, "spread_bps": spread_bps,
         "bid_depth_quantity": bid_depth, "ask_depth_quantity": ask_depth,
-        "depth_level_count": min(len(bids), len(asks)),
+        "bid_available_depth_quantity": bid_available_depth,
+        "ask_available_depth_quantity": ask_available_depth,
+        "depth_level_count": depth_level_count,
         "bid_level_count": len(bids), "ask_level_count": len(asks),
         "best_bid": best_bid, "best_ask": best_ask,
         "timestamp_ms": _ts(orderbook),
@@ -535,6 +548,11 @@ def analyze_order_flow(
     ids: dict[str, tuple] = {}
     conflicting_ids = set()
     sequence_ids = []
+    if trades is not None:
+        if isinstance(trades, (list, tuple)):
+            rejected["invalid"] += sum(not isinstance(row, dict) for row in trades)
+        else:
+            rejected["invalid"] += 1
     for trade in _rows(trades):
         time_state = _time_state(trade, observed, age)
         if time_state != "valid":
@@ -554,6 +572,11 @@ def analyze_order_flow(
         if not math.isfinite(notional) or notional <= 0:
             rejected["invalid"] += 1
             continue
+        sequence = _integer(trade.get("sequence")) if trade.get("sequence") is not None else None
+        if (trade.get("sequence") is not None
+                and (sequence is None or sequence < 0)):
+            rejected["invalid"] += 1
+            continue
         trade_id = trade.get("trade_id")
         if trade_id is not None:
             if not isinstance(trade_id, (str, int)) or isinstance(trade_id, bool):
@@ -570,10 +593,6 @@ def analyze_order_flow(
                     rejected["conflicting_duplicate"] += 1
                 continue
             ids[key] = fingerprint
-        sequence = _integer(trade.get("sequence")) if trade.get("sequence") is not None else None
-        if trade.get("sequence") is not None and sequence is None:
-            rejected["invalid"] += 1
-            continue
         valid.append({
             "timestamp_ms": _ts(trade), "side": side,
             "notional": notional, "trade_id": str(trade_id) if trade_id is not None else None,
@@ -601,7 +620,10 @@ def analyze_order_flow(
         orderbook, observed_at_ms=observed, max_age_ms=age,
         expected_instrument_id=expected_instrument_id)
     usable = bool(valid) or book["status"] == "available"
-    has_rejections = any(rejected.values())
+    # Missing book data is allowed; a supplied but invalid/stale book is not
+    # silently hidden by otherwise-valid trade data.
+    book_rejected = orderbook is not None and book["status"] != "available"
+    has_rejections = any(rejected.values()) or book_rejected
     status = ("insufficient_data" if not usable else
               ("partial" if has_rejections or not numeric_ok else "available"))
     return {
