@@ -1886,8 +1886,8 @@ def _lesson5_swing_bars(highs, lows):
 
 def test_lesson5_equal_high_candidates_are_not_published_as_unique_swings():
     bars = _lesson5_swing_bars(
-        [6, 8, 7, 8, 6],
-        [3, 2, 3, 2, 3],
+        [6, 8, 8, 7, 6],
+        [3, 2, 2, 3, 4],
     )
     out = detect_swings(
         bars, left_bars=1, right_bars=1,
