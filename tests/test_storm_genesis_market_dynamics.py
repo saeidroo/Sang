@@ -13,11 +13,26 @@ def _training():
 
 
 def _daily():
-    return {"status":"available","source_id":"daily-feed","available_at_ms":NOW-100,
-            "as_of_ms":NOW-100,"timezone":"UTC","fully_closed":True,
-            "bars":[{"evidence_id":"daily:1","open_time_ms":NOW-86_400_000,
-                     "close_time_ms":NOW-1_000,"available_at_ms":NOW-1_000,
-                     "open":100,"high":103,"low":99,"close":102}]}
+    day = 86_400_000
+    day_open = (NOW // day) * day
+    first_open = day_open - 2 * day
+    second_open = day_open - day
+    return {
+        "status": "available", "source_id": "daily-feed",
+        "available_at_ms": NOW - 100, "as_of_ms": NOW - 100,
+        "timezone": "UTC", "interval_ms": day,
+        "max_bar_age_ms": 2 * day, "fully_closed": True,
+        "bars": [
+            {"evidence_id": "daily:1", "open_time_ms": first_open,
+             "close_time_ms": first_open + day - 1,
+             "available_at_ms": first_open + day + 500,
+             "open": 100, "high": 103, "low": 99, "close": 102},
+            {"evidence_id": "daily:2", "open_time_ms": second_open,
+             "close_time_ms": second_open + day - 1,
+             "available_at_ms": second_open + day + 500,
+             "open": 102, "high": 104, "low": 100, "close": 101},
+        ],
+    }
 
 
 def test_lesson26_requires_training_and_closed_daily_bars():
@@ -26,6 +41,61 @@ def test_lesson26_requires_training_and_closed_daily_bars():
     assert out["pattern_profitability_inferred"] is False
     bad=_daily(); bad["bars"][0]["close_time_ms"]=NOW+1
     assert evaluate_previous_day_candle_learning(_training(),bad,observed_at_ms=NOW)["status"]=="invalid_data"
+
+
+def test_lesson26_rejects_data_available_after_historical_as_of():
+    daily = _daily()
+    daily["bars"][-1]["available_at_ms"] = daily["as_of_ms"] + 1
+    out = evaluate_previous_day_candle_learning(
+        _training(), daily, observed_at_ms=NOW
+    )
+    assert out["status"] == "invalid_data"
+
+
+def test_lesson26_rejects_training_published_after_historical_as_of():
+    daily = _daily()
+    training = _training()
+    training["available_at_ms"] = daily["as_of_ms"] + 1
+    out = evaluate_previous_day_candle_learning(
+        training, daily, observed_at_ms=NOW
+    )
+    assert out["status"] == "invalid_data"
+
+
+def test_lesson26_rejects_daily_gap_and_duplicate_evidence_ids():
+    daily = _daily()
+    daily["bars"][0]["open_time_ms"] -= 86_400_000
+    daily["bars"][0]["close_time_ms"] -= 86_400_000
+    daily["bars"][0]["available_at_ms"] -= 86_400_000
+    gap = evaluate_previous_day_candle_learning(
+        _training(), daily, observed_at_ms=NOW
+    )
+    assert gap["status"] == "invalid_data"
+    assert gap["reason"] == "daily_bar_gap_detected"
+
+    duplicate = _daily()
+    duplicate["bars"][1]["evidence_id"] = duplicate["bars"][0]["evidence_id"]
+    dup = evaluate_previous_day_candle_learning(
+        _training(), duplicate, observed_at_ms=NOW
+    )
+    assert dup["status"] == "invalid_data"
+
+
+def test_lesson26_requires_daily_interval_and_explicit_freshness():
+    daily = _daily()
+    daily["interval_ms"] = 3_600_000
+    out = evaluate_previous_day_candle_learning(
+        _training(), daily, observed_at_ms=NOW
+    )
+    assert out["status"] == "partial"
+
+    stale = _daily()
+    stale["max_bar_age_ms"] = 1_000
+    out = evaluate_previous_day_candle_learning(
+        _training(), stale, observed_at_ms=NOW
+    )
+    assert out["status"] == "partial"
+    assert out["reason"] == "daily_feed_coverage_or_freshness_insufficient"
 
 
 def test_lesson27_measures_abs_return_persistence_without_forecast():
