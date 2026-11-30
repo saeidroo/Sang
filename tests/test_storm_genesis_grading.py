@@ -35,6 +35,14 @@ def test_approved_lessons_use_equal_weight_arithmetic_mean():
     assert out["eligible_lesson_count"] == 2
 
 
+def test_three_approved_lesson_grades_are_rounded_to_two_decimals():
+    out = aggregate_lesson_grades({
+        "lessons": {"3": lesson(10), "4": lesson(9), "5": lesson(9)}
+    })
+    assert out["eligible_lesson_ids"] == ["3", "4", "5"]
+    assert out["score_0_to_10"] == 9.33
+
+
 def test_no_approved_lessons_returns_null_not_zero():
     out = aggregate_lesson_grades({"lessons": {"4": lesson(None, status="in_progress")}})
     assert out["status"] == "no_graded_lessons"
@@ -73,9 +81,11 @@ def test_committed_lesson_registry_and_stored_aggregate_match_grade_policy():
     result = aggregate_lesson_grades(registry)
 
     assert result["status"] == "available"
-    assert result["eligible_lesson_ids"] == ["3", "4"]
-    assert result["score_0_to_10"] == 9.5
+    assert result["eligible_lesson_ids"] == ["3", "4", "5"]
+    assert result["score_0_to_10"] == 9.33
     assert registry["current_aggregate"]["score_0_to_10"] == result["score_0_to_10"]
     assert registry["current_aggregate"]["eligible_lessons"] == result["eligible_lesson_ids"]
+    assert registry["lessons"]["5"]["grade_0_to_10"] == 9
+    assert registry["lessons"]["5"]["grade_status"] == "approved"
     assert registry["lessons"]["4"]["grade_0_to_10"] == 9
     assert registry["lessons"]["4"]["grade_status"] == "approved"
