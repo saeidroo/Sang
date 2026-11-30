@@ -55,7 +55,33 @@ The workflow ran against commit `97927a3`, which contains the current Lesson 3 c
 1. Retrieve an exchange-origin historical BTCUSDT daily OHLCV archive (prefer Binance's official public-data archive), verify its published checksum, and preserve the raw source/provenance.
 2. Add a fixture from the actual OHLCV rows and pass it through `normalize_ohlcv` and `run_foundation`; do not synthesize missing OHLCV fields from the close-only calendar.
 3. Verify the full runner's Lesson 3 status and fail-closed aggregate behavior on that historical input without stubbing other lessons.
-4. Inspect actual Genesis integration points and downstream Lesson 25/35/40 consumers to prove they cannot turn partial Lesson 3 risk evidence into a ready vote. This has not yet been verified.
+4. Downstream propagation has now been inspected and regression-tested: Lesson 25 excludes a partial Lesson 3 from available risk-domain coverage; Lesson 30 blocks its integration gate; and an end-to-end `run_full_genesis_evidence` test confirms Lesson 35 and Lesson 40 remain not-ready / `ABSTAIN`.
 
 ## Safety boundary
 Lesson 3 is a descriptive historical-risk component only. It does not account for trading costs, funding, slippage, liquidity impact or execution. It does not generate a directional signal, score, or trade instruction. Genesis remains **SHADOW_ONLY / NOT TRADE-READY**; this audit does not authorize live trading.
+
+
+## Downstream fail-closed verification — passed
+The consensus adapter passes the Lesson 1–5 result through without rewriting Lesson 3's status. The Lesson 25 evidence aggregator records `partial` Lesson 3 as partial (not available) and excludes it from the risk-domain available coverage. The Lesson 30 coordinator includes Lesson 3 in `unavailable_lessons` and blocks its integration gate. The Lesson 35 and Lesson 40 coordinators also treat partial upstream evidence as incomplete and abstain.
+
+Regression coverage added:
+- `test_partial_lesson_3_is_excluded_from_lesson25_risk_domain_coverage`
+- `test_partial_lesson_3_blocks_lesson30_integration_gate`
+- `test_partial_lesson_3_stays_blocked_through_full_genesis_coordinators`
+
+Commit: `97006a7ba0e1d0450cc30c08fa83c26169fbb3a3` (two targeted tests), followed by `38effff9417d7c860ab16069aa8f1a90253cdfa7` (full-pipeline regression).
+
+GitHub Actions run: `46371957326`
+- Workflow: Storm Genesis Tests
+- Commit tested: `38effff9417d7c860ab16069aa8f1a90253cdfa7`
+- Result: `completed / success`
+- Result line: **388 passed in 0.97s**
+
+The earlier dedicated foundation run `46371644577` also passed **113 tests**, including the historical BTC close-series regression and foundation-level aggregate gate test.
+
+## Remaining blocker
+The exchange-origin OHLCV sample has not yet been downloaded and checksum-verified. Binance's official public archive documents daily/monthly kline files containing OHLC, base volume, close time, quote volume, trade count and taker-buy volume:
+https://github.com/binance/binance-public-data
+Archive pattern for the required sample:
+`https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2021-05.zip`
+The archive URL/pattern was identified, but the archive and checksum were not retrieved in this session. Do not claim an exchange-origin OHLCV test has passed.
