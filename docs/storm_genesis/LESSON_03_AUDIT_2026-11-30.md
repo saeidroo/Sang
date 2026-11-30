@@ -53,3 +53,12 @@ Verification:
 - Do not mark Lesson 3 complete until the relevant test workflow passes and the aggregate-gate regression is verified.
 
 Current state: **PATCHED / CI-PENDING / SHADOW_ONLY**.
+
+
+## Runner-level regression added
+- Added `test_foundation_execution_gate_blocks_partial_lesson_3_risk_metrics`.
+- Fixture uses finite adjacent price ratios whose compounded return exceeds the float range.
+- Expected behavior: Lesson 3 is `partial`, aggregate `execution_status` is `partial`, score remains null, and real orders remain disabled.
+- Test commit: `6be01ab559675fc743267e5cfbd47fb3d1f0ced5`.
+
+CI verification was queried for this commit. The GitHub connector returned no workflow runs and no status entries, so execution of the new test is not independently verified here. Lesson 3 remains **PATCHED / RUNNER-TEST-ADDED / CI-UNVERIFIED / SHADOW_ONLY**.
