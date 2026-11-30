@@ -138,6 +138,21 @@ def _verify_native_sample(
         max_depth=1000,
     )
     book = result["book"]
+    print("REAL_ARCHIVE_DIAGNOSTICS", {
+        "instrument": expected_instrument_code,
+        "overall_status": result.get("status"),
+        "book_status": book.get("status"),
+        "book_updates": book.get("events_applied"),
+        "trade_count": result.get("trade_count"),
+        "trade_event_count": result.get("trade_event_count"),
+        "trade_flow_status": result.get("trade_flow", {}).get("status"),
+        "trade_rejected": result.get("trade_flow", {}).get("rejected"),
+        "archive_rejected_trades": result.get("rejected_archive_trades"),
+        "buy_notional": result.get("buy_notional"),
+        "sell_notional": result.get("sell_notional"),
+        "book_last_event_id": book.get("last_event_id"),
+        "depth_window_exhaustion": book.get("snapshot_bid_floor"),
+    }, flush=True)
     assert result["status"] == "available"
     assert result["market_context_status"] == "verified"
     assert book["status"] == "available"
