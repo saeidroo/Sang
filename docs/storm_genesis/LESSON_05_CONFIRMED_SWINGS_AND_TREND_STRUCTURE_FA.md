@@ -248,8 +248,8 @@ GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529*
 ### شواهد GitHub Actions
 
 - Foundation + آرشیوهای تاریخی: **197 passed in 1.48s**، run **46387399872**، commit `26a2207dc2595dd9ea076c7d432a7b169c0cae20`.
-- مجموعهٔ کامل Genesis: **438 passed, 10 skipped**، run **46387548200**، commit `da6a63a03ad5c92e994427f36306a1a72d04325f`. تست‌های وابسته به آرشیو در این workflow بدون متغیرهای آرشیو skip می‌شوند؛ اعتبارسنجی واقعی آرشیو در اجرای Foundation بالا انجام شده است.
-- ZIP Audit: موفق، run **46387386695**، commit `4cbce2a0c371119b485061cfb2502d0a2c6e4da9`.
+- مجموعهٔ کامل Genesis: **440 passed, 10 skipped**، run **46388063925**، commit `80215dff6ee4af0592fdc2c74404009448e005fc`. تست‌های وابسته به آرشیو در این workflow بدون متغیرهای آرشیو skip می‌شوند؛ اعتبارسنجی واقعی آرشیو در اجرای Foundation بالا انجام شده است.
+- ZIP Audit: موفق، run **46388064012**، commit `80215dff6ee4af0592fdc2c74404009448e005fc`.
 
 ### نمرهٔ نهایی
 
