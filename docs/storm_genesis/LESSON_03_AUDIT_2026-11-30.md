@@ -6,9 +6,9 @@ Implementation: `backend/learning/storm_genesis_foundation.py` — `analyze_retu
 Tests: `tests/test_storm_genesis_foundation.py`
 
 ## وضعیت آخرین تأیید CI
-- Foundation: run `46377425033` — **159 passed in 1.00s**, 94 checksum OK، completed/success.
-- Full Genesis: run `46377425063` — **389 passed, 4 skipped in 1.05s**, completed/success.
-- ZIP Audit: run `46377425004` — completed/success.
+- Foundation: run `46377740040` — **160 passed in 0.63s**, 94 checksum OK، completed/success.
+- Full Genesis: run `46377740044` — **389 passed, 4 skipped in 0.63s**, completed/success.
+- ZIP Audit: run `46377739965` — completed/success.
 - Current safety state: `SHADOW_ONLY / NOT TRADE-READY`; `genesis_score=null`, `trade_instruction=null`, real orders disabled.
 
 تمام متریک‌های Lesson 3 بر حسب **هر مشاهده/کندل** هستند و سالانه‌سازی نشده‌اند. بنابراین نوسان، VaR و CVaR پانزده‌دقیقه‌ای، یک‌ساعته و روزانه مستقیماً قابل مقایسه نیستند؛ خروجی `expected_interval_ms` افق محاسبه را مشخص می‌کند. تست‌های walk-forward اکنون این مقدار را برای هر تایم‌فریم صریحاً کنترل می‌کنند.
@@ -408,3 +408,22 @@ The daily, hourly and 15-minute walk-forward tests now explicitly assert that th
 - Test commit: `007713d6f8adaf3b3696dfbe13ef2eb8a4c4c6c6`.
 - Foundation run: `46377425033` — `completed / success`, **159 passed in 1.00s**.
 - Archive verification: **94 checksums OK** (52 BTCUSDT and 42 ETHUSDT).
+
+
+## Long-compounding precision boundary — corrected and passed
+
+A long sequence of 4,000 close-to-close returns of approximately -1% can leave every price finite and strictly positive while the floating-point representation rounds cumulative return and maximum drawdown to exactly -100% / 100%. Those displayed boundary values would imply total loss even though the final close remains above zero.
+
+Lesson 3 now emits explicit numeric warnings:
+- `cumulative_return_rounds_to_total_loss`
+- `max_drawdown_rounds_to_full_loss`
+
+The risk status becomes `partial` whenever these precision boundaries occur, preventing the rounded figures from being treated as complete risk evidence. The calculation is not reinterpreted as a genuine zero-price event.
+
+Verification:
+- Source/test commit: `d02db99962512c1a947f36d41906753b1835a363`.
+- Foundation run: `46377740040` — `completed / success`, **160 passed in 0.63s**.
+- Full Genesis run: `46377740044` — `completed / success`, **389 passed, 4 skipped in 0.63s**.
+- ZIP audit run: `46377739965` — `completed / success`.
+- Archive checksums in Foundation CI: **94 OK** (52 BTCUSDT and 42 ETHUSDT).
+
