@@ -1336,3 +1336,29 @@ def test_order_flow_uses_replayed_book_and_reports_ofi():
     assert out["book"]["status"] == "available"
     assert out["book"]["ofi_event_count"] == 1
     assert out["book_trade_alignment"] == "snapshot_at_or_before_latest_trade"
+
+
+def test_run_context_routes_historical_l2_events_into_shadow_only_lesson8():
+    payload = {
+        "observed_at_ms": NOW,
+        "instrument_id": "BTCUSDT",
+        "expected_interval_ms": 60_000,
+        "order_flow_market_context": DEFAULT_ORDER_FLOW_CONTEXT,
+        "trades": [{
+            **DEFAULT_ORDER_FLOW_CONTEXT,
+            "timestamp_ms": NOW-1000, "price": 100, "quantity": 1,
+            "aggressor_side": "buy",
+        }],
+        "orderbook": _l2_snapshot(),
+        "order_flow_depth_events": [
+            _l2_diff(101, 101, NOW-1000, "bid", 99, 6)
+        ],
+    }
+    out = run_context(payload)
+    lesson = out["lessons"]["8"]
+    assert out["status"] == "shadow_only"
+    assert lesson["book"]["status"] == "available"
+    assert lesson["book"]["ofi_sum"] == 1
+    assert lesson["book"]["sequence_continuity_verified"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
