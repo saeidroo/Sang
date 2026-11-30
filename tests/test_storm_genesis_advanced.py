@@ -337,6 +337,53 @@ def test_liquidation_event_conflicting_duplicate_id_is_excluded():
     assert out["liquidation_window"]["conflicting_event_ids_excluded"] == 1
 
 
+
+def test_liquidation_cascade_requires_three_prior_liquidity_baseline_samples():
+    events, oi, liquidity = _cascade_inputs()
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity[-3:], observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidity"]["sample_count"] == 3
+    assert out["liquidity"]["spread_ratio"] is None
+    assert out["liquidity"]["depth_ratio"] is None
+    assert out["rule_supported"] is None
+    assert out["policy"]["min_liquidity_baseline_samples"] == 3
+
+
+def test_liquidation_duplicate_event_id_with_different_availability_is_conflict():
+    events, oi, liquidity = _cascade_inputs()
+    events.append({**events[-1], "available_at_ms": events[-1]["available_at_ms"] + 1})
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["liquidation_window"]["conflicting_event_ids_excluded"] == 1
+    assert out["liquidation_window"]["feed_complete"] is False
+    assert out["score"] is None
+
+
 def _ohlcv():
     rows = []
     for i in range(4):
