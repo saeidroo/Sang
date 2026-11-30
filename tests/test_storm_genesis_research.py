@@ -363,6 +363,7 @@ def _outcome_samples(count=12):
         rows.append({
             "sample_id": f"sample-{index}",
             "candidate_id": f"candidate-{index}",
+            "candidate_side": "long",
             "instrument_id": "COIN-USDT",
             "source_id": "historical-outcome-provider",
             "decision_time_ms": decision,
@@ -409,6 +410,31 @@ def test_lesson24_builds_hindsight_labels_and_purges_chronological_train_overlap
     assert out["oos_metrics"]["directional_hit_rate"] == 0.4
     assert out["calibration_activated"] is False
     assert out["score"] is None
+
+
+def test_lesson24_computes_short_outcome_with_short_direction():
+    rows = _outcome_samples()
+    rows[0]["candidate_side"] = "short"
+    rows[0]["exit_price"] = 99.0
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    sample = next(row for row in out["samples"] if row["sample_id"] == "sample-0")
+    assert sample["gross_return_bps"] == 100.0
+    assert sample["net_return_bps"] == 90.0
+    assert sample["label"] == "positive"
+
+
+def test_lesson24_abstains_when_candidate_side_is_missing_or_invalid():
+    rows = _outcome_samples()
+    rows[0].pop("candidate_side")
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
 
 
 def test_lesson24_blocks_survivorship_unverified_or_insufficient_data():
