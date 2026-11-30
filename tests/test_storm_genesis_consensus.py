@@ -162,6 +162,20 @@ def test_consensus_detects_conflicting_stances_inside_same_evidence_domain():
     assert out["verdict"] == "UNKNOWN"
 
 
+def test_consensus_requires_source_identity_before_counting_lesson_evidence():
+    lessons = _lessons()
+    lessons["1"]["stance"] = "supports"
+    lessons["1"].pop("source_id")
+    lessons["1"].pop("source_ids", None)
+    out = _aggregate(lessons=lessons)
+    lesson = out["lesson_statuses"]["1"]
+    assert lesson["source_identity_valid"] is False
+    assert lesson["time_valid"] is False
+    assert 1 in out["coverage"]["source_unverified_lessons"]
+    assert "LESSON_SOURCE_IDENTITY_UNVERIFIED" in out["reason_codes"]
+    assert 1 not in out["domains"]["microstructure"]["stance_summary"]["supports"]
+
+
 def test_consensus_rejects_future_lesson_availability_metadata():
     lessons = _lessons()
     lessons["8"]["available_at_ms"] = NOW+1
