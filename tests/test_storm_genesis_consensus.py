@@ -9,7 +9,7 @@ def _lessons():
         str(i): {
             "result": {
                 "lesson": i, "status": "available", "score": None,
-                **({"evidence_gate": "pass",
+                **({"evidence_gate": "pass", "instrument_id": "BTCUSDT",
                     "quality": {"interval_spacing_verified": True}}
                    if i == 15 else
                    {"validation_gate": "pass", "validation_ready": True,
@@ -117,6 +117,28 @@ def test_consensus_requires_lesson_15_quality_gate():
     out = _aggregate(lessons=lessons)
     assert out["data_quality_gate"]["lesson_15_passed"] is False
     assert "LESSON_15_DATA_QUALITY_GATE_NOT_PASSED" in out["reason_codes"]
+
+
+def test_consensus_blocks_lesson15_without_declared_source_identity():
+    lessons = _lessons()
+    lessons["15"]["source_id"] = None
+    lessons["15"]["result"]["source_id"] = None
+    out = _aggregate(lessons=lessons)
+    assert out["data_quality_gate"]["source_identity_present"] is False
+    assert out["data_quality_gate"]["lesson_15_passed"] is False
+    assert "LESSON_15_DATA_QUALITY_GATE_NOT_PASSED" in out["reason_codes"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_consensus_blocks_lesson15_without_instrument_identity():
+    lessons = _lessons()
+    lessons["15"]["result"].pop("instrument_id", None)
+    out = _aggregate(lessons=lessons)
+    assert out["data_quality_gate"]["source_identity_present"] is False
+    assert out["data_quality_gate"]["lesson_15_passed"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
 
 
 def test_consensus_detects_cross_lesson_event_overlap_to_prevent_double_count():
