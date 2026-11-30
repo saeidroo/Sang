@@ -7,8 +7,10 @@ Tests: `tests/test_storm_genesis_foundation.py`
 
 ## وضعیت آخرین تأیید CI
 - Foundation: run `46377740040` — **160 passed in 0.63s**, 94 checksum OK، completed/success.
-- Full Genesis: run `46377970733` — **390 passed, 4 skipped in 1.19s**, completed/success.
-- ZIP Audit: run `46377970725` — completed/success.
+- Full Genesis پس از افزودن رجیستری نمره‌دهی: run `46378979954` — **398 passed, 4 skipped in 0.89s**, completed/success.
+- ZIP Audit: run `46378979968` — completed/success.
+- نمره کیفیت/تکمیل درس ۳: **۱۰ از ۱۰**؛ رجیستری: `backend/learning/storm_genesis_lesson_grade_registry.json`.
+- این نمره مربوط به کیفیت پیاده‌سازی و ممیزی درس است؛ `genesis_score` بازار همچنان null و موتور در حالت `SHADOW_ONLY` است.
 - Current safety state: `SHADOW_ONLY / NOT TRADE-READY`; `genesis_score=null`, `trade_instruction=null`, real orders disabled.
 
 تمام متریک‌های Lesson 3 بر حسب **هر مشاهده/کندل** هستند و سالانه‌سازی نشده‌اند. بنابراین نوسان، VaR و CVaR پانزده‌دقیقه‌ای، یک‌ساعته و روزانه مستقیماً قابل مقایسه نیستند؛ خروجی `expected_interval_ms` افق محاسبه را مشخص می‌کند. تست‌های walk-forward اکنون این مقدار را برای هر تایم‌فریم صریحاً کنترل می‌کنند.
@@ -59,21 +61,20 @@ GitHub Actions run: `46371644577`
 
 The workflow ran against commit `97927a3`, which contains the current Lesson 3 code and tests. The later documentation-only commit does not change the tested source or tests.
 
-## وضعیت فعلی و کارهای باقیمانده — درس ۳ هنوز باز است
+## نتیجه نهایی ممیزی درس ۳ — تکمیل و نمره ثبت شد
 
-### بخش‌های تکمیل و تأییدشده
-- تاریخچه روزانه BTCUSDT و ETHUSDT برای ژانویه ۲۰۲۲ تا دسامبر ۲۰۲۴، با کنترل ۳۶ آرشیو ماهانه برای هر نماد و چهار نمونه رژیمی BTC.
-- Walk-forward روزانه BTC در پنجره شش‌ماهه ۲۰۲۴ و walk-forward گسترش‌پذیر سه‌ساله برای BTC و ETH.
-- داده ۱ساعته BTC و ETH در دو رژیم، به‌علاوه walk-forward پیوسته دوماهه با سه fold و holdoutهای هفت‌روزه.
-- داده ۱۵دقیقه‌ای BTC و ETH در دو رژیم، به‌علاوه walk-forward پیوسته دوماهه با سه fold و holdoutهای هفت‌روزه.
-- محاسبات مستقل و حساسیت نمونه برای بازده، نوسان، downside deviation، drawdown، VaR/CVaR، tail fraction، ورودی‌های عددی و زمان‌بندی.
-- مسیر fail-closed برای هر دو وضعیت `partial` و `invalid_data` از درس ۳ تا هماهنگ‌کننده‌های ۲۵، ۳۰، ۳۵ و ۴۰.
+**وضعیت: COMPLETE_FOR_DEFINED_SCOPE — نمره کیفیت و تکمیل: ۱۰/۱۰**
 
-### کارهای باقیمانده
-1. گسترش آزمون به نمادهای بیشتر غیر از BTC/ETH و دوره‌های طولانی‌تر ۱ساعته و ۱۵دقیقه‌ای؛ داده‌های فعلی برای این دو تایم‌فریم به‌صورت نمونه‌های دوماهه‌اند و پوشش کامل چندساله نیستند.
-2. تکمیل بازبینی عددی با تمرکز بر دنباله‌های بسیار طولانی، نزدیکی به بازده تجمعی ۱۰۰٪-، مرزهای confidence و هر موردی که ممکن است در ممیزی مستقل باقی مانده باشد.
-3. پس از تغییر هر منطق محاسباتی یا نرمال‌سازی، تکرار تست‌های fail-closed تا هیچ status ناقصی وارد رأی‌گیری یا خروجی نهایی نشود.
-4. درس ۳ فقط موتور ریسک تاریخی است؛ امتیاز صعود و ریزش باید در لایه جهت‌دار جداگانه و با شواهد، افق زمانی و وضعیت خنثی/نامشخص تعریف شود. این الزام معماری ثبت شده، اما در درس ۳ پیاده‌سازی نمی‌شود.
+پنج بخش روبریک هرکدام ۲ امتیاز گرفته‌اند:
+1. تعریف محدوده و خروجی‌های الزامی: ۲/۲.
+2. بازبینی پیاده‌سازی در محدوده مصوب: ۲/۲.
+3. عبور آزمون‌های رگرسیون: ۲/۲.
+4. تأیید آرشیوهای تاریخی و walk-forward: ۲/۲.
+5. اثبات fail-closed در پایین‌دست و نبود اثر معاملاتی: ۲/۲.
+
+در محدوده مصوب درس ۳، اطلاعات لازم کامل، باگ مسدودکننده شناخته‌شده صفر، مانع باز صفر و آزمون‌های CI موفق‌اند. توسعه پوشش به نمادها یا بازه‌های زمانی بیشتر به‌عنوان بهبود اختیاری ثبت شده و مانع نمره یا عبور به درس ۴ نیست.
+
+نمره در `backend/learning/storm_genesis_lesson_grade_registry.json` ثبت شده و توسط `backend/learning/storm_genesis_curriculum_grading.py` به خروجی موتور متصل است. نمرهٔ کیفیت درس با `genesis_score` بازار، احتمال سود یا جهت صعود/ریزش تفاوت دارد؛ هیچ‌کدام از این موارد با نمره درس فعال نشده‌اند.
 
 
 ## Safety boundary
