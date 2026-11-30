@@ -12,12 +12,16 @@ from xml.etree import ElementTree
 S3_ENDPOINT = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
 SAMPLE_DATE = "2026-11-23"
 SYMBOL = "BTCUSDT"
+S3_NS = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
 
 
-def _list_objects(prefix: str, *, delimiter: str | None = None):
+def _list_objects(prefix: str, *, delimiter: str | None = None,
+                  continuation_token: str | None = None):
     params = {"list-type": "2", "prefix": prefix, "max-keys": "1000"}
     if delimiter is not None:
         params["delimiter"] = delimiter
+    if continuation_token is not None:
+        params["continuation-token"] = continuation_token
     request = urllib.request.Request(
         S3_ENDPOINT + "/?" + urllib.parse.urlencode(params),
         headers={"User-Agent": "StormGenesis-Lesson10-ArchiveAudit/1.0"},
@@ -69,17 +73,34 @@ def _download_verified_daily_kline(day: str):
     }
 
 
-def test_binance_vision_archive_index_exposes_symbol_prefixes():
-    root = _list_objects("data/spot/daily/klines/", delimiter="/")
-    prefixes = [
-        node.text for node in root.findall("CommonPrefixes/Prefix")
-        if node.text
-    ]
-    assert prefixes, ElementTree.tostring(root, encoding="unicode")[:2000]
-    assert any(value.endswith("/BTCUSDT/") for value in prefixes), prefixes[:10]
+def test_binance_vision_archive_index_exposes_all_symbol_prefix_pages():
+    prefixes = []
+    token = None
+    page_count = 0
+    while True:
+        root = _list_objects(
+            "data/spot/daily/klines/",
+            delimiter="/",
+            continuation_token=token,
+        )
+        page_count += 1
+        prefixes.extend(
+            node.text for node in root.findall(
+                "s3:CommonPrefixes/s3:Prefix", S3_NS
+            ) if node.text
+        )
+        if root.findtext("s3:IsTruncated", namespaces=S3_NS) != "true":
+            break
+        token = root.findtext(
+            "s3:NextContinuationToken", namespaces=S3_NS
+        )
+        assert token, ElementTree.tostring(root, encoding="unicode")[:2000]
+    assert prefixes
+    assert len(prefixes) == len(set(prefixes))
+    assert any(value.endswith("/BTCUSDT/") for value in prefixes)
     print({
-        "index_prefix_count_first_page": len(prefixes),
-        "is_truncated": root.findtext("IsTruncated"),
+        "historical_symbol_prefix_count": len(prefixes),
+        "index_pages": page_count,
         "sample_prefixes": prefixes[:8],
     }, flush=True)
 
