@@ -364,7 +364,7 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 رفتار replay:
 - snapshot باید از همان venue/instrument/contract context باشد و در زمان مشاهده یا قبل از آن قرار داشته باشد.
 - diffها به ترتیب update ID مرتب و با anchor snapshot پیوند داده می‌شوند؛ رکوردهایی که `last_update_id` آن‌ها از قبل در snapshot پوشش داده شده حذف می‌شوند. اولین diff جدید باید `snapshot_last_update_id + 1` را پوشش دهد و پس از آن هیچ شکاف sequence مجاز نیست. چند تغییر سطح قیمت با یک جفت update ID در یک گروه اعمال می‌شوند و timestampهای متناقض داخل یک گروه رد می‌شوند.
-- eventهای آینده نسبت به `observed_at_ms` کنار گذاشته می‌شوند؛ event قدیمی‌تر از snapshot یا وارونگی زمان در برابر sequence موجب fail-closed می‌شود.
+- eventهای آینده نسبت به `observed_at_ms` کنار گذاشته می‌شوند. در Binance ممکن است یک diff با update ID بالاتر از anchor، در receive time قبل از ثبت پاسخ REST snapshot رسیده باشد؛ بنابراین receive-time قدیمی‌تر از snapshot به‌تنهایی دلیل حذف نیست و پیوند با update ID معیار اصلی است. وارونگی زمان در میان diffها (بر اساس ترتیب update ID) موجب fail-closed می‌شود.
 - مقدار quantity در diff مقدار جدید کل آن سطح است، نه delta؛ صفر یعنی حذف سطح.
 - پس از هر گروه update، book به `max_depth` محدود می‌شود تا سطح‌های ghost خارج از محدوده در حافظه باقی نمانند.
 - OFI فقط از تغییر صف بهترین bid/ask در هر گروه update محاسبه می‌شود (`top_of_book_queue_change_per_update_group`). این OFI سطح بهترین قیمت است، نه OFI چندسطحی یا پیش‌بینی قیمت.
@@ -396,3 +396,47 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - ZIP Audit run `46416429602` روی همان commit: موفق.
 - Foundation تاریخی run `46416429759` روی همان commit در زمان این ثبت هنوز در حال دانلود آرشیوهای OHLCV و اجرای آزمون نهایی بود؛ تا پایان آن، نتیجهٔ Foundation برای این نسخه ثبت نمی‌شود.
 - Genesis و ZIP Audit، تست‌های مصنوعی replay و integration را قبول کرده‌اند؛ این نتیجه معادل اعتبارسنجی روی آرشیو تاریخی L2 واقعی نیست.
+
+
+## ممیزی هفتم: اتصال schema واقعی Goooddy crypto-lob-stream و محدودیت‌های بازار
+
+### schema و نگاشت
+
+adapter جدید `analyze_crypto_lob_stream_archive` و مسیر `run_context(payload.order_flow_archive)` به schema مستندشدهٔ dataset عمومی `Goooddy/crypto-lob-stream` وصل شده‌اند:
+- فایل‌ها به‌صورت ماهانه و جدا برای `snapshots/{exchange}/{asset}`, `depth/{exchange}/{asset}` و `trades/{exchange}/{asset}` هستند.
+- snapshot: `timestamp_ms`, `exchange`, `asset`, `side`, `price`, `quantity`, `last_update_id`.
+- depth diff: `timestamp_ms`, `exchange_ts` (nullable), `exchange`, `asset`, `side`, `price`, `quantity`, `first_update_id`, `last_update_id`.
+- trade: `timestamp_ms`, `exchange_ts` (nullable), `exchange`, `asset`, `trade_id`, `price`, `quantity`, `buyer_maker`.
+- `buyer_maker=true` به aggressor=`sell` و `false` به aggressor=`buy` نگاشت می‌شود.
+
+طبق مستند package، `timestamp_ms` ساعت دریافت محلی است و `exchange_ts` ساعت رویداد سمت صرافی (nullable) است. adapter برای ترتیب و هم‌ترازی همان `timestamp_ms` مشترک را به‌کار می‌برد، `exchange_ts` را فقط به‌عنوان provenance/کنترل کیفیت نگه می‌دارد و timestampهای دو clock را با هم مخلوط نمی‌کند. فیلد `exchange_ts` باید در schema حاضر باشد؛ null بودن مقدار مجاز است، اما حذف ستون یا مقدار غیرقابل‌تبدیل باعث partial/fail-closed می‌شود.
+
+### محدوده صرافی‌های قابل replay
+
+Replay فعلی به شناسه‌های واقعی update نیاز دارد. طبق مستند upstream، Coinbase و Kraken شناسهٔ ترتیبی exchange-assigned ندارند و این مقادیر ممکن است به‌صورت timestamp fallback باشند. برای جلوگیری از تعبیر timestamp به‌عنوان sequence واقعی، archive adapter فعلاً فقط این venueها را می‌پذیرد: Binance spot، Binance Futures، OKX، OKX swap، Bybit spot و Bybit linear. Coinbase و Kraken در این adapter با `unsupported_sequence_semantics` رد می‌شوند؛ تحلیل snapshot مستقل همچنان مسیر جداگانه خود را دارد.
+
+### محدودیت عمق snapshot
+
+یک snapshot محدود به N سطح، دفتر کامل همه قیمت‌ها را نشان نمی‌دهد. اگر پس از replay، بهترین bid پایین‌تر از کف bid اولیه یا بهترین ask بالاتر از سقف ask اولیه برود، سطوح خارج از پنجره ممکن است به قیمت بازار نزدیک‌تر باشند. اکنون خروجی `depth_window_exhausted` است و best price، spread و OFI قابل مصرف نمی‌دهد. default عمق برای adapter برابر 1000 سطح در هر سمت است؛ این تضمین نمی‌کند snapshot منبع واقعاً 1000 سطح داشته باشد.
+
+### وضعیت دسترسی و اعتبارسنجی داده خام
+
+dataset card فعلی مجوز MIT و پوشش چندصرافی را اعلام می‌کند و می‌گوید `exchange_ts` همراه `timestamp_ms` در depth/trades از نسخه package 0.9.0 اضافه شده است. README همچنین دربارهٔ نقص pipeline قدیمی Binance BTCUSDT/ETHUSDT/SOLUSDT در ژوئن تا اوت ۲۰۲۶ هشدار می‌دهد: حجم باقی‌ماندهٔ تخمینی به‌ترتیب حدود 93%، 88% و 52% بوده و برای ۵ ژوئیه ۲۰۲۶ یک وقفه ۴۳ دقیقه‌ای ثبت شده است. این دوره برای مبنای اعتبارسنجی اصلی مناسب نیست مگر اینکه هر فایل و gap جداگانه audit شود.
+
+در بررسی فایل‌های منتشرشده روی شاخه main، پوشهٔ snapshot مربوط به Binance BTCUSDT فقط فایل‌های ماهانهٔ ژوئن، ژوئیه و اوت ۲۰۲۶ را نشان می‌داد. فایل Parquet خام در این اجرا دانلود/خوانده نشد؛ بنابراین adapter فعلاً با fixtureهای هم‌شکل با schema واقعی تست شده است، نه با دادهٔ تاریخی واقعی. ادعای replay تاریخی یا تطبیق مستقل snapshot به snapshot ثبت نمی‌شود.
+
+منابع:
+- Dataset card/schema/coverage/known limitations: https://huggingface.co/datasets/Goooddy/crypto-lob-stream
+- Upstream package schema, timestamp semantics, and sequence support: https://github.com/Goodie-Goody/crypto_lob_stream_pypi
+- CandleFeed docs independently describe Binance `U/u/pu`, snapshot straddles, segments, and finite-depth edge uncertainty; it is a different schema and is not yet connected: https://candlefeed.ai/docs/order-book/
+
+### تست‌های افزوده‌شده
+- نگاشت schema Parquet به adapter؛ side از buyer_maker؛ حفظ مرز timestamp_ms/exchange_ts.
+- fail-closed برای schema قدیمی بدون ستون exchange_ts و رد exchange_ts غیرمعتبر.
+- حذف داده venue/asset اشتباه.
+- انتخاب آخرین snapshot قبل از زمان مشاهده.
+- رد venueهایی که sequence واقعی ندارند.
+- تشخیص exhausted شدن پنجرهٔ عمق snapshot.
+- اجرای مسیر archive در Genesis با حفظ shadow-only و read-only.
+
+**وضعیت درس ۸: in_progress — بدون نمره.** کد adapter و کنترل‌های جدید تا زمان تکمیل CI در حال اعتبارسنجی‌اند؛ دانلود و replay واقعی Parquet و audit مستقل پوشش/گپ‌ها هنوز blocker نهایی هستند.
