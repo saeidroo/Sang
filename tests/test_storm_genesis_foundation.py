@@ -194,8 +194,8 @@ def test_foundation_execution_gate_blocks_partial_lesson_3_risk_metrics():
     bars = []
     for i, close in enumerate(closes):
         bars.append({
-            "open_time_ms": NOW - (2 - i) * MINUTE,
-            "close_time_ms": NOW - (1 - i) * MINUTE,
+            "open_time_ms": NOW - (3 - i) * MINUTE,
+            "close_time_ms": NOW - (2 - i) * MINUTE,
             "open": close, "high": close, "low": close, "close": close,
             "volume": 1.0,
         })
