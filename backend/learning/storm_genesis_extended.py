@@ -327,24 +327,27 @@ def analyze_crowd_sentiment(
         group_scores = [median(item["sentiment"] for item in group_rows)
                         for group_rows in by_group.values()]
         sentiment = median(group_scores) if group_scores else None
-        total_samples = sum(row["sample_count"] for row in rows)
-        # Without author IDs, summing repeated snapshots from one source group can
-        # count the same people multiple times. Use the maximum reported count per
-        # group as a conservative lower bound, then sum across declared groups.
+        # Repeated snapshots from one declared source group must not inflate
+        # sample counts, author counts, or dilute the reported bot fraction.
+        group_sample_counts = {
+            group: max(row["sample_count"] for row in group_rows)
+            for group, group_rows in by_group.items()
+        }
+        total_samples = sum(group_sample_counts.values())
         group_author_counts = {
             group: max(row["unique_author_count"] for row in group_rows)
             for group, group_rows in by_group.items()
         }
         total_authors = sum(group_author_counts.values())
-        group_samples = {
-            group: sum(row["sample_count"] for row in group_rows)
+        group_bot_fractions = {
+            group: median(row["bot_fraction"] for row in group_rows)
             for group, group_rows in by_group.items()
         }
         concentration = (
-            max(group_samples.values()) / total_samples if total_samples else None)
+            max(group_sample_counts.values()) / total_samples if total_samples else None)
         bot_fraction = (
-            sum(row["bot_fraction"] * row["sample_count"] for row in rows)
-            / total_samples if total_samples else None)
+            sum(group_bot_fractions[group] * group_sample_counts[group]
+                for group in by_group) / total_samples if total_samples else None)
         group_count = len(by_group)
         enough_groups = group_count >= required["min_source_groups"]
         enough_authors = total_authors >= required["min_unique_authors"]
@@ -366,6 +369,8 @@ def analyze_crowd_sentiment(
             "author_count_aggregation": "sum_of_group_maxima_conservative_no_cross_group_dedup",
             "cross_source_author_deduplicated": False,
             "sample_count_total": total_samples,
+            "sample_count_aggregation": "sum_of_group_maxima",
+            "bot_fraction_aggregation": "sample_weighted_median_per_source_group",
             "median_source_balanced_sentiment": sentiment,
             "source_concentration": concentration,
             "weighted_bot_fraction": bot_fraction,
