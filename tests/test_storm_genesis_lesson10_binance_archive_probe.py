@@ -49,7 +49,10 @@ def _download_verified_daily_kline(day: str):
     fields = rows[-1].split(",")
     assert len(fields) >= 7, (day, rows[-1])
     close = float(fields[4])
-    close_time_ms = int(fields[6])
+    close_time_raw = int(fields[6])
+    # Binance Spot archive timestamps are microseconds from 2025-01-01 onward.
+    assert close_time_raw >= 1_000_000_000_000_000
+    close_time_ms = close_time_raw // 1000
     assert close > 0
     assert close_time_ms > 0
     assert archive_last_modified
