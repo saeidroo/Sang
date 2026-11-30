@@ -926,3 +926,14 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - نمرهٔ ۹/۱۰ به دلیل محدودیت پوشش تاریخی به یک روز و نداشتن اعتبارسنجی چندروزه/چند رژیم بازار است. کد raw liquidation side به Long/Short تبدیل نمی‌شود و completeness کل بازار از یک منبع فرض نمی‌شود.
 - aggregate درس‌های تأییدشدهٔ ۳ تا ۹ برابر **9.29 از 10** ((10+9+9+10+9+9+9)/7) است. هفت درس approved و **۵۷ درس** دیگر ungraded و خارج از مخرج هستند، نه صفر.
 - درس ۹ فقط sidecar زمینهٔ بازار است؛ به Genesis امتیاز جهت‌دار، سیگنال مستقل یا سفارش نمی‌دهد. تمام رفتارها SHADOW_ONLY/read-only هستند؛ هیچ live feed، WebSocket، polling، تغییر Radar یا سفارش واقعی فعال نشده است.
+
+
+### شروع ممیزی درس ۱۰ — پهنای بازار — ۳۰ نوامبر ۲۰۲۶
+
+- پس از تأیید درس ۹ با نمره ۹/۱۰ و aggregate برابر ۹٫۲۹، کار روی درس ۱۰ آغاز شد.
+- کد موجود `analyze_market_breadth` و اتصال آن در `run_context` بررسی شد؛ تست‌های breadth از قبل شامل snapshot مشترک، listed membership، future availability، duplicate symbol، نبود BTC/decliner و metadata completeness بودند.
+- یک فرض زمانی ناایمن شناسایی و اصلاح شد: قبلاً در نبود `available_at_ms` زمان snapshot به‌عنوان زمان دسترسی فرض می‌شد. اکنون نبود این فیلد اجازهٔ محاسبهٔ توصیفی را می‌دهد، اما هرگز universe را complete نمی‌کند و BTC dominance را فعال نمی‌کند.
+- تست‌های جدید برای availability گمشده/نامعتبر و اتصال واقعی lesson 10 به sidecar read-only اضافه شدند.
+- Commitهای این مرحله: `8cd39503ee690190980d0752e782d2e0b1c4e0fe` (اصلاح هسته) و `6791f07d928caa48b5011ab7958b4b16af6ed0c2` (تست‌ها).
+- **CI این تغییرات باید تأیید شود؛ نمره‌ای برای درس ۱۰ ثبت نشده است.** برای تأیید کامل، آرشیو تاریخی قابل بازتولید از universe و membership همان تاریخ لازم است؛ snapshotهای فعلی یا fixtureها برای ادعای پهنای تاریخی کافی نیستند.
+- Genesis همچنان SHADOW_ONLY/read-only است؛ نمره و verdict نهایی null/NOT_EVALUATED و Radar بدون تغییر می‌ماند.
