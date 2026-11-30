@@ -1364,6 +1364,8 @@ def run_advanced(payload: dict) -> dict:
         baseline_windows=payload.get("cascade_baseline_windows", 12),
         min_oi_drop_pct=payload.get("cascade_min_oi_drop_pct", 1.0),
         max_age_ms=payload.get("cascade_max_age_ms", 300000),
+        min_liquidity_baseline_samples=payload.get(
+            "cascade_min_liquidity_baseline_samples", 3),
     )
     integrity = analyze_data_integrity(
         payload.get("bars"), observed_at_ms=observed,
