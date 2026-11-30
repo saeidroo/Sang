@@ -427,3 +427,13 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 - **محدودیت هویت نامزد:** `candidate_id` اختیاری و صرفاً شناسهٔ ردیابی است؛ هنوز `candidate_instrument_id` اجباری و انتخاب asset-specific برای خروجی‌های چنددارایی Lesson 16–18 وجود ندارد. بنابراین نمی‌توان ادعا کرد این coordinator برای هر نماد Radar یا Manual Analysis رأی مستقل و کاملاً هم‌نماد ساخته است.
 - **محدودیت امتیاز:** coordinator فقط evidence coverage، source/time validity، conflict و readiness را می‌سنجد؛ هیچ score عددی ۱ تا ۱۰ تولید یا میانگین‌گیری نمی‌کند. `calibration_registry` عمداً قادر به فعال‌کردن score نیست؛ `genesis_score=null` و `verdict=UNKNOWN` پابرجاست.
 - GitHub Actions run `46512296029`: **611 passed, 24 skipped**. این تست‌ها unit/fixture هستند؛ برای identity binding per-asset و calibrated OOS score تأیید معاملاتی محسوب نمی‌شوند.
+
+
+## ممیزی Lesson 26 — Previous-Day Candle Learning — ۳۰ نوامبر ۲۰۲۶
+
+- **Lookahead bug اصلاح شد:** پیش‌تر training و daily bars فقط نسبت به زمان اجرای فعلی کنترل می‌شدند؛ در نتیجه داده‌ای که بعد از cutoff تاریخی `as_of_ms` منتشر شده بود، اما قبل از زمان اجرای تست رسیده بود، می‌توانست پذیرفته شود. اکنون زمان دسترسی training، feed، close و available تک‌تک کندل‌ها باید حداکثر تا `as_of_ms` باشد.
+- قرارداد داده صریح شد: `timezone=UTC`، `interval_ms=86400000`، `max_bar_age_ms` اجباری، کندل کاملاً بسته، open در مرز روز UTC، duration یک‌روزه، پیوستگی روزها و evidence_id یکتا.
+- feed metadata باید حداقل تا آخرین available کندل پوشش داشته باشد؛ کندل stale، gap، duplicate evidence، interval غیرروزانه و دادهٔ پس از cutoff باعث abstain می‌شوند.
+- Regression tests برای lookahead، training پس از cutoff، gap، duplicate evidence، interval اشتباه و freshness اضافه شد.
+- GitHub Actions run `46513353750`: **615 passed, 24 skipped**.
+- **محدودیت عملکردی:** Lesson 26 فعلاً فقط provenance/coverage و ویژگی توصیفی OHLC را اعتبارسنجی می‌کند؛ `trained_rules` فقط شناسه دارند و هنوز روی کندل‌ها match/execute نمی‌شوند. بنابراین این درس هنوز الگوی کندلی را به رأی یا نمرهٔ بازار تبدیل نمی‌کند و برای آن نمرهٔ رسمی ثبت نمی‌شود.
