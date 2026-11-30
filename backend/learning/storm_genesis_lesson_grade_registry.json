@@ -700,33 +700,33 @@
       },
       "verification_runs": {
         "foundation": {
-          "run_id": "46480483191",
+          "run_id": "46481654872",
           "status": "success",
           "tests_passed": 170,
           "tests_skipped": 4,
-          "commit": "063c1ec84b66a32d2d915998dd9dbe708fd0ab62",
+          "commit": "e2a4edd9d95853b457ed93edf27206e786547e10",
           "note": "Foundation and market-structure regression job completed successfully."
         },
         "genesis": {
-          "run_id": "46480869004",
+          "run_id": "46481654548",
           "status": "success",
-          "tests_passed": 576,
+          "tests_passed": 577,
           "tests_skipped": 24,
-          "commit": "6c0b1ddaa9b93863d2557241da8f8d86d71ce924",
-          "note": "Full Storm Genesis suite after correcting the complete-feed unit fixture; includes sampled-feed abstention regression."
+          "commit": "e2a4edd9d95853b457ed93edf27206e786547e10",
+          "note": "Full Storm Genesis suite after lesson 14 approval and aggregate consistency updates; includes sampled-feed abstention regression."
         },
         "zip_audit": {
-          "run_id": "46480483191",
+          "run_id": "46481654872",
           "status": "success",
-          "commit": "063c1ec84b66a32d2d915998dd9dbe708fd0ab62",
-          "note": "git archive ZIP packaged, unzip integrity tested, extracted required source/docs paths checked, backend compiled."
+          "commit": "e2a4edd9d95853b457ed93edf27206e786547e10",
+          "note": "Exact PR merge tree packaged, unzip integrity checked, required paths audited and backend compiled."
         },
         "real_historical_liquidation_oi_l2_replay": {
-          "run_id": "46480483191",
+          "run_id": "46481654872",
           "status": "success",
           "tests_passed": 1,
-          "commit": "063c1ec84b66a32d2d915998dd9dbe708fd0ab62",
-          "note": "Real Binance USD-M BTCUSDT liquidation, OI and snapshot-backed L2 Parquet archive replay; 61 valid order-book samples, zero sequence gaps. Sampled liquidation feed intentionally remained non-complete and Genesis abstained."
+          "commit": "e2a4edd9d95853b457ed93edf27206e786547e10",
+          "note": "Real Binance USD-M BTCUSDT liquidation, OI and snapshot-backed L2 archive replay; 61 valid book samples, zero sequence gaps. Sampled liquidation feed intentionally remained incomplete and Genesis abstained."
         }
       },
       "evidence_refs": [
