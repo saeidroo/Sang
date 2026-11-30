@@ -76,7 +76,7 @@ def test_lesson21_rejects_aliases_of_the_same_interval_as_duplicate_timeframes()
         observed_at_ms=NOW, policy=_mtf_policy(),
     )
     assert out["status"] == "invalid_data"
-    assert out["reason"] == "timeframes_must_share_instrument_quote_and_unique_timeframe_ids"
+    assert out["reason"] == "timeframes_must_share_instrument_quote_and_unique_intervals"
 
 
 def test_lesson21_rejects_timeframe_gap_instead_of_filling_it():
