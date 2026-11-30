@@ -258,9 +258,11 @@ def analyze_cross_sectional_strength(
     return_window = _int(policy.get("return_window_ms"))
     quote = _str(policy.get("quote_currency"))
     market_type = _str(policy.get("market_type"))
+    universe_snapshot_id = _str(policy.get("universe_snapshot_id"))
     candidate_side = _str(policy.get("candidate_side"))
     if (None in (min_assets, max_age, threshold, max_abs_return, snapshot,
-                 candidate, source, return_window, quote, market_type)
+                 candidate, source, return_window, quote, market_type,
+                 universe_snapshot_id)
             or min_assets < 3 or candidate_side not in (None, "long", "short")):
         return {**_base(28, "invalid_request", now),
                 "reason": "explicit_homogeneous_peer_cohort_policy_required"}
@@ -278,14 +280,16 @@ def analyze_cross_sectional_strength(
         row_window = _int(row.get("return_window_ms"))
         row_quote = _str(row.get("quote_currency"))
         row_market = _str(row.get("market_type"))
+        row_universe = _str(row.get("universe_snapshot_id"))
         if (None in (instrument, row_source, stamp, available, value,
-                     row_window, row_quote, row_market)
+                     row_window, row_quote, row_market, row_universe)
                 or value <= -100.0 or abs(value) > max_abs_return
                 or stamp != snapshot or available < stamp or available > now
                 or now - stamp > max_age
                 or row_source != source or row_window != return_window
                 or row_quote.casefold() != quote.casefold()
-                or row_market.casefold() != market_type.casefold()):
+                or row_market.casefold() != market_type.casefold()
+                or row_universe != universe_snapshot_id):
             return {**_base(28, "partial", now),
                     "reason": "peer_snapshot_source_window_quote_or_market_mismatch"}
         instrument_key = instrument.casefold()
@@ -339,6 +343,7 @@ def analyze_cross_sectional_strength(
         "peer_count": len(valid)-1, "snapshot_time_ms": snapshot,
         "return_window_ms": return_window, "quote_currency": quote,
         "market_type": market_type,
+        "universe_snapshot_id": universe_snapshot_id,
         "survivorship_bias_controlled": True,
     }
 
