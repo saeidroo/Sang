@@ -361,6 +361,23 @@ def test_lesson30_rejects_partial_lesson20_checkpoint_and_duplicate_local_ids():
     assert out["duplicate_ids_within_lesson"]
 
 
+def test_lesson30_abstaining_lesson_does_not_poison_valid_overlap_owner():
+    results = _lesson30_results()
+    results["3"]["status"] = "partial"
+    results["3"]["evidence_ids"] = ["shared"]
+    results["4"]["evidence_ids"] = ["shared"]
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert out["status"] == "partial"
+    assert out["cross_lesson_overlap"]["evidence_overlaps"] == []
+    assert 3 in out["excluded_lessons"]
+    assert 4 in out["eligible_lessons"]
+    assert out["integration_gate"] == "pass"
+
+
 def test_lesson30_blocks_only_when_no_valid_voting_lesson_remains():
     results = _lesson30_results()
     for lesson_id in range(1, 30):
