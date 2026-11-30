@@ -485,3 +485,53 @@ def test_partial_lesson_3_stays_blocked_through_full_genesis_coordinators():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+
+def test_invalid_data_lesson_3_is_blocked_through_all_genesis_coordinators():
+    minute_ms = 60_000
+    starts = [NOW - 4 * minute_ms, NOW - 3 * minute_ms, NOW - minute_ms]
+    closes = [100.0, 101.0, 102.0]
+    bars = []
+    for start, close in zip(starts, closes):
+        bars.append({
+            "open_time_ms": start,
+            "close_time_ms": start + minute_ms,
+            "open": close,
+            "high": close,
+            "low": close,
+            "close": close,
+            "volume": 1.0,
+        })
+
+    output = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "foundation_payload": {
+            "bars": bars,
+            "interval_ms": minute_ms,
+            "minimum_returns": 2,
+        },
+    })
+
+    lesson3 = output["lesson_1_to_5"]["lesson_3_returns_risk"]
+    assert lesson3["status"] == "invalid_data"
+    assert lesson3["reason"] == "timestamps_must_match_expected_interval"
+    assert output["consensus"]["lesson_statuses"]["3"]["status"] == "invalid_data"
+    assert 3 in output["consensus"]["coverage"]["partial_lessons"]
+    assert 3 not in output["consensus"]["domains"]["risk"]["available_lessons"]
+
+    lesson30 = output["lesson_30_final_integration_audit"]
+    assert lesson30["lesson_statuses"]["3"] == "invalid_data"
+    assert 3 in lesson30["unavailable_lessons"]
+    assert output["lesson_30_integration_gate"] == "blocked"
+
+    lesson35 = output["lesson_35_final_consensus"]
+    lesson40 = output["lesson_40_final_consensus"]
+    assert 3 in lesson35["partial_lessons"]
+    assert lesson35["vote_ready"] is False
+    assert lesson35["consensus_vote"] == "ABSTAIN"
+    assert 3 in lesson40["partial_lessons"]
+    assert lesson40["vote_ready"] is False
+    assert lesson40["consensus_vote"] == "ABSTAIN"
+    assert output["genesis_score"] is None
+    assert output["verdict"] == "UNKNOWN"
+    assert output["real_orders_enabled"] is False
