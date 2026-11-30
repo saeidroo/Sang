@@ -1542,6 +1542,42 @@ def _matching_instrument(row: dict, expected_instrument_id: str | None) -> bool:
             or row.get("instrument_id") == expected_instrument_id)
 
 
+def _validated_derivatives_market_context(value: Any) -> dict | None:
+    """Validate the full derivative contract identity before combining feeds."""
+    if not isinstance(value, dict):
+        return None
+    venue = _valid_unit(value.get("venue"))
+    instrument_id = _valid_unit(value.get("instrument_id"))
+    contract_type = _valid_unit(value.get("contract_type"))
+    quote_currency = _valid_unit(value.get("quote_currency"))
+    multiplier = _num(value.get("contract_multiplier"))
+    if (not all((venue, instrument_id, contract_type, quote_currency))
+            or multiplier is None or multiplier <= 0):
+        return None
+    return {
+        "venue": venue.upper(),
+        "instrument_id": instrument_id,
+        "contract_type": contract_type.lower(),
+        "quote_currency": quote_currency.upper(),
+        "contract_multiplier": multiplier,
+    }
+
+
+def _row_matches_derivatives_context(row: dict, context: dict) -> bool:
+    venue = _valid_unit(row.get("venue"))
+    instrument_id = _valid_unit(row.get("instrument_id"))
+    contract_type = _valid_unit(row.get("contract_type"))
+    quote_currency = _valid_unit(row.get("quote_currency"))
+    multiplier = _num(row.get("contract_multiplier"))
+    return (
+        venue is not None and venue.upper() == context["venue"]
+        and instrument_id == context["instrument_id"]
+        and contract_type is not None and contract_type.lower() == context["contract_type"]
+        and quote_currency is not None and quote_currency.upper() == context["quote_currency"]
+        and multiplier is not None and multiplier == context["contract_multiplier"]
+    )
+
+
 def analyze_derivatives_context(
     funding: Any,
     open_interest: Any,
@@ -1550,107 +1586,217 @@ def analyze_derivatives_context(
     observed_at_ms: int,
     max_age_ms: int = 300000,
     expected_instrument_id: str | None = None,
+    expected_market_context: dict | None = None,
 ) -> dict:
-    """Lesson 9: point-in-time funding, OI history, and unit-preserving liquidations."""
-    base = {"version": VERSION, "lesson": 9, "score": None,
-            "open_interest_direction": "not_inferable_from_oi_alone",
-            "funding_is_policy_rate": False}
+    """Lesson 9: point-in-time derivatives context; descriptive and unit-safe only."""
+    base = {
+        "version": VERSION, "lesson": 9, "score": None,
+        "open_interest_direction": "not_inferable_from_oi_alone",
+        "funding_is_policy_rate": False,
+    }
     observed, age = _valid_time(observed_at_ms), _valid_nonnegative_int(max_age_ms)
+    context = (_validated_derivatives_market_context(expected_market_context)
+               if expected_market_context is not None else None)
     if (observed is None or age is None
             or (expected_instrument_id is not None
                 and (not isinstance(expected_instrument_id, str)
-                     or not expected_instrument_id.strip()))):
-        return {**base, "status": "invalid_request", "funding": None,
-                "open_interest": None, "liquidations": []}
-
-    rejected = {"invalid": 0, "future": 0, "stale": 0,
-                "instrument_mismatch": 0, "duplicate": 0}
-    def valid_observations(value: Any, value_key: str, positive_only: bool = False,
-                           nonnegative: bool = False) -> list[dict]:
-        result = []
-        for row in _rows(value):
-            state = _time_state(row, observed, age)
-            if state != "valid":
-                rejected["future" if state == "future" else
-                         ("stale" if state == "stale" else "invalid")] += 1
-                continue
-            if not _matching_instrument(row, expected_instrument_id):
-                rejected["instrument_mismatch"] += 1
-                continue
-            unit = _valid_unit(row.get("unit"))
-            amount = _num(row.get(value_key))
-            if (unit is None or amount is None or (positive_only and amount <= 0)
-                    or (nonnegative and amount < 0)):
-                rejected["invalid"] += 1
-                continue
-            result.append({**row, "_timestamp": _ts(row),
-                           "_amount": amount, "_unit": unit})
-        result.sort(key=lambda item: item["_timestamp"])
-        return result
-
-    funding_rows = valid_observations(funding, "rate")
-    funding_out = None
-    if funding_rows:
-        latest = funding_rows[-1]
-        funding_out = {
-            "rate": latest["_amount"], "unit": latest["_unit"],
-            "timestamp_ms": latest["_timestamp"],
+                     or not expected_instrument_id.strip()))
+            or (expected_market_context is not None and context is None)
+            or (context is not None and expected_instrument_id is not None
+                and expected_instrument_id != context["instrument_id"])):
+        return {
+            **base, "status": "invalid_request", "funding": None,
+            "open_interest": None, "liquidations": [],
+            "liquidation_totals": [], "score": None,
         }
 
-    oi_rows = valid_observations(open_interest, "value", nonnegative=True)
-    oi_out = None
-    if oi_rows:
-        latest = oi_rows[-1]
-        oi_out = {
-            "value": latest["_amount"], "unit": latest["_unit"],
-            "timestamp_ms": latest["_timestamp"],
-            "change": None, "change_pct": None,
-            "history_points": 1,
-        }
-        same_unit = [row for row in oi_rows if row["_unit"] == latest["_unit"]]
-        timestamps = [row["_timestamp"] for row in same_unit]
-        if len(set(timestamps)) != len(timestamps):
+    rejected = {
+        "invalid": 0, "future": 0, "stale": 0,
+        "instrument_mismatch": 0, "market_context_mismatch": 0,
+        "duplicate": 0,
+    }
+
+    def source_rows(value: Any) -> list[dict]:
+        if value is None:
+            return []
+        if not isinstance(value, (list, tuple)):
             rejected["invalid"] += 1
-            oi_out["history_points"] = len(same_unit)
-        elif len(same_unit) >= 2:
-            first = same_unit[0]
-            change = latest["_amount"] - first["_amount"]
-            oi_out.update({
-                "change": change if math.isfinite(change) else None,
-                "change_pct": (change / first["_amount"] * 100.0
-                               if first["_amount"] > 0 and math.isfinite(change) else None),
-                "history_points": len(same_unit),
-                "change_window_start_ms": first["_timestamp"],
-            })
-            if oi_out["change_pct"] is not None and not math.isfinite(oi_out["change_pct"]):
-                oi_out["change_pct"] = None
+            return []
+        rows = []
+        for row in value:
+            if not isinstance(row, dict):
+                rejected["invalid"] += 1
+            else:
+                rows.append(row)
+        return rows
 
-    liq_rows = []
-    seen_ids: dict[str, tuple] = {}
-    conflicting_ids = set()
-    for row in _rows(liquidations):
+    funding_input = source_rows(funding)
+    oi_input = source_rows(open_interest)
+    liquidation_input = source_rows(liquidations)
+    all_inputs = funding_input + oi_input + liquidation_input
+
+    # When no explicit instrument is supplied, a single consistent ID may be
+    # inferred. A payload containing multiple instruments is never combined.
+    effective_instrument_id = context["instrument_id"] if context else expected_instrument_id
+    if effective_instrument_id is None:
+        observed_ids = {
+            row.get("instrument_id") for row in all_inputs
+            if isinstance(row.get("instrument_id"), str) and row.get("instrument_id").strip()
+        }
+        if len(observed_ids) > 1:
+            return {
+                **base, "status": "invalid_data", "funding": None,
+                "open_interest": None, "liquidations": [],
+                "liquidation_totals": [], "score": None,
+                "rejected": {**rejected, "instrument_mismatch": len(observed_ids)},
+                "market_context_status": "mixed_instruments_rejected",
+                "instrument_identity_checked": False,
+            }
+        if observed_ids:
+            effective_instrument_id = next(iter(observed_ids))
+
+    def validate_row(row: dict) -> int | None:
         state = _time_state(row, observed, age)
         if state != "valid":
             rejected["future" if state == "future" else
                      ("stale" if state == "stale" else "invalid")] += 1
-            continue
-        if not _matching_instrument(row, expected_instrument_id):
+            return None
+        if not _matching_instrument(row, effective_instrument_id):
             rejected["instrument_mismatch"] += 1
+            return None
+        if context is not None and not _row_matches_derivatives_context(row, context):
+            rejected["market_context_mismatch"] += 1
+            return None
+        return _ts(row)
+
+    def valid_observations(rows: list[dict], value_key: str,
+                           *, nonnegative: bool = False) -> list[dict]:
+        result = []
+        for row in rows:
+            timestamp = validate_row(row)
+            if timestamp is None:
+                continue
+            unit = _valid_unit(row.get("unit"))
+            amount = _num(row.get(value_key))
+            if unit is None or amount is None or (nonnegative and amount < 0):
+                rejected["invalid"] += 1
+                continue
+            result.append({
+                **row, "_timestamp": timestamp,
+                "_amount": amount, "_unit": unit,
+            })
+        return result
+
+    def deduplicate_snapshots(rows: list[dict]) -> tuple[list[dict], set[int]]:
+        """Deduplicate identical timestamp+unit snapshots; quarantine conflicts."""
+        grouped: dict[tuple[int, str], list[dict]] = {}
+        for row in rows:
+            grouped.setdefault((row["_timestamp"], row["_unit"]), []).append(row)
+        accepted, ambiguous = [], set()
+        for (timestamp, _unit), group in sorted(grouped.items()):
+            values = {row["_amount"] for row in group}
+            if len(values) != 1:
+                ambiguous.add(timestamp)
+                rejected["invalid"] += 1
+                continue
+            if len(group) > 1:
+                rejected["duplicate"] += len(group) - 1
+            accepted.append(group[0])
+        return accepted, ambiguous
+
+    funding_rows = valid_observations(funding_input, "rate")
+    funding_rows, funding_ambiguous = deduplicate_snapshots(funding_rows)
+    funding_out = None
+    if funding_rows:
+        latest_timestamp = max(row["_timestamp"] for row in funding_rows)
+        latest_rows = [row for row in funding_rows
+                       if row["_timestamp"] == latest_timestamp]
+        latest_units = {row["_unit"] for row in latest_rows}
+        if latest_timestamp not in funding_ambiguous and len(latest_units) == 1:
+            latest = latest_rows[0]
+            funding_out = {
+                "rate": latest["_amount"], "unit": latest["_unit"],
+                "timestamp_ms": latest["_timestamp"],
+            }
+        else:
+            rejected["invalid"] += 1
+
+    oi_rows = valid_observations(oi_input, "value", nonnegative=True)
+    oi_rows, oi_ambiguous = deduplicate_snapshots(oi_rows)
+    oi_out = None
+    if oi_rows:
+        latest_timestamp = max(row["_timestamp"] for row in oi_rows)
+        latest_rows = [row for row in oi_rows
+                       if row["_timestamp"] == latest_timestamp]
+        latest_units = {row["_unit"] for row in latest_rows}
+        if latest_timestamp not in oi_ambiguous and len(latest_units) == 1:
+            latest = latest_rows[0]
+            oi_out = {
+                "value": latest["_amount"], "unit": latest["_unit"],
+                "timestamp_ms": latest["_timestamp"],
+                "change": None, "change_pct": None, "history_points": 1,
+            }
+            same_unit = sorted(
+                (row for row in oi_rows if row["_unit"] == latest["_unit"]),
+                key=lambda item: item["_timestamp"],
+            )
+            if len(same_unit) >= 2:
+                first = same_unit[0]
+                change = latest["_amount"] - first["_amount"]
+                change_pct = (
+                    change / first["_amount"] * 100.0
+                    if first["_amount"] > 0 and math.isfinite(change) else None
+                )
+                if change_pct is not None and not math.isfinite(change_pct):
+                    change_pct = None
+                oi_out.update({
+                    "change": change if math.isfinite(change) else None,
+                    "change_pct": change_pct,
+                    "history_points": len(same_unit),
+                    "change_window_start_ms": first["_timestamp"],
+                })
+        else:
+            rejected["invalid"] += 1
+
+    liquidation_rows = []
+    seen_ids: dict[str, tuple] = {}
+    conflicting_ids: set[str] = set()
+    for row in liquidation_input:
+        timestamp = validate_row(row)
+        if timestamp is None:
             continue
         quantity = _positive(row, "quantity")
         unit = _valid_unit(row.get("unit"))
         side_raw = row.get("side", "unknown")
         side = side_raw.strip().lower() if isinstance(side_raw, str) else ""
-        if quantity is None or unit is None or side not in ("long", "short", "unknown"):
+        source_side_code = row.get("source_side_code")
+        if (quantity is None or unit is None or side not in ("long", "short", "unknown")
+                or (source_side_code is not None
+                    and (isinstance(source_side_code, bool)
+                         or source_side_code not in (0, 1)))):
             rejected["invalid"] += 1
             continue
+        bankruptcy_price = None
+        if row.get("bankruptcy_price") is not None:
+            bankruptcy_price = _positive(row, "bankruptcy_price")
+            if bankruptcy_price is None:
+                rejected["invalid"] += 1
+                continue
         event_id = row.get("liquidation_id")
         if event_id is not None:
-            if not isinstance(event_id, (str, int)) or isinstance(event_id, bool):
+            if (isinstance(event_id, bool)
+                    or not isinstance(event_id, (str, int))
+                    or (isinstance(event_id, str) and not event_id.strip())
+                    or (isinstance(event_id, int) and event_id < 0)):
                 rejected["invalid"] += 1
                 continue
             key = str(event_id)
-            fingerprint = (_ts(row), quantity, unit, side, row.get("instrument_id"))
+            fingerprint = (
+                timestamp, quantity, unit, side, row.get("instrument_id"),
+                row.get("venue"), row.get("contract_type"),
+                row.get("quote_currency"), row.get("contract_multiplier"),
+                bankruptcy_price, source_side_code,
+            )
             if key in seen_ids:
                 if seen_ids[key] != fingerprint:
                     conflicting_ids.add(key)
@@ -1659,39 +1805,60 @@ def analyze_derivatives_context(
                     rejected["duplicate"] += 1
                 continue
             seen_ids[key] = fingerprint
-        liq_rows.append({
+        liquidation_rows.append({
             "side": side, "quantity": quantity, "unit": unit,
-            "timestamp_ms": _ts(row),
+            "timestamp_ms": timestamp,
             "liquidation_id": str(event_id) if event_id is not None else None,
+            "bankruptcy_price": bankruptcy_price,
+            "source_side_code": source_side_code,
         })
 
     if conflicting_ids:
-        liq_rows = [row for row in liq_rows
-                    if row["liquidation_id"] not in conflicting_ids]
-    totals = {}
-    for row in liq_rows:
-        key = (row["unit"], row["side"])
-        totals.setdefault(key, []).append(row["quantity"])
+        liquidation_rows = [
+            row for row in liquidation_rows
+            if row["liquidation_id"] not in conflicting_ids
+        ]
+
+    totals: dict[tuple[str, str], list[float]] = {}
+    for row in liquidation_rows:
+        totals.setdefault((row["unit"], row["side"]), []).append(row["quantity"])
     liquidation_totals = []
     for (unit, side), amounts in sorted(totals.items()):
         total = _safe_sum(amounts)
+        if total is None:
+            rejected["invalid"] += 1
         liquidation_totals.append({
             "unit": unit, "side": side, "quantity": total,
             "event_count": len(amounts),
         })
 
-    available = any((funding_out is not None, oi_out is not None, liq_rows))
+    available = any((funding_out is not None, oi_out is not None, liquidation_rows))
     status = ("insufficient_data" if not available else
               ("partial" if any(rejected.values()) else "available"))
+    market_context_status = (
+        "verified" if context is not None else
+        ("instrument_id_checked" if effective_instrument_id is not None else "unverified")
+    )
     return {
         **base, "status": status, "funding": funding_out,
-        "open_interest": oi_out, "liquidations": liq_rows,
+        "open_interest": oi_out, "liquidations": liquidation_rows,
         "liquidation_totals": liquidation_totals,
-        "rejected": rejected, "conflicting_liquidation_ids_excluded": len(conflicting_ids),
-        "instrument_identity_checked": expected_instrument_id is not None,
+        "rejected": rejected,
+        "conflicting_liquidation_ids_excluded": len(conflicting_ids),
+        "instrument_identity_checked": effective_instrument_id is not None,
+        "market_context_status": market_context_status,
+        "market_context": context,
+        "coverage": {
+            "funding_available": funding_out is not None,
+            "open_interest_available": oi_out is not None,
+            "liquidation_event_count": len(liquidation_rows),
+            "all_three_streams_available": (
+                funding_out is not None and oi_out is not None
+                and bool(liquidation_rows)
+            ),
+        },
         "score": None,
     }
-
 
 def analyze_market_breadth(
     assets: Any,
