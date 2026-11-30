@@ -255,8 +255,8 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - partial شدن نتیجه در صورت book ارسالی crossed/locked همراه با trade معتبر.
 
 ### محدودیت‌های باز و صریح
-- هنوز قرارداد کامل venue، quote_currency، quantity_unit و contract_multiplier در تمام tradeها/سطوح book اجباری و تطبیق نمی‌شود؛ بنابراین جمع price×quantity فقط در صورتی قابل مقایسه است که caller ورودی‌ها را از یک ابزار/بازار و واحد سازگار فراهم کند. تطبیق اختیاری expected_instrument_id به‌تنهایی تبدیل قرارداد یا ارز مظنه نیست.
-- sequence_gap_count فقط وقتی تفسیر معتبر دارد که sequenceها از یک stream پیوسته و یک scope بیایند؛ در ورودی فعلی شناسهٔ stream جداگانه اجباری نشده است.
+- قرارداد venue، instrument_id، quote_currency، quantity_unit و contract_multiplier اکنون برای فعال‌شدن محاسبات اجباری و روی تمام tradeها و snapshot دفتر سفارش تطبیق می‌شود؛ بدون آن خروجی fail-closed است. sequence gap فقط با sequence_scope_id معتبر قابل محاسبه است.
+- sequence_gap_count فقط وقتی محاسبه می‌شود که sequence_scope_id در context و تمام ردیف‌های دارای sequence حاضر و برابر باشد. علاوه بر آن، timestamp باید با افزایش sequence به‌صورت strict افزایش یابد؛ در غیر این صورت gap برابر null می‌شود. بدون scope، معامله برای notional می‌ماند اما sequence diagnostic نامعتبر/ناموجود ثبت می‌شود.
 - آرشیوهای معمول OHLCV، دفتر سفارش تاریخی L2 کامل نمی‌سازند. تا زمان تأیید یک منبع تاریخی مستقل برای trade side و LOB event/depth، نتیجهٔ تاریخی/پیش‌بینانه برای order flow یا OFI ادعا نمی‌شود.
 - OFI رویدادمحور، cancellation flow، absorption و spoofing هنوز پیاده نشده‌اند؛ از snapshot یا trade delta برای ادعای مشاهدهٔ آن‌ها استفاده نمی‌شود.
 
@@ -318,3 +318,30 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - [ ] OFI رویدادمحور و تغییرات سفارش/لغو فقط پس از دسترسی به دادهٔ LOB event واقعی.
 
 **نکتهٔ سازگاری:** فراخوانی مستقیم `analyze_order_flow` بدون `expected_market_context` اکنون fail-closed و بدون notional است. مصرف‌کننده‌ها باید context کامل را اضافه کنند؛ این رفتار عمدی است تا حجم‌های ناسازگار هرگز بی‌صدا جمع نشوند.
+
+
+## ممیزی چهارم: هم‌ترازی point-in-time معاملات و دفتر سفارش — ۳۰ نوامبر ۲۰۲۶
+
+### جلوگیری از snapshot آینده
+
+یک snapshot دفتر سفارش که timestamp آن بعد از آخرین معاملهٔ پذیرفته‌شده باشد، اکنون برای همان مجموعه معاملات رد می‌شود: `book.status = snapshot_after_latest_trade` و شاخص‌های imbalance/depth/spread آن null می‌شوند. این کار مانع استفاده از وضعیت بازاری می‌شود که در لحظهٔ آخرین معامله هنوز در دسترس نبوده است. snapshot معتبر باید در همان زمان یا پیش از آخرین معامله ثبت شده باشد؛ سن آن نیز باید در محدودیت max_age باقی بماند.
+
+خروجی‌های تشخیصی جدید:
+- `latest_trade_timestamp_ms`
+- `book_trade_alignment`
+- `book_age_at_latest_trade_ms`
+
+### محدودکردن sequence به stream معتبر
+
+وجود sequence عددی به‌تنهایی برای محاسبه gap کافی نیست. context بازار می‌تواند `sequence_scope_id` مشخص کند؛ اگر این شناسه در context یا رکورد معامله وجود نداشته باشد، یا برابر نباشد، معامله از notional حذف نمی‌شود اما sequence آن برای gap diagnostic کنار گذاشته و `rejected.sequence_scope_unverified` زیاد می‌شود. بنابراین `sequence_gap_count` بدون scope معتبر null خواهد بود.
+
+همچنین timestampها باید با افزایش sequence به‌صورت strict افزایش یابند. اگر ترتیب زمانی و sequence با هم تعارض داشته باشند، `sequence_time_order_valid=false` و `sequence_gap_count=null` برمی‌گردد.
+
+### تست‌های افزوده‌شده
+- رد snapshot جدیدتر از آخرین معامله و پاک‌کردن شاخص‌های دفتر سفارش.
+- پذیرش snapshot در همان زمان یا قبل از آخرین معامله و گزارش فاصله زمانی.
+- رد snapshot stale.
+- جلوگیری از gap calculation بدون stream scope معتبر.
+- جلوگیری از gap calculation وقتی timestamp با ترتیب sequence سازگار نیست.
+
+این منطق همچنان صرفاً snapshot-level validation است؛ replay کامل event-by-event دفتر سفارش و OFI/cancel flow هنوز پیاده نشده و نیازمند آرشیو واقعی L2 event است.
