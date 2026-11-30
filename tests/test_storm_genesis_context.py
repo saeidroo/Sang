@@ -2,6 +2,7 @@ from backend.learning.storm_genesis_context import (
     analyze_derivatives_context,
     analyze_market_breadth,
     analyze_order_flow,
+    analyze_cryptostruct_native_archive,
     replay_cryptostruct_orderbook_events,
     analyze_crypto_lob_stream_archive,
     replay_orderbook_diffs,
@@ -1707,3 +1708,90 @@ def test_cryptostruct_event_chain_rejects_depth_window_exhaustion():
     )
     assert out["status"] == "depth_window_exhausted"
     assert out["ofi_sum"] is None
+
+
+def _cryptostruct_spot_header(**instrument_overrides):
+    instrument = {
+        "id": 123456, "code": "ETHUSD", "exchange_code": "binance_spot",
+        "type": "spot", "is_inverse": False, "is_quanto": False,
+        "multiplier": 1, "base_underlying_id": 101,
+        "counter_underlying_id": 1,
+    }
+    instrument.update(instrument_overrides)
+    return {
+        "instrument": instrument,
+        "underlyings": [
+            {"id": 101, "code": "ETH", "type": "coin"},
+            {"id": 1, "code": "USD", "type": "fiat"},
+        ],
+    }
+
+
+def test_cryptostruct_native_adapter_maps_header_and_aggressor_trade_side():
+    events = [
+        _cs_snapshot("snapshot-id"),
+        _cs_update("snapshot-id", "book-update",
+                   [[0, "99", "6", 1]],
+                   timestamp_ns=NOW*1_000_000-1_000_000_000),
+        [2, 123456, "trade-prev", "trade-event",
+         NOW*1_000_000-500_000_000, 0,
+         [[0, "100", "0.5", "trade-1", NOW*1_000_000-500_000_000],
+          [1, "100", "0.25", "trade-2", NOW*1_000_000-500_000_000]]],
+    ]
+    out = analyze_cryptostruct_native_archive(
+        _cryptostruct_spot_header(), events,
+        observed_at_ns=NOW*1_000_000,
+        max_book_age_ns=10_000_000_000,
+        max_trade_age_ms=10_000,
+    )
+    assert out["status"] == "available"
+    assert out["book"]["event_chain_verified"] is True
+    assert out["trade_count"] == 2
+    assert out["buy_notional"] == 50
+    assert out["sell_notional"] == 25
+    assert out["notional_unit"] == "USD"
+    assert out["market_context"]["quantity_unit"] == "ETH"
+    assert out["exchange_timestamp_used_for_alignment"] is False
+
+
+def test_cryptostruct_native_adapter_rejects_inverse_and_quanto_contract_math():
+    inverse = analyze_cryptostruct_native_archive(
+        _cryptostruct_spot_header(is_inverse=True), [_cs_snapshot("s")],
+        observed_at_ns=NOW*1_000_000,
+    )
+    quanto = analyze_cryptostruct_native_archive(
+        _cryptostruct_spot_header(is_quanto=True), [_cs_snapshot("s")],
+        observed_at_ns=NOW*1_000_000,
+    )
+    assert inverse["status"] == "unsupported_contract_math"
+    assert quanto["status"] == "unsupported_contract_math"
+
+
+def test_run_context_routes_cryptostruct_native_archive_and_remains_shadow_only():
+    events = [
+        _cs_snapshot("native-snapshot"),
+        _cs_update("native-snapshot", "native-update",
+                   [[0, "99", "6", 1]],
+                   timestamp_ns=NOW*1_000_000-1_000_000_000),
+        [2, 123456, "trade-prev", "trade-event",
+         NOW*1_000_000-500_000_000, 0,
+         [[0, "100", "0.5", "native-trade", NOW*1_000_000-500_000_000]]],
+    ]
+    out = run_context({
+        "observed_at_ms": NOW,
+        "instrument_id": "ETHUSD",
+        "expected_interval_ms": 60_000,
+        "order_flow_cryptostruct_native_archive": {
+            "header": _cryptostruct_spot_header(),
+            "events": events,
+            "observed_at_ns": NOW*1_000_000,
+            "max_book_age_ns": 10_000_000_000,
+        },
+    })
+    lesson = out["lessons"]["8"]
+    assert out["status"] == "shadow_only"
+    assert lesson["archive_adapter"] == "cryptostruct_native_jsonl"
+    assert lesson["book"]["event_chain_verified"] is True
+    assert lesson["buy_notional"] == 50
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
