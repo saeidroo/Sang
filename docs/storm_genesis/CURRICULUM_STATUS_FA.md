@@ -863,3 +863,11 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - مسیر `analyze_order_flow(depth_events=...)` و `run_context(order_flow_depth_events=...)` به replay متصل شد؛ همچنان shadow-only/read-only.
 - تست‌های replay برای gap، ترتیب زمان، pruning، حذف level، mismatch بازار و اتصال run_context افزوده شدند.
 - منبع تاریخی کاندید در Hugging Face شناسایی شده، اما هنوز دانلود/schema/timestamp audit نشده و به‌عنوان شواهد تاریخی پروژه ثبت نشده است.
+
+
+### نتیجه تست موتور replay درس ۸
+
+- Genesis run 46416429769: موفق، 484 passed و 24 skipped.
+- ZIP Audit run 46416429602: موفق.
+- Foundation run 46416429759 برای نسخهٔ ca1d7ffa در زمان این ثبت هنوز در حال اجرا بود؛ نتیجه نهایی آن را جداگانه ثبت می‌کنیم.
+- تست‌های replay شامل update group چندردیفی، anchor filtering، sequence gap، زمان معکوس، حذف سطح، pruning و حفظ shadow-only هستند. هنوز داده تاریخی L2 واقعی در CI استفاده نشده است.
