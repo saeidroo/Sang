@@ -135,7 +135,7 @@ def test_lesson27_abstains_when_absolute_return_variance_is_zero():
         rows, observed_at_ms=NOW,
         policy={"source_id":"returns-feed","instrument_id":"BTC-USDT",
                 "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
-                "high_persistence_threshold":0.1},
+                "high_persistence_threshold":0.1,"max_abs_return_pct":10},
     )
     assert out["status"] == "partial"
     assert out["stance"] == "unknown"
@@ -152,7 +152,7 @@ def test_lesson27_scaled_correlation_remains_finite_for_extreme_returns():
         rows, observed_at_ms=NOW,
         policy={"source_id":"returns-feed","instrument_id":"BTC-USDT",
                 "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
-                "high_persistence_threshold":0.1},
+                "high_persistence_threshold":0.1,"max_abs_return_pct":1e308},
     )
     assert out["status"] == "available"
     assert -1.0 <= out["lag1_abs_return_correlation"] <= 1.0
