@@ -1860,6 +1860,337 @@ def analyze_derivatives_context(
         "score": None,
     }
 
+
+def analyze_cryptostruct_derivatives_archive(
+    header: Any,
+    events: Any,
+    *,
+    observed_at_ns: int,
+    max_age_ns: int = 300_000_000_000,
+) -> dict:
+    """Replay native CryptoStruct funding, liquidation and OI events offline.
+
+    Adapter/receive timestamps are used for point-in-time ordering. Liquidation
+    rows retain their per-event exchange timestamp when present. The source's
+    generic liquidation side code is deliberately not interpreted as long/short.
+    """
+    base = {
+        "version": VERSION, "lesson": 9, "score": None,
+        "archive_adapter": "cryptostruct_native_derivatives_jsonl",
+        "archive_timestamp_basis": "adapter_timestamp_ns",
+        "funding_is_policy_rate": False,
+        "open_interest_direction": "not_inferable_from_oi_alone",
+    }
+    if not isinstance(header, dict) or not isinstance(header.get("instrument"), dict):
+        return {**base, "status": "invalid_header", "funding": None,
+                "open_interest": None, "liquidations": []}
+    if not isinstance(events, (list, tuple)):
+        return {**base, "status": "invalid_request", "funding": None,
+                "open_interest": None, "liquidations": []}
+
+    instrument = header["instrument"]
+    instrument_id = instrument.get("id")
+    code = _valid_unit(instrument.get("code"))
+    venue = _valid_unit(instrument.get("exchange_code"))
+    contract_type = _valid_unit(instrument.get("type"))
+    underlyings = header.get("underlyings")
+    multiplier = _num(instrument.get("multiplier"))
+    if (isinstance(instrument_id, bool) or not isinstance(instrument_id, int)
+            or code is None or venue is None or contract_type is None
+            or not isinstance(underlyings, list) or multiplier is None
+            or multiplier <= 0):
+        return {**base, "status": "invalid_instrument_metadata",
+                "funding": None, "open_interest": None, "liquidations": []}
+    if (contract_type.lower() == "spot"
+            or instrument.get("is_inverse") is not False
+            or instrument.get("is_quanto") is not False):
+        return {**base, "status": "unsupported_contract_math",
+                "funding": None, "open_interest": None, "liquidations": [],
+                "instrument_metadata": {
+                    "id": instrument_id, "code": code, "venue": venue,
+                    "contract_type": contract_type,
+                    "is_inverse": instrument.get("is_inverse"),
+                    "is_quanto": instrument.get("is_quanto"),
+                    "contract_multiplier": multiplier,
+                }}
+    underlying_by_id = {
+        row.get("id"): row for row in underlyings
+        if isinstance(row, dict) and not isinstance(row.get("id"), bool)
+    }
+    base_underlying = underlying_by_id.get(instrument.get("base_underlying_id"))
+    quote_underlying = underlying_by_id.get(instrument.get("counter_underlying_id"))
+    base_currency = (_valid_unit(base_underlying.get("code"))
+                     if base_underlying else None)
+    quote_currency = (_valid_unit(quote_underlying.get("code"))
+                      if quote_underlying else None)
+    if base_currency is None or quote_currency is None:
+        return {**base, "status": "invalid_instrument_underlyings",
+                "funding": None, "open_interest": None, "liquidations": []}
+
+    observed = _valid_time(observed_at_ns)
+    max_age = _valid_nonnegative_int(max_age_ns)
+    if observed is None or max_age is None:
+        return {**base, "status": "invalid_request", "funding": None,
+                "open_interest": None, "liquidations": []}
+
+    raw_interval = instrument.get("funding_interval")
+    interval_seconds = _integer(raw_interval)
+    funding_interval_ms = (
+        interval_seconds * 1000
+        if interval_seconds is not None and interval_seconds > 0 else None
+    )
+    context = {
+        "venue": venue,
+        "instrument_id": code,
+        "contract_type": contract_type,
+        "quote_currency": quote_currency,
+        "contract_multiplier": multiplier,
+    }
+    row_context = {
+        "venue": venue, "instrument_id": code,
+        "contract_type": contract_type, "quote_currency": quote_currency,
+        "contract_multiplier": multiplier,
+    }
+    rejected = {
+        "malformed_event": 0, "instrument_mismatch": 0, "invalid_funding": 0,
+        "invalid_open_interest": 0, "invalid_liquidation": 0,
+        "future": 0, "stale": 0,
+    }
+    chain = {
+        "liquidations": {"events": 0, "gaps": 0, "first_predecessor": None,
+                         "last_event_id": None},
+        "open_interest": {"events": 0, "gaps": 0, "first_predecessor": None,
+                          "last_event_id": None},
+    }
+    funding_by_next: dict[int, dict] = {}
+    conflicting_funding_next: set[int] = set()
+    funding_duplicate_count = 0
+    funding_conflict_count = 0
+    funding_rows = []
+    oi_rows = []
+    liquidation_rows = []
+
+    def valid_stream_clock(adapter_ts: Any) -> int | None:
+        timestamp = _valid_time(adapter_ts)
+        if timestamp is None:
+            return None
+        if timestamp > observed:
+            rejected["future"] += 1
+            return None
+        if observed - timestamp > max_age:
+            rejected["stale"] += 1
+            return None
+        return timestamp
+
+    def check_chain(message: list, stream_name: str) -> bool:
+        stream = chain[stream_name]
+        previous_id, event_id = message[2], message[3]
+        if (not isinstance(previous_id, str) or not isinstance(event_id, str)
+                or not event_id.strip()):
+            rejected["malformed_event"] += 1
+            return False
+        if stream["events"] == 0:
+            stream["first_predecessor"] = previous_id
+        elif previous_id != stream["last_event_id"]:
+            stream["gaps"] += 1
+        stream["events"] += 1
+        stream["last_event_id"] = event_id
+        return True
+
+    for raw in events:
+        if not isinstance(raw, (list, tuple)) or not raw:
+            rejected["malformed_event"] += 1
+            continue
+        msg_type = raw[0]
+        if msg_type not in (9, 17, 18):
+            continue
+        if len(raw) < 7:
+            rejected["malformed_event"] += 1
+            continue
+        if raw[1] != instrument_id:
+            rejected["instrument_mismatch"] += 1
+            continue
+        adapter_ts_ns = valid_stream_clock(raw[4])
+        if adapter_ts_ns is None:
+            continue
+        timestamp_ms = adapter_ts_ns // 1_000_000
+        event_id = raw[3]
+
+        if msg_type == 9:
+            if funding_interval_ms is None:
+                rejected["invalid_funding"] += 1
+                continue
+            data = raw[6]
+            if not isinstance(data, (list, tuple)) or len(data) < 2:
+                rejected["invalid_funding"] += 1
+                continue
+            rate = _num(data[0])
+            next_funding_ns = _valid_time(data[1])
+            predicted = _num(data[2]) if len(data) > 2 and data[2] is not None else None
+            if rate is None or next_funding_ns is None:
+                rejected["invalid_funding"] += 1
+                continue
+            record = {
+                **row_context, "timestamp_ms": timestamp_ms,
+                "rate": rate, "unit": f"fraction_per_{interval_seconds}s",
+                "next_funding_timestamp_ms": next_funding_ns // 1_000_000,
+                "predicted_rate": predicted,
+            }
+            key = next_funding_ns
+            if key in conflicting_funding_next:
+                continue
+            if key in funding_by_next:
+                existing = funding_by_next[key]
+                if (existing["rate"] == rate
+                        and existing.get("predicted_rate") == predicted):
+                    funding_duplicate_count += 1
+                else:
+                    funding_by_next.pop(key, None)
+                    conflicting_funding_next.add(key)
+                    funding_conflict_count += 1
+                    rejected["invalid_funding"] += 1
+                continue
+            funding_by_next[key] = record
+
+        elif msg_type == 18:
+            if not check_chain(raw, "open_interest"):
+                continue
+            value = _num(raw[6])
+            # OI messages may publish a leading zero before the first valid
+            # snapshot after subscription/reconnect. It is not a market value.
+            if value is None or value <= 0:
+                rejected["invalid_open_interest"] += 1
+                continue
+            oi_rows.append({
+                **row_context, "timestamp_ms": timestamp_ms,
+                "value": value, "unit": "contracts",
+            })
+
+        elif msg_type == 17:
+            if not check_chain(raw, "liquidations"):
+                continue
+            data = raw[6]
+            if not isinstance(data, (list, tuple)):
+                rejected["invalid_liquidation"] += 1
+                continue
+            for index, item in enumerate(data):
+                if not isinstance(item, (list, tuple)) or len(item) < 4:
+                    rejected["invalid_liquidation"] += 1
+                    continue
+                side_code = item[0]
+                bankruptcy_price = _positive({"price": item[1]}, "price")
+                quantity = _positive({"quantity": item[2]}, "quantity")
+                exchange_ts_ns = _integer(item[3])
+                if (isinstance(side_code, bool) or side_code not in (0, 1)
+                        or bankruptcy_price is None or quantity is None
+                        or exchange_ts_ns is None or exchange_ts_ns < 0):
+                    rejected["invalid_liquidation"] += 1
+                    continue
+                effective_ts_ns = exchange_ts_ns if exchange_ts_ns > 0 else adapter_ts_ns
+                if effective_ts_ns > observed:
+                    rejected["future"] += 1
+                    continue
+                if observed - effective_ts_ns > max_age:
+                    rejected["stale"] += 1
+                    continue
+                base_quantity = quantity * multiplier
+                if not math.isfinite(base_quantity) or base_quantity <= 0:
+                    rejected["invalid_liquidation"] += 1
+                    continue
+                liquidation_rows.append({
+                    **row_context,
+                    "timestamp_ms": effective_ts_ns // 1_000_000,
+                    "quantity": quantity, "unit": "contracts",
+                    # The source specification does not define whether side
+                    # identifies the liquidated position or forced order.
+                    "side": "unknown", "source_side_code": side_code,
+                    "bankruptcy_price": bankruptcy_price,
+                    "liquidation_id": f"{event_id}:{index}",
+                    "base_units_quantity": base_quantity,
+                })
+
+    funding_rows = list(funding_by_next.values())
+    funding_rows.sort(key=lambda row: row["timestamp_ms"])
+    oi_rows.sort(key=lambda row: row["timestamp_ms"])
+    normalized = analyze_derivatives_context(
+        funding_rows, oi_rows, liquidation_rows,
+        observed_at_ms=observed // 1_000_000,
+        max_age_ms=max_age // 1_000_000,
+        expected_market_context=context,
+    )
+    if normalized.get("funding") is not None:
+        current_next = funding_rows[-1]
+        normalized["funding"]["next_funding_timestamp_ms"] = (
+            current_next["next_funding_timestamp_ms"]
+        )
+        normalized["funding"]["predicted_rate"] = current_next["predicted_rate"]
+        normalized["funding"]["funding_interval_ms"] = funding_interval_ms
+    if normalized.get("open_interest") is not None:
+        base_value = normalized["open_interest"]["value"] * multiplier
+        normalized["open_interest"]["base_units_value"] = (
+            base_value if math.isfinite(base_value) else None
+        )
+    for row in normalized.get("liquidations", []):
+        base_quantity = row["quantity"] * multiplier
+        row["base_units_quantity"] = (
+            base_quantity if math.isfinite(base_quantity) else None
+        )
+
+    chain_gaps = chain["liquidations"]["gaps"] + chain["open_interest"]["gaps"]
+    all_streams = (
+        normalized.get("funding") is not None
+        and normalized.get("open_interest") is not None
+        and bool(normalized.get("liquidations"))
+    )
+    any_stream = (
+        normalized.get("funding") is not None
+        or normalized.get("open_interest") is not None
+        or bool(normalized.get("liquidations"))
+    )
+    quality_issues = (
+        any(rejected.values()) or chain_gaps > 0
+        or funding_duplicate_count > 0 or funding_conflict_count > 0
+        or normalized.get("status") == "partial"
+    )
+    status = (
+        "insufficient_data" if not any_stream else
+        ("available" if all_streams and not quality_issues else "partial")
+    )
+    return {
+        **base, **normalized, "status": status,
+        "archive_market_context": context,
+        "archive_market_context_status": "header_structurally_validated",
+        "instrument_metadata": {
+            "id": instrument_id, "code": code, "venue": venue,
+            "contract_type": contract_type, "base_currency": base_currency,
+            "quote_currency": quote_currency,
+            "contract_multiplier": multiplier,
+            "funding_interval_seconds": interval_seconds,
+        },
+        "funding_interval_ms": funding_interval_ms,
+        "funding_duplicate_count": funding_duplicate_count,
+        "funding_conflict_count": funding_conflict_count,
+        "stream_chains": chain,
+        "stream_chain_gaps": chain_gaps,
+        "archive_rejected": rejected,
+        "coverage": {
+            "funding": normalized.get("funding") is not None,
+            "open_interest": normalized.get("open_interest") is not None,
+            "liquidations": bool(normalized.get("liquidations")),
+            "all_three_streams": all_streams,
+        },
+        "open_interest_unit_semantics": "venue_contract_units",
+        "open_interest_base_unit_multiplier_applied": multiplier,
+        "liquidation_side_interpretation": "unknown_not_defined_by_source_spec",
+        "liquidation_price_semantics": "bankruptcy_price_not_execution_price",
+        "liquidation_coverage_semantics": "recorded_events_only_not_guaranteed_complete",
+        "archive_provenance": (
+            "CryptoStruct native file header and event messages; "
+            "structural validation only, not independent provider authentication"
+        ),
+        "score": None,
+    }
+
 def analyze_market_breadth(
     assets: Any,
     *,
