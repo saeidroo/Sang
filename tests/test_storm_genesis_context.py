@@ -2061,3 +2061,142 @@ def test_cryptostruct_execution_attribution_withholds_metrics_on_conflicting_tra
     assert attribution["conflicting_trade_fill_id_count"] == 1
     assert attribution["matched_execution_quantity"] is None
     assert attribution["unattributed_depth_reduction_quantity"] is None
+
+
+
+DERIVATIVES_MARKET_CONTEXT = {
+    "venue": "BINANCE",
+    "instrument_id": "BTCUSDT",
+    "contract_type": "perpetual",
+    "quote_currency": "USDT",
+    "contract_multiplier": 1.0,
+}
+
+
+def _derivative_row(**values):
+    return {**DERIVATIVES_MARKET_CONTEXT, **values}
+
+
+def test_derivatives_strict_market_context_verifies_all_three_streams():
+    out = analyze_derivatives_context(
+        [_derivative_row(timestamp_ms=NOW-3000, rate=0.0001,
+                         unit="fraction_per_8h")],
+        [_derivative_row(timestamp_ms=NOW-2000, value=1000,
+                         unit="contracts")],
+        [_derivative_row(timestamp_ms=NOW-1000, quantity=2,
+                         unit="contracts", side="unknown",
+                         source_side_code=0, bankruptcy_price=62000,
+                         liquidation_id="liq-1")],
+        observed_at_ms=NOW,
+        expected_market_context=DERIVATIVES_MARKET_CONTEXT,
+    )
+    assert out["status"] == "available"
+    assert out["market_context_status"] == "verified"
+    assert out["instrument_identity_checked"] is True
+    assert out["coverage"]["all_three_streams_available"] is True
+    assert out["open_interest"]["value"] == 1000
+    assert out["liquidations"][0]["side"] == "unknown"
+    assert out["liquidations"][0]["source_side_code"] == 0
+    assert out["liquidations"][0]["bankruptcy_price"] == 62000
+    assert out["score"] is None
+
+
+def test_derivatives_rejects_wrong_venue_contract_or_multiplier():
+    rows = [
+        _derivative_row(timestamp_ms=NOW-1000, rate=0.0001,
+                        unit="fraction_per_8h", venue="BYBIT"),
+        _derivative_row(timestamp_ms=NOW-1000, value=100,
+                        unit="contracts", contract_multiplier=0.01),
+        _derivative_row(timestamp_ms=NOW-1000, quantity=1,
+                        unit="contracts", side="unknown",
+                        contract_type="future", liquidation_id="liq-2"),
+    ]
+    out = analyze_derivatives_context(
+        [rows[0]], [rows[1]], [rows[2]], observed_at_ms=NOW,
+        expected_market_context=DERIVATIVES_MARKET_CONTEXT,
+    )
+    assert out["status"] == "insufficient_data"
+    assert out["funding"] is None
+    assert out["open_interest"] is None
+    assert out["liquidations"] == []
+    assert out["rejected"]["market_context_mismatch"] == 3
+
+
+def test_derivatives_rejects_mixed_instruments_without_explicit_context():
+    out = analyze_derivatives_context(
+        [{"timestamp_ms": NOW-1000, "rate": 0.001, "unit": "fraction",
+          "instrument_id": "BTCUSDT"}],
+        [{"timestamp_ms": NOW-1000, "value": 100, "unit": "contracts",
+          "instrument_id": "ETHUSDT"}],
+        [], observed_at_ms=NOW,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["funding"] is None
+    assert out["open_interest"] is None
+    assert out["market_context_status"] == "mixed_instruments_rejected"
+
+
+def test_derivatives_quarantines_conflicting_same_timestamp_snapshots():
+    out = analyze_derivatives_context(
+        [
+            {"timestamp_ms": NOW-1000, "rate": 0.001, "unit": "fraction"},
+            {"timestamp_ms": NOW-1000, "rate": 0.002, "unit": "fraction"},
+        ],
+        [
+            {"timestamp_ms": NOW-1000, "value": 100, "unit": "contracts"},
+            {"timestamp_ms": NOW-1000, "value": 125, "unit": "contracts"},
+        ],
+        [], observed_at_ms=NOW,
+    )
+    assert out["status"] == "insufficient_data"
+    assert out["funding"] is None
+    assert out["open_interest"] is None
+    assert out["rejected"]["invalid"] == 2
+    assert out["score"] is None
+
+
+def test_derivatives_deduplicates_identical_snapshots_and_marks_partial():
+    funding = {"timestamp_ms": NOW-1000, "rate": 0.001, "unit": "fraction"}
+    oi = {"timestamp_ms": NOW-1000, "value": 100, "unit": "contracts"}
+    out = analyze_derivatives_context(
+        [funding, dict(funding)], [oi, dict(oi)], [], observed_at_ms=NOW
+    )
+    assert out["funding"]["rate"] == 0.001
+    assert out["open_interest"]["value"] == 100
+    assert out["rejected"]["duplicate"] == 2
+    assert out["status"] == "partial"
+
+
+def test_derivatives_run_context_accepts_strict_context_and_stays_read_only():
+    payload = {
+        "observed_at_ms": NOW,
+        "instrument_id": "BTCUSDT",
+        "derivatives_market_context": DERIVATIVES_MARKET_CONTEXT,
+        "funding": [_derivative_row(timestamp_ms=NOW-1000, rate=0.001,
+                                    unit="fraction_per_8h")],
+        "open_interest": [_derivative_row(timestamp_ms=NOW-1000, value=100,
+                                          unit="contracts")],
+        "liquidations": [_derivative_row(timestamp_ms=NOW-1000, quantity=1,
+                                         unit="contracts", side="unknown",
+                                         liquidation_id="liq-3")],
+    }
+    out = run_context(payload)
+    lesson = out["lessons"]["9"]
+    assert out["status"] == "shadow_only"
+    assert lesson["market_context_status"] == "verified"
+    assert lesson["coverage"]["all_three_streams_available"] is True
+    assert out["read_only"] is True
+    assert out["radar_mutation"] is False
+    assert out["real_orders_enabled"] is False
+    assert out["score_1_to_10"] is None
+
+
+def test_derivatives_invalid_expected_market_context_fails_closed():
+    out = analyze_derivatives_context(
+        [], [], [], observed_at_ms=NOW,
+        expected_market_context={"venue": "BINANCE", "instrument_id": "BTCUSDT"},
+    )
+    assert out["status"] == "invalid_request"
+    assert out["funding"] is None
+    assert out["open_interest"] is None
+    assert out["score"] is None
