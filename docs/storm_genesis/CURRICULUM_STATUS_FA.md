@@ -52,7 +52,7 @@
 | ۴ | کیفیت حجم و نقدشوندگی مشاهده‌شده | `storm_genesis_foundation.py` / `analyze_volume_quality` | کد و تست موجود؛ تست رگرسیون منفی اضافه و باگ رد کردن spread/depth منفی اصلاح شد؛ کل مجموعهٔ تست Genesis: 55 passed |
 | ۵ | سوئینگ‌های تأییدشده و ساختار روند | `storm_genesis_foundation.py` / `detect_swings`, `run_foundation` | تکمیل و تأیید شد؛ نمره ۹/۱۰؛ تست تاریخی BTC/ETH در روزانه، ساعتی و ۱۵ دقیقه‌ای؛ Foundation: 197 passed؛ Genesis: 440 passed, 10 skipped؛ محدودیت BOS/CHoCH/MTF ثبت شد |
 | ۶ | رژیم نوسان | `storm_genesis_context.py` / `analyze_volatility_regime` | تکمیل و تأیید شد؛ نمره ۱۰/۱۰؛ interval اجباری، مرجع percentile فقط از دادهٔ قبلی، تست low/normal/high و آرشیوهای BTC/ETH روزانه/ساعتی/۱۵دقیقه‌ای؛ Foundation: 265 passed؛ Genesis: 447 passed, 17 skipped؛ ZIP Audit موفق |
-| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | CI تأیید شد: Genesis 451 passed/24 skipped، Foundation آرشیوی 276 passed، ZIP Audit موفق؛ interval اجباری و gap fail-closed؛ ممیزی مفهومی نهایی و نمره هنوز باز است |
+| ۷ | نواحی حمایت و مقاومت | `storm_genesis_context.py` / `build_support_resistance_zones` | تکمیل و تأیید شد؛ نمره ۹/۱۰؛ interval اجباری، gap fail-closed، خوشه‌بندی قطعی با عرض محدود، تست‌های مرزی و تاریخی BTC/ETH در سه تایم‌فریم؛ Foundation 278 passed، Genesis 453 passed/24 skipped، ZIP Audit موفق |
 | ۸ | جریان سفارش و دفتر سفارش | `storm_genesis_context.py` / `analyze_order_flow` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ age filter، aggressor صریح، trade-ID dedup/conflict، sequence gaps، اعتبارسنجی همهٔ levelها، عمق چندسطحی و instrument check اختیاری؛ OFI کامل/cancellation flow پیاده نیست |
 | ۹ | زمینهٔ مشتقات | `storm_genesis_context.py` / `analyze_derivatives_context` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ freshness/unit/instrument checks، OI delta فقط در واحد یکسان، liquidation side محدود، event-ID dedup/conflict و totals تفکیک‌شده؛ cascade/squeeze پیاده نیست |
 | ۱۰ | پهنای بازار | `storm_genesis_context.py` / `analyze_market_breadth` | کد v2؛ تست‌های قبلی و regressionهای تازه؛ snapshot مشترک، freshness و duplicate symbol checks؛ BTC dominance فقط با metadata ساختاری کامل و market cap تمام اعضا؛ اصالت provider یا universe تاریخی کامل هنوز اثبات نشده است |
@@ -799,3 +799,16 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - CI نهایی روی commit `c8b4b829b3caa08d9d4daaf43906fb9035015143`: Genesis run `46392230612` با 451 passed و 24 skipped؛ Foundation run `46392230588` با 276 passed و آرشیوهای checksum-verified؛ ZIP Audit run `46392230678` موفق.
 - علت skip در Genesis: تست‌های وابسته به آرشیو در workflow واحد بدون متغیرهای آرشیو skip می‌شوند؛ تست تاریخی درس ۷ در Foundation workflow اجرا و pass شده است.
 - وضعیت درس ۷: `in_progress`؛ هیچ نمره‌ای ثبت نشده تا ممیزی مفهومی نهایی، مرزبندی شواهد و مرور تداخل با درس‌های دیگر تکمیل شود.
+
+
+## تکمیل و نمره‌دهی درس ۷ — ۳۰ نوامبر ۲۰۲۶
+
+- ممیزی الگوریتم خوشه‌بندی نشان داد شرط فاصله از میانگین جاری می‌توانست pivotهای نزدیکِ زنجیره‌ای را به ناحیه‌ای با عرض بیش از tolerance تبدیل کند.
+- اصلاح: خوشه‌بندی قطعی با محدودیت عرض کل ناحیه نسبت به midpoint؛ فیلد `cluster_width_pct` به هر zone افزوده شد.
+- تست‌های جدید: جلوگیری از chain drift، ثبات نتیجه در جابه‌جایی ترتیب ورودی، و محدودیت عرض zone در آرشیوهای تاریخی.
+- Foundation روی commit کد/تست `45344d2879c0830496e548439a6d117302807530`: run `46393641678` موفق، **278 passed**.
+- Genesis روی همان commit: run `46393641779` موفق، **453 passed, 24 skipped**.
+- ZIP Audit روی همان commit: run `46393641742` موفق.
+- نمرهٔ نهایی درس ۷: **۹ از ۱۰**؛ یک امتیاز کسر شده چون چرخهٔ عمر/فرسودگی ناحیه، برخوردهای مستقل واقعی و شکست چندکندلیِ تأییدشده با حجم هنوز پیاده و آزموده نشده‌اند.
+- میانگین درس‌های تأییدشدهٔ ۳ تا ۷: **۹٫۴ از ۱۰**؛ پنج درس واجد شرایط هستند و ۵۹ درس دیگر بدون نمره از میانگین خارج‌اند.
+- این نمره کیفیت پیاده‌سازی و ممیزی را می‌سنجد؛ نه دقت پیش‌بینی، سودآوری یا مجوز معامله. Genesis همچنان SHADOW_ONLY و بدون سفارش واقعی است.
