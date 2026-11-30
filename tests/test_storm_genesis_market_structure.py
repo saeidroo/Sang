@@ -440,3 +440,24 @@ def test_market_structure_rejects_per_row_instrument_identity_mismatch():
     assert out["trade_flow"]["status"] == "partial"
     assert out["status"] == "partial"
 
+def test_market_structure_classifies_fully_foreign_trade_batch_as_mismatch():
+    foreign_trades = [
+        {
+            "trade_id": "eth-1", "instrument_identity_key": "binance|ETHUSDT|spot|ETH|USDT||",
+            "price": 2000, "size": 1, "side": "buy", "timestamp_ms": NOW - 1,
+        },
+        {
+            "trade_id": "eth-2", "instrument_identity_key": "binance|ETHUSDT|spot|ETH|USDT||",
+            "price": 2001, "size": 1, "side": "sell", "timestamp_ms": NOW - 2,
+        },
+    ]
+    out = analyze_market_structure(
+        INSTRUMENT, book(), foreign_trades,
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    assert out["trade_flow"]["valid_trade_count"] == 0
+    assert out["trade_flow"]["status"] == "instrument_mismatch"
+    assert out["trade_flow"]["ignored"]["instrument_mismatch"] == 2
+    assert out["trade_flow"]["buy_quote_notional"] is None
+    assert out["status"] == "partial"
+
