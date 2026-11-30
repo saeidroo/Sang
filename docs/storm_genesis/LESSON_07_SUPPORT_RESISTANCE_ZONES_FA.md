@@ -183,8 +183,8 @@ python -m pytest -q tests/test_storm_genesis_context.py -k zones
 - فاصلهٔ هر دو کندل پذیرفته‌شده باید دقیقاً برابر interval اعلام‌شده باشد.
 - تست‌های regression برای نبود interval، gap افزایشی، و دو نوع possible failed-breakout اضافه شدند.
 - تست تاریخی جدید `tests/test_storm_genesis_lesson7_historical.py` همان آرشیوهای روزانه/ساعتی/۱۵دقیقه‌ای BTCUSDT و ETHUSDT را با checksum workflow استفاده می‌کند و invariant برش زمانی را بررسی می‌کند.
-- Genesis CI روی commit `09e7b6184c1384a92421fb0238be2c4822dc0729`: run `46391804005`، نتیجهٔ موفق، **451 passed, 24 skipped**.
-- Foundation CI روی همان commit: run `46391804171`، نتیجهٔ موفق، **276 passed**؛ آرشیوهای رسمی با فایل‌های CHECKSUM تأیید شدند و تست تاریخی درس ۷ در همان اجرا بود.
-- ZIP Audit روی همان commit: run `46391803918`، نتیجهٔ موفق.
+- Genesis CI نهایی روی commit `c8b4b829b3caa08d9d4daaf43906fb9035015143`: run `46392230612`، نتیجهٔ موفق، **451 passed, 24 skipped**.
+- Foundation CI نهایی روی همان commit: run `46392230588`، نتیجهٔ موفق، **276 passed**؛ آرشیوهای رسمی با فایل‌های CHECKSUM تأیید شدند و تست تاریخی درس ۷ در همان اجرا بود.
+- ZIP Audit روی همان commit: run `46392230678`، نتیجهٔ موفق.
 - تست‌های skip شده در Genesis unit workflow به متغیرهای آرشیو وابسته‌اند؛ اعتبارسنجی تاریخی مستقل آن‌ها در Foundation اجرا شده است.
 - درس ۷ هنوز نمره نمی‌گیرد: محدودیت‌های الگوریتمی و تداخل مفهومی با درس‌های دیگر باید در بازبینی نهایی بررسی شوند؛ CI سبز به‌تنهایی نمرهٔ کامل یا تکمیل محتوایی را اثبات نمی‌کند.
