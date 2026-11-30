@@ -1102,7 +1102,7 @@ def test_order_flow_rejects_book_snapshot_after_latest_accepted_trade():
     assert out["status"] == "partial"
 
 
-def test_order_flow_rejects_snapshot_too_old_at_latest_trade_even_if_fresh_at_observation():
+def test_order_flow_rejects_stale_snapshot_before_trade_alignment():
     trade = {
         **DEFAULT_ORDER_FLOW_CONTEXT,
         "timestamp_ms": NOW-1000, "price": 10, "quantity": 1,
@@ -1118,9 +1118,9 @@ def test_order_flow_rejects_snapshot_too_old_at_latest_trade_even_if_fresh_at_ob
         expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
         expected_instrument_id="BTCUSDT",
     )
-    assert out["book"]["status"] == "stale_at_latest_trade"
+    assert out["book"]["status"] == "stale"
     assert out["book"]["imbalance"] is None
-    assert out["book_trade_alignment"] == "too_old_at_latest_trade"
+    assert out["book_trade_alignment"] == "not_comparable"
 
 
 def test_order_flow_accepts_book_snapshot_at_or_before_latest_trade():
