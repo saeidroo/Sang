@@ -854,3 +854,12 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - این هنوز replay کامل L2 event و OFI/cancellation flow نیست؛ درس ۸ بدون نمره باقی است تا CI نهایی و داده تاریخی واقعی بررسی شود.
 
 - کنترل تکمیلی قرارداد: `price_basis` هم اجباری شد؛ فعلاً فقط `quote_per_quantity_unit` پشتیبانی می‌شود و قراردادهای inverse یا مبهم برای جلوگیری از فرمول notional اشتباه رد می‌شوند.
+
+
+### پیشرفت درس ۸: موتور replay آفلاین دفتر سفارش
+
+- `replay_orderbook_diffs` اضافه شد: snapshot anchor + depth diffs، کنترل continuity شناسه‌های update، event-time regression، حذف eventهای آینده، حذف level با quantity صفر و pruning به max_depth پس از هر update.
+- OFI سطح بهترین bid/ask به‌صورت event-group محاسبه می‌شود؛ کاهش quantity به‌اشتباه cancellation قطعی نامیده نمی‌شود.
+- مسیر `analyze_order_flow(depth_events=...)` و `run_context(order_flow_depth_events=...)` به replay متصل شد؛ همچنان shadow-only/read-only.
+- تست‌های replay برای gap، ترتیب زمان، pruning، حذف level، mismatch بازار و اتصال run_context افزوده شدند.
+- منبع تاریخی کاندید در Hugging Face شناسایی شده، اما هنوز دانلود/schema/timestamp audit نشده و به‌عنوان شواهد تاریخی پروژه ثبت نشده است.
