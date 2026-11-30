@@ -78,6 +78,8 @@ MAD برابر median انحراف مطلق از median است. اگر MAD صف�
 
 زمان رخداد (`timestamp_ms`) با زمان دسترسی (`available_at_ms`) یکی نیست. هیچ رکوردی نباید پیش از زمان واقعیِ دسترسی برای تصمیم تاریخی استفاده شود. رکورد آینده، دادهٔ خارج از lookback، و duplicate متعارض اجازهٔ تأیید نمی‌دهد.
 
+برای مقدار `event_feed_quality` فیلد `is_complete=True` به‌تنهایی کافی نیست. علاوه بر پوشش زمانی و زمان دسترسی، منبع باید صریحاً `covers_all_market_liquidations=True` و `is_sampled=False` داشته باشد. اگر آرشیو به‌طور کامل دانلود شده اما فید صرافی نمونه‌برداری‌شده باشد، `archive_capture_complete=True` ممکن است برقرار باشد، ولی `market_census_complete=False` و `feed_capture_complete=False` می‌ماند؛ بنابراین burst رأی نمی‌گیرد.
+
 ## ۴. ممیزی دادهٔ تاریخی چندمنبعی
 
 برای replay تاریخی یک ساعت ثابت از Binance USD-M Futures، یعنی ۵ اکتبر ۲۰۲۶ ساعت ۱۹:۰۰ UTC، از آرشیو عمومی CryptoHFTData استفاده می‌شود. این نمونه پس از ارائهٔ checkpointهای ساعتی L2 انتخاب شده تا بازسازی کتاب سفارش از snapshot واقعی شروع شود. سه نوع دادهٔ مورد استفاده:
