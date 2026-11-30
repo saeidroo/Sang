@@ -43,6 +43,7 @@ def _mtf_policy():
         "left_bars": 1, "right_bars": 1,
         "max_bar_age_ms": 10 * 86_400_000,
         "min_timeframes": 2,
+        "candidate_side": "long",
     }
 
 
@@ -77,6 +78,41 @@ def test_lesson21_rejects_aliases_of_the_same_interval_as_duplicate_timeframes()
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "timeframes_must_share_instrument_quote_and_unique_intervals"
+
+
+def test_lesson21_does_not_cast_bullish_bias_as_support_without_candidate_side():
+    policy = _mtf_policy()
+    policy.pop("candidate_side")
+    out = analyze_multi_timeframe_structure(
+        [_frame("1m", 60_000), _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=policy,
+    )
+    assert out["market_bias"] == "bullish"
+    assert out["stance"] == "unknown"
+    assert out["candidate_side"] is None
+
+
+def test_lesson21_maps_bias_to_short_candidate_correctly():
+    def bearish_frame(tf, interval):
+        frame = _frame(tf, interval)
+        for bar in frame["bars"]:
+            old_high, old_low = bar["high"], bar["low"]
+            bar["open"] = 50 - bar["open"]
+            bar["close"] = 50 - bar["close"]
+            bar["high"] = 50 - old_low
+            bar["low"] = 50 - old_high
+        frame["bars"].sort(key=lambda row: row["open_time_ms"])
+        return frame
+
+    policy = _mtf_policy()
+    policy["candidate_side"] = "short"
+    out = analyze_multi_timeframe_structure(
+        [bearish_frame("1m", 60_000), bearish_frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=policy,
+    )
+    assert out["market_bias"] == "bearish"
+    assert out["stance"] == "supports"
+    assert out["candidate_side"] == "short"
 
 
 def test_lesson21_rejects_timeframe_gap_instead_of_filling_it():
