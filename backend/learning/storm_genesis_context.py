@@ -1965,7 +1965,10 @@ def analyze_cryptostruct_derivatives_archive(
     funding_by_next: dict[int, dict] = {}
     conflicting_funding_next: set[int] = set()
     funding_duplicate_count = 0
+    funding_revision_count = 0
     funding_conflict_count = 0
+    instrument_state_error_count = 0
+    instrument_state_ready_count = 0
     funding_rows = []
     oi_rows = []
     liquidation_rows = []
@@ -2002,6 +2005,17 @@ def analyze_cryptostruct_derivatives_archive(
             rejected["malformed_event"] += 1
             continue
         msg_type = raw[0]
+        if msg_type == 5:
+            if len(raw) >= 5 and raw[1] == instrument_id:
+                if raw[3] == "ERROR":
+                    instrument_state_error_count += 1
+                    for stream_name in ("liquidations", "open_interest"):
+                        chain[stream_name]["last_event_id"] = None
+                elif raw[3] == "READY":
+                    instrument_state_ready_count += 1
+                else:
+                    rejected["malformed_event"] += 1
+            continue
         if msg_type not in (9, 17, 18):
             continue
         if len(raw) < 7:
@@ -2041,8 +2055,15 @@ def analyze_cryptostruct_derivatives_archive(
                 continue
             if key in funding_by_next:
                 existing = funding_by_next[key]
-                if (existing["rate"] == rate
-                        and existing.get("predicted_rate") == predicted):
+                if timestamp_ms > existing["timestamp_ms"]:
+                    # Funding is periodically republished as current state.
+                    # Keep the latest publication for the same settlement interval.
+                    funding_by_next[key] = record
+                    funding_revision_count += 1
+                elif timestamp_ms < existing["timestamp_ms"]:
+                    funding_duplicate_count += 1
+                elif (existing["rate"] == rate
+                      and existing.get("predicted_rate") == predicted):
                     funding_duplicate_count += 1
                 else:
                     funding_by_next.pop(key, None)
@@ -2149,7 +2170,8 @@ def analyze_cryptostruct_derivatives_archive(
     )
     quality_issues = (
         any(rejected.values()) or chain_gaps > 0
-        or funding_duplicate_count > 0 or funding_conflict_count > 0
+        or instrument_state_error_count > 0
+        or funding_conflict_count > 0
         or normalized.get("status") == "partial"
     )
     status = (
@@ -2169,7 +2191,10 @@ def analyze_cryptostruct_derivatives_archive(
         },
         "funding_interval_ms": funding_interval_ms,
         "funding_duplicate_count": funding_duplicate_count,
+        "funding_revision_count": funding_revision_count,
         "funding_conflict_count": funding_conflict_count,
+        "instrument_state_error_count": instrument_state_error_count,
+        "instrument_state_ready_count": instrument_state_ready_count,
         "stream_chains": chain,
         "stream_chain_gaps": chain_gaps,
         "archive_rejected": rejected,
