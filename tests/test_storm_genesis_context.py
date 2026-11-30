@@ -360,7 +360,7 @@ def _volatility_bars_from_widths(widths):
 def test_volatility_classifies_low_normal_and_high_against_prior_distribution():
     cases = [
         ([8.0] * 10 + [0.5, 0.5, 0.5], "low"),
-        ([float(i) for i in range(1, 12)] + [0.5, 0.5], "normal"),
+        ([float(i) for i in range(1, 11)] + [6.0, 6.0, 6.0], "normal"),
         ([1.0] * 12 + [10.0], "high"),
     ]
     for widths, expected_regime in cases:
