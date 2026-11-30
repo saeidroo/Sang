@@ -210,6 +210,7 @@ def test_lesson22_rejects_non_finite_mark_index_deviation():
     assert out["status"] == "partial"
     assert out["valid_venue_count"] == 1
     assert out["rejected"]["malformed"] == 1
+    assert out["source_ids"] == ["feed-b"]
     assert out.get("stance") != "supports"
 
 
