@@ -384,6 +384,160 @@ def test_liquidation_duplicate_event_id_with_different_availability_is_conflict(
     assert out["score"] is None
 
 
+
+def test_liquidation_cascade_allows_old_baseline_with_fresh_current_snapshot():
+    events, oi, liquidity = _cascade_inputs()
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+            "is_sampled": True, "covers_all_market_liquidations": False,
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=1000,
+        max_liquidity_snapshot_gap_ms=1500,
+        min_liquidity_baseline_span_ms=1000,
+    )
+    assert out["status"] == "available"
+    assert out["rule_supported"] is True
+    assert out["liquidation_window"]["feed_capture_complete"] is True
+    assert out["liquidation_window"]["source_feed_is_sampled"] is True
+    assert out["liquidation_window"]["covers_all_market_liquidations"] is False
+    assert out["liquidity"]["baseline_sample_count"] == 3
+    assert out["liquidity"]["integrity_ok"] is True
+
+
+def test_liquidation_cascade_rejects_liquidity_identity_mismatch():
+    events, oi, liquidity = _cascade_inputs()
+    liquidity[1] = {**liquidity[1], "instrument_id": "ETH-PERP"}
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidity"]["integrity_ok"] is False
+    assert out["liquidity"]["rejected"]["identity_mismatch"] == 1
+    assert out["liquidity"]["spread_ratio"] is None
+    assert out["rule_supported"] is None
+
+
+def test_liquidation_cascade_rejects_non_monotonic_availability_order():
+    events, oi, liquidity = _cascade_inputs()
+    liquidity[0] = {**liquidity[0], "available_at_ms": NOW-1000}
+    liquidity[1] = {**liquidity[1], "available_at_ms": NOW-2000}
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidity"]["rejected"]["ordering_error"] == 1
+    assert out["liquidity"]["spread_ratio"] is None
+
+
+def test_liquidation_cascade_rejects_liquidity_snapshot_gaps():
+    events, oi, liquidity = _cascade_inputs()
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+        max_liquidity_snapshot_gap_ms=500,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidity"]["rejected"]["snapshot_gap"] > 0
+    assert out["liquidity"]["integrity_ok"] is False
+    assert out["liquidity"]["depth_ratio"] is None
+
+
+def test_liquidation_cascade_rejects_too_short_liquidity_baseline_span():
+    events, oi, liquidity = _cascade_inputs()
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+        min_liquidity_baseline_span_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidity"]["rejected"]["baseline_insufficient"] == 1
+    assert out["liquidity"]["spread_ratio"] is None
+
+
+def test_advanced_runner_forwards_lesson14_baseline_policy():
+    events, oi, liquidity = _cascade_inputs()
+    out = run_advanced({
+        "observed_at_ms": NOW,
+        "bars": _ohlcv(),
+        "expected_interval_ms": 60_000,
+        "instrument_id": "BTC-PERP",
+        "quote_currency": "USD",
+        "liquidation_events": events,
+        "open_interest": oi,
+        "cascade_liquidity_snapshots": liquidity,
+        "liquidation_feed_quality": {
+            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "available_at_ms": NOW-100, "source": "venue-liquidation",
+        },
+        "cascade_policy": {
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        "cascade_window_ms": 1000,
+        "cascade_baseline_windows": 5,
+        "cascade_min_oi_drop_pct": 5,
+        "cascade_max_age_ms": 10_000,
+        "cascade_min_liquidity_baseline_samples": 4,
+    })
+    assert out["status"] == "shadow_only"
+    assert out["lessons"]["14"]["status"] == "partial"
+    assert out["lessons"]["14"]["policy"]["min_liquidity_baseline_samples"] == 4
+    assert out["lessons"]["14"]["score"] is None
+    assert out["real_orders_enabled"] is False
+    assert out["radar_mutation"] is False
+
+
 def _ohlcv():
     rows = []
     for i in range(4):
