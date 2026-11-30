@@ -937,3 +937,12 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - Commitهای این مرحله: `8cd39503ee690190980d0752e782d2e0b1c4e0fe` (اصلاح هسته) و `6791f07d928caa48b5011ab7958b4b16af6ed0c2` (تست‌ها).
 - **CI این تغییرات باید تأیید شود؛ نمره‌ای برای درس ۱۰ ثبت نشده است.** برای تأیید کامل، آرشیو تاریخی قابل بازتولید از universe و membership همان تاریخ لازم است؛ snapshotهای فعلی یا fixtureها برای ادعای پهنای تاریخی کافی نیستند.
 - Genesis همچنان SHADOW_ONLY/read-only است؛ نمره و verdict نهایی null/NOT_EVALUATED و Radar بدون تغییر می‌ماند.
+
+
+### به‌روزرسانی CI درس ۱۰ — ۳۰ نوامبر ۲۰۲۶
+
+- Commit کد/تست: `65cb400d874f14e6e55dce85463c53b3ed2e2990`.
+- Genesis run `46441002106`: **534 passed, 24 skipped**؛ Foundation run `46441002021`: **356 passed**؛ ZIP Audit run `46441002151`: success؛ regression L2 درس ۸ run `46441002071`: success.
+- در درس ۱۰ نبود `available_at_ms` دیگر به‌صورت ضمنی برابر timestamp snapshot فرض نمی‌شود. زمان دسترسی باید صریح، معتبر، غیرآینده و بزرگ‌تر یا مساوی زمان snapshot باشد؛ metadata کل universe نیز باید بعد از snapshot و قبل/در زمان observation منتشر شده باشد.
+- درس ۱۰ هنوز **بدون نمره** است؛ تست‌های CI fixture-based هستند و جایگزین آرشیو واقعی universe تاریخی نیستند.
+- میانگین هفت درس تأییدشدهٔ ۳ تا ۹ همچنان **9.29/10** است.
