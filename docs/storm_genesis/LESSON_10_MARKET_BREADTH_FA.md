@@ -188,9 +188,10 @@ python -m pytest -q tests/test_storm_genesis_context.py -k breadth
 - [x] Median return و مقایسه با BTC مستند شد.
 - [x] محدودیت محاسبه BTC dominance ثبت شد.
 - [x] چهار تست موجود شناسایی شدند.
-- [ ] اجرای تست‌ها و ثبت نتیجه.
-- [ ] تعریف و اعتبارسنجی completeness و provenance universe تاریخی.
-- [ ] تعریف سیاست deduplication برای symbolهای تکراری.
+- [x] اجرای تست‌های واحد و یکپارچه و ثبت CI.
+- [x] تعریف کنترل ساختاری completeness/provenance و جلوگیری از ادعای complete بدون زمان دسترسی صریح برای تمام اعضا.
+- [x] سیاست نماد تکراری: duplicate پس از نرمال‌سازی uppercase در یک snapshot، invalid_data می‌دهد؛ هیچ ردیفی خودسرانه انتخاب نمی‌شود.
+- [ ] تأیید universe واقعی تاریخی با membership point-in-time، از جمله delisted/listing intervals و زمان انتشار هر آرشیو.
 - [ ] نگهداری تاریخچهٔ روزانه برای A/D Line و breadth trend.
 - [ ] افزودن شاخص‌های جدید فقط با قرارداد مستقل، تست و جلوگیری از look-ahead.
 
@@ -265,3 +266,24 @@ universe کامل و ناقص، metadata count mismatch، نماد تکراری�
 این اصلاح و regressionها در GitHub ثبت شده‌اند، اما اجرای CI مربوط به این commit هنوز باید تکمیل و نتیجه‌اش ثبت شود. **درس ۱۰ در حال ممیزی است و نمره ندارد.** تا وقتی universe تاریخی واقعی با عضویت point-in-time و provenance قابل بررسی فراهم و replay نشود، BTC dominance را نمی‌توان در سطح دادهٔ بازار واقعی تأیید کرد؛ fixtureهای واحد جایگزین آرشیو تاریخی نیستند.
 
 `score` درس ۱۰ همچنان `None` است. این درس نباید امتیاز نهایی Genesis، عضویت/رتبهٔ Radar یا سفارش را تغییر دهد.
+
+
+## نتیجهٔ CI برای ممیزی فعلی — ۳۰ نوامبر ۲۰۲۶
+
+Commit نهایی کد و تست‌های این مرحله: `65cb400d874f14e6e55dce85463c53b3ed2e2990`.
+
+- Genesis run `46441002106`: **534 passed, 24 skipped**.
+- Foundation run `46441002021`: **356 passed**.
+- ZIP Audit run `46441002151`: success.
+- Lesson 8 CryptoStruct L2 regression run `46441002071`: success.
+- Lesson 9 native derivatives regression روی commit قبلیِ هم‌کد `4384d352553af7173ac1c17e563df577553b2809`، run `46440776291`: **2 passed**؛ اجرای تکراری روی commit `65cb...` در زمان ثبت این گزارش هنوز در حال اجرا بود.
+
+در اجرای اولیه، تغییر provenance باعث شد fixture آزمون «نبود BTC» که metadata کامل داشت ولی `available_at_ms` نداشت، دیگر `available` نشود. این شکست واقعی تست بود و fixture با زمان دسترسی صریح اصلاح شد؛ سپس Genesis با 534 تست موفق شد. این موضوع به‌عنوان کشف یک ناسازگاری تست/قرارداد ثبت می‌شود، نه اینکه اجرای ناموفق را پنهان کنیم.
+
+### وضعیت درس ۱۰ پس از این CI
+
+- اصلاح point-in-time availability و تست‌های جدید تأیید شده‌اند.
+- آمار breadth توصیفی روی آخرین snapshot مشترک قابل محاسبه است؛ اگر availability یا universe completeness اثبات نشود، status برابر partial و BTC dominance برابر null باقی می‌ماند.
+- BTC dominance فقط از market cap تمام اعضای universe کامل محاسبه می‌شود؛ این CI از fixtureهای کنترل‌شده استفاده کرده و آرشیو واقعی تاریخی کل universe را اثبات نمی‌کند.
+- **درس ۱۰ همچنان in_progress و بدون نمره است.** مانع باقی‌مانده، تهیه و replay آرشیو واقعی با عضویت تاریخی point-in-time و provenance قابل بازتولید است.
+- aggregate ثبت‌شده همچنان 9.29/10 برای هفت درس approved (۳ تا ۹) است؛ درس ۱۰ در صورت نداشتن نمره از محاسبه خارج می‌ماند.
