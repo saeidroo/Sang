@@ -2318,3 +2318,42 @@ def test_run_context_routes_native_derivatives_archive_read_only():
     assert out["real_orders_enabled"] is False
     assert out["score_1_to_10"] is None
     assert out["verdict"] == "NOT_EVALUATED"
+
+
+
+def test_cryptostruct_derivatives_archive_uses_latest_funding_republication():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    events = _cryptostruct_derivatives_events()
+    ns = NOW*1_000_000
+    events.insert(1, [
+        9, 4242, "0", "fund-2", ns-1_000_000_000,
+        ns-1_000_000_000,
+        ["0.00012", ns+20_000_000_000, "0.00009"],
+    ])
+    out = analyze_cryptostruct_derivatives_archive(
+        _cryptostruct_derivatives_header(), events,
+        observed_at_ns=ns,
+    )
+    assert out["funding"]["rate"] == 0.00012
+    assert out["funding"]["predicted_rate"] == 0.00009
+    assert out["funding_revision_count"] == 1
+    assert out["status"] == "available"
+
+
+def test_cryptostruct_derivatives_archive_marks_instrument_error_partial():
+    from backend.learning.storm_genesis_context import (
+        analyze_cryptostruct_derivatives_archive,
+    )
+    events = _cryptostruct_derivatives_events()
+    ns = NOW*1_000_000
+    events.insert(2, [5, 4242, ns-2_500_000_000, "ERROR", "test disconnect"])
+    events.insert(3, [5, 4242, ns-2_400_000_000, "READY", ""])
+    out = analyze_cryptostruct_derivatives_archive(
+        _cryptostruct_derivatives_header(), events,
+        observed_at_ns=ns,
+    )
+    assert out["instrument_state_error_count"] == 1
+    assert out["instrument_state_ready_count"] == 1
+    assert out["status"] == "partial"
