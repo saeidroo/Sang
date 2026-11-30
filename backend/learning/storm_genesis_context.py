@@ -2166,7 +2166,7 @@ def analyze_cryptostruct_derivatives_archive(
             base_quantity if math.isfinite(base_quantity) else None
         )
 
-    chain_gaps = chain["liquidations"]["gaps"] + chain["open_interest"]["gaps"]
+    chain_gaps = sum(stream["gaps"] for stream in chain.values())
     all_streams = (
         normalized.get("funding") is not None
         and normalized.get("open_interest") is not None
