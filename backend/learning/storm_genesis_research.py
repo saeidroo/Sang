@@ -684,17 +684,20 @@ def analyze_onchain_network_activity(
             stance, state = "unknown", "mixed_metric_activity"
         status = "available"
     # Recompute provenance after duplicate/conflicting observations have been removed.
+    required_grouped = [
+        periods for (metric, _unit), periods in grouped.items() if metric in metrics
+    ]
     sources = {
-        row["source_id"] for periods in grouped.values() for row in periods.values()
+        row["source_id"] for periods in required_grouped for row in periods.values()
     }
     remaining_identities = {
         (row["asset_id"], row["chain_id"])
-        for periods in grouped.values() for row in periods.values()
+        for periods in required_grouped for row in periods.values()
     }
     asset_chain = next(iter(remaining_identities)) if len(remaining_identities) == 1 else None
     return {
         **_base(23, status, now),
-        "available_at_ms": max((row["available_at_ms"] for rows in grouped.values()
+        "available_at_ms": max((row["available_at_ms"] for rows in required_grouped
                                  for row in rows.values()), default=None),
         "source_id": next(iter(sources)) if len(sources) == 1 else None,
         "source_ids": sorted(sources),
