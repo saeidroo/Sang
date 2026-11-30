@@ -363,13 +363,13 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 
 رفتار replay:
 - snapshot باید از همان venue/instrument/contract context باشد و در زمان مشاهده یا قبل از آن قرار داشته باشد.
-- diffها به ترتیب update ID مرتب و با anchor snapshot پیوند داده می‌شوند؛ اولین diff باید `snapshot_last_update_id + 1` را پوشش دهد و پس از آن هیچ شکاف sequence مجاز نیست.
+- diffها به ترتیب update ID مرتب و با anchor snapshot پیوند داده می‌شوند؛ رکوردهایی که `last_update_id` آن‌ها از قبل در snapshot پوشش داده شده حذف می‌شوند. اولین diff جدید باید `snapshot_last_update_id + 1` را پوشش دهد و پس از آن هیچ شکاف sequence مجاز نیست. چند تغییر سطح قیمت با یک جفت update ID در یک گروه اعمال می‌شوند و timestampهای متناقض داخل یک گروه رد می‌شوند.
 - eventهای آینده نسبت به `observed_at_ms` کنار گذاشته می‌شوند؛ event قدیمی‌تر از snapshot یا وارونگی زمان در برابر sequence موجب fail-closed می‌شود.
 - مقدار quantity در diff مقدار جدید کل آن سطح است، نه delta؛ صفر یعنی حذف سطح.
 - پس از هر گروه update، book به `max_depth` محدود می‌شود تا سطح‌های ghost خارج از محدوده در حافظه باقی نمانند.
 - OFI فقط از تغییر صف بهترین bid/ask در هر گروه update محاسبه می‌شود (`top_of_book_queue_change_per_update_group`). این OFI سطح بهترین قیمت است، نه OFI چندسطحی یا پیش‌بینی قیمت.
 - افزایش و کاهش quantity سطح‌ها جداگانه جمع می‌شوند؛ کاهش/حذف quantity به‌عنوان cancellation قطعی نام‌گذاری نمی‌شود، چون L2 به‌تنهایی کاهش ناشی از execution را از cancellation تفکیک نمی‌کند.
-- اگر sequence gap، book crossed، context mismatch یا event-time regression رخ دهد، replay موفق اعلام نمی‌شود و OFI قابل استفاده برنمی‌گردد.
+- اگر sequence gap، ردیف malformed یا متعلق به بازار دیگر، timestamp متناقض داخل یک update group، book crossed، context mismatch یا event-time regression رخ دهد، replay موفق اعلام نمی‌شود و OFI قابل استفاده برنمی‌گردد.
 
 ### تست‌های replay افزوده‌شده
 - replay چند diff متوالی با چند level در یک update group و بررسی OFI.
@@ -388,3 +388,11 @@ python -m pytest -q tests/test_storm_genesis_context.py -k order_flow
 - Collector/replay code and schema: https://github.com/Goodie-Goody/crypto_lob_stream_pypi
 
 **وضعیت درس ۸: in_progress — بدون نمره.** کد replay اکنون با دادهٔ مصنوعی regression-tested می‌شود؛ اعتبارسنجی مستقل روی Parquet تاریخی واقعی و OFI/cancellation interpretation همچنان باز است.
+
+
+### نتیجه CI برای موتور replay (۳۰ نوامبر ۲۰۲۶)
+
+- Genesis run `46416429769` روی commit تست `ca1d7ffa5c67fa88b9bb7459dcc6fa3fa4b43b04`: **484 passed, 24 skipped**.
+- ZIP Audit run `46416429602` روی همان commit: موفق.
+- Foundation تاریخی run `46416429759` روی همان commit در زمان این ثبت هنوز در حال دانلود آرشیوهای OHLCV و اجرای آزمون نهایی بود؛ تا پایان آن، نتیجهٔ Foundation برای این نسخه ثبت نمی‌شود.
+- Genesis و ZIP Audit، تست‌های مصنوعی replay و integration را قبول کرده‌اند؛ این نتیجه معادل اعتبارسنجی روی آرشیو تاریخی L2 واقعی نیست.
