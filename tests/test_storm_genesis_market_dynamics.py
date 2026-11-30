@@ -281,9 +281,28 @@ def test_lesson29_normalizes_bucket_and_exposure_identity_case():
     assert dup["status"] == "invalid_data"
 
 
+def _lesson30_results():
+    results = {}
+    for lesson_id in range(1, 30):
+        item = {
+            "status": "available",
+            "evidence_ids": [f"e{lesson_id}"],
+            "event_ids": [f"v{lesson_id}"],
+        }
+        if lesson_id not in (20, 25):
+            item.update({
+                "source_id": f"source-{lesson_id}",
+                "observed_at_ms": NOW - 100,
+                "available_at_ms": NOW - 100,
+            })
+        if lesson_id == 25:
+            item["status"] = "evidence_assembled_not_decision_ready"
+        results[str(lesson_id)] = item
+    return results
+
+
 def test_lesson30_is_non_voting_and_fails_closed_on_missing_lessons():
-    results={str(i):{"status":"available","evidence_ids":[f"e{i}"],"event_ids":[f"v{i}"]}
-             for i in range(1,30)}
+    results=_lesson30_results()
     out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
         previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
     assert out["status"]=="available" and out["independent_vote"] is False
@@ -294,15 +313,44 @@ def test_lesson30_is_non_voting_and_fails_closed_on_missing_lessons():
 
 
 def test_lesson30_detects_duplicate_evidence_and_never_scores():
-    results={str(i):{"status":"available","evidence_ids":[f"e{i}"],"event_ids":[f"v{i}"]}
-             for i in range(1,30)}
+    results=_lesson30_results()
     results["4"]["evidence_ids"]=["shared"]
     results["8"]["evidence_ids"]=["shared"]
     out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
         previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
     assert out["cross_lesson_overlap"]["deduplication_required"] is True
+    assert out["status"] == "partial"
     assert out["integration_gate"]=="blocked"
     assert out["genesis_score"] is None and out["verdict"]=="UNKNOWN"
+
+
+def test_lesson30_requires_source_and_time_for_available_voting_lessons():
+    results = _lesson30_results()
+    results["1"].pop("source_id")
+    results["1"].pop("observed_at_ms")
+    results["1"].pop("available_at_ms")
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert out["status"] == "partial"
+    assert 1 in out["provenance_invalid_lessons"]
+    assert "LESSON_PROVENANCE_OR_TIME_INVALID" in out["reason_codes"]
+
+
+def test_lesson30_rejects_partial_lesson20_checkpoint_and_duplicate_local_ids():
+    results = _lesson30_results()
+    results["20"]["status"] = "partial"
+    results["4"]["evidence_ids"] = ["same", "same"]
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert out["status"] == "partial"
+    assert 20 in out["unavailable_lessons"]
+    assert out["duplicate_ids_within_lesson"]
 
 
 def test_runner_exposes_lessons_26_to_30_and_shadow_only():
