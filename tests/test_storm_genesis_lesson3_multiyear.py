@@ -18,10 +18,10 @@ DAY_MS = 86_400_000
 MONTHS = [(year, month) for year in (2022, 2023, 2024) for month in range(1, 13)]
 
 
-def _load_three_year_history():
+def _load_three_year_history(symbol):
     bars = []
     for year, month in MONTHS:
-        key = f"STORM_GENESIS_BTCUSDT_{year}_{month:02d}_ZIP"
+        key = f"STORM_GENESIS_{symbol}_{year}_{month:02d}_ZIP"
         archive_path = os.environ.get(key)
         if not archive_path:
             pytest.skip(f"verified multi-year historical archive supplied by CI: {key}")
@@ -51,8 +51,9 @@ def _load_three_year_history():
     return bars
 
 
-def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage():
-    bars = _load_three_year_history()
+@pytest.mark.parametrize("symbol", ["BTCUSDT", "ETHUSDT"])
+def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage(symbol):
+    bars = _load_three_year_history(symbol)
     closes = [bar["close"] for bar in bars]
     stamps = [bar["open_time_ms"] for bar in bars]
 
@@ -109,8 +110,9 @@ def test_lesson_3_three_year_expanding_walk_forward_has_no_future_data_leakage()
     assert [item["training_candles"] for item in summaries] == fold_train_ends
 
 
-def test_lesson_3_three_year_fold_risk_is_invariant_to_future_archive_mutation():
-    bars = _load_three_year_history()
+@pytest.mark.parametrize("symbol", ["BTCUSDT", "ETHUSDT"])
+def test_lesson_3_three_year_fold_risk_is_invariant_to_future_archive_mutation(symbol):
+    bars = _load_three_year_history(symbol)
     cutoff_index = 545
     prefix = bars[:cutoff_index]
     future = bars[cutoff_index:]
