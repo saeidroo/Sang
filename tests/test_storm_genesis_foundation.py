@@ -1654,6 +1654,7 @@ def test_volume_quality_accepts_zero_base_and_zero_quote_volume_together():
     rows = make_bars(22)
     rows[-1]["volume"] = 0.0
     rows[-1]["quote_volume"] = 0.0
+    rows[-1]["taker_buy_base_volume"] = 0.0
 
     out = analyze_volume_quality(
         rows, baseline_window=20, observed_at_ms=NOW,
@@ -1666,7 +1667,8 @@ def test_volume_quality_accepts_zero_base_and_zero_quote_volume_together():
     assert out["relative_volume"] == 0.0
     assert out["relative_quote_volume"] == 0.0
     assert out["quote_component_status"] == "available"
-    assert out["status"] == "available"
+    assert out["taker_flow_component_status"] == "partial"
+    assert out["status"] == "partial"
 
 
 def test_volume_quality_reports_trade_count_and_taker_buy_flow_metrics():
