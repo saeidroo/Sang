@@ -535,3 +535,47 @@ def test_invalid_data_lesson_3_is_blocked_through_all_genesis_coordinators():
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
     assert output["real_orders_enabled"] is False
+
+
+def test_precision_limited_long_loss_in_lesson_3_stays_blocked_full_genesis():
+    minute_ms = 60_000
+    candle_count = 4001
+    first_open_time = NOW - candle_count * minute_ms
+    bars = []
+    for index in range(candle_count):
+        close = 0.99 ** index
+        open_time = first_open_time + index * minute_ms
+        bars.append({
+            "open_time_ms": open_time,
+            "close_time_ms": open_time + minute_ms,
+            "open": close,
+            "high": close,
+            "low": close,
+            "close": close,
+            "volume": 1.0,
+        })
+
+    output = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "foundation_payload": {
+            "bars": bars,
+            "interval_ms": minute_ms,
+            "minimum_returns": 100,
+        },
+    })
+
+    risk = output["lesson_1_to_5"]["lesson_3_returns_risk"]
+    assert risk["status"] == "partial"
+    assert "cumulative_return_rounds_to_total_loss" in risk["numeric_warnings"]
+    assert "max_drawdown_rounds_to_full_loss" in risk["numeric_warnings"]
+    assert output["consensus"]["lesson_statuses"]["3"]["status"] == "partial"
+    assert 3 in output["consensus"]["coverage"]["partial_lessons"]
+    assert 3 not in output["consensus"]["domains"]["risk"]["available_lessons"]
+    assert output["lesson_30_integration_gate"] == "blocked"
+    assert output["lesson_35_vote_ready"] is False
+    assert output["lesson_35_consensus_vote"] == "ABSTAIN"
+    assert output["lesson_40_vote_ready"] is False
+    assert output["lesson_40_consensus_vote"] == "ABSTAIN"
+    assert output["genesis_score"] is None
+    assert output["verdict"] == "UNKNOWN"
+    assert output["real_orders_enabled"] is False
