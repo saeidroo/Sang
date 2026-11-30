@@ -892,3 +892,15 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - Real archive workflow run 46422608559 موفق شد (1 passed). Genesis 46422442066: 502 passed, 24 skipped؛ Foundation 46422444065: 326 passed؛ ZIP Audit 46422442245 موفق.
 - محدوده شواهد: فقط یک روز و یک نماد spot و 500 update؛ سه معامله برای نتیجه‌گیری آماری کافی نیست. چند روز/چند venue، inverse/quanto، تفکیک cancel از execution و OFI چندسطحی همچنان باقی‌اند.
 - **درس ۸ همچنان in_progress و بدون نمره است**؛ grade registry دست‌نخورده و aggregate برابر 9.4 از پنج درس تأییدشده است.
+
+
+### ممیزی نهم درس ۸: تأیید دومین بازار واقعی
+
+- Hyperliquid BTC Perpetual (instrument 360000، تاریخ 2026-11-23) از فایل واقعی رایگان دانلود و parse شد؛ قرارداد linear با multiplier=1، base=BTC و quote=USDC تأیید شد.
+- فایل: 55,681,912 bytes؛ SHA-256=`9dc3d988c87b031c507fe5132fb6384d355de85510bc038b0760a3cf750d3a69`.
+- 300 update زنجیره‌ای، 229 trade message و 449 fill پذیرفته شد؛ buy notional=1,522,844.46392 USDC، sell=507,207.30310 USDC، OFI best-level=305.24287، best bid=61290، best ask=61291.
+- عمق اولیه snapshot محدود بود؛ در 400 update مرز depth ثبت‌شده exhausted شد. بنابراین prefix معتبر را 300 update نگه داشتیم و مرز snapshot را دور نزدیم.
+- همراه با Binance Spot ETHUSD: 500 update، 3 fill، buy=1019.228105 USD، sell=0 USD، OFI=1.3287؛ دو venue و دو نوع قرارداد واقعی اکنون تأیید شده‌اند.
+- Genesis 46424384526: 504 passed, 24 skipped؛ ZIP Audit 46424384517 موفق؛ real archive workflow 46424384573 موفق، 2 passed؛ Foundation 46423340582 موفق، 328 passed (آزمون OHLCV/regression، نه L2).
+- محدودیت‌ها: تنها یک روز نمونه برای هر venue، prefix محدود، spot trades کم، OFI فقط top-of-book، inverse/quanto پشتیبانی‌نشده و cancellation از execution تفکیک نشده.
+- **Lesson 8 همچنان in_progress و بدون نمره است.** registry و میانگین دست‌نخورده باقی می‌مانند.
