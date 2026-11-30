@@ -231,7 +231,7 @@ def test_lesson_3_rejects_duplicate_reversed_or_gapped_observation_times(mutate,
     elif mutate == "reverse":
         timestamps[2] = timestamps[1] - DAY_MS
     elif mutate == "gap":
-        timestamps = timestamps[:2] + [stamp + DAY_MS for stamp in timestamps[2:]]
+        timestamps[0] = timestamps[0] - DAY_MS
     result = run_risk(2, timestamps=timestamps)
     assert result["status"] == "invalid_data"
     assert result["reason"] == reason
