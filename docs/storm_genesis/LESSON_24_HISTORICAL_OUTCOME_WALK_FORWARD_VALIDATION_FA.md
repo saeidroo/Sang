@@ -29,5 +29,7 @@ policy باید train_fraction، حداقل تعداد train/OOS، embargo_ms، 
 ## خروجی
 تعداد و توزیع برچسب‌ها، شناسهٔ trainهای نگه‌داشته‌شده و purged، اندازهٔ OOS، میانگین net return، directional hit rate و reason codeها.
 
+محاسبهٔ side-aware در این نسخه بر مبنای بازده قیمت با notional خطی/spot است؛ قراردادهای inverse، multiplier، funding و leverage باید پیش از ورود به این validator به بازده خالص صحیح تبدیل شوند و در غیر این صورت نباید به این ماژول داده شوند.
+
 ## مرز بسیار مهم
 عبور lesson 24 فقط یعنی ساختار dataset و جداسازی OOS از نظر قواعد این adapter قابل قبول است. این ماژول مدل امتیاز را fit نمی‌کند، score را کالیبره نمی‌کند و احتمال سود را محاسبه نمی‌کند. تأیید survivorship در این نسخه بر اساس metadata اعلام‌شدهٔ caller است و مستقلاً اثبات رمزنگاری‌شده یا audit خارجی نیست.
