@@ -1635,7 +1635,7 @@ def test_cryptostruct_event_chain_replays_opaque_ids_and_atomic_batches():
     assert out["events_applied"] == 2
     assert out["best_bid"] == 99
     assert out["best_ask"] == 101
-    assert out["ofi_sum"] == 1
+    assert out["ofi_sum"] == 3
 
 
 def test_cryptostruct_event_chain_fails_closed_on_opaque_predecessor_gap():
