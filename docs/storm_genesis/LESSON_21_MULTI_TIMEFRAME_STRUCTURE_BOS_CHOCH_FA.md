@@ -13,7 +13,7 @@
 - source_id، observed_at_ms و available_at_ms؛
 - کندل‌های OHLCV بسته‌شده با open_time_ms، close_time_ms و available_at_ms.
 
-سیاست left_bars، right_bars، max_bar_age_ms و min_timeframes باید صریح باشد.
+سیاست left_bars، right_bars، max_bar_age_ms و min_timeframes باید صریح باشد. برای ساخت stance قابل استفاده در ballot، `candidate_side` نیز باید صریحاً `long` یا `short` باشد؛ بدون آن فقط `market_bias` گزارش می‌شود و stance جهت‌دار `unknown` می‌ماند.
 
 ## منطق
 1. مدت هر کندل باید دقیقاً با interval همان تایم‌فریم برابر باشد.
@@ -21,7 +21,7 @@
 3. pivot فقط بعد از تکمیل تعداد right_bars تأییدکننده قابل استفاده است.
 4. روند پایه از دو سقف و دو کف تأییدشدهٔ اخیر استخراج می‌شود.
 5. عبور close آخر از آخرین swing level، در صورت crossing واقعی از close قبلی، BOS یا CHoCH را مشخص می‌کند.
-6. جهت هر تایم‌فریم جدا ثبت می‌شود. تنها وقتی تمام تایم‌فریم‌های معتبر جهت یکسان داشته باشند، alignment bullish/bearish اعلام می‌شود.
+6. جهت هر تایم‌فریم جدا ثبت می‌شود. تنها وقتی تمام تایم‌فریم‌های معتبر جهت یکسان داشته باشند، alignment bullish/bearish اعلام می‌شود. `market_bias` از جهت بازار جدا از candidate side است؛ bullish فقط برای candidate_side=long از شواهد پشتیبان محسوب می‌شود و bearish فقط برای candidate_side=short. جهت مخالف، stance=contradicts می‌دهد؛ بدون candidate_side رأی جهت‌دار ساخته نمی‌شود.
 7. تایم‌فریم خنثی یا ناقص با رأی صعودی/نزولی یک تایم‌فریم دیگر به‌عنوان هم‌سویی کامل شمرده نمی‌شود.
 
 ## خروجی
