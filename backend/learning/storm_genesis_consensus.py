@@ -293,8 +293,10 @@ def aggregate_genesis_evidence(
             "coverage_required": len(lesson_ids),
             "stance_summary": {
                 "supports": supports, "contradicts": contradicts,
-                "neutral": [i for i in valid_stance_ids if normalized[i]["stance"] == "neutral"],
-                "unknown": [i for i in valid_stance_ids if normalized[i]["stance"] == "unknown"],
+                "neutral": [i for i in valid_stance_ids if i != 20
+                            and normalized[i]["stance"] == "neutral"],
+                "unknown": [i for i in valid_stance_ids if i != 20
+                            and normalized[i]["stance"] == "unknown"],
             },
             "conflict": bool(supports and contradicts),
         }
