@@ -233,13 +233,17 @@ def analyze_volatility_regime(
     base = {"version": VERSION, "lesson": 6, "score": None,
             "directional_implication": "none"}
     atr_n, history_n = _valid_nonnegative_int(atr_period), _valid_nonnegative_int(history_period)
+    interval = _valid_time(expected_interval_ms)
     if (atr_n is None or history_n is None or atr_n < 2
-            or history_n < atr_n or _valid_time(observed_at_ms) is None):
-        return {**base, "status": "invalid_request", "atr": None,
-                "atr_pct": None, "realized_volatility": None, "regime": "unknown"}
+            or history_n < atr_n or _valid_time(observed_at_ms) is None
+            or interval is None):
+        return {**base, "status": "invalid_request",
+                "reason": "valid_parameters_observation_time_and_expected_interval_required",
+                "atr": None, "atr_pct": None, "realized_volatility": None,
+                "regime": "unknown"}
     prepared = _prepare_ohlc(
         bars, observed_at_ms=observed_at_ms,
-        expected_interval_ms=expected_interval_ms)
+        expected_interval_ms=interval)
     if prepared["status"] not in ("available", "insufficient_data"):
         return {**base, "status": prepared["status"], "atr": None,
                 "atr_pct": None, "realized_volatility": None, "regime": "unknown",
@@ -305,7 +309,7 @@ def analyze_volatility_regime(
 
     return {
         **base, "status": status, "sample_size": len(data),
-        "atr": atr, "atr_method": "simple_moving_average_true_range",
+        "expected_interval_ms": interval, "atr": atr, "atr_method": "simple_moving_average_true_range",
         "atr_pct": atr_pct, "realized_volatility": realized_volatility,
         "realized_volatility_annualized": False,
         "rolling_reference_count": len(historical_reference),
