@@ -498,3 +498,49 @@ dataset card فعلی مجوز MIT و پوشش چندصرافی را اعلام 
 - نمونه‌های روز کامل و مشخصات دانلود: https://cryptostruct.com/download
 - قالب event، snapshot، update، trade، state و semantics زنجیره: https://docs.cryptostruct.com/market-data-api/protocol/
 - مرجع جزئیات فایل روزانه، header، قراردادها و artifactهای timestamp: https://cryptostruct.com/skills/cryptostruct-market-data/references/day-file-format.md
+
+
+## ممیزی نهم: تأیید میان‌صرافی و قرارداد Perpetual روی داده واقعی — ۳۰ نوامبر ۲۰۲۶
+
+### دومین آرشیو واقعی: Hyperliquid BTC Perpetual
+
+نمونه رایگان CryptoStruct برای `instrumentId=360000`، نماد `BTC`، venue=`hyperliquid` و تاریخ `2026-11-23` دانلود شد. Header واقعی، قرارداد را `perpetual`، خطی (`is_inverse=false`, `is_quanto=false`) با multiplier=1 و base=`BTC` / quote=`USDC` نشان می‌دهد.
+
+- فایل فشرده: `55,681,912` بایت.
+- SHA-256: `9dc3d988c87b031c507fe5132fb6384d355de85510bc038b0760a3cf750d3a69`.
+- یک snapshot segment و **300 update پیوسته** با زنجیره opaque event ID replay شد؛ آخرین ID=`8677151935170926826`.
+- در همین prefix، **229 trade message و 449 fill** پذیرفته شد.
+- buy notional=`1,522,844.46392 USDC`؛ sell notional=`507,207.30310 USDC`.
+- OFI سطح بهترین قیمت=`305.24287`؛ best bid=`61290` و best ask=`61291`.
+- نتیجه `available` بود.
+
+### مرز عمق snapshot و دلیل توقف روی 300 update
+
+این snapshot Hyperliquid در این نمونه 25 سطح bid و 15 سطح ask داشت. بررسی prefixهای افزایشی نشان داد replay تا 300 update معتبر و available است؛ در 400 update، بهترین قیمت از محدوده اولیه snapshot عبور می‌کند و موتور `depth_window_exhausted` می‌دهد. این fail-closed رفتار صحیح است: خارج از عمق ثبت‌شده نمی‌توان مطمئن بود levelهای ثبت‌نشده‌ای نزدیک‌تر به بازار وجود ندارند. بنابراین آزمون معتبر روی 300 update متوقف شد؛ 500 update را به زور از snapshot محدود عبور ندادیم.
+
+### جمع‌بندی شواهد واقعی دو بازار
+
+| بازار | نوع قرارداد | Update معتبر | Trade message | Fill پذیرفته‌شده | Quote | وضعیت |
+|---|---|---:|---:|---:|---|---|
+| Binance Spot ETHUSD | Spot, linear | 500 | 3 | 3 | USD | available |
+| Hyperliquid BTC | Perpetual, linear | 300 | 229 | 449 | USDC | available |
+
+این دو تست، replay زنجیره event ID، استخراج واحد قرارداد از header، کنترل snapshot depth، محاسبه top-of-book OFI و استخراج trade aggressor را روی دو venue واقعی و دو نوع بازار تأیید می‌کنند. این اعداد صرفاً مقادیر مشاهده‌شده در دو prefix تاریخی‌اند؛ نه پیش‌بینی آینده، نه احتمال موفقیت، نه ارزیابی سوددهی.
+
+### CI نهایی این مرحله
+
+- Genesis run `46424384526`: موفق، **504 passed, 24 skipped**.
+- ZIP Audit run `46424384517`: موفق.
+- Real CryptoStruct archive run `46424384573`: موفق، **2 passed**؛ هر دو فایل واقعی دانلود و در همان run replay شدند.
+- Foundation run `46423340582`: موفق، **328 passed** روی همان نسخه کد؛ این workflow آزمون‌های OHLCV/regression است و آن را به‌عنوان تست L2 نمی‌شماریم.
+
+### موانع باقیمانده درس ۸
+
+1. هنوز فقط یک روز نمونه از هر venue و یک prefix محدود از هر فایل بررسی شده؛ لازم است چند روز متوالی و چند وضعیت بازار (آرام/پرنوسان/قطع اتصال/بازگشت snapshot) اضافه شود.
+2. snapshotهای کم‌عمق، مثل Hyperliquid sample حاضر، زودتر depth-window exhausted می‌شوند؛ نیاز به سیاست نمونه‌برداری/segmenting و ارزیابی چند snapshot معتبر وجود دارد.
+3. OFI چندسطحی و تحلیل صف خارج از بهترین bid/ask هنوز پیاده نشده.
+4. تفکیک کاهش depth ناشی از execution از cancellation واقعی نیازمند cross-match کامل book event و trade event در یک زمان‌بندی واحد است؛ فعلاً cancellation قطعی گزارش نمی‌شود.
+5. قراردادهای inverse/quanto عمداً رد می‌شوند تا فرمول notional اشتباه اعمال نشود؛ فرمول‌های مستقل آن‌ها هنوز توسعه و تست نشده‌اند.
+6. تعداد tradeهای Binance Spot در prefix انتخاب‌شده کم بود (3 fill)، بنابراین آن prefix برای تحلیل آماری جریان معامله کافی نیست؛ Hyperliquid prefix تعداد بیشتری fill داشت، اما باز هم فقط یک روز/یک نمونه است.
+
+**وضعیت درس ۸: in_progress — بدون نمره.** برای نخستین بار دو بازار واقعی (Spot و Perpetual) از دو venue با موفقیت replay و آزمون شده‌اند؛ پوشش چندروزه، بازارهای بیشتر، OFI چندسطحی و cancellation/execution attribution هنوز مانع تأیید نهایی هستند.
