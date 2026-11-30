@@ -35,7 +35,7 @@ def test_market_structure_computes_spread_depth_imbalance_and_microprice():
     assert out["orderbook"]["depth_imbalance"] is not None
     assert out["orderbook"]["microprice"]>0
     assert out["trade_flow"]["taker_imbalance"]>0
-    assert out["score"] is None and out["score_contribution"]==0
+    assert out["score"] is None and out["score_contribution"] is None
     assert out["entry_ready"] is False and out["real_orders_enabled"] is False
 
 
