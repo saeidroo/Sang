@@ -387,3 +387,28 @@ MEXC در تاریخچهٔ Funding، collectCycle را برحسب ساعت می�
 - GitHub Actions run `46509054604`: **600 passed, 24 skipped** روی شاخهٔ PR؛ این تست‌ها unit/fixture هستند.
 - درخت تست فعلی برای Lesson 21 آرشیو تاریخی چندتایم‌فریمی مستقل ندارد؛ بنابراین اجرای BOS/CHoCH روی دادهٔ واقعی چندتایم‌فریمی هنوز اثبات نشده و نمرهٔ رسمی ثبت نمی‌شود.
 - محدودیت‌های باقی‌مانده: pivotها فقط بر اساس left/right bars تأیید می‌شوند؛ order block، liquidity sweep و FVG خارج از دامنه‌اند؛ صحت واقعی feed و اتصال به app/Radar تأیید نشده است.
+
+
+## ممیزی درس‌های ۲۲ تا ۲۴ — ۳۰ نوامبر ۲۰۲۶
+
+### Lesson 22 — Cross-Venue Price Integrity
+- mid با فرمول مقاوم در برابر overflow محاسبه شد؛ mark/index deviation غیرمتناهی دیگر نمی‌تواند به‌عنوان خروجی معتبر یا stance متناقضِ قابل رأی عبور کند.
+- venue_id به‌صورت case-insensitive یکتا می‌شود؛ aliasهایی مانند `A` و `a` دو venue مستقل محسوب نمی‌شوند.
+- source_id و venue identity فقط بعد از اعتبارسنجی کامل عددی snapshot ثبت می‌شوند؛ snapshot ردشده در provenance خروجی باقی نمی‌ماند.
+- Regression tests برای mark/index overflow و duplicate venue alias اضافه شد.
+
+### Lesson 23 — On-Chain Network Activity
+- هر observation ردشده، متعارض، stale، آینده، malformed، دارای unit/source mismatch یا period gap باعث partial/unknown شدن کل درس می‌شود؛ وجود چند ردیف سالم دیگر، خطای feed را پنهان نمی‌کند.
+- پنجره‌های baseline/current تمام metricهای موردنیاز باید دقیقاً period boundary یکسان داشته باشند؛ عدم هم‌ترازی رأی را متوقف می‌کند.
+- source_id در طول سری هر metric باید ثابت بماند؛ تعویض provider بدون normalization موجب partial می‌شود.
+- observation_id در محدودهٔ metric/source یکتا است تا شناسهٔ یکسان در دو metric مستقل، false duplicate نسازد.
+- metricهای خارج از `required_metrics` نه در validation و نه در evidence/provenance دخالت نمی‌کنند.
+- source_ids و available_at فقط از شواهد موردنیاز و پذیرفته‌شده محاسبه می‌شوند؛ source یک observation حذف‌شده در خروجی باقی نمی‌ماند.
+
+### Lesson 24 — Historical Outcome Walk-Forward
+- outcome sample اکنون باید `candidate_side=long/short` داشته باشد؛ بازده short با جهت صحیح محاسبه می‌شود و side نامشخص malformed/partial است.
+- محاسبهٔ فعلی فقط برای spot/linear base-notional است؛ inverse contract، multiplier، funding و leverage تا زمان تبدیل صحیح به net return وارد این validator نمی‌شوند.
+- حداقل تعداد instrumentهای OOS دیگر روی یک نماد hardcode نیست؛ `min_oos_instruments` باید در policy صریح باشد و کمبود آن validation را block می‌کند.
+- این درس هنوز model fit یا probability/score calibration انجام نمی‌دهد؛ `calibration_activated=false` باقی می‌ماند.
+
+**CI روی commit کد مربوط به این دور:** run `46511409583` — **610 passed, 24 skipped**. آرشیوهای تاریخی اختصاصی Lesson 21–24 هنوز در دسترس/اجرا نشده‌اند؛ این نتایج تست‌های واحد و fixture هستند و برای آن چهار درس نمرهٔ رسمی ایجاد نمی‌کنند.
