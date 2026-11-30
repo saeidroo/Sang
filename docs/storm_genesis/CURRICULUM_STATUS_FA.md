@@ -818,8 +818,8 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 
 - شروع ممیزی analyze_order_flow و _parse_orderbook؛ بدون فعال‌سازی دادهٔ زنده و بدون سفارش واقعی.
 - اصلاح imbalance دفتر سفارش برای مقایسهٔ تعداد level برابر دو سمت، جلوگیری از اثر مصنوعی snapshot نامتقارن.
-- اصلاح ترتیب اعتبارسنجی sequence نسبت به ثبت trade ID؛ sequence منفی/نامعتبر دیگر می‌تواند شناسه را مسموم کند.
+- اصلاح ترتیب اعتبارسنجی sequence نسبت به ثبت trade ID؛ sequence منفی/نامعتبر دیگر نمی‌تواند شناسه را مسموم کند.
 - ردیف‌های malformed اکنون در rejected.invalid ثبت می‌شوند؛ book ارسالی نامعتبر در حضور trades معتبر وضعیت کلی را partial می‌کند.
 - Genesis CI: run 46413555315 موفق، 459 passed, 24 skipped.
-- Foundation CI برای checksum/archive regression در زمان ثبت این یادداشت هنوز در حال اجراست؛ بنابراین درس ۸ بدون نمره و در وضعیت in_progress باقی می‌ماند.
+- Foundation CI run 46413554996 نیز موفق شد: 283 passed و آرشیوهای OHLCV با checksum تأیید شدند؛ این شواهد به معنی اعتبارسنجی تاریخی L2 نیست. درس ۸ بدون نمره و در وضعیت in_progress باقی می‌ماند.
 - محدودیت‌های باقی‌مانده: تطبیق دقیق venue/quote currency/quantity unit/contract multiplier، scope مربوط به sequence stream، و شواهد تاریخی مستقل برای L2/OFI. این درس هنوز وارد aggregate نشده است.
