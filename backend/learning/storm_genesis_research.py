@@ -772,6 +772,7 @@ def evaluate_walk_forward_outcomes(
             continue
         sample_id = _text(raw.get("sample_id"))
         candidate = _text(raw.get("candidate_id"))
+        candidate_side = _text(raw.get("candidate_side"))
         instrument = _text(raw.get("instrument_id"))
         source = _text(raw.get("source_id"))
         decision = _integer(raw.get("decision_time_ms"))
@@ -782,9 +783,11 @@ def evaluate_walk_forward_outcomes(
         entry = _number(raw.get("entry_price"), minimum=0.0)
         exit_price = _number(raw.get("exit_price"), minimum=0.0)
         cost = _number(raw.get("total_cost_bps"), minimum=0.0)
-        if (None in (sample_id, candidate, instrument, source, decision,
+        if (None in (sample_id, candidate, candidate_side, instrument, source, decision,
                      decision_available, entry_time, exit_time, outcome_available,
-                     entry, exit_price, cost) or entry <= 0 or exit_price <= 0):
+                     entry, exit_price, cost)
+                or candidate_side not in ("long", "short")
+                or entry <= 0 or exit_price <= 0):
             rejected["malformed"] += 1
             continue
         if (decision_available > decision or entry_time < decision
@@ -793,13 +796,17 @@ def evaluate_walk_forward_outcomes(
                 or decision > now):
             rejected["future_or_unavailable"] += 1
             continue
-        gross = (exit_price / entry - 1.0) * 10_000.0
+        gross = (
+            (exit_price / entry - 1.0) * 10_000.0
+            if candidate_side == "long"
+            else (entry - exit_price) / entry * 10_000.0
+        )
         net = gross - cost
         if not math.isfinite(gross) or not math.isfinite(net):
             rejected["malformed"] += 1
             continue
         signature = (
-            candidate, instrument, decision, decision_available, entry_time,
+            candidate, candidate_side, instrument, decision, decision_available, entry_time,
             exit_time, outcome_available, entry, exit_price, cost, source,
         )
         if sample_id in conflicted_ids:
@@ -820,6 +827,7 @@ def evaluate_walk_forward_outcomes(
             label = "neutral"
         by_id[sample_id] = {
             "sample_id": sample_id, "candidate_id": candidate,
+            "candidate_side": candidate_side,
             "instrument_id": instrument, "source_id": source,
             "decision_time_ms": decision, "decision_available_at_ms": decision_available,
             "entry_time_ms": entry_time, "exit_time_ms": exit_time,
