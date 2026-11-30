@@ -1169,6 +1169,30 @@ def detect_swings(
 
 
 
+def _run_lesson_1_from_payload(payload: dict) -> dict | None:
+    """Evaluate independent microstructure evidence without requiring OHLCV bars."""
+    required = ("instrument", "orderbook", "microstructure_observed_at_ms")
+    supplied = [key in payload for key in required]
+    if not any(supplied):
+        return None
+    if not all(supplied):
+        return {
+            "status": "invalid_request",
+            "reason": "instrument_orderbook_and_microstructure_observation_time_required_together",
+            "score": None, "entry_ready": False, "real_orders_enabled": False,
+        }
+
+    from .storm_genesis_market_structure import analyze_market_structure
+    return analyze_market_structure(
+        payload["instrument"], payload["orderbook"], payload.get("trades"),
+        observed_at_ms=payload["microstructure_observed_at_ms"],
+        max_book_age_ms=payload.get("max_book_age_ms", 5_000),
+        max_trade_age_ms=payload.get("max_trade_age_ms", 180_000),
+        depth_levels=payload.get("depth_levels", 20),
+        trade_instrument_identity_key=payload.get("trade_instrument_identity_key"),
+    )
+
+
 def run_foundation(payload: dict) -> dict:
     """Run lessons 1-5 read-only on one closed-candle and point-in-time request."""
     safe_flags = {
@@ -1180,6 +1204,9 @@ def run_foundation(payload: dict) -> dict:
         return {"version": VERSION, "status": "invalid_input",
                 "error": "payload_must_be_object", **safe_flags}
 
+    # Lesson 1 has independent inputs and must not be suppressed by missing OHLCV.
+    lesson_1 = _run_lesson_1_from_payload(payload)
+
     integer_options = {
         "minimum_returns": (100, 2),
         "volume_baseline_window": (20, 2),
@@ -1190,23 +1217,27 @@ def run_foundation(payload: dict) -> dict:
         value = payload.get(field, default)
         if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
             return {"version": VERSION, "status": "invalid_request",
-                    "error": f"{field}_must_be_integer_at_least_{minimum}", **safe_flags}
+                    "error": f"{field}_must_be_integer_at_least_{minimum}",
+                    "lesson_1_market_structure": lesson_1, **safe_flags}
 
     observed = _integer(payload.get("observed_at_ms"))
     interval = _integer(payload.get("interval_ms"))
     if observed is None or observed <= 0:
         return {"version": VERSION, "status": "invalid_request",
-                "error": "observed_at_ms_must_be_positive_integer", **safe_flags}
+                "error": "observed_at_ms_must_be_positive_integer",
+                "lesson_1_market_structure": lesson_1, **safe_flags}
     if interval is None or interval <= 0:
         return {"version": VERSION, "status": "invalid_request",
-                "error": "interval_ms_must_be_positive_integer", **safe_flags}
+                "error": "interval_ms_must_be_positive_integer",
+                "lesson_1_market_structure": lesson_1, **safe_flags}
 
     risk_confidence_raw = payload.get("risk_confidence", 0.95)
     risk_confidence = _number(risk_confidence_raw) if not isinstance(risk_confidence_raw, bool) else None
     if (risk_confidence is None or not isinstance(risk_confidence_raw, (int, float))
             or not 0.5 < risk_confidence < 1.0):
         return {"version": VERSION, "status": "invalid_request",
-                "error": "risk_confidence_must_be_numeric_between_0_5_and_1", **safe_flags}
+                "error": "risk_confidence_must_be_numeric_between_0_5_and_1",
+                "lesson_1_market_structure": lesson_1, **safe_flags}
 
     close_time_semantics = payload.get("close_time_semantics", "exclusive")
     normalized = normalize_ohlcv(
@@ -1221,7 +1252,7 @@ def run_foundation(payload: dict) -> dict:
             "reason": normalized.get("quality", {}).get("reason", "normalization_not_usable"),
             **safe_flags,
             "normalization": normalized,
-            "lesson_1_market_structure": not_evaluated,
+            "lesson_1_market_structure": lesson_1,
             "lesson_2_candles": not_evaluated,
             "lesson_3_returns_risk": not_evaluated,
             "lesson_4_volume_quality": not_evaluated,
@@ -1274,27 +1305,6 @@ def run_foundation(payload: dict) -> dict:
             normalized, base_interval_ms=normalized_interval,
             target_interval_ms=payload["target_interval_ms"],
         )
-
-    lesson_1_inputs = ("instrument", "orderbook", "microstructure_observed_at_ms")
-    supplied_lesson_1_inputs = [key in payload for key in lesson_1_inputs]
-    lesson_1 = None
-    if any(supplied_lesson_1_inputs):
-        if not all(supplied_lesson_1_inputs):
-            lesson_1 = {
-                "status": "invalid_request",
-                "reason": "instrument_orderbook_and_microstructure_observation_time_required_together",
-                "score": None, "entry_ready": False, "real_orders_enabled": False,
-            }
-        else:
-            from .storm_genesis_market_structure import analyze_market_structure
-            lesson_1 = analyze_market_structure(
-                payload["instrument"], payload["orderbook"], payload.get("trades"),
-                observed_at_ms=payload["microstructure_observed_at_ms"],
-                max_book_age_ms=payload.get("max_book_age_ms", 5_000),
-                max_trade_age_ms=payload.get("max_trade_age_ms", 180_000),
-                depth_levels=payload.get("depth_levels", 20),
-                trade_instrument_identity_key=payload.get("trade_instrument_identity_key"),
-            )
 
     lessons = {
         "lesson_2": candles.get("status"),
