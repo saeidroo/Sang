@@ -1,0 +1,35 @@
+# Lesson 3 — Return & Historical Risk Audit
+
+Date: 2026-11-30
+Repository: saeidroo/Sang, branch: main
+Source reviewed: `backend/learning/storm_genesis_foundation.py`, `analyze_return_risk`
+Related tests: `tests/test_storm_genesis_foundation.py`
+
+## Scope inspected
+- Positive finite close prices and exact timestamp count.
+- Strict timestamp ordering, expected interval spacing, and point-in-time cutoff.
+- Simple returns, cumulative log return, sample volatility, downside deviation.
+- Maximum drawdown from the ordered return path.
+- Historical VaR/CVaR tail calculation and numeric overflow handling.
+- Explicit non-trading output (`score=None`, `trade_instruction=None`).
+
+## Confirmed safeguards
+- Missing expected interval or observation time is rejected.
+- Future timestamps and irregular spacing are rejected.
+- Non-positive/non-finite closes and return ratio overflow/underflow are rejected.
+- Cumulative return overflow is represented as null with a numeric warning.
+- No score or trade instruction is produced.
+- Output explicitly states that costs, funding, slippage and execution are excluded.
+
+## Defect found — status overstates completeness
+When the sample count meets `min_returns`, the function currently returns `status="available"` even if one or more key calculations have failed and been set to null with entries in `numeric_warnings`. For example, cumulative return can be outside float range while the result still claims `available`. This makes the status insufficiently conservative for downstream quality gates.
+
+## Required correction
+- Return `partial` when the minimum sample size is met but any required metric is unavailable or `numeric_warnings` is non-empty.
+- Preserve `insufficient_data` when the sample count is below the configured minimum.
+- Keep the numerical values and warnings; do not fabricate replacements.
+- Add regression tests for cumulative-return overflow and any unavailable risk statistic.
+- Verify that the central Genesis runner and Lesson 25/35/40 gates do not promote a partial Lesson 3 result to a ready vote.
+
+## Verification boundary
+This is a source-code audit finding, not a completed patch. No Lesson 3 code change or CI pass is claimed in this record. Lesson 3 remains **AUDIT FINDING OPEN / SHADOW_ONLY** until the correction, regression tests, and runner-level gate tests are committed and CI passes. Historical risk metrics remain descriptive and do not account for trading costs, funding, slippage, or execution.
