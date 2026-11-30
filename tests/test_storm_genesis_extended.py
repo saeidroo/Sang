@@ -129,6 +129,25 @@ def test_lesson17_blocks_concentrated_or_bot_heavy_sentiment():
     assert out["asset_summaries"]["BTC"]["source_concentration_ok"] is False
 
 
+def test_lesson17_does_not_double_count_authors_across_same_group_snapshots():
+    rows = _sentiment_observations()
+    repeated_snapshot = dict(rows[0])
+    repeated_snapshot["observation_id"] = "social-a-repeat"
+    rows.append(repeated_snapshot)
+    policy = _sentiment_policy()
+    policy["min_unique_authors"] = 100
+    policy["max_source_concentration"] = 0.90
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=policy,
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert summary["reported_source_unique_author_count_sum"] == 90
+    assert summary["author_count_aggregation"].startswith("sum_of_group_maxima")
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
+
+
 def test_lesson17_rejects_future_availability_and_stale_observations():
     rows = _sentiment_observations()
     rows[0]["available_at_ms"] = NOW + 1
