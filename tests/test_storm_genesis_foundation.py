@@ -1315,3 +1315,73 @@ def test_lesson_3_official_binance_btcusdt_may_2021_ohlcv_archive():
     assert out["lesson_3_returns_risk"]["point_in_time_verified"] is True
     assert out["score_1_to_10"] is None
     assert out["real_orders_enabled"] is False
+
+
+
+@pytest.mark.parametrize(
+    ("env_name", "month_start", "expected_rows", "regime"),
+    [
+        ("STORM_GENESIS_BTCUSDT_2020_03_ZIP", "2020-03-01", 31, "covid_crash"),
+        ("STORM_GENESIS_BTCUSDT_2022_06_ZIP", "2022-06-01", 30, "bear_market"),
+        ("STORM_GENESIS_BTCUSDT_2024_03_ZIP", "2024-03-01", 31, "bull_market"),
+    ],
+)
+def test_lesson_3_historical_binance_ohlcv_across_market_regimes(
+    env_name, month_start, expected_rows, regime,
+):
+    archive_path = os.environ.get(env_name)
+    if not archive_path:
+        pytest.skip(f"official historical archive is supplied by CI: {env_name}")
+    archive = Path(archive_path)
+    assert archive.is_file(), f"historical archive not found: {archive}"
+
+    with zipfile.ZipFile(archive) as bundle:
+        csv_names = [name for name in bundle.namelist() if name.lower().endswith(".csv")]
+        assert len(csv_names) == 1
+        with bundle.open(csv_names[0]) as raw:
+            rows = list(csv.reader(line.decode("utf-8") for line in raw))
+
+    assert len(rows) == expected_rows, f"{regime}: unexpected daily candle count"
+    bars = []
+    for row in rows:
+        assert len(row) >= 12
+        bars.append({
+            "open_time_ms": int(row[0]), "open": float(row[1]),
+            "high": float(row[2]), "low": float(row[3]),
+            "close": float(row[4]), "volume": float(row[5]),
+            "close_time_ms": int(row[6]), "quote_volume": float(row[7]),
+            "trade_count": int(row[8]), "taker_buy_base_volume": float(row[9]),
+        })
+
+    start_ms = int(datetime.fromisoformat(month_start).replace(tzinfo=timezone.utc).timestamp() * 1000)
+    day_ms = 86_400_000
+    assert bars[0]["open_time_ms"] == start_ms
+    assert all(
+        current["open_time_ms"] - previous["open_time_ms"] == day_ms
+        for previous, current in zip(bars, bars[1:])
+    )
+    observed_at_ms = bars[-1]["close_time_ms"] + 1
+
+    normalized_rows = normalize_ohlcv(
+        bars, observed_at_ms=observed_at_ms, expected_interval_ms=day_ms,
+        require_closed=True, close_time_semantics="inclusive",
+    )
+    assert normalized_rows["status"] == "available"
+    assert len(normalized_rows["bars"]) == expected_rows
+    assert normalized_rows["quality"]["gap_count"] == 0
+    assert not any(normalized_rows["quality"]["rejected"].values())
+
+    result = run_foundation({
+        "bars": bars, "observed_at_ms": observed_at_ms, "interval_ms": day_ms,
+        "close_time_semantics": "inclusive", "minimum_returns": 2,
+        "volume_baseline_window": 2, "swing_left_bars": 1, "swing_right_bars": 1,
+    })
+    risk = result["lesson_3_returns_risk"]
+    assert risk["status"] == "available"
+    assert risk["sample_size"] == expected_rows - 1
+    assert risk["timestamp_spacing_verified"] is True
+    assert risk["point_in_time_verified"] is True
+    assert risk["score"] is None
+    assert risk["trade_instruction"] is None
+    assert result["score_1_to_10"] is None
+    assert result["real_orders_enabled"] is False
