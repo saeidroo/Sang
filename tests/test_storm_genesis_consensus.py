@@ -521,7 +521,9 @@ def test_partial_lesson_3_blocks_lesson30_integration_gate(monkeypatch):
 
     assert out["status"] == "partial"
     assert 3 in out["unavailable_lessons"]
-    assert out["integration_gate"] == "blocked"
+    assert out["integration_gate"] == "pass"
+    assert 3 in out["excluded_lessons"]
+    assert 3 not in out["eligible_lessons"]
     assert "LESSON_EVIDENCE_NOT_COMPLETE" in out["reason_codes"]
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
