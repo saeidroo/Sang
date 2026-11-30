@@ -514,3 +514,128 @@ def test_correlation_rejects_observations_available_before_their_timestamp():
     assert out["asset_rejected"]["invalid"] == 1
     assert out["sample_count"] == 39
     assert out["correlation"] is None
+
+
+def test_correlation_computes_negative_beta_for_inverse_returns():
+    asset, benchmark = _returns()
+    for row, bench in zip(asset, benchmark):
+        row["return_value"] = -2.0 * bench["return_value"] + 0.0001
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20,), min_samples=20,
+    )
+    assert out["status"] == "available"
+    assert out["correlation"] < -0.999999
+    assert abs(out["beta"] + 2.0) < 1e-8
+
+
+def test_correlation_future_rows_are_excluded_and_mark_result_partial():
+    asset, benchmark = _returns()
+    asset.append({
+        "timestamp_ms": NOW + 86_400_000,
+        "available_at_ms": NOW + 86_400_000,
+        "return_value": 0.25,
+    })
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20,), min_samples=20,
+    )
+    assert out["status"] == "partial"
+    assert out["asset_rejected"]["future"] == 1
+    assert out["sample_count"] == 40
+    assert out["correlation"] > 0.999999
+
+
+def test_correlation_duplicate_or_out_of_order_timestamp_fails_closed():
+    asset, benchmark = _returns()
+    asset[10]["timestamp_ms"] = asset[9]["timestamp_ms"]
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_timestamps_must_be_strictly_increasing"
+    assert out["correlation"] is None
+    assert out["beta"] is None
+
+
+def test_correlation_stale_latest_common_observation_returns_no_metrics():
+    asset, benchmark = _returns(stale_latest=True)
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        max_age_ms=86_400_000,
+    )
+    assert out["status"] == "stale_latest_observation"
+    assert out["sample_count"] == 40
+    assert out["correlation"] is None
+    assert out["beta"] is None
+
+
+def test_correlation_requires_minimum_samples_and_valid_rolling_windows():
+    asset, benchmark = _returns(5)
+    insufficient = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20,), min_samples=20,
+    )
+    assert insufficient["status"] == "insufficient_data"
+    assert insufficient["sample_count"] == 5
+    duplicate_windows = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=_metadata()["benchmark"],
+        windows=(20, 20), min_samples=20,
+    )
+    assert duplicate_windows["status"] == "invalid_request"
+
+
+def test_correlation_rejects_return_unit_mismatch():
+    asset, benchmark = _returns()
+    bad_benchmark = {**_metadata()["benchmark"], "return_unit": "simple_return"}
+    out = analyze_market_correlation(
+        asset, benchmark, observed_at_ms=NOW,
+        asset_metadata=_metadata()["asset"],
+        benchmark_metadata=bad_benchmark,
+    )
+    assert out["status"] == "incompatible_market_metadata"
+    assert out["correlation"] is None
+
+
+def test_full_genesis_runner_routes_lesson11_into_advanced_read_only_sidecar():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    asset, benchmark = _returns()
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "advanced_payload": {
+            "asset_returns": asset,
+            "benchmark_returns": benchmark,
+            "correlation_metadata": _metadata(),
+            "correlation_windows": (20, 30),
+            "correlation_min_samples": 20,
+            "correlation_max_age_ms": 86_400_000,
+        },
+    })
+    lesson = out["lesson_11_to_15"]["11"]
+    assert lesson["status"] == "available"
+    assert lesson["correlation"] > 0.999999
+    assert abs(lesson["beta"] - 2.0) < 1e-8
+    assert lesson["score"] is None
+    assert lesson["causality_claimed"] is False
+    assert lesson["independence_claimed"] is False
+    assert out["status"] == "shadow_only"
+    assert out["read_only"] is True
+    assert out["real_orders_enabled"] is False
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
