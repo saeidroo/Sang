@@ -8,6 +8,7 @@ import zstandard
 
 from backend.learning.storm_genesis_context import (
     analyze_cryptostruct_native_archive,
+    replay_cryptostruct_orderbook_events,
 )
 
 
@@ -130,6 +131,33 @@ def _verify_native_sample(
     ]
     assert adapter_times
     observed_at_ns = max(adapter_times) + 1
+
+    if expected_exchange == "hyperliquid":
+        checkpoints = {1, 2, 3, 5, 10, 20, 30, 50, 75, 100,
+                       150, 200, 300, 400, 500}
+        seen_updates = 0
+        prefix = []
+        prefix_diagnostics = []
+        for message in events:
+            prefix.append(message)
+            if isinstance(message, list) and message and message[0] == 1:
+                seen_updates += 1
+                if seen_updates in checkpoints:
+                    book_probe = replay_cryptostruct_orderbook_events(
+                        prefix, expected_instrument_id=expected_instrument_id,
+                        observed_at_ns=observed_at_ns,
+                        max_age_ns=86_400_000_000_000,
+                        max_depth=1000,
+                    )
+                    prefix_diagnostics.append({
+                        "updates": seen_updates,
+                        "status": book_probe.get("status"),
+                        "best_bid": book_probe.get("best_bid"),
+                        "best_ask": book_probe.get("best_ask"),
+                        "snapshot_bid_floor": book_probe.get("snapshot_bid_floor"),
+                        "snapshot_ask_ceiling": book_probe.get("snapshot_ask_ceiling"),
+                    })
+        print("HYPERLIQUID_PREFIX_DIAGNOSTICS", prefix_diagnostics, flush=True)
 
     result = analyze_cryptostruct_native_archive(
         header, events, observed_at_ns=observed_at_ns,
