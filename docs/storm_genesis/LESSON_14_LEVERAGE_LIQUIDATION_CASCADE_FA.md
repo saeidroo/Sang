@@ -1,190 +1,145 @@
 # درس ۱۴ — اهرم، لیکوییدیشن و آبشار کاهش اجباری موقعیت‌ها
-(Leverage, Liquidation & Deleveraging Cascades)
 
-> وضعیت فعلی: **موتور فرضیهٔ آبشار چندمنبعی و تست‌های اجرایی پیاده‌سازی شده‌اند.**
-> تابع: `analyze_leverage_liquidation_cascade` در `backend/learning/storm_genesis_advanced.py`.
-> اتصال: `run_advanced(payload)` ← `lessons["14"]`.
-> خروجی صرفاً rule-supported hypothesis است، نه اثبات علیت؛ امتیاز `null` و رأی نهایی UNKNOWN باقی می‌ماند.
+**نام فنی:** Leverage, Liquidation & Deleveraging Cascade  
+**تابع:** `analyze_leverage_liquidation_cascade` در `backend/learning/storm_genesis_advanced.py`  
+**اتصال:** `run_advanced(payload) → lessons["14"]`  
+**حالت:** SHADOW_ONLY / read-only؛ بدون سفارش و بدون تغییر Radar.
 
-## ۱. هدف و مرزبندی
-این درس سازوکار اهرم، حاشیهٔ نگهداری، قیمت مرجع لیکوییدیشن و توالی کاهش اجباری موقعیت‌ها را بررسی می‌کند. سه مفهوم نباید یکی فرض شوند:
-- **Leverage:** نسبت ارزش اسمی موقعیت به سرمایه/وثیقهٔ مربوط.
-- **Liquidation:** کاهش یا بستن اجباری موقعیت طبق قواعد ریسک همان پلتفرم.
-- **Cascade:** توالی زمانی رویدادهای اجباری که ممکن است همراه افت نقدشوندگی و اثر قیمت، موج‌های بعدی کاهش موقعیت را تشدید کند.
+## ۱. هدف و مرز استنباط
 
-یک رکورد لیکوییدیشن به‌تنهایی آبشار نیست؛ افت قیمت و افزایش حجم هم رابطهٔ علّی را ثابت نمی‌کنند.
+این درس بررسی می‌کند آیا سه شاهد مستقل در یک بازهٔ زمانی و برای یک قرارداد با هم سازگارند یا خیر:
 
-## ۲. اهرم و حاشیه
-برای قرارداد خطی با تعریف ارزش اسمی مشخص:
-\[
-Notional=|Q|\times P\times ContractMultiplier
-\]
-\[
-EffectiveLeverage=\frac{Notional}{Equity\;or\;MarginCapital}
-\]
-این رابطه را نباید بدون تعدیل به قرارداد inverse، cross-margin، چندوثیقه‌ای یا tiered تعمیم داد. Initial Margin وثیقهٔ لازم برای ایجاد/نگهداری اولیهٔ موقعیت و Maintenance Margin حداقل وثیقهٔ لازم برای ادامهٔ نگهداری طبق مقررات venue است. نرخ maintenance می‌تواند با tier و اندازهٔ موقعیت تغییر کند.
+1. جهش ارزش اسمی رویدادهای لیکوییدیشن نسبت به پنجره‌های قبلی؛
+2. کاهش Open Interest در همان ابزار و با واحد ثابت؛
+3. بدترشدن نقدشوندگی، یعنی افزایش spread و کاهش depth.
 
-## ۳. Mark Price در برابر Last Price
-در بسیاری از قراردادهای مشتقه، trigger لیکوییدیشن به Mark Price وابسته است، نه الزاماً آخرین معامله. Mark Price معمولاً با شاخص قیمت چند بازار مرجع و سازوکار basis همان پلتفرم ساخته می‌شود.
-- کندل Last Price به‌تنهایی برای بازسازی trigger کافی نیست.
-- Mark Price و Index Price باید با نوع، venue و timestamp مستقل ذخیره شوند.
-- زمان رخداد و زمان دسترسی داده جدا باشد.
-- فرمول و اجزای Mark Price باید از مستندات همان venue اخذ شود.
-آستانهٔ maintenance ratio و روش partial/full liquidation مختص venue و نوع حساب است؛ عدد ۱۰۰٪ قانون عمومی تمام صرافی‌ها نیست.
+خروجی فقط یک فرضیهٔ قاعده‌محور است. حتی اجتماع این سه شرط، علت سقوط، آبشار کامل بازار، جهت آیندهٔ قیمت یا احتمال سود را اثبات نمی‌کند. کد همیشه `causality_proven=False` و `score=None` برمی‌گرداند.
 
-## ۴. قرارداد دادهٔ رویداد لیکوییدیشن
-هر رویداد آینده باید حداقل شامل این فیلدها باشد:
-| فیلد | الزام |
-|---|---|
-| venue / instrument_id | صرافی و هویت دقیق قرارداد |
-| contract_type | spot margin، linear، inverse، dated future و غیره |
-| event_time / available_at | زمان رخداد و زمان دسترسی جدا |
-| side | معنای مستند سمت موقعیت؛ unknown مجاز |
-| quantity / unit | مقدار و واحد |
-| notional / quote_currency | ارزش اسمی و ارز مظنه، فقط در صورت قابل محاسبه بودن |
-| execution_price / mark_price | فقط اگر منبع واقعاً گزارش کند |
-| event_id | شناسهٔ یکتا برای deduplication |
-| provenance | provider، نسخه، پوشش و کیفیت داده |
+## ۲. مفاهیم و محاسبات
 
-در درس ۹ فعلی فقط `timestamp_ms`، `quantity` مثبت، `unit` و `side` عمومی حفظ می‌شوند. side به long/short محدود نشده، event_id وجود ندارد، notional ساخته نمی‌شود و deduplication انجام نمی‌شود. این schema برای تحلیل آبشار کافی نیست.
+### ۲.۱ ارزش اسمی لیکوییدیشن
 
-## ۵. سنجه‌های طراحی‌شده
-### ۵.۱ ارزش اسمی لیکوییدیشن در پنجره
-\[
-L_t=\sum_{i:\;t-W<event_i\le t}Notional_i
-\]
-فقط وقتی مجاز است که notionalها واحد quote، قرارداد و معنای سازگار داشته باشند. جمع quantity دارایی‌ها یا قراردادهای ناهمگون ممنوع است.
+برای یک قرارداد خطی با قرارداد/واحد مشخص:
 
-### ۵.۲ تفکیک سمت
-\[
-L^{long}_t=\sum Notional_i[side_i=long],\qquad
-L^{short}_t=\sum Notional_i[side_i=short]
-\]
-اگر معنای side در مستندات provider روشن نیست، باید unknown بماند؛ از جهت کندل حدس نزن.
+`Notional = |Quantity| × ExecutionPrice × ContractMultiplier`
 
-### ۵.۳ سهم لیکوییدیشن از گردش معاملات
-\[
-LiquidationShare_t=\frac{L_t}{TradedNotional_t}
-\]
-صورت و مخرج باید از نظر venue، instrument، quote currency و پنجره هم‌تراز باشند. این نسبت شاخص شدت نسبی است، نه سهم قطعی از کل معاملات؛ feed لیکوییدیشن ممکن است ناقص باشد.
+در آرشیو تاریخی مورد آزمایش، provider فیلدهای quantity و average_price/price را عرضه می‌کند؛ مقدار notional از حاصل‌ضرب مقدار اجراشده در قیمت میانگین اجرا ساخته می‌شود. این تبدیل فقط برای همان قرارداد و quote مشخص معتبر است. قراردادهای inverse یا چندارزی بدون فرمول و multiplier مستند نباید با همین قاعده جمع شوند.
 
-### ۵.۴ تغییر Open Interest
-\[
-\Delta OI_t=OI_t-OI_{t-1},\qquad
-OIChangePct_t=\frac{OI_t-OI_{t-1}}{OI_{t-1}}\times100
-\]
-OI باید برای همان قرارداد، venue، واحد و روش ارزش‌گذاری مقایسه شود. افت OI به‌تنهایی اثبات لیکوییدیشن نیست؛ بستن داوطلبانه، سررسید، انتقال قرارداد و تغییر ارزش‌گذاری نیز می‌توانند دخیل باشند.
+ارزش لیکوییدیشن پنجرهٔ جاری:
 
-## ۶. منطق پیشنهادی تشخیص آبشار — هنوز پیاده‌سازی نشده
-فرضیهٔ cascade فقط با هم‌زمانی چند شاهد مستقل قابل بررسی است:
-1. افزایش رویدادهای لیکوییدیشن معتبر نسبت به baseline هم‌قرارداد و هم‌ساعت؛
-2. افت OI هم‌زمان یا پس از رویدادها، با واحد و قرارداد ثابت؛
-3. حرکت Mark Price و افزایش نوسان؛
-4. گسترش spread و کاهش عمق دفتر؛
-5. افزایش price impact/slippage برای اندازهٔ سفارش ثابت؛
-6. تداوم چندمرحله‌ای و ترجیحاً تأیید در venue مستقل.
+`L_current = Σ notional_i` برای `observed_at - window < event_time_i ≤ observed_at`
 
-برای ناهنجاری می‌توان در آینده از Robust Z استفاده کرد:
-\[
-RobustZ_t=\frac{x_t-Median(x_{t-W:t-1})}{1.4826\times MAD(x_{t-W:t-1})}
-\]
-اگر MAD صفر، baseline ناکافی یا پنجره نامعتبر است، خروجی unavailable باشد. هیچ threshold قطعی در این سند انتخاب نمی‌شود؛ آستانه‌ها نیازمند دادهٔ تاریخی و آزمون OOS هستند. حتی خروجی `CONFIRMED_BY_RULES` در آینده به معنی عبور از قواعد ثبت‌شده است، نه اثبات علت اقتصادی.
+پنجره‌های baseline کامل و قبلی جداگانه جمع می‌شوند. رویدادهای تکراری با fingerprint یکسان دوباره‌شماری نمی‌شوند؛ اگر یک `event_id` با اطلاعات متفاوت (از جمله available time) تکرار شود، همهٔ نسخه‌های آن ID از محاسبه کنار گذاشته و کامل‌بودن feed رد می‌شود.
 
-## ۷. ممیزی سورس V23.0.334
-### تابع واقعی `analyze_derivatives_context`
-فایل: `backend/learning/storm_genesis_context.py`
-- ورودی: funding، open_interest، liquidations، observed_at_ms و max_age_ms (پیش‌فرض ۳۰۰۰۰۰ میلی‌ثانیه).
-- timestamp آینده و رکوردهای قدیمی‌تر از حد مجاز حذف می‌شوند.
-- آخرین funding و OI معتبر به همراه مقدار، unit و timestamp حفظ می‌شود.
-- liquidationهای دارای quantity مثبت، unit و timestamp معتبر/تازه در خروجی نگه داشته می‌شوند.
-- خروجی صریح `open_interest_direction="not_inferable_from_oi_alone"` و `score=None` دارد.
+### ۲.۲ جهش مقاوم (Robust Z)
 
-محدودیت‌ها:
-- OI delta، درصد تغییر OI و z-score محاسبه نمی‌شود.
-- funding فقط آخرین نرخ را نگه می‌دارد.
-- liquidationها تجمیع، deduplicate یا به notional تبدیل نمی‌شوند.
-- side به long/short محدود و اعتبارسنجی نمی‌شود.
-- venue، symbol، contract، quote currency و سازگاری unit میان منابع تطبیق داده نمی‌شوند.
-- توالی زمانی رویدادها و ارتباط آن با Mark Price، OI و عمق دفتر تحلیل نمی‌شود.
+`RobustZ = (L_current − Median(L_baseline)) / (1.4826 × MAD(L_baseline))`
 
-### Runner واقعی `run_context`
-این runner درس‌های ۶ تا ۱۰ را اجرا می‌کند و درس ۹ را از ورودی funding، open_interest و liquidations تغذیه می‌کند. تابع یا کلید اختصاصی درس ۱۴، موتور cascade یا تحلیل deleveraging در runner وجود ندارد.
+MAD برابر median انحراف مطلق از median است. اگر MAD صفر یا baseline ناکافی باشد، burst قابل محاسبه نیست و درس از رأی‌دادن خودداری می‌کند. آستانهٔ `liquidation_robust_z_min` تنظیم caller است و قانون عمومی همهٔ صرافی‌ها نیست.
 
-## ۸. تست‌های موجود و وضعیت اجرا
-در `tests/test_storm_genesis_context.py` سه تست درس ۹ شناسایی شدند:
-- `test_derivatives_preserve_units_and_no_oi_direction`
-- `test_derivatives_exclude_future_observations`
-- `test_derivatives_do_not_assume_funding_is_policy_rate`
+### ۲.۳ تغییر Open Interest
 
-این تست‌ها حفظ unit، حذف دادهٔ آینده و عدم تعبیر funding به‌عنوان نرخ سیاستی را بررسی می‌کنند؛ در این فایل تستی برای cascade، OI delta، deduplication، notional یا تفکیک معتبر long/short شناسایی نشد. **تست‌ها فقط شناسایی شده‌اند و اجرا نشده‌اند.**
+`OI_change_pct = 100 × (OI_last − OI_first) / OI_first`
 
-## ۹. تست‌های الزامی توسعه
-1. deduplication بر اساس event_id و رفتار صریح در نبود آن؛
-2. رد رویداد آینده، stale، ناقص، منفی و unit نامعلوم؛
-3. عدم جمع notional بین قراردادها و quote currencyهای ناهمگون؛
-4. حفظ side=unknown و جلوگیری از حدس long/short؛
-5. OI delta فقط روی snapshot هم‌قرارداد و هم‌واحد؛
-6. افت OI به‌تنهایی cascade یا liquidation تلقی نشود؛
-7. یک burst یا افت قیمت منفرد cascade محسوب نشود؛
-8. بررسی persistence و جلوگیری از دوباره‌شماری پنجره‌های هم‌پوشان؛
-9. هم‌ترازی event_time و available_at برای جلوگیری از look-ahead؛
-10. سنجش پوشش ناقص و تأخیر provider؛
-11. هم‌ترازی Mark Price، depth و spread بدون اختلاط venue؛
-12. خروجی read-only، score=null و بدون تغییر Radar.
+فقط نمونه‌های هم‌ابزار، هم‌واحد، مرتب و داخل lookback معتبر هستند. `available_at_ms` قبل از `timestamp_ms`، زمان آینده، واحد متغیر، شناسهٔ ابزار متفاوت یا دادهٔ کهنه رد می‌شود. افت OI به‌تنهایی نشانگر لیکوییدیشن نیست؛ بستن داوطلبانهٔ موقعیت، انتقال قرارداد، سررسید و تغییر روش ارزش‌گذاری نیز ممکن است OI را کاهش دهد.
 
-## ۱۰. اتصال به درس‌های قبلی
-- درس ۸: جریان معاملات تهاجمی؛ معادل liquidation نیست.
-- درس ۹: funding، OI و رکوردهای liquidation خام.
-- درس ۱۳: spread، depth، impact و فشار نقدشوندگی.
-- درس ۱۴: توالی deleveraging؛ باید شواهد مستقل درس‌های ۸، ۹ و ۱۳ را هم‌زمان کند.
-یک رویداد قیمت یا liquidation نباید در چند درس به‌عنوان چند شاهد مستقل دوباره‌شماری شود.
+### ۲.۴ فشار نقدشوندگی
 
-## ۱۱. ایمنی و چک‌لیست
-- فقط sidecar تحلیلی و `SHADOW_ONLY`؛ هیچ سفارش یا پیشنهاد اهرم تولید نمی‌شود.
-- عضویت، ترتیب و رتبهٔ Radar تغییر نمی‌کند.
-- تا قبل از schema معتبر، پوشش تاریخی، کالیبراسیون و آزمون OOS، score ۱ تا ۱۰ برابر null می‌ماند.
-- [x] کد واقعی درس ۹ و runner ممیزی شد.
-- [x] تفاوت liquidation event و cascade ثبت شد.
-- [x] تست‌های موجود شناسایی شدند؛ اجرای آن‌ها ادعا نمی‌شود.
-- [x] نبود موتور cascade ثبت شد.
-- [ ] schema کامل liquidation و provenance.
-- [ ] OI change، تجمیع و deduplication.
-- [ ] baseline مقاوم و معیار persistence.
-- [ ] اتصال به Mark Price و شواهد نقدشوندگی.
-- [ ] تست اختصاصی و اجرای واقعی.
-- [ ] اعتبارسنجی تاریخی و OOS.
+`spread_ratio = current_spread_bps / median(previous_spread_bps)`
 
-## ۱۲. منابع
-1. OKX, *Forced Liquidation FAQ*؛ maintenance margin ratio، Mark Price و partial/full liquidation. قواعد مختص OKX است: https://www.okx.com/en-gb/help/forced-liquidation-faq
-2. OKX, *How does liquidation work in futures trading?*؛ نقش Mark Price و کاهش موقعیت پیش از بستن کامل: https://www.okx.com/en-eu/help/frequently-issues-of-contracts-for-compulsory-liquidation
-3. Lim (2026), *Anatomy of a Crypto Cascade: Minute-Level Evidence from the October 2025 Crash*؛ working paper رویدادمحور دربارهٔ futures، mark price، حجم و spread: https://ssrn.com/abstract=6579278
-4. Lim (2026), *Two-Regime Liquidity Recovery After a Perpetual Futures Liquidation Cascade*؛ working paper دربارهٔ تفاوت بازیابی spread و depth پس از شوک: https://ssrn.com/abstract=6636998
-5. Brunnermeier & Pedersen (2009), *Market Liquidity and Funding Liquidity*, Review of Financial Studies؛ چارچوب نظری پیوند funding liquidity و market liquidity: https://doi.org/10.1093/rfs/hhn098
+`depth_ratio = current_depth_quote / median(previous_depth_quote)`
 
+نمونهٔ جاری هرگز وارد baseline نمی‌شود. دست‌کم سه snapshot قبلی لازم است؛ همچنین حداقل span زمانی و حداکثر فاصلهٔ مجاز snapshotها کنترل می‌شود. timestampها باید صعودی و available timeها غیرکاهشی باشند. آخرین snapshot باید تازه باشد؛ نمونه‌های قدیمی‌تر baseline فقط به دلیل قدیمی بودن حذف نمی‌شوند، اما باید در پنجرهٔ مجاز، با ترتیب و provenance زمانی معتبر باقی بمانند.
 
+فشار نقدشوندگی فقط زمانی برقرار است که هم‌زمان:
+- `spread_ratio >= spread_ratio_min`
+- `depth_ratio <= depth_ratio_max`
 
-## پیاده‌سازی اجرایی درس ۱۴ — ۲۹ نوامبر ۲۰۲۶
+### ۲.۵ فرضیهٔ نهایی
 
-تابع جدید `analyze_leverage_liquidation_cascade` در `backend/learning/storm_genesis_advanced.py` یک فرضیهٔ چندمنبعی می‌سازد، نه ادعای علت‌ومعلول.
+فقط در صورت معتبر بودن هر سه مؤلفه:
+- `liquidation_burst = true)
+- `open_interest_decline = true)
+- `liquidity_stress = true)
 
-برای محاسبه، feed رویداد liquidation باید metadata تکمیل پوشش داشته باشد: `is_complete=True`، `coverage_start_ms` که کل پنجره‌های baseline را پوشش دهد، `available_at_ms` و source معتبر. فقدان این metadata اجازه نمی‌دهد نبود رویداد به صفر تبدیل شود.
+فرضیه `rule_supported_cascade_hypothesis` می‌شود. اگر هر مؤلفه موجود، کامل یا قابل اتکا نباشد، خروجی `partial / unknown` می‌ماند. اگر هر سه قابل محاسبه باشند اما شرط‌ها برقرار نباشند، نتیجه `not_supported_by_configured_rule` است؛ این هم اثبات نبود آبشار نیست.
 
-سه جزء مستقل طبق policy صریح caller بررسی می‌شوند:
-1. burst ارزش اسمی liquidation با Robust Z نسبت به پنجره‌های کامل قبلی؛ MAD صفر یا baseline ناکافی یعنی unavailable.
-2. افت درصدی OI فقط بین snapshotهای هم‌ابزار و هم‌واحد؛ OI جهت Long/Short را به‌تنهایی نشان نمی‌دهد.
-3. گسترش spread و کاهش depth نسبت به snapshotهای قبلی همان instrument و quote currency.
+## ۳. قرارداد ورودی و زمان‌ها
 
-فقط وقتی هر سه جزء قابل محاسبه و شرط‌های policy برقرار باشند، خروجی `rule_supported_cascade_hypothesis` می‌دهد. این عبارت صرفاً عبور از قواعد تنظیم‌شده است؛ `causality_proven=False` همواره باقی می‌ماند. رویدادهای تکراری با event_id یکسان deduplicate و شناسه‌های متعارض کنار گذاشته می‌شوند.
+همهٔ زمان‌های داخلی بر حسب میلی‌ثانیهٔ UTC هستند:
 
-**محدودیت‌ها:** trigger واقعی liquidation، Mark Price اختصاصی venue، maintenance margin tier، funding/liquidation notional بین قراردادها و تأیید مستقل چندصرافی هنوز کامل نیستند. هیچ حد آستانهٔ جهانی برای همهٔ venueها فرض نشده است.
+| ورودی | فیلدهای کلیدی | قاعده |
+|---|---|---|
+| Liquidation events | event_id, timestamp_ms, available_at_ms, instrument_id, notional, unit, side, source | ID، source، ابزار و quote معتبر و یکسان؛ notional مثبت |
+| Feed quality | is_complete, coverage_start_ms, available_at_ms, source, is_sampled, covers_all_market_liquidations | metadata پوشش و زمان دسترسی؛ sampled بودن جدا از complete بودن ثبت می‌شود |
+| Open Interest | timestamp_ms, available_at_ms, instrument_id, value, unit | سری مرتب، همان قرارداد و واحد ثابت |
+| Liquidity snapshots | timestamp_ms, available_at_ms, instrument_id, quote_currency, spread_bps, depth_quote | spread/depth مثبت، ابزار و quote یکسان، ترتیب/فاصله معتبر |
+| Policy | liquidation_robust_z_min, spread_ratio_min, depth_ratio_max | پارامترهای قابل تنظیم و غیرجهانی |
 
+زمان رخداد (`timestamp_ms`) با زمان دسترسی (`available_at_ms`) یکی نیست. هیچ رکوردی نباید پیش از زمان واقعیِ دسترسی برای تصمیم تاریخی استفاده شود. رکورد آینده، دادهٔ خارج از lookback، و duplicate متعارض اجازهٔ تأیید نمی‌دهد.
 
+برای مقدار `event_feed_quality` فیلد `is_complete=True` به‌تنهایی کافی نیست. علاوه بر پوشش زمانی و زمان دسترسی، منبع باید صریحاً `covers_all_market_liquidations=True` و `is_sampled=False` داشته باشد. اگر آرشیو به‌طور کامل دانلود شده اما فید صرافی نمونه‌برداری‌شده باشد، `archive_capture_complete=True` ممکن است برقرار باشد، ولی `market_census_complete=False` و `feed_capture_complete=False` می‌ماند؛ بنابراین burst رأی نمی‌گیرد.
 
-### کنترل تکمیلی کامل‌بودن feed و هم‌ترازی رویدادها
-- هر liquidation event باید `event_id` یکتا، `source` منطبق با feed اعلام‌شده، instrument درست و unit برابر quote currency هدف داشته باشد.
-- `available_at_ms` نباید قبل از `timestamp_ms` باشد. رکورد آینده، source mismatch، هویت اشتباه، شناسهٔ متعارض یا شناسهٔ مفقود، ادعای کامل‌بودن feed را باطل می‌کند.
-- event ID تکراریِ همسان یک‌بار شمرده می‌شود؛ ID متعارض به‌طور کامل حذف می‌شود و feed برای محاسبهٔ burst دیگر complete محسوب نمی‌شود.
-- OI و snapshot نقدشوندگی به بازهٔ زمانی baseline + پنجرهٔ رخداد محدود شده‌اند؛ OI قدیمی خارج از پنجره نمی‌تواند تغییر چندروزه را به‌عنوان افت هم‌زمان با cascade جا بزند.
-- rejection counters در خروجی حفظ می‌شوند تا نامعتبر بودن feed پنهان نشود.
+## ۴. ممیزی دادهٔ تاریخی چندمنبعی
 
-تست‌های افزوده‌شده، شناسهٔ مفقود، source mismatch، OI خارج از lookback و availability نامعتبر را بررسی می‌کنند.
+برای replay تاریخی یک ساعت ثابت از Binance USD-M Futures، یعنی ۵ اکتبر ۲۰۲۶ ساعت ۱۹:۰۰ UTC، از آرشیو عمومی CryptoHFTData استفاده می‌شود. این نمونه پس از ارائهٔ checkpointهای ساعتی L2 انتخاب شده تا بازسازی کتاب سفارش از snapshot واقعی شروع شود. سه نوع دادهٔ مورد استفاده:
+
+- **Liquidations:** فیلدهای زمان رویداد، زمان دریافت، symbol، side، quantity و average/last price؛ رویدادها فقط به BTCUSDT محدود می‌شوند.
+- **Open Interest:** snapshotهای تاریخی پنج‌دقیقه‌ای؛ timestamp صرافی و receive time جداگانه نگه داشته می‌شوند.
+- **Order book:** پیام‌های L2 شامل snapshot/update، event/receive time و sequence IDها؛ کتاب از snapshot ساخته و updateها فقط با پیوستگی sequence اعمال می‌شوند.
+
+منابع فنی:
+- [CryptoHFTData — Liquidation Data](https://www.cryptohftdata.com/datasets/crypto-liquidation-data)
+- [CryptoHFTData — Open Interest Data](https://www.cryptohftdata.com/datasets/crypto-open-interest-data)
+- [CryptoHFTData — Order Book Data](https://www.cryptohftdata.com/datasets/crypto-orderbook-data)
+
+### محدودیت حیاتی liquidation feed
+
+فید عمومی Binance ارسالی از مسیر force-order ممکن است در هر ثانیه حداکثر یک snapshot برای هر نماد ارائه کند؛ بنابراین رکوردهای آرشیو، census کامل تمام liquidationهای بازار نیستند و باید به‌عنوان نمونه/حد پایین مشاهده‌شده تفسیر شوند. به همین دلیل replay تاریخی عمداً `is_complete=False`، `is_sampled=True` و `covers_all_market_liquidations=False` قرار می‌دهد. در نتیجه حتی با وجود دادهٔ واقعی OI و دفتر سفارش، خروجی باید `partial` و بدون رأی بماند. این انتخاب محافظه‌کارانه است، نه شکست تست.
+
+### بازسازی L2
+
+- هر snapshot کتاب را از نو می‌سازد.
+- update فقط وقتی اعمال می‌شود که previous-final ID با آخرین update ID ثبت‌شده مطابق باشد و محدودهٔ sequence، update بعدی را پوشش دهد.
+- پس از گسست sequence، کتاب نامعتبر می‌شود تا snapshot بعدی؛ عمق/اسپرد از کتاب ناقص ساخته نمی‌شود.
+- spread از بهترین bid/ask واقعی بازسازی‌شده محاسبه می‌شود؛ depth quote جمع ارزش bid و ask در فاصلهٔ ±۱٪ از mid است. این مقدار proxy مشخص همین تست است، نه تعریف جهان‌شمول عمق.
+
+SHA-256 آرشیوها در هر اجرای CI پس از دانلود محاسبه و در GitHub Actions Step Summary ثبت می‌شود. این digestها محلی هستند؛ چون provider برای این فایل‌ها checksum امضاشدهٔ مستقل ارائه نکرده، نباید آن‌ها را امضای ناشر یا اثبات اصالت مستقل تلقی کرد.
+
+## ۵. اتصال در Genesis
+
+درس ۱۴ در sidecar درس‌های ۱۱ تا ۱۵ داخل `run_advanced` اجرا می‌شود. تنظیم‌ها از payload عبور می‌کنند:
+- `cascade_min_liquidity_baseline_samples`
+- `cascade_min_liquidity_baseline_span_ms`
+- `cascade_max_liquidity_snapshot_gap_ms`
+- `cascade_window_ms`
+- `cascade_baseline_windows`
+- `cascade_min_oi_drop_pct`
+- `cascade_max_age_ms)
+
+خروجی فقط در `lessons["14"]` قرار می‌گیرد. هیچ وزن، نمرهٔ بازار، رأی خرید/فروش، تغییر candidate یا سفارش ایجاد نمی‌کند. در runner بالادستی نیز Genesis فقط evidence می‌سازد و تصمیم نهایی را هماهنگ‌کننده می‌گیرد.
+
+## ۶. تست و پذیرش
+
+### تست‌های واحد
+تست‌های fixture-based موارد زیر را پوشش می‌دهند:
+- وجود هر سه مؤلفه و rule outcome؛
+- feed ناقص، event ID مفقود/متعارض و source mismatch؛
+- OI بیرون lookback و واحد ناسازگار؛
+- available time نامعتبر؛
+- حداقل نمونه و span baseline نقدشوندگی؛
+- هویت اشتباه ابزار، ترتیب نامعتبر و gap؛
+- عبور تنظیمات از run_advanced و حفظ SHADOW_ONLY.
+
+### تست تاریخی آرشیوی
+تست جداگانه، سه فایل Parquet واقعی را دانلود و می‌خواند، SHA-256 محلی را چاپ می‌کند، OI را point-in-time می‌سازد و L2 را با sequence کنترل‌شده replay می‌کند. از آنجا که liquidation feed sampled است، تست نباید فرضیهٔ cascade را تأیید کند؛ معیار موفقیت آن این است که دادهٔ واقعی با محاسبهٔ معتبر پردازش شود، محدودیت پوشش آشکار بماند و Genesis از صدور رأی خودداری کند.
+
+**وضعیت نمره:** فقط پس از موفقیت CI واحد، تست آرشیو تاریخی و ZIP Audit و ثبت اجرای آن‌ها در رجیستری مجاز است. نمرهٔ درس کیفیت پیاده‌سازی/ممیزی است، نه احتمال سود یا عملکرد پیش‌بینی.
+
+## ۷. محدودیت‌های باز
+
+- فید liquidation نمونه‌برداری‌شده است و تمام لیکوییدیشن‌های بازار را پوشش نمی‌دهد.
+- Mark Price، Index Price، margin tier و trigger واقعی هر venue هنوز در این موتور بازسازی نمی‌شوند.
+- تأیید چندvenue و causal identification انجام نمی‌شود.
+- کالیبراسیون آستانه‌ها و ارزیابی walk-forward خارج از نمونه برای این قاعده هنوز لازم است.
+- تا زمانی که پوشش کامل و معتبر در دسترس نباشد، نتیجه باید unknown بماند.

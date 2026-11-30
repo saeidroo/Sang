@@ -1,0 +1,123 @@
+name: Storm Genesis Lesson 14 Historical Archive Replay
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_lesson14_historical_archive.py"
+      - ".github/workflows/storm-genesis-lesson14-historical.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_lesson14_historical_archive.py"
+      - ".github/workflows/storm-genesis-lesson14-historical.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lesson14-historical-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      STORM_GENESIS_L14_ARCHIVE_DIR: /tmp/storm-genesis-lesson14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install historical Parquet test dependencies
+        run: python -m pip install --upgrade pip pytest pyarrow
+
+      - name: Download fixed historical Binance Futures sample archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$STORM_GENESIS_L14_ARCHIVE_DIR"
+          endpoint="https://api.cryptohftdata.com/download"
+          while IFS='|' read -r hour file; do
+            object="binance_futures/2026-10-05/$hour/$file"
+            curl --fail --location --retry 3 --retry-all-errors --max-time 600 \
+              --dump-header "$STORM_GENESIS_L14_ARCHIVE_DIR/$file.headers" \
+              --get --data-urlencode "file=$object" "$endpoint" \
+              --output "$STORM_GENESIS_L14_ARCHIVE_DIR/$file"
+            test -s "$STORM_GENESIS_L14_ARCHIVE_DIR/$file"
+            sha256sum "$STORM_GENESIS_L14_ARCHIVE_DIR/$file" \
+              | tee -a "$STORM_GENESIS_L14_ARCHIVE_DIR/SHA256SUMS.local"
+          done <<'ARCHIVES'
+          19|BTCUSDT_liquidations.parquet
+          19|BTCUSDT_open_interest.parquet
+          19|BTCUSDT_orderbook.parquet
+          ARCHIVES
+          {
+            echo "### Lesson 14 historical archive inputs"
+            echo "Source: CryptoHFTData public Binance USD-M Futures archive, UTC hour 2026-10-05 19:00."
+            echo "The SHA-256 values below are locally calculated after HTTPS download; they are not publisher-signed checksums."
+            echo ' `sha256sum`'
+            cat "$STORM_GENESIS_L14_ARCHIVE_DIR/SHA256SUMS.local"
+            echo ' ```'
+            for file in "$STORM_GENESIS_L14_ARCHIVE_DIR"/*.headers; do
+              echo "**$(basename "$file") response metadata**"
+              grep -iE '^(etag|last-modified|content-length):' "$file" | tail -n 6 || true
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Replay actual liquidation, OI and sequence-checked L2 archives
+        run: python -m pytest -q -s tests/test_storm_genesis_lesson14_historical_archive.py
+
+  foundation-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pull request merge tree
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pytest
+        run: python -m pip install --upgrade pip pytest
+      - name: Run foundation and market-structure regression tests
+        run: >-
+          python -m pytest -q
+          tests/test_storm_genesis_foundation.py
+          tests/test_storm_genesis_market_structure.py
+
+  zip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pull request merge tree
+        uses: actions/checkout@v4
+      - name: Package exact Git tree as ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=zip --output "$RUNNER_TEMP/storm-genesis-lesson14-source.zip" HEAD
+          unzip -t "$RUNNER_TEMP/storm-genesis-lesson14-source.zip"
+      - name: Extract and audit packaged source
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="$RUNNER_TEMP/storm-genesis-lesson14-extracted"
+          mkdir -p "$target"
+          unzip -q "$RUNNER_TEMP/storm-genesis-lesson14-source.zip" -d "$target"
+          test -f "$target/backend/learning/storm_genesis_advanced.py"
+          test -f "$target/tests/test_storm_genesis_advanced.py"
+          test -f "$target/tests/test_storm_genesis_lesson14_historical_archive.py"
+          test -f "$target/docs/storm_genesis/LESSON_14_LEVERAGE_LIQUIDATION_CASCADE_FA.md"
+          python -m compileall -q "$target/backend/learning"
+      - name: Upload audited source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: storm-genesis-lesson14-source-zip
+          path: ${{ runner.temp }}/storm-genesis-lesson14-source.zip
+          if-no-files-found: error
