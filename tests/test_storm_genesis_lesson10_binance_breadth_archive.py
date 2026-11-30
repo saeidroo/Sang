@@ -106,11 +106,16 @@ def _daily_close(data: bytes, *, symbol: str, day: str):
 
 
 def _build_symbol_observation(symbol: str):
+    # Binance symbol folders can contain non-ASCII token names; URL-encode
+    # the symbol path segment rather than sending raw Unicode in the request.
+    encoded_symbol = urllib.parse.quote(symbol, safe="")
     current_key = (
-        f"data/spot/daily/klines/{symbol}/1d/{symbol}-1d-{SNAPSHOT_DAY}.zip"
+        f"data/spot/daily/klines/{encoded_symbol}/1d/"
+        f"{encoded_symbol}-1d-{SNAPSHOT_DAY}.zip"
     )
     previous_key = (
-        f"data/spot/daily/klines/{symbol}/1d/{symbol}-1d-{PREVIOUS_DAY}.zip"
+        f"data/spot/daily/klines/{encoded_symbol}/1d/"
+        f"{encoded_symbol}-1d-{PREVIOUS_DAY}.zip"
     )
     current_url = ARCHIVE_BASE + current_key
     previous_url = ARCHIVE_BASE + previous_key
