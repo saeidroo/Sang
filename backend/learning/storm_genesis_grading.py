@@ -58,7 +58,7 @@ def aggregate_lesson_grades(registry: Any) -> dict:
         score = None
     else:
         status = "available"
-        score = math.fsum(grade for _, grade in eligible) / len(eligible)
+        score = round(math.fsum(grade for _, grade in eligible) / len(eligible), 2)
 
     return {
         "status": status,
@@ -68,6 +68,6 @@ def aggregate_lesson_grades(registry: Any) -> dict:
         "eligible_lesson_count": len(eligible),
         "excluded_lesson_count": len(excluded),
         "registry_integrity_errors": errors,
-        "formula": "sum(eligible approved lesson grades) / eligible approved lesson count",
+        "formula": "round(sum(eligible approved lesson grades) / eligible approved lesson count, 2)",
         "ungraded_lessons_are_zero": False,
     }
