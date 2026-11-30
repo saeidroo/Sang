@@ -43,9 +43,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$STORM_GENESIS_L14_ARCHIVE_DIR"
           endpoint="https://api.cryptohftdata.com/download"
-          for kind in liquidations open_interest orderbook; do
-            file="BTCUSDT_${kind}.parquet"
-            object="binance_futures/2026-09-02/12/$file"
+          while IFS='|' read -r hour file; do
+            object="binance_futures/2026-09-02/$hour/$file"
             curl --fail --location --retry 3 --retry-all-errors --max-time 600 \
               --dump-header "$STORM_GENESIS_L14_ARCHIVE_DIR/$file.headers" \
               --get --data-urlencode "file=$object" "$endpoint" \
@@ -53,7 +52,11 @@ jobs:
             test -s "$STORM_GENESIS_L14_ARCHIVE_DIR/$file"
             sha256sum "$STORM_GENESIS_L14_ARCHIVE_DIR/$file" \
               | tee -a "$STORM_GENESIS_L14_ARCHIVE_DIR/SHA256SUMS.local"
-          done
+          done <<'ARCHIVES'
+          12|BTCUSDT_liquidations.parquet
+          13|BTCUSDT_open_interest_13.parquet
+          12|BTCUSDT_orderbook.parquet
+          ARCHIVES
           {
             echo "### Lesson 14 historical archive inputs"
             echo "Source: CryptoHFTData public Binance USD-M Futures archive, UTC hour 2026-09-02 12:00."
