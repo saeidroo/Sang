@@ -69,3 +69,49 @@ def test_lesson_3_rejects_future_observation_cutoff_without_partial_promotion():
     assert result["reason"] == "timestamp_after_observation"
     assert result["score"] is None
     assert result.get("trade_instruction") is None
+
+
+
+def test_lesson_3_risk_metrics_match_independent_hand_calculation():
+    # Returns are exactly the intended sequence to practical float precision:
+    # -10%, +5%, -20%, +10%. Loss quantiles are interpolated at confidence 75%.
+    closes = [100.0, 90.0, 94.5, 75.6, 83.16]
+    timestamps = [
+        int(datetime(2024, 2, 1, tzinfo=timezone.utc).timestamp() * 1000) + i * DAY_MS
+        for i in range(len(closes))
+    ]
+    result = analyze_return_risk(
+        closes, timestamps_ms=timestamps, expected_interval_ms=DAY_MS,
+        observed_at_ms=timestamps[-1], confidence=0.75, min_returns=4,
+    )
+    assert result["status"] == "available"
+    assert result["sample_size"] == 4
+    assert result["mean_return"] == pytest.approx(-0.0375, abs=1e-12)
+    assert result["cumulative_return"] == pytest.approx(-0.1684, abs=1e-12)
+    assert result["max_drawdown"] == pytest.approx(0.244, abs=1e-12)
+    assert result["downside_deviation"] == pytest.approx((0.0125) ** 0.5, abs=1e-12)
+    assert result["historical_var_loss"] == pytest.approx(0.125, abs=1e-12)
+    assert result["historical_cvar_loss"] == pytest.approx(0.2, abs=1e-12)
+    assert result["score"] is None
+    assert result["trade_instruction"] is None
+
+
+def test_lesson_3_flat_price_series_has_zero_descriptive_risk():
+    closes = [100.0] * 5
+    timestamps = [
+        int(datetime(2024, 3, 1, tzinfo=timezone.utc).timestamp() * 1000) + i * DAY_MS
+        for i in range(len(closes))
+    ]
+    result = analyze_return_risk(
+        closes, timestamps_ms=timestamps, expected_interval_ms=DAY_MS,
+        observed_at_ms=timestamps[-1], confidence=0.75, min_returns=4,
+    )
+    assert result["status"] == "available"
+    assert result["mean_return"] == pytest.approx(0.0)
+    assert result["volatility_sample"] == pytest.approx(0.0)
+    assert result["downside_deviation"] == pytest.approx(0.0)
+    assert result["max_drawdown"] == pytest.approx(0.0)
+    assert result["historical_var_loss"] == pytest.approx(0.0)
+    assert result["historical_cvar_loss"] == pytest.approx(0.0)
+    assert result["score"] is None
+    assert result["trade_instruction"] is None
