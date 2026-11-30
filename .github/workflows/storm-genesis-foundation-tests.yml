@@ -174,7 +174,7 @@ jobs:
               parsed = parsed.replace(tzinfo=timezone.utc)
           available_ms = int(parsed.timestamp() * 1000)
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"STORM_GENESIS_BOOKDEPTH_AVAILABLE_AT_MS={available_ms}\\n")
+              env.write(f"STORM_GENESIS_BOOKDEPTH_AVAILABLE_AT_MS={available_ms}\n")
           print("BOOKDEPTH_ARCHIVE_AVAILABLE_AT_MS", available_ms)
           PY
       - name: Run Storm Genesis foundation regression suite
