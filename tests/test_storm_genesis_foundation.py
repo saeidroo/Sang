@@ -1771,3 +1771,21 @@ def test_volume_quality_does_not_require_optional_trade_count_or_taker_fields():
 
     assert out["trade_count_component_status"] == "not_supplied"
     assert out["taker_flow_component_status"] == "not_supplied"
+
+
+def test_volume_quality_rejects_trade_count_outside_exact_numeric_range():
+    rows = make_bars(22)
+    rows[-1]["trade_count"] = str(2**53)
+
+    out = analyze_volume_quality(
+        rows, baseline_window=20, observed_at_ms=NOW,
+        expected_interval_ms=MINUTE,
+    )
+
+    assert out["invalid_trade_count_count"] == 1
+    assert out["invalid_trade_count_reasons"] == [
+        {"bar_index": 21, "reason": "trade_count_exceeds_exact_float_integer_range"}
+    ]
+    assert out["latest_trade_count"] is None
+    assert out["trade_count_component_status"] == "partial"
+    assert out["status"] == "partial"
