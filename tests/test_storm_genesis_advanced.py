@@ -625,6 +625,16 @@ def test_data_integrity_exposes_explicit_availability_metadata_without_inventing
     )
     assert future["available_at_ms"] == NOW+1
     assert future["availability_metadata_status"] == "invalid_or_future"
+    assert future["normalization_gate"] == "pass"
+    assert future["evidence_gate"] == "blocked"
+
+    malformed = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        available_at_ms=True,
+    )
+    assert malformed["available_at_ms"] is None
+    assert malformed["availability_metadata_status"] == "invalid_or_future"
+    assert malformed["evidence_gate"] == "blocked"
 
 
 def test_data_integrity_propagates_gap_and_resampling_metadata():
