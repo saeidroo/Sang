@@ -1557,3 +1557,45 @@ def test_l2_replay_rejects_conflicting_first_update_ids_for_same_last_id():
     assert out["status"] == "invalid_event_rows"
     assert out["rejected_rows"] == 1
     assert out["ofi_sum"] is None
+
+
+def test_l2_replay_fails_closed_when_snapshot_depth_window_is_exhausted():
+    events = [
+        _l2_diff(101, 101, NOW-1000, "bid", 99, 0),
+        _l2_diff(102, 102, NOW-900, "bid", 98, 0),
+        _l2_diff(103, 103, NOW-800, "bid", 97, 5),
+    ]
+    out = replay_orderbook_diffs(
+        _l2_snapshot(), events, observed_at_ms=NOW,
+        expected_market_context=DEFAULT_ORDER_FLOW_CONTEXT,
+    )
+    assert out["status"] == "depth_window_exhausted"
+    assert out["ofi_sum"] is None
+    assert out["snapshot_bid_floor"] == 98
+
+
+def test_crypto_lob_archive_adapter_rejects_non_sequence_exchange_semantics():
+    out = analyze_crypto_lob_stream_archive(
+        [_archive_snapshot_row("bid", 99, 5), _archive_snapshot_row("ask", 101, 4)],
+        [_archive_depth_row(101, 101, "bid", 99, 6, exchange="kraken", asset="BTC/USD")],
+        [], observed_at_ms=NOW,
+        expected_market_context={
+            **DEFAULT_ORDER_FLOW_CONTEXT, "venue": "KRAKEN", "instrument_id": "BTC/USD",
+        },
+    )
+    assert out["status"] == "unsupported_sequence_semantics"
+    assert out["book"]["status"] == "unsupported_sequence_semantics"
+
+
+def test_crypto_lob_archive_adapter_rejects_non_null_invalid_exchange_timestamp():
+    snapshots = [
+        _archive_snapshot_row("bid", 99, 5),
+        _archive_snapshot_row("ask", 101, 4),
+    ]
+    depth = [_archive_depth_row(101, 101, "bid", 99, 6, exchange_ts="not-a-timestamp")]
+    out = analyze_crypto_lob_stream_archive(
+        snapshots, depth, [], observed_at_ms=NOW,
+        expected_market_context=_archive_market_context(),
+    )
+    assert out["archive_rejected"]["invalid_exchange_ts"] == 1
+    assert out["status"] == "partial"
