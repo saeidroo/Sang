@@ -2,7 +2,7 @@
 
 > وضعیت: مستند بر اساس سورس واقعی شاخهٔ main.
 > کد مرجع: `backend/learning/storm_genesis_context.py`
-> تابع واقعی: `analyze_derivatives_context(funding, open_interest, liquidations, observed_at_ms, max_age_ms=300000)`
+> توابع واقعی: `analyze_derivatives_context(...)` برای ورودی نرمال‌شده و `analyze_cryptostruct_derivatives_archive(header, events, observed_at_ns, ...)` برای replay آفلاین آرشیو native
 > اتصال: `run_context(payload)` ← `lessons["9"]`
 > ماهیت: زمینهٔ ریسک و موقعیت‌گیری بازار مشتقات؛ نه سیگنال خرید/فروش مستقل.
 
@@ -17,12 +17,7 @@
 
 ## ۲. قرارداد ورودی واقعی تابع
 
-تابع سه ورودی را از طریق helper واقعی `_rows` می‌خواند:
-- هر ورودی باید list یا tuple باشد؛
-- فقط اعضای dict نگه داشته می‌شوند؛
-- timestamp از `timestamp_ms` و در نبود آن از `close_time_ms` خوانده می‌شود؛
-- رکورد آینده نسبت به `observed_at_ms` رد می‌شود؛
-- مقادیر عددی با `_num` به float تبدیل می‌شوند و NaN/Infinity و مقادیر غیرقابل تبدیل رد می‌شوند.
+مسیر ورودی نرمال‌شده، سه جریان را به‌صورت list/tuple از رکوردهای dict می‌پذیرد؛ رکورد malformed شمرده و دادهٔ نامعتبر به‌عنوان evidence پذیرفته نمی‌شود. timestamp از `timestamp_ms` یا `close_time_ms` خوانده می‌شود. رکورد آینده، stale، instrument mismatch و در صورت ارائهٔ context، market-context mismatch کنار گذاشته می‌شود. مسیر آرشیو native جداگانه پیام‌های واقعی CryptoStruct را از event array استخراج می‌کند و سپس برای نرمال‌سازی از همان هسته استفاده می‌کند.
 
 سن پیش‌فرض داده‌ها ۳۰۰٬۰۰۰ میلی‌ثانیه (۵ دقیقه) است. رکوردهای funding و OI باید timestamp معتبر، سن مجاز، مقدار عددی موردنیاز و `unit` غیرخالی داشته باشند. تابع برای هر کدام جدیدترین رکورد واجد شرایط را انتخاب می‌کند.
 
@@ -59,9 +54,9 @@ Funding\ Payment = Position\ Notional \times Funding\ Rate
 
 این فرمول به‌تنهایی محاسبهٔ دقیق پرداخت واقعی نیست؛ قراردادهای coin-margined و quote-margined، mark price، multiplier و دورهٔ funding می‌توانند جزئیات متفاوتی داشته باشند.
 
-**آنچه کد انجام می‌دهد:** فقط آخرین `rate`، `unit` و `timestamp_ms` معتبر را نگه می‌دارد.
+**آنچه کد انجام می‌دهد:** آخرین نرخ معتبر را با unit و زمان ثبت می‌کند؛ در مسیر native، `next_funding_timestamp_ms`، `predicted_rate` و `funding_interval_ms` را نیز نگه می‌دارد. بازنشرهای مربوط به یک `nextFundingTime` با سیاست latest-publication کنترل می‌شوند؛ رکورد متعارض در زمان یکسان fail-closed می‌شود.
 
-**آنچه کد انجام نمی‌دهد:** پرداخت واقعی را محاسبه نمی‌کند؛ نرخ را سالانه‌سازی نمی‌کند؛ interval یا exchange/contract را اعتبارسنجی نمی‌کند؛ funding پیش‌بینی‌شده را از funding نهایی جدا نمی‌کند. پرچم `funding_is_policy_rate=False` نیز عمداً مانع تعبیر نرخ funding به نرخ سیاست پولی بانک مرکزی است.
+**آنچه کد انجام نمی‌دهد:** پرداخت واقعی را از موقعیت کاربر محاسبه نمی‌کند و نرخ را سالانه‌سازی نمی‌کند. نرخ پیش‌بینی‌شده از نرخ آخرین پرداخت‌شده جدا نگه داشته می‌شود و به‌عنوان مقدار تحقق‌یافته گزارش نمی‌شود. پرچم `funding_is_policy_rate=False` نیز عمداً مانع تعبیر نرخ funding به نرخ سیاست پولی بانک مرکزی است.
 
 ## ۴. Open Interest — موقعیت‌های باز
 
@@ -82,9 +77,9 @@ OI تعداد یا ارزش اسمی قراردادهای مشتقهٔ باز و
 
 این ماتریس یک چارچوب تحلیلی است، نه چیزی که تابع فعلی محاسبه کند. برای مقایسهٔ OI باید واحد، قرارداد، صرافی، quote currency و روش تجمیع یکسان باشد. OI بر حسب contracts را با OI بر حسب USD یا coin بدون تبدیل و همسان‌سازی مقایسه نمی‌کنیم.
 
-**آنچه کد انجام می‌دهد:** جدیدترین مقدار عددی OI همراه واحد و زمان را نگه می‌دارد.
+**آنچه کد انجام می‌دهد:** آخرین مقدار OI را همراه unit، زمان، تعداد نقاط تاریخچه و در صورت وجود حداقل دو نقطهٔ هم‌واحد و بدون timestamp تکراری، `change` و `change_pct` محاسبه می‌کند. در مسیر native، مقدار اصلی در واحد قرارداد حفظ می‌شود و مقدار متناظر base-unit نیز با multiplier قرارداد گزارش می‌شود. صفر اولیهٔ OI که به‌عنوان مقدار هنوز دریافت‌نشدهٔ feed شناخته شده، به‌عنوان دادهٔ بازار شمرده نمی‌شود.
 
-**آنچه کد انجام نمی‌دهد:** تغییر OI، درصد تغییر، روند، z-score، تفکیک Long/Short یا جهت بازار را محاسبه نمی‌کند. خروجی صریح `open_interest_direction="not_inferable_from_oi_alone"` است.
+**آنچه کد انجام نمی‌دهد:** تغییر OI را به Long یا Short خالص نسبت نمی‌دهد؛ z-score یا احتمال squeeze نمی‌سازد. خروجی صریح `open_interest_direction="not_inferable_from_oi_alone"` است.
 
 ## ۵. Liquidations — بسته‌شدن اجباری موقعیت‌ها
 
@@ -94,9 +89,9 @@ Liquidation زمانی رخ می‌دهد که موقعیت طبق قواعد م
 - آمار یک صرافی/فید، کل بازار نیست؛
 - واحد quantity ممکن است contracts، coin یا notional باشد و بدون شناخت واحد قابل جمع نیست.
 
-**آنچه کد انجام می‌دهد:** همهٔ رکوردهای معتبر و تازه را نگه می‌دارد و برای هر رکورد `side`، `quantity`، `unit` و timestamp را خروجی می‌دهد.
+**آنچه کد انجام می‌دهد:** در مسیر normalized، شناسه‌های یکسان را deduplicate می‌کند و شناسه‌های متعارض را از خروجی حذف می‌کند؛ مجموع‌ها را فقط در گروه‌های جداگانهٔ `(unit, side)` محاسبه می‌کند. در مسیر native، برای هر liquidation شناسهٔ مشتق‌شده، زمان اختصاصی رخداد، bankruptcy price، quantity و کد خام side حفظ می‌شود. side نهایی در این adapter عمداً `unknown` است، چون مستندات منبع فقط `0=BID` و `1=ASK` را مشخص می‌کند و تعریف نمی‌کند که این سمت، سمت پوزیشن لیکوییدشده است یا سمت سفارش اجباری. بنابراین آن را به long/short تبدیل نمی‌کنیم.
 
-**آنچه کد انجام نمی‌دهد:** long liquidation و short liquidation را جمع‌بندی نمی‌کند؛ liquidation delta یا شدت نسبت به OI/volume را نمی‌سازد؛ رکورد تکراری را حذف نمی‌کند؛ side ناشناخته را رد نمی‌کند؛ بین exchangeها تجمیع/یکسان‌سازی انجام نمی‌دهد.
+**آنچه کد انجام نمی‌دهد:** bankruptcy price را قیمت اجرای معامله تلقی نمی‌کند؛ liquidation delta یا leverage/squeeze probability تولید نمی‌کند. پوشش feed را کامل فرض نمی‌کند، زیرا بعضی صرافی‌ها فقط نمونه‌ای از liquidationها را منتشر می‌کنند.
 
 ## ۶. خروجی و وضعیت واقعی
 
@@ -107,21 +102,24 @@ Liquidation زمانی رخ می‌دهد که موقعیت طبق قواعد م
 - `open_interest_direction="not_inferable_from_oi_alone"`
 - `funding_is_policy_rate=False`
 - `score=None`
-- `status`: اگر حداقل یکی از سه منبع دادهٔ قابل قبول داشته باشد `available`، وگرنه `insufficient_data`.
+- `coverage`: وجود جداگانهٔ funding، OI و liquidation و نیز پرچم `all_three_streams_available`.
+- `status`: دادهٔ ناقص/ردشده یا coverage ناقص `partial` است؛ مسیر native فقط وقتی `available` می‌شود که هر سه جریان حاضر باشند و خطا، gap یا state error ثبت نشده باشد؛ نبود هر سه منبع `insufficient_data` است.
 
 بنابراین `available` به معنی کامل بودن هر سه منبع نیست؛ ممکن است فقط Funding موجود باشد و OI و liquidation در دسترس نباشند. مصرف‌کننده باید coverage هر فیلد را جداگانه بررسی کند.
 
 ## ۷. محدودیت‌ها و ریسک‌های کیفیت داده
 
-1. تابع symbol، exchange، instrument/contract type یا quote currency را در خروجی حفظ نمی‌کند؛ پیش از تجمیع چند منبع باید این ابعاد بیرون از تابع کنترل شوند.
-2. `unit` فقط باید غیرخالی باشد؛ سازگاری معنایی واحدها بررسی نمی‌شود.
-3. timestamp به عدد تبدیل و سپس به int تبدیل می‌شود؛ منبع باید timestamp را از ابتدا با واحد میلی‌ثانیهٔ درست ارسال کند.
-4. برای funding و OI فقط یک snapshot جدید انتخاب می‌شود؛ تاریخچه و تغییرات محاسبه نمی‌شود.
-5. liquidationها در پنجرهٔ زمانی جمع‌آوری می‌شوند، اما deduplication و تجمیع side انجام نمی‌شود.
-6. side liquidation به long/short محدود نشده و مقدار نامعتبر نیز ممکن است به‌صورت رشته ثبت شود.
-7. مرز تازگی inclusive است: رکورد با سن دقیقاً برابر max_age_ms پذیرفته می‌شود؛ سن بیشتر رد می‌شود.
-8. مقدار funding از نظر عددی بودن بررسی می‌شود، نه از نظر محدودهٔ قراردادی یا interval.
-9. هیچ دادهٔ مشتقه‌ای نباید از OHLCV یا رنگ کندل حدس زده شود.
+1. `expected_market_context` در مسیر normalized اختیاری است؛ برای اعتبارسنجی کامل باید venue، instrument_id، contract_type، quote_currency و contract_multiplier به‌طور صریح داده شوند. در صورت نبود context، چند instrument متعارض با هم ترکیب نمی‌شوند، اما provenance بازار کامل محسوب نمی‌شود.
+2. داده‌های native بر اساس adapter timestamp و برش زمانی ارزیابی می‌شوند؛ timestampهای exchange و receive نباید با هم مخلوط شوند.
+3. نمونهٔ تاریخی این مرحله فقط Bybit BTCUSDT perpetual در یک روز (2026-11-23) است؛ تعمیم آماری به دیگر venueها/روزها ادعا نمی‌شود.
+4. مقدار OI در منبع native بر حسب contracts است؛ base-unit تبدیل‌شده صرفاً حاصل multiplier اعلام‌شده در header است، نه اثبات مستقل مشخصات قرارداد.
+5. funding rate ثبت می‌شود، اما پرداخت واقعی، تعدیل بر اساس اندازه/جهت پوزیشن کاربر و annualization محاسبه نمی‌شود.
+6. side خام liquidation در منبع 0=BID و 1=ASK است؛ نگاشت آن به Long/Short بدون قرارداد معنایی دقیق ممنوع است. بنابراین side به‌صورت unknown حفظ می‌شود.
+7. منبع اعلام می‌کند برخی venueها فقط نمونه‌ای از liquidationها را می‌فرستند؛ شمارش‌های این آرشیو معادل کل liquidationهای بازار نیست.
+8. liquidation price در پیام native همان bankruptcy price است، نه لزوماً قیمت اجرای سفارش.
+9. first predecessor هر stream ممکن است به رکوردی خارج از فایل روزانه اشاره کند؛ کنترل این آزمون gapهای داخل فایل را می‌شمارد، اما پیشینهٔ روز قبل را مستقلاً بازسازی نمی‌کند.
+10. provider provenance بر اساس header/ساختار پیام و checksum فایل ثبت می‌شود؛ این بررسی به‌تنهایی اصالت رمزنگاری‌شدهٔ ناشر را اثبات نمی‌کند.
+11. هیچ دادهٔ مشتقه‌ای از OHLCV، رنگ کندل یا جهت قیمت حدس زده نمی‌شود.
 
 ## ۸. اتصال به کندل‌های روزهای قبل و Genesis
 
@@ -132,7 +130,7 @@ Liquidation زمانی رخ می‌دهد که موقعیت طبق قواعد م
 - دادهٔ آتی نسبت به زمان ارزیابی ممنوع است؛
 - کندل و دادهٔ مشتقه شواهد متفاوت‌اند و نباید یک رخداد قیمت/حجم دوباره‌شماری شود.
 
-در runner، درس ۹ از `payload.funding`، `payload.open_interest` و `payload.liquidations` فراخوانی می‌شود. نتیجه در sidecar قرار می‌گیرد؛ `run_context` همچنان `shadow_only`، `read_only`، `radar_mutation=False`، `real_orders_enabled=False`، `score_1_to_10=None` و `verdict="NOT_EVALUATED"` برمی‌گرداند.
+در runner، مسیر معمول درس ۹ از `payload.funding`، `payload.open_interest` و `payload.liquidations` استفاده می‌کند؛ مسیر تاریخی اختیاری `payload.derivatives_cryptostruct_native_archive` شامل header و ordered events است و تابع native archive را فراخوانی می‌کند. نتیجه در sidecar قرار می‌گیرد؛ `run_context` همچنان `shadow_only`، `read_only`، `radar_mutation=False`، `real_orders_enabled=False`، `score_1_to_10=None` و `verdict="NOT_EVALUATED"` برمی‌گرداند.
 
 ## ۹. تست‌های موجود در مخزن
 
@@ -141,7 +139,7 @@ Liquidation زمانی رخ می‌دهد که موقعیت طبق قواعد م
 - `test_derivatives_exclude_future_observations`
 - `test_derivatives_do_not_assume_funding_is_policy_rate`
 
-این‌ها تست‌های موجودند؛ در این مرحله اجرای آن‌ها تأیید نشده است.
+علاوه بر تست‌های واحد، تست native آرشیو واقعی به‌صورت مستقل در `tests/test_storm_genesis_lesson9_cryptostruct_archive.py` اجرا می‌شود؛ نتیجهٔ واقعی آن در بخش ممیزی نهایی آمده است.
 
 ### تست‌های تکمیلی لازم
 - رد دادهٔ قدیمی‌تر از max_age و پذیرش دقیقاً روی مرز max_age.
@@ -169,12 +167,14 @@ python -m pytest -q tests/test_storm_genesis_context.py -k derivatives
 - [x] Funding از نرخ سیاست پولی تفکیک شد.
 - [x] محدودیت‌های واقعی liquidation ثبت شدند.
 - [x] سه تست موجود شناسایی شدند.
-- [ ] اجرای تست‌ها و ثبت نتیجه.
-- [ ] افزودن شناسهٔ symbol/exchange/instrument به قرارداد داده.
-- [ ] تعریف واحدهای canonical و قواعد تبدیل/تجمیع.
-- [ ] تاریخچهٔ OI و funding برای محاسبهٔ تغییرات، با هم‌ترازی زمانی و تست look-ahead.
-- [ ] deduplication و اعتبارسنجی side در liquidation feed.
-- [ ] ساخت liquidation delta فقط پس از تعریف دقیق قرارداد داده و semantics منبع.
+- [x] اجرای تست‌های واحد/یکپارچه و ثبت نتیجهٔ CI.
+- [x] حفظ instrument و بازار/قرارداد در مسیر native archive.
+- [x] تعریف واحد قراردادها و multiplier برای آرشیو linear perpetual.
+- [x] محاسبهٔ تغییر OI از snapshotهای هم‌واحد و point-in-time.
+- [x] deduplication و حذف شناسه‌های متعارض در رویدادهای liquidation.
+- [x] حفظ side خام بدون تبدیل غیرمستند به Long/Short.
+- [ ] گسترش آزمون تاریخی به چند روز و venue مستقل دیگر.
+- [ ] تطبیق آمار liquidation با منبع مستقل، فقط در صورت فراهم بودن قراردادهای داده‌ای هم‌معنا.
 
 ## ۱۱. منابع معتبر
 
@@ -207,3 +207,67 @@ python -m pytest -q tests/test_storm_genesis_context.py -k derivatives
 تغییر OI با واحد یکسان و متفاوت، dedup و تعارض liquidation ID، OI منفی، side نامعتبر، instrument mismatch و پارامترهای زمانی نامعتبر آزموده شدند.
 
 اجرای مجموعهٔ یکپارچهٔ سه‌فایلی Genesis در GitHub Actions در run 46240959361 با نتیجهٔ 189 passed in 0.45s موفق شد.
+
+
+## ممیزی نهایی آرشیو native مشتقات — ۳۰ نوامبر ۲۰۲۶
+
+### دادهٔ واقعی و provenance
+
+- آرشیو رایگان CryptoStruct برای **Bybit BTCUSDT perpetual**، instrument ID **2449**، روز **2026-11-23** از endpoint عمومی دریافت شد.
+- اندازهٔ فایل فشرده: **489,304,181 bytes**.
+- SHA-256: `d7a87003c12761823f938058b3267e720627ec6257cbf91404a9b3bb950b4ed7`.
+- header قرارداد را perpetual، base=BTC، quote=USDT، multiplier=1 و funding interval=28,800 ثانیه معرفی می‌کند.
+- داده به‌صورت streaming از فایل Zstandard خوانده شد؛ کل فایل یک‌جا به حافظه بارگذاری نشد. فقط eventهای مرتبط با instrument و typeهای 5/9/17/18 برای replay انتخاب شدند.
+
+### نتیجهٔ replay واقعی
+
+| مورد | نتیجه |
+|---|---:|
+| Funding events | ۵ |
+| Liquidation messages | ۱٬۳۹۸ |
+| Open-interest messages | ۸٬۷۰۱ |
+| Liquidation rows پس از parse/dedup | ۴٬۱۲۱ |
+| Funding آخرین مقدار ثبت‌شده | 0.00004098 |
+| Predicted next funding | 0.00010 |
+| Funding interval | ۸ ساعت |
+| آخرین Open Interest | 66,223.928 contracts |
+| تغییر OI در پنجرهٔ آرشیو | ‎-1,762.771 contracts (‎-2.5928%) |
+| Liquidation stream gaps | ۰ |
+| OI stream gaps | ۰ |
+| State errors | ۰ |
+| رکوردهای malformed / stale / future / mismatch | ۰ |
+| وضعیت replay | `available` |
+
+عدد آخرین OI و تغییر آن در واحد contracts حفظ شده‌اند؛ مقدار base-unit نیز با multiplier=1 محاسبه شده است. این مشاهدهٔ تاریخی به‌تنهایی علت تغییر OI یا سمت غالب معامله‌گران را نشان نمی‌دهد.
+
+### رفتار fail-closed و مرزبندی معنایی
+
+- جریان type 17 شامل bankruptcy price است؛ آن را execution price نمی‌نامیم.
+- کد خام liquidation side فقط به‌صورت `source_side_code` نگهداری می‌شود و فیلد تفسیرشدهٔ `side` برابر `unknown` می‌ماند؛ 0/1 بدون تعریف معنایی به Long/Short تبدیل نمی‌شود.
+- شناسه‌های liquidation تکراری حذف و شناسه‌های متعارض قرنطینه می‌شوند.
+- fundingهای بازنشرشده برای settlement time یکسان با latest-publication کنترل می‌شوند؛ تکرار/تعارض داده پنهان نمی‌شود.
+- صفر اولیهٔ OI به‌عنوان placeholder دریافت‌نشده کنار گذاشته می‌شود؛ OI منفی یا غیرعددی رد می‌شود.
+- زنجیرهٔ رویداد با `prevEventId → eventId` کنترل شد؛ gapهای داخل هر دو stream صفر بود. first predecessor می‌تواند به قبل از محدودهٔ فایل اشاره کند و این replay ادعای بازسازی روز قبل را ندارد.
+- در صورت coverage ناقص، gap، state error، رکورد نامعتبر یا market mismatch خروجی به `partial` تنزل می‌کند؛ نمره یا جهت معامله تولید نمی‌شود.
+
+### CI و تست‌ها
+
+- Genesis روی commit `b045d2a4eba47ff585715cfebdf9bdc87bf5b4e4`: run `46435801637` موفق، **527 passed, 24 skipped**.
+- ZIP Audit روی همان commit: run `46435801656` موفق.
+- Foundation روی commit `ffefe6948e675d85691694f15f3b0ba3149e8efc`: run `46435681201` موفق، **350 passed**.
+- CryptoStruct native L2 regression درس ۸ روی همان commit: run `46435681098` موفق، **2 passed**.
+- آزمون آرشیو واقعی مشتقات روی commit `ea26b6f91e218cda562af49ae32c16e9525e162b`: run `46435808427` موفق، **1 passed**؛ فایل واقعی 489MB دانلود و replay شد.
+- این اجراها source/test state درس ۹ را پوشش می‌دهند؛ تست مخصوص آرشیو واقعی روی commit workflow اجرا شد.
+
+### وضعیت درس ۹
+
+درس ۹ اکنون از نظر قرارداد ورودی، کنترل واحد/هویت بازار، Funding، تاریخچه و تغییر OI، deduplication liquidation، replay آفلاین native و تست واقعی یک روز Bybit بررسی و پیاده‌سازی شده است. بااین‌حال **هنوز نمره‌ای ثبت نمی‌شود** تا پوشش چندروزه و یک venue مستقل دیگر یا محدودیت دامنهٔ آن در ممیزی نهایی مستقل بررسی شود. نمرهٔ aggregate فعلی به درس ۹ وابسته نشده و همچنان **9.33 از 10 برای شش درس تأییدشدهٔ ۳ تا ۸** باقی می‌ماند.
+
+Genesis همچنان `SHADOW_ONLY` و read-only است؛ no live feed, WebSocket, polling, Radar mutation or real orders. این خروجی کیفیت داده و پیاده‌سازی را اندازه می‌گیرد، نه پیش‌بینی قیمت یا سودآوری.
+
+### منابع مشخصات استفاده‌شده
+
+- [CryptoStruct Market Data Protocol — common event, funding, liquidations, OI and instrument state](https://docs.cryptostruct.com/market-data-api/protocol/)
+- [CryptoStruct free full-day samples — Bybit BTCUSDT perpetual, instrument 2449, 2026-11-23](https://cryptostruct.com/download)
+- [Bybit Open Interest API — unit semantics for contracts](https://bybit-exchange.github.io/docs/v5/market/open-interest)
+- [Bybit perpetual contract rules — funding mechanism and interval details](https://www.bybit.com/en/contract-rules)
