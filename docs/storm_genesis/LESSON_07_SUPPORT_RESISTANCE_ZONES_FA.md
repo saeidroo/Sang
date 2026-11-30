@@ -2,7 +2,7 @@
 
 > وضعیت: مستند بر اساس پیاده‌سازی واقعی شاخهٔ main.
 > کد مرجع: `backend/learning/storm_genesis_context.py`
-> تابع واقعی: `build_support_resistance_zones(bars, observed_at_ms, left_bars=2, right_bars=2, tolerance_pct=0.003)`
+> تابع واقعی: `build_support_resistance_zones(bars, observed_at_ms, left_bars=2, right_bars=2, tolerance_pct=0.003, expected_interval_ms=...)`
 > ماهیت خروجی: نواحی هندسی مبتنی بر pivotهای تأییدشده؛ بدون ادعای مشاهدهٔ سفارش‌های پنهان.
 
 ## ۱. هدف
@@ -75,6 +75,7 @@ width = \frac{max(P_{cluster})-min(P_{cluster})}
 - `insufficient_data`: تعداد کندل معتبر برای تشکیل پنجره کافی نیست.
 - `insufficient_structure`: داده وجود دارد ولی pivot خوشه‌پذیر پیدا نشده است.
 - `available`: حداقل یک ناحیه تشکیل شده است؛ این وضعیت به معنی اعتبار پیش‌بینی یا کفایت شواهد Genesis نیست.
+- `score` همیشه `None` است؛ این درس نمرهٔ پیش‌بینی یا سیگنال تولید نمی‌کند.
 
 فیلد `possible_sweeps` می‌تواند خالی یا شامل دو نوع شکست ناموفق احتمالی باشد. `stop_locations_observed=False` به‌صراحت اعلام می‌کند که تابع مکان سفارش‌های stop یا نقدینگی پنهان را مشاهده نکرده است. `score=None` باقی می‌ماند.
 
