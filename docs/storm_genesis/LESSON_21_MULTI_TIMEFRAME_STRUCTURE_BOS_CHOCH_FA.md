@@ -7,7 +7,8 @@
 
 ## ورودی
 برای هر تایم‌فریم:
-- timeframe_id، interval_ms؛
+- timeframe_id، interval_ms؛ شناسه‌های ثابت ثانیه/دقیقه/ساعت/روز/هفته باید دقیقاً با interval_ms متناظر باشند؛ شناسهٔ ماه تقویمی مثل `1M` پشتیبانی نمی‌شود چون طول ثابت ندارد؛
+- دو label مانند `1h` و `60m` یک interval محسوب می‌شوند و نمی‌توانند دو تایم‌فریم مستقل بسازند؛
 - instrument_id و quote_currency یکسان در تمام تایم‌فریم‌ها؛
 - source_id، observed_at_ms و available_at_ms؛
 - کندل‌های OHLCV بسته‌شده با open_time_ms، close_time_ms و available_at_ms.
