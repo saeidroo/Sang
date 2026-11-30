@@ -318,6 +318,28 @@ def analyze_volatility_regime(
     }
 
 
+def _cluster_price_pivots(pivots: list[dict], tolerance_pct: float) -> list[list[dict]]:
+    """Deterministic bounded-range clustering; prevents mean-drift chaining."""
+    clusters: list[list[dict]] = []
+    ordered = sorted(pivots, key=lambda item: (item["price"], item["pivot_at_ms"]))
+    for pivot in ordered:
+        if not clusters:
+            clusters.append([pivot])
+            continue
+        current = clusters[-1]
+        prices = [item["price"] for item in current]
+        candidate_low = min(min(prices), pivot["price"])
+        candidate_high = max(max(prices), pivot["price"])
+        center = candidate_low / 2.0 + candidate_high / 2.0
+        width_pct = ((candidate_high - candidate_low) / center
+                     if center > 0 else math.inf)
+        if width_pct <= tolerance_pct:
+            current.append(pivot)
+        else:
+            clusters.append([pivot])
+    return clusters
+
+
 def build_support_resistance_zones(
     bars: Any,
     *,
@@ -368,29 +390,20 @@ def build_support_resistance_zones(
 
     zones = []
     for kind in ("support", "resistance"):
-        clusters: list[list[dict]] = []
-        for pivot in sorted((item for item in pivots if item["kind"] == kind),
-                            key=lambda item: item["price"]):
-            target = None
-            for cluster in clusters:
-                center = _mean([item["price"] for item in cluster])
-                if center is not None and abs(pivot["price"] - center) / center <= tolerance:
-                    target = cluster
-                    break
-            if target is None:
-                clusters.append([pivot])
-            else:
-                target.append(pivot)
-        for cluster in clusters:
+        kind_pivots = [item for item in pivots if item["kind"] == kind]
+        for cluster in _cluster_price_pivots(kind_pivots, tolerance):
             prices = [item["price"] for item in cluster]
+            lower, upper = min(prices), max(prices)
+            center = lower / 2.0 + upper / 2.0
             zones.append({
-                "kind": kind, "lower": min(prices), "upper": max(prices),
+                "kind": kind, "lower": lower, "upper": upper,
                 "mid": _mean(prices), "touch_count": len(prices),
+                "cluster_width_pct": ((upper - lower) / center) if center > 0 else None,
                 "pivot_times_ms": [item["pivot_at_ms"] for item in cluster],
                 "last_confirmed_at_ms": max(item["confirmed_at_ms"] for item in cluster),
             })
 
-    zones.sort(key=lambda zone: zone["mid"])
+    zones.sort(key=lambda zone: (zone["mid"], zone["kind"]))
     last = data[-1]
     sweeps = []
     for zone in zones:
