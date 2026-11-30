@@ -7,8 +7,8 @@ Tests: `tests/test_storm_genesis_foundation.py`
 
 ## وضعیت آخرین تأیید CI
 - Foundation: run `46377740040` — **160 passed in 0.63s**, 94 checksum OK، completed/success.
-- Full Genesis: run `46377740044` — **389 passed, 4 skipped in 0.63s**, completed/success.
-- ZIP Audit: run `46377739965` — completed/success.
+- Full Genesis: run `46377970733` — **390 passed, 4 skipped in 1.19s**, completed/success.
+- ZIP Audit: run `46377970725` — completed/success.
 - Current safety state: `SHADOW_ONLY / NOT TRADE-READY`; `genesis_score=null`, `trade_instruction=null`, real orders disabled.
 
 تمام متریک‌های Lesson 3 بر حسب **هر مشاهده/کندل** هستند و سالانه‌سازی نشده‌اند. بنابراین نوسان، VaR و CVaR پانزده‌دقیقه‌ای، یک‌ساعته و روزانه مستقیماً قابل مقایسه نیستند؛ خروجی `expected_interval_ms` افق محاسبه را مشخص می‌کند. تست‌های walk-forward اکنون این مقدار را برای هر تایم‌فریم صریحاً کنترل می‌کنند.
@@ -426,4 +426,19 @@ Verification:
 - Full Genesis run: `46377740044` — `completed / success`, **389 passed, 4 skipped in 0.63s**.
 - ZIP audit run: `46377739965` — `completed / success`.
 - Archive checksums in Foundation CI: **94 OK** (52 BTCUSDT and 42 ETHUSDT).
+
+
+
+## Full-pipeline precision-boundary regression — passed
+
+The long-compounding precision edge is now tested through the actual Genesis runner, not only as a direct Lesson 3 unit test. A historical 4,001-candle series with positive closes produces the precision warnings and a `partial` Lesson 3 status. The result is then confirmed to:
+- Remain partial in the Lesson 25 evidence coverage and be excluded from available risk evidence.
+- Block the Lesson 30 integration gate.
+- Keep Lessons 35 and 40 not-ready and at `ABSTAIN`.
+- Keep `genesis_score=null`, verdict `UNKNOWN`, and real orders disabled.
+
+Verification:
+- Full-runner regression commit: `16de82ed3204d21f07d80490a70dde5993af641f`.
+- Full Genesis run: `46377970733` — `completed / success`, **390 passed, 4 skipped in 1.19s**.
+- ZIP audit: `46377970725` — `completed / success`.
 
