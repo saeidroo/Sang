@@ -2,15 +2,15 @@
 
 تاریخ: 2026-12-01
 
-## آخرین تغییر — Market Structure (تأییدشده با CI)
-- موتور مستقل `engines/market_structure.py` بر اساس Swingهای تأییدشده HH/HL/LH/LL/EQH/EQL را استخراج می‌کند.
-- فاصلهٔ قیمت نسبت به ATR نرمال می‌شود؛ اگر ATR در warm-up باشد یا صفر/نامعتبر باشد، مقایسه دقیق با warning انجام می‌شود.
-- زمان تأیید pivot باید با close timestamp کندل تأییدکننده تطابق داشته باشد؛ swing آینده یا ناقص وارد ساختار نمی‌شود.
-- FeatureContext باید از نظر طول و timestamp دقیقاً با AnalysisRequest هم‌تراز باشد.
-- موتور callable است و EngineResult متقارن LONG/SHORT با evidence و abstention می‌دهد.
-- تست integration با Swing واقعی اضافه شد؛ fixtureهای آزمایشی نامعتبر در دو اجرای اولیه شناسایی و اصلاح شدند.
-- GitHub Actions run #157 روی commit `2ba9cdd3d32a61529632aa420862f740cc0a2a0c`: **success — 105 passed**.
-- لینک CI: https://github.com/saeidroo/Sang/actions/runs/46739576747
+## آخرین تغییر — BOS / CHOCH (تأییدشده با CI)
+- موتور `engines/bos_choch.py` شکست ساختاری را فقط با close کندل و بعد از تأیید Swing می‌سنجد؛ عبور wick-only رأی نمی‌گیرد.
+- شکست هم‌جهت با آخرین bias معتبر ساختار BOS و شکست خلاف آن CHOCH است؛ اگر bias قبلی موجود نباشد، BREAKOUT گزارش می‌شود.
+- ATR buffer پیش‌فرض 0.05 ATR است؛ در warm-up یا ATR صفر، مقایسه دقیق همراه warning انجام می‌شود.
+- timestamp تشکیل/تأیید Swing و timestamp تأیید StructureLabel با کندل متناظر تطبیق داده می‌شوند؛ برچسب نامعتبر/آینده نادیده گرفته می‌شود.
+- اگر یک کندل چند سطح هم‌جهت را بشکند، فقط نزدیک‌ترین سطح به‌عنوان شاهد نگه داشته می‌شود تا یک حرکت چندبار شمرده نشود.
+- تست‌های BOS، CHOCH، BREAKOUT، wick-only، شکست پیش از confirmation، ATR buffer، fallback، alignment، deduplication و end-to-end با Swing/MarketStructure واقعی اضافه شدند.
+- GitHub Actions run #177 روی commit `358e71a0645116820d7930d38fc2d35372c830cf`: **success — 119 passed**.
+- لینک CI: https://github.com/saeidroo/Sang/actions/runs/46740313211
 
 ## زیرساخت داده تأییدشده
 - پذیرش منعطف batch: کندل باز/آینده و ردیف خراب جدا می‌شوند؛ داده نامرتب مرتب می‌شود؛ duplicateهای یکسان ادغام و duplicateهای متعارض/هم‌پوشان حذف می‌شوند؛ gap هشدار می‌گیرد.
