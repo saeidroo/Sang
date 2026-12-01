@@ -474,6 +474,7 @@ def test_approved_lesson26_grade_is_included_after_historical_and_full_ci_passed
     assert result["coverage"]["ungraded_lesson_count"] == 46
 
 def test_approved_lesson27_grade_is_included_after_full_historical_and_ci_verification():
+    """The approved registry record is pinned to a successful full Genesis run."""
     registry = load_lesson_grade_registry()
     lesson27 = registry["lessons"]["27"]
 
