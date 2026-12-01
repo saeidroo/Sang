@@ -489,8 +489,8 @@ def test_lesson16_rejects_same_source_relabelled_as_independent_group():
     )
     assert out["status"] == "partial"
     assert out["rejected"]["conflicting_source_group"] == 1
-    assert out["events"][0]["source_count"] == 1
-    assert out["events"][0]["independent_source_group_count"] == 1
+    assert out["events"] == []
+    assert out["event_count"] == 0
     assert out["corroborated_event_ids"] == []
 
 
@@ -514,7 +514,8 @@ def test_lesson17_rejects_same_provider_counted_as_two_independent_groups():
     summary = out["asset_summaries"]["BTC"]
     assert out["status"] == "partial"
     assert out["rejected"]["conflicting_source_group"] == 1
-    assert summary["source_group_count"] == 1
+    assert summary["source_group_count"] == 0
+    assert summary["source_provenance_conflict"] is True
     assert summary["status"] == "partial"
     assert summary["stance"] == "unknown"
 
@@ -604,3 +605,48 @@ def test_lesson19_rejects_book_not_bound_to_expected_instrument_or_quote():
         assert out["reason"] == "book_identity_or_point_in_time_metadata_invalid"
         assert out["score"] is None
         assert out["stance"] == "unknown"
+
+
+def test_lesson16_removes_previously_corroborated_event_after_source_group_conflict():
+    event = {
+        "event_id": "corroborated-then-conflicted",
+        "asset_ids": ["BTC"], "category": "security_incident",
+        "impact_direction": "bearish", "severity": 5,
+        "published_at_ms": NOW - 1_000, "available_at_ms": NOW - 900,
+        "event_time_ms": NOW - 800,
+    }
+    rows = [
+        {**event, "source_id": "wire-a", "source_group": "group-a"},
+        {**event, "source_id": "wire-b", "source_group": "group-b"},
+        {**event, "source_id": "wire-a", "source_group": "forged-group"},
+    ]
+    out = analyze_news_event_risk(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, max_age_ms=5_000,
+    )
+    assert out["status"] == "partial"
+    assert out["event_count"] == 0
+    assert out["corroborated_event_ids"] == []
+
+
+def test_lesson17_source_group_conflict_abstains_even_with_other_valid_groups():
+    rows = _sentiment_observations()
+    third = {
+        **rows[1], "observation_id": "social-c", "source_id": "social-c-provider",
+        "source_group": "social-c", "sentiment_score": 0.7,
+        "sample_count": 70, "unique_author_count": 50,
+    }
+    conflict = {
+        **rows[0], "observation_id": "social-a-conflict",
+        "source_group": "forged-social-a-group",
+    }
+    out = analyze_crowd_sentiment(
+        [*rows, third, conflict], observed_at_ms=NOW,
+        feed_metadata=_feed(), feed_complete=True, policy=_sentiment_policy(),
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert out["status"] == "partial"
+    assert summary["source_group_count"] == 2
+    assert summary["source_provenance_conflict"] is True
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
