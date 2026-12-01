@@ -178,9 +178,10 @@ def evaluate_history(
     positive = sum(value for value in returns if value > 0)
     negative = -sum(value for value in returns if value < 0)
     average = sum(returns) / len(returns) if returns else None
-    profit_factor = positive / negative if negative > 0 else (
-        float("inf") if positive > 0 else None
-    )
+    profit_factor = positive / negative if negative > 0 else None
+    metric_warnings = list(report.warnings)
+    if positive > 0 and negative == 0:
+        metric_warnings.append("PROFIT_FACTOR_UNDEFINED_NO_LOSSES")
 
     # Sequential non-overlapping trade returns; no leverage or compounding
     # beyond a unit-equity multiplicative series is assumed.
@@ -213,5 +214,5 @@ def evaluate_history(
         profit_factor=profit_factor,
         max_drawdown=max_drawdown if trades else None,
         status=EngineStatus.VALID if trades else EngineStatus.ABSTAIN,
-        warnings=tuple(dict.fromkeys(report.warnings)),
+        warnings=tuple(dict.fromkeys(metric_warnings)),
     )
