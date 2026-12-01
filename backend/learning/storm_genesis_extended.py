@@ -355,7 +355,13 @@ def analyze_crowd_sentiment(
             group: max(row["unique_author_count"] for row in group_rows)
             for group, group_rows in by_group.items()
         }
-        total_authors = sum(group_author_counts.values())
+        # Provider-level unique-author counts cannot be added across groups:
+        # the same person may appear on multiple sources. Their maximum is the
+        # conservative lower bound on the cross-source unique-author union.
+        reported_author_count_sum = sum(group_author_counts.values())
+        conservative_unique_author_lower_bound = (
+            max(group_author_counts.values()) if group_author_counts else 0
+        )
         group_bot_fractions = {
             group: median(row["bot_fraction"] for row in group_rows)
             for group, group_rows in by_group.items()
@@ -367,7 +373,9 @@ def analyze_crowd_sentiment(
                 for group in by_group) / total_samples if total_samples else None)
         group_count = len(by_group)
         enough_groups = group_count >= required["min_source_groups"]
-        enough_authors = total_authors >= required["min_unique_authors"]
+        enough_authors = (
+            conservative_unique_author_lower_bound >= required["min_unique_authors"]
+        )
         concentration_ok = concentration is not None and concentration <= required["max_source_concentration"]
         bot_ok = bot_fraction is not None and bot_fraction <= required["max_bot_fraction"]
         valid = enough_groups and enough_authors and concentration_ok and bot_ok
@@ -382,8 +390,9 @@ def analyze_crowd_sentiment(
         summaries[asset] = {
             "status": "available" if valid else "partial",
             "source_group_count": group_count,
-            "reported_source_unique_author_count_sum": total_authors,
-            "author_count_aggregation": "sum_of_group_maxima_conservative_no_cross_group_dedup",
+            "reported_source_unique_author_count_sum": reported_author_count_sum,
+            "conservative_unique_author_count_lower_bound": conservative_unique_author_lower_bound,
+            "author_count_aggregation": "sum_of_group_maxima_reported_only; gate_uses_max_group_count_as_lower_bound",
             "cross_source_author_deduplicated": False,
             "sample_count_total": total_samples,
             "sample_count_aggregation": "sum_of_group_maxima",
