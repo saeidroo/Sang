@@ -1,6 +1,6 @@
 # درس ۹ — زمینهٔ بازار مشتقات (Funding, Open Interest & Liquidations)
 
-> وضعیت: مستند بر اساس سورس واقعی شاخهٔ main.
+> وضعیت: مستند بر اساس سورس شاخهٔ `lesson-15-data-integrity` در PR شمارهٔ ۹؛ این شاخه هنوز در `main` ادغام نشده است.
 > کد مرجع: `backend/learning/storm_genesis_context.py`
 > توابع واقعی: `analyze_derivatives_context(...)` برای ورودی نرمال‌شده و `analyze_cryptostruct_derivatives_archive(header, events, observed_at_ns, ...)` برای replay آفلاین آرشیو native
 > اتصال: `run_context(payload)` ← `lessons["9"]`
