@@ -80,6 +80,6 @@ policy باید metricهای مورد نیاز، تعداد دوره‌های ba
 ## ثبت نهایی نمرهٔ کیفیت درس ۲۳
 
 - نمره: **۹/۱۰**؛ وضعیت: `approved`؛ باگ شناخته‌شده: ۰؛ مانع باز در محدودهٔ تعریف‌شده: ۰.
-- شواهد: Foundation run `46651839649`، Genesis run `46651839721`، ZIP Audit run `46651839679`، historical adapter run `46651839864`.
+- شواهد اولیه: Foundation run `46651839649`، Genesis run `46651839721`، ZIP Audit run `46651839679`، historical adapter run `46651839864`. اجرای مجدد Foundation روی PR merge tree، run `46652352276` نیز **362 passed** ثبت کرد.
 - پس از اصلاح aggregate و آزمون‌های مرتبط، اجرای مجدد روی PR merge tree نیز Genesis run `46652352912` را با **662 passed, 24 skipped**، آداپترها run `46652352800` را با **26 passed** و replay تاریخی همان run را با **4 passed, 1 skipped** ثبت کرد؛ ZIP Audit run `46652352114` نیز موفق شد.
 - نمرهٔ `9/10` فقط کیفیت پیاده‌سازی و ممیزی است؛ **نمرهٔ بازار Lesson 23 همچنان `null`** است و stance فعالیت شبکه به‌تنهایی به رأی سودآوری تبدیل نمی‌شود.
