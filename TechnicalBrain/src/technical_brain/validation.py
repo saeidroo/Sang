@@ -1,7 +1,14 @@
-"""Strict input validation with candle chronology and timeframe-gap diagnostics."""
+"""Input validation and tolerant preparation of candle batches.
 
+Malformed candles are isolated instead of poisoning an otherwise usable batch.
+Only request-level metadata failures or a batch with no usable closed candles
+block the pipeline. All dropped/reordered records are surfaced as warnings.
+"""
+
+import math
 import re
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 
 from .contracts import AnalysisRequest
 
@@ -15,7 +22,7 @@ class ValidationReport:
 
 
 def _timeframe_duration_ms(timeframe: str) -> int | None:
-    """Parse fixed-duration crypto intervals; calendar months are intentionally unsupported."""
+    """Parse fixed-duration intervals; calendar months are intentionally unsupported."""
     match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", timeframe)
     if not match:
         return None
@@ -24,23 +31,146 @@ def _timeframe_duration_ms(timeframe: str) -> int | None:
     return amount * unit_ms[match.group(2)]
 
 
-def validate_request(request: AnalysisRequest, min_candles: int = 2) -> ValidationReport:
+def _request_metadata_errors(request: AnalysisRequest) -> list[str]:
     errors: list[str] = []
-    warnings: list[str] = []
-
     if not isinstance(request.symbol, str) or not request.symbol.strip():
         errors.append("SYMBOL_EMPTY")
     if not isinstance(request.timeframe, str) or not request.timeframe.strip():
         errors.append("TIMEFRAME_EMPTY")
-
-    as_of_valid = (
-        isinstance(request.as_of_ms, int)
-        and not isinstance(request.as_of_ms, bool)
-        and request.as_of_ms > 0
-    )
-    if not as_of_valid:
+    if (
+        isinstance(request.as_of_ms, bool)
+        or not isinstance(request.as_of_ms, int)
+        or request.as_of_ms <= 0
+    ):
         errors.append("AS_OF_INVALID")
+    return errors
 
+
+def prepare_request(request: AnalysisRequest) -> tuple[AnalysisRequest | None, ValidationReport]:
+    """Sort and filter a batch, retaining valid closed candles where safely possible.
+
+    Policy:
+    - Sort out-of-order candles by open time.
+    - Exclude all records sharing a duplicated open timestamp (ambiguous source data).
+    - Exclude open/future, malformed OHLCV, invalid timestamp and overlapping candles.
+    - Keep gaps and irregular interval spacing with explicit warnings.
+    """
+    errors = _request_metadata_errors(request)
+    if errors:
+        return None, ValidationReport(False, tuple(errors), (), 0)
+
+    warnings: list[str] = []
+    try:
+        source = tuple(request.candles)
+    except (TypeError, AttributeError):
+        return None, ValidationReport(False, ("CANDLES_INVALID",), (), 0)
+
+    if not source:
+        return None, ValidationReport(False, ("NO_CANDLES",), (), 0)
+
+    candidates = []
+    invalid_count = 0
+    for candle in source:
+        fields = ("open_time_ms", "close_time_ms", "open", "high", "low", "close", "volume")
+        if any(not hasattr(candle, field) for field in fields):
+            invalid_count += 1
+            continue
+        opened, closed = candle.open_time_ms, candle.close_time_ms
+        if (
+            isinstance(opened, bool) or not isinstance(opened, int)
+            or isinstance(closed, bool) or not isinstance(closed, int)
+            or opened < 0 or closed <= opened
+        ):
+            invalid_count += 1
+            continue
+        if closed > request.as_of_ms:
+            warnings.append("OPEN_OR_FUTURE_CANDLE_EXCLUDED")
+            continue
+
+        values = (candle.open, candle.high, candle.low, candle.close, candle.volume)
+        if any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            for value in values
+        ):
+            invalid_count += 1
+            continue
+        prices = (candle.open, candle.high, candle.low, candle.close)
+        if (
+            any(value <= 0 for value in prices)
+            or candle.low > min(candle.open, candle.close)
+            or candle.high < max(candle.open, candle.close)
+            or candle.low > candle.high
+            or candle.volume < 0
+        ):
+            invalid_count += 1
+            continue
+        candidates.append(candle)
+
+    if invalid_count:
+        warnings.append(f"INVALID_CANDLES_EXCLUDED:{invalid_count}")
+
+    if len(candidates) != len(source) - invalid_count - sum(
+        1 for candle in source
+        if hasattr(candle, "close_time_ms")
+        and isinstance(getattr(candle, "close_time_ms"), int)
+        and not isinstance(getattr(candle, "close_time_ms"), bool)
+        and getattr(candle, "close_time_ms") > request.as_of_ms
+    ):
+        warnings.append("SOME_SOURCE_CANDLES_EXCLUDED")
+
+    original_order = [c.open_time_ms for c in candidates]
+    candidates.sort(key=lambda candle: candle.open_time_ms)
+    if original_order != [c.open_time_ms for c in candidates]:
+        warnings.append("CANDLES_REORDERED_BY_OPEN_TIME")
+
+    by_timestamp: dict[int, list] = defaultdict(list)
+    for candle in candidates:
+        by_timestamp[candle.open_time_ms].append(candle)
+    duplicate_times = {stamp for stamp, group in by_timestamp.items() if len(group) > 1}
+    if duplicate_times:
+        candidates = [c for c in candidates if c.open_time_ms not in duplicate_times]
+        warnings.append(f"DUPLICATE_TIMESTAMP_GROUPS_EXCLUDED:{len(duplicate_times)}")
+
+    non_overlapping = []
+    previous_close = None
+    for candle in candidates:
+        if previous_close is not None and candle.open_time_ms <= previous_close:
+            warnings.append("OVERLAPPING_CANDLE_EXCLUDED")
+            continue
+        non_overlapping.append(candle)
+        previous_close = candle.close_time_ms
+
+    interval_ms = _timeframe_duration_ms(request.timeframe)
+    if len(non_overlapping) > 1 and interval_ms is None:
+        warnings.append("TIMEFRAME_GAP_CHECK_UNSUPPORTED")
+    elif interval_ms is not None:
+        for previous, current in zip(non_overlapping, non_overlapping[1:]):
+            delta = current.open_time_ms - previous.open_time_ms
+            if delta > interval_ms:
+                if delta % interval_ms == 0:
+                    warnings.append(f"GAP_DETECTED:{delta // interval_ms - 1}")
+                else:
+                    warnings.extend(("GAP_DETECTED:IRREGULAR", "INTERVAL_MISMATCH"))
+            elif delta < interval_ms:
+                warnings.append("INTERVAL_SHORTER_THAN_TIMEFRAME")
+
+    if not non_overlapping:
+        return None, ValidationReport(
+            False, ("NO_USABLE_CLOSED_CANDLES",),
+            tuple(dict.fromkeys(warnings)), 0,
+        )
+
+    prepared = replace(request, candles=tuple(non_overlapping))
+    return prepared, ValidationReport(
+        True, (), tuple(dict.fromkeys(warnings)), len(non_overlapping),
+    )
+
+
+def validate_request(request: AnalysisRequest, min_candles: int = 2) -> ValidationReport:
+    """Non-mutating strict validator retained for diagnostics and engine contracts."""
+    errors = _request_metadata_errors(request)
     if isinstance(min_candles, bool) or not isinstance(min_candles, int) or min_candles < 1:
         errors.append("MIN_CANDLES_INVALID")
         min_candles = 1
@@ -48,80 +178,61 @@ def validate_request(request: AnalysisRequest, min_candles: int = 2) -> Validati
     try:
         candles = tuple(request.candles)
     except (TypeError, AttributeError):
-        candles = ()
-        errors.append("CANDLES_INVALID")
+        return ValidationReport(False, tuple((*errors, "CANDLES_INVALID")), (), 0)
 
     if len(candles) < min_candles:
         errors.append("INSUFFICIENT_CANDLES")
 
+    warnings: list[str] = []
     interval_ms = _timeframe_duration_ms(request.timeframe) if isinstance(request.timeframe, str) else None
     if len(candles) > 1 and interval_ms is None:
         warnings.append("TIMEFRAME_GAP_CHECK_UNSUPPORTED")
 
-    previous_open: int | None = None
-    previous_close: int | None = None
+    previous_open = previous_close = None
     seen_open_times: set[int] = set()
-
     for index, candle in enumerate(candles):
         prefix = f"CANDLE_{index}"
-        required_fields = (
-            "open_time_ms", "close_time_ms", "open", "high",
-            "low", "close", "volume",
-        )
-        if any(not hasattr(candle, field) for field in required_fields):
+        fields = ("open_time_ms", "close_time_ms", "open", "high", "low", "close", "volume")
+        if any(not hasattr(candle, field) for field in fields):
             errors.append(f"{prefix}_INVALID_OBJECT")
             continue
 
-        open_time = candle.open_time_ms
-        close_time = candle.close_time_ms
-        timestamps_valid = all(
-            isinstance(value, int) and not isinstance(value, bool)
-            for value in (open_time, close_time)
-        )
-        if not timestamps_valid:
+        opened, closed = candle.open_time_ms, candle.close_time_ms
+        if any(isinstance(value, bool) or not isinstance(value, int) for value in (opened, closed)):
             errors.append(f"{prefix}_TIMESTAMP_NON_INTEGER")
         else:
-            if open_time in seen_open_times:
+            if opened in seen_open_times:
                 errors.append(f"{prefix}_DUPLICATE_TIMESTAMP")
-            seen_open_times.add(open_time)
-
-            if previous_open is not None and open_time <= previous_open:
+            seen_open_times.add(opened)
+            if previous_open is not None and opened <= previous_open:
                 errors.append(f"{prefix}_OPEN_TIME_OUT_OF_ORDER")
-            if previous_close is not None and close_time <= previous_close:
+            if previous_close is not None and closed <= previous_close:
                 errors.append(f"{prefix}_CLOSE_TIME_OUT_OF_ORDER")
-            if previous_close is not None and open_time <= previous_close:
+            if previous_close is not None and opened <= previous_close:
                 errors.append(f"{prefix}_CANDLES_OVERLAP")
-
             if previous_open is not None and interval_ms is not None:
-                delta = open_time - previous_open
+                delta = opened - previous_open
                 if delta > interval_ms:
-                    if delta % interval_ms == 0:
-                        missing = delta // interval_ms - 1
-                        warnings.append(f"{prefix}_GAP_DETECTED:{missing}")
-                    else:
-                        warnings.append(f"{prefix}_GAP_DETECTED:IRREGULAR")
-                        warnings.append(f"{prefix}_INTERVAL_MISMATCH")
+                    warnings.append(
+                        f"{prefix}_GAP_DETECTED:{delta // interval_ms - 1}"
+                        if delta % interval_ms == 0 else f"{prefix}_GAP_DETECTED:IRREGULAR"
+                    )
                 elif delta < interval_ms:
                     warnings.append(f"{prefix}_INTERVAL_SHORTER_THAN_TIMEFRAME")
-
-            previous_open = open_time
-            previous_close = close_time
-
-            if open_time < 0 or close_time <= open_time:
+            previous_open, previous_close = opened, closed
+            if opened < 0 or closed <= opened:
                 errors.append(f"{prefix}_TIMESTAMP_INVALID")
-            if as_of_valid and close_time > request.as_of_ms:
+            if isinstance(request.as_of_ms, int) and not isinstance(request.as_of_ms, bool) and closed > request.as_of_ms:
                 errors.append(f"{prefix}_FUTURE_OR_OPEN_CANDLE")
 
         values = (candle.open, candle.high, candle.low, candle.close, candle.volume)
-        if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in values):
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in values):
             errors.append(f"{prefix}_NON_NUMERIC")
             continue
-        if any(value != value or abs(value) == float("inf") for value in values):
+        if any(not math.isfinite(v) for v in values):
             errors.append(f"{prefix}_NON_FINITE")
             continue
-
-        prices = (candle.open, candle.high, candle.low, candle.close)
-        if any(value <= 0 for value in prices):
+        if any(v <= 0 for v in (candle.open, candle.high, candle.low, candle.close)):
             errors.append(f"{prefix}_NON_POSITIVE_PRICE")
         if candle.low > min(candle.open, candle.close):
             errors.append(f"{prefix}_LOW_INCONSISTENT")
@@ -132,9 +243,4 @@ def validate_request(request: AnalysisRequest, min_candles: int = 2) -> Validati
         if candle.volume < 0:
             errors.append(f"{prefix}_NEGATIVE_VOLUME")
 
-    return ValidationReport(
-        valid=not errors,
-        errors=tuple(errors),
-        warnings=tuple(warnings),
-        candle_count=len(candles),
-    )
+    return ValidationReport(not errors, tuple(errors), tuple(warnings), len(candles))
