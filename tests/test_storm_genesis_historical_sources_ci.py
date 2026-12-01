@@ -96,9 +96,14 @@ def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
                for row in result["eligible_observations"])
 
     blockchain = fetch_blockchain_com_charts_onchain_metrics(
-        "btc", ["unique_addresses_used"], window, publication_lag_ms=86_400_000,
+        "btc", ["unique_addresses_used", "confirmed_transactions_per_day"],
+        window, publication_lag_ms=86_400_000,
     )
-    assert len(blockchain["eligible_observations"]) >= 28
+    blockchain_by_metric = {
+        metric: [row for row in blockchain["eligible_observations"] if row["metric"] == metric]
+        for metric in ("unique_addresses_used", "confirmed_transactions_per_day")
+    }
+    assert all(len(rows) >= 28 for rows in blockchain_by_metric.values())
 
     combined_observations = (
         result["eligible_observations"] + blockchain["eligible_observations"]
@@ -107,7 +112,7 @@ def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
         "lesson_23_payload": {
             "observations": combined_observations,
             "policy": {
-                "required_metrics": ["AdrActCnt", "TxCnt", "unique_addresses_used"],
+                "required_metrics": ["AdrActCnt", "TxCnt", "unique_addresses_used", "confirmed_transactions_per_day"],
                 "current_period_count": 10,
                 "baseline_period_count": 10,
                 "min_samples_per_window": 10,
