@@ -13,6 +13,7 @@ from backend.learning.storm_genesis_historical_sources import (
     fetch_okx_historical_candles,
     fetch_coinmetrics_community_onchain_metrics,
 )
+from backend.learning.storm_genesis_research import run_lessons_21_to_24
 
 
 pytestmark = pytest.mark.skipif(
@@ -92,3 +93,28 @@ def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
                for row in result["eligible_observations"])
     assert all(row["source_id"] == "coinmetrics_community"
                for row in result["eligible_observations"])
+
+    lesson_payload = {
+        "lesson_23_payload": {
+            "observations": result["eligible_observations"],
+            "policy": {
+                "required_metrics": ["AdrActCnt", "TxCnt"],
+                "current_period_count": 10,
+                "baseline_period_count": 10,
+                "min_samples_per_window": 10,
+                "max_age_ms": 40 * 86_400_000,
+                "positive_change_pct": 10.0,
+                "negative_change_pct": 10.0,
+            },
+        },
+    }
+    brain = run_lessons_21_to_24(
+        lesson_payload, observed_at_ms=window.observed_at_ms,
+    )
+    lesson23 = brain["lessons"]["23"]
+    assert lesson23["status"] == "available"
+    assert lesson23["metric_period_alignment_valid"] is True
+    assert lesson23["source_ids"] == ["coinmetrics_community"]
+    assert lesson23["asset_id"] == "btc"
+    assert lesson23["chain_id"] == "bitcoin"
+    assert lesson23["score"] is None  # no unvalidated market-score mapping
