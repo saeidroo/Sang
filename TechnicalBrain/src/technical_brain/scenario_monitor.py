@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import Enum
+from math import isfinite
 
 from .contracts import AnalysisRequest, Direction, EngineStatus
 from .scenario import TechnicalScenario
@@ -54,11 +55,34 @@ class ScenarioMonitor:
                 reason="SCENARIO_MARKET_IDENTITY_MISMATCH",
                 warnings=report.warnings,
             )
+        numeric_values = (
+            scenario.entry_reference, scenario.invalidation_price,
+            scenario.risk_distance,
+        )
+        if scenario.target_reference is not None:
+            numeric_values += (scenario.target_reference,)
+        prices_valid = all(
+            not isinstance(value, bool) and isinstance(value, (int, float))
+            and isfinite(value) and value > 0
+            for value in numeric_values
+        )
+        directional_levels_valid = (
+            scenario.invalidation_price < scenario.entry_reference
+            and (scenario.target_reference is None or scenario.target_reference > scenario.entry_reference)
+            if scenario.direction == Direction.LONG else
+            scenario.invalidation_price > scenario.entry_reference
+            and (scenario.target_reference is None or scenario.target_reference < scenario.entry_reference)
+        ) if scenario.direction in (Direction.LONG, Direction.SHORT) else False
         if (
             isinstance(scenario.created_at_ms, bool)
             or not isinstance(scenario.created_at_ms, int)
             or scenario.created_at_ms <= 0
             or scenario.direction not in (Direction.LONG, Direction.SHORT)
+            or not isinstance(scenario.symbol, str) or not scenario.symbol.strip()
+            or not isinstance(scenario.timeframe, str) or not scenario.timeframe.strip()
+            or not prices_valid or not directional_levels_valid
+            or scenario.risk_distance <= 0
+            or abs(abs(scenario.entry_reference - scenario.invalidation_price) - scenario.risk_distance) > max(1e-8, scenario.risk_distance * 1e-6)
         ):
             return ScenarioMonitorResult(
                 EngineStatus.ERROR, ScenarioState.ACTIVE, 0,
