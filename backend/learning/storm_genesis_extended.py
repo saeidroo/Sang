@@ -140,7 +140,8 @@ def analyze_news_event_risk(
             rejected["malformed"] += 1
             continue
         event_id, source_id = _text(raw.get("event_id")), _text(raw.get("source_id"))
-        source_group, asset_ids = _text(raw.get("source_group")), _strings(raw.get("asset_ids"))
+        source_group = _text(raw.get("source_group"))
+        asset_ids = sorted(set(_strings(raw.get("asset_ids"))))
         category, direction = _text(raw.get("category")), raw.get("impact_direction")
         severity = _int(raw.get("severity"))
         published = _int(raw.get("published_at_ms"))
@@ -299,7 +300,7 @@ def analyze_crowd_sentiment(
         if now - stamp > required["max_age_ms"]:
             rejected["stale"] += 1
             continue
-        event_ids = _strings(raw.get("event_ids"))
+        event_ids = sorted(set(_strings(raw.get("event_ids"))))
         # An observation ID must bind both its provenance and its event links.
         # Otherwise a reused ID could silently hide a conflicting source/event map.
         signature = (asset, source, group, stamp, available, sentiment,
