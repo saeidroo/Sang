@@ -29,7 +29,8 @@ PR: #11 — Draft و باز، ادغام‌نشده
 GitHub Actions run #318 در 2026-12-01 UTC
 
 - GitHub Actions run #318: **موفق — ۱۹۲ تست عبور کرده‌اند**. لینک: https://github.com/saeidroo/Sang/actions/runs/46756618749
-- پس از اصلاح خطای مرزی ارزیاب تاریخی، run #328 و run #329 هر دو روی commit اصلاح‌شده موفق شدند: **۱۹۲ تست عبور کرده‌اند**. لینک‌ها: https://github.com/saeidroo/Sang/actions/runs/46758397781 و https://github.com/saeidroo/Sang/actions/runs/46758405734
+- پس از اصلاح FVG، run #344 روی commit `cf04ed8b8eefccfb3e667c0384dba7288181bb9a` موفق شد: **۱۹۵ تست عبور کرده‌اند**. لینک: https://github.com/saeidroo/Sang/actions/runs/46759712810
+- اصلاح FVG: تماس دقیق قیمت با مرز ناحیه اکنون touch محسوب می‌شود؛ لمس مرز به‌تنهایی fill محسوب نمی‌شود. دو تست رگرسیون bullish و bearish اضافه شد.
 - اصلاح ارزیاب تاریخی: سیگنال صادرشده در close کندل خروج دیگر بی‌دلیل حذف نمی‌شود؛ ورود آن از open کندل بعدی است و با معامله قبلی هم‌پوشانی ندارد.
 - اصلاح پایش سناریو: اگر زمان ساخت سناریو از as_of داده پایش جلوتر باشد، به‌جای ACTIVE گمراه‌کننده، ERROR با علت صریح برمی‌گردد. تست رگرسیون اضافه شد و run #335 روی commit `fc82eebbdf136ec1b2671ce4cb2568e3c154d7e6` با **۱۹۳ تست موفق** پایان یافت. لینک: https://github.com/saeidroo/Sang/actions/runs/46758609268
 - کد موتور ارزیابی تاریخی نیز در run #316 با ۱۹۲ تست موفق پوشش داده شده بود.
