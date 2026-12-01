@@ -126,7 +126,7 @@ def test_timeframe_gap_warning_is_preserved_in_swing_result():
 
 
 def test_outside_bar_can_be_both_confirmed_high_and_low():
-    highs = [3, 4, 8, 5, 4, 5, 6]
+    highs = [6, 5, 8, 5, 6, 5, 6]
     lows = [5, 4, 1, 4, 5, 4, 3]
     result = SwingEngine(2, 2).analyze(make_request(highs, lows))
     at_pivot = [point.kind for point in result.swings if point.index == 2]
