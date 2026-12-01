@@ -114,26 +114,37 @@ class LiquiditySweepEngine:
         if not events:
             return self._abstain("NO_CONFIRMED_LIQUIDITY_SWEEP", tuple(dict.fromkeys(warnings)))
 
-        long_count = sum(event.direction == Direction.LONG for event in events)
-        short_count = sum(event.direction == Direction.SHORT for event in events)
-        directional = max(-5.0, min(5.0, float(long_count - short_count)))
+        last_index = len(candles) - 1
+        long_votes = []
+        short_votes = []
+        evidence_items = []
+        for event in events:
+            age = max(0, last_index - event.sweep_index)
+            freshness = 1.0 / (1.0 + age / 50.0)
+            sweep_strength = min(1.0, event.sweep_fraction / 0.01)
+            weighted_strength = freshness * sweep_strength
+            (long_votes if event.direction == Direction.LONG else short_votes).append(weighted_strength)
+            evidence_items.append(Evidence(
+                code="LOW_LIQUIDITY_SWEEP" if event.direction == Direction.LONG else "HIGH_LIQUIDITY_SWEEP",
+                description="Wick swept a confirmed swing level and candle close returned inside",
+                direction=event.direction.value,
+                strength=weighted_strength,
+                group="liquidity",
+                metadata={
+                    "level_price": event.level_price,
+                    "extreme_price": event.extreme_price,
+                    "swing_index": event.swing_index,
+                    "swing_confirmed_at_ms": event.swing_confirmed_at_ms,
+                    "sweep_index": event.sweep_index,
+                    "sweep_at_ms": event.sweep_at_ms,
+                    "age_candles": age,
+                    "freshness": round(freshness, 6),
+                },
+            ))
+        directional = max(-5.0, min(5.0, sum(long_votes) - sum(short_votes)))
         long_score, short_score = 5.0 + directional, 5.0 - directional
         direction = Direction.LONG if directional > 0.05 else Direction.SHORT if directional < -0.05 else Direction.NEUTRAL
-        evidence = tuple(Evidence(
-            code="LOW_LIQUIDITY_SWEEP" if event.direction == Direction.LONG else "HIGH_LIQUIDITY_SWEEP",
-            description="Wick swept a confirmed swing level and candle close returned inside",
-            direction=event.direction.value,
-            strength=min(1.0, event.sweep_fraction / 0.01),
-            group="liquidity",
-            metadata={
-                "level_price": event.level_price,
-                "extreme_price": event.extreme_price,
-                "swing_index": event.swing_index,
-                "swing_confirmed_at_ms": event.swing_confirmed_at_ms,
-                "sweep_index": event.sweep_index,
-                "sweep_at_ms": event.sweep_at_ms,
-            },
-        ) for event in events)
+        evidence = tuple(evidence_items)
         return LiquidityAnalysis(
             EngineStatus.VALID, direction, round(long_score, 4), round(short_score, 4),
             tuple(events), evidence, warnings=tuple(dict.fromkeys(warnings)),
