@@ -116,10 +116,18 @@ def _confirmed_pivots(bars: list[dict], left: int, right: int) -> tuple[list[dic
         low = bars[index]["low"]
         if (high >= max(row["high"] for row in window)
                 and any(high > row["high"] for row in window if row is not bars[index])):
-            highs.append({"index": index, "time_ms": bars[index]["close_time_ms"], "price": high})
+            highs.append({
+                "index": index, "time_ms": bars[index]["close_time_ms"],
+                "confirmed_at_ms": bars[index + right]["close_time_ms"],
+                "price": high,
+            })
         if (low <= min(row["low"] for row in window)
                 and any(low < row["low"] for row in window if row is not bars[index])):
-            lows.append({"index": index, "time_ms": bars[index]["close_time_ms"], "price": low})
+            lows.append({
+                "index": index, "time_ms": bars[index]["close_time_ms"],
+                "confirmed_at_ms": bars[index + right]["close_time_ms"],
+                "price": low,
+            })
     return highs, lows
 
 
@@ -145,17 +153,29 @@ def _analyze_timeframe_structure(
     timeframe = _text(frame.get("timeframe_id"))
     instrument = _text(frame.get("instrument_id"))
     quote = _text(frame.get("quote_currency"))
+    venue = _text(frame.get("venue_id"))
+    instrument_type = _text(frame.get("instrument_type"))
+    availability_semantics = _text(frame.get("availability_semantics"))
     source = _text(frame.get("source_id"))
     interval = _integer(frame.get("interval_ms"))
     feed_observed = _integer(frame.get("observed_at_ms"))
     feed_available = _integer(frame.get("available_at_ms"))
     raw_bars = frame.get("bars")
-    if (None in (timeframe, instrument, quote, source, interval, feed_observed, feed_available)
+    if (None in (timeframe, instrument, quote, venue, instrument_type,
+                 availability_semantics, source, interval, feed_observed, feed_available)
             or not isinstance(raw_bars, (list, tuple))
             or len(raw_bars) < left + right + 5):
         return {"status": "insufficient_data", "bias": "unknown",
                 "timeframe_id": timeframe, "source_id": source,
-                "reason": "timeframe_identity_interval_and_sufficient_bars_required"}
+                "reason": "timeframe_market_identity_provenance_and_sufficient_bars_required"}
+    if availability_semantics not in {"provider_observed", "bar_close_time_proxy"}:
+        return {"status": "invalid_data", "bias": "unknown",
+                "timeframe_id": timeframe, "source_id": source,
+                "reason": "availability_semantics_must_be_explicit"}
+    if instrument_type not in {"spot", "linear_perpetual", "inverse_perpetual", "dated_future"}:
+        return {"status": "invalid_data", "bias": "unknown",
+                "timeframe_id": timeframe, "source_id": source,
+                "reason": "unsupported_instrument_type"}
     expected_interval = _timeframe_interval_ms(timeframe)
     if expected_interval is None or interval != expected_interval:
         return {"status": "invalid_data", "bias": "unknown",
@@ -250,6 +270,8 @@ def _analyze_timeframe_structure(
     return {
         "status": "available", "timeframe_id": timeframe,
         "instrument_id": instrument, "quote_currency": quote,
+        "venue_id": venue, "instrument_type": instrument_type,
+        "availability_semantics": availability_semantics,
         "source_id": source, "interval_ms": interval,
         "latest_close_time_ms": latest_close,
         "available_at_ms": latest_available,
@@ -261,6 +283,7 @@ def _analyze_timeframe_structure(
         "break_level": last_high["price"] if bullish_break else (last_low["price"] if bearish_break else None),
         "event_id": break_event, "evidence_id": evidence_id,
         "confirmed_pivot_lookahead_bars": right,
+        "pivot_confirmation_rule": "pivot_only_after_right_bars_close",
         "lookahead_safe": True,
     }
 
@@ -293,15 +316,18 @@ def analyze_multi_timeframe_structure(
         for frame in timeframes
     ]
     valid = [row for row in results if row.get("status") == "available"]
+    # A spot instrument and its perpetual contract are not the same market.
+    # Different venues are also kept separate inside one MTF structure packet.
     identities = {
-        (row["instrument_id"], row["quote_currency"]) for row in valid
+        (row["instrument_id"], row["quote_currency"],
+         row["venue_id"], row["instrument_type"]) for row in valid
     }
     # Aliases such as 1h and 60m are the same timeframe, not two independent frames.
     duplicate_frames = len({row["interval_ms"] for row in valid}) != len(valid)
     if len(identities) > 1 or duplicate_frames:
         return {
             **_base(21, "invalid_data", now),
-            "reason": "timeframes_must_share_instrument_quote_and_unique_intervals",
+            "reason": "timeframes_must_share_instrument_quote_venue_market_type_and_unique_intervals",
             "timeframes": results,
         }
     if len(valid) < min_timeframes:
