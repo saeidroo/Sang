@@ -37,6 +37,7 @@ def test_correlated_structure_engines_are_capped_as_one_group():
         EngineResult("market_structure", "0.1", EngineStatus.VALID, 10.0, 0.0),
         EngineResult("bos_choch", "0.1", EngineStatus.VALID, 10.0, 0.0),
         EngineResult("trend", "0.1", EngineStatus.VALID, 0.0, 10.0),
+        EngineResult("liquidity_sweep", "0.1", EngineStatus.VALID, 0.0, 10.0),
     ]
     result = aggregate_results("SOLUSDT", "1h", 10000, results)
     assert result.direction == Direction.SHORT
@@ -53,3 +54,13 @@ def test_one_valid_engine_in_a_correlated_group_does_not_hide_abstentions():
     result = aggregate_results("SOLUSDT", "1h", 10000, results)
     assert result.coverage == 0.75
     assert result.direction == Direction.LONG
+
+
+def test_boolean_or_non_numeric_weight_is_rejected_without_crashing():
+    results = [
+        EngineResult("bad_weight", "0.1", EngineStatus.VALID, 8.0, 2.0, weight=True),
+        EngineResult("good", "0.1", EngineStatus.VALID, 7.0, 3.0),
+    ]
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+    assert result.direction == Direction.LONG
+    assert result.errors["bad_weight"] == "INVALID_SCORE_OR_WEIGHT"
