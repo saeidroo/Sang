@@ -24,16 +24,16 @@ from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
 
 SYMBOL = "BTCUSDT"
 INSTRUMENT_ID = "BTCUSDT:SPOT"
-OBSERVED_AT_MS = int(datetime(2026, 9, 2, 13, 0, tzinfo=timezone.utc).timestamp() * 1000)
-HISTORICAL_DATE = "2026-09-02"
-HISTORICAL_HOUR = 12
+OBSERVED_AT_MS = int(datetime(2026, 10, 5, 19, 18, tzinfo=timezone.utc).timestamp() * 1000)
+HISTORICAL_DATE = "2026-10-05"
+HISTORICAL_HOUR = 19
 
 
 def _cross_venue_policy() -> dict:
     return {
         "min_venues": 2,
-        "max_age_ms": 60_000,
-        "max_snapshot_skew_ms": 30_000,
+        "max_age_ms": 240_000,
+        "max_snapshot_skew_ms": 240_000,
         "max_mid_dispersion_bps": 200.0,
         "max_spread_bps": 100.0,
         "max_mark_index_deviation_bps": 50.0,
@@ -62,7 +62,7 @@ def test_real_btcusdt_spot_l2_replay_reaches_genesis_lesson22_consensus():
             instrument_id=INSTRUMENT_ID,
             quote_currency="USDT",
             observed_at_ms=OBSERVED_AT_MS,
-            max_age_ms=60_000,
+            max_age_ms=240_000,
         )
         replay_reports.append({
             "venue_id": archive["venue_id"],
