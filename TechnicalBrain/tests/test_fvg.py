@@ -87,3 +87,30 @@ def test_fvg_callable_is_runner_compatible():
         (103, 105, 103, 104), (104, 106, 103.5, 105),
     ])
     assert FVGEngine(0.001)(request).engine == "fvg"
+
+
+
+def test_bullish_fvg_exact_upper_boundary_counts_as_touch_not_fill():
+    request = make_request([
+        (100, 101, 99, 100),
+        (100, 102, 99, 101),
+        (103, 105, 103, 104),
+        (103, 104, 103, 103.5),
+    ])
+    result = FVGEngine(min_gap_fraction=0.001).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.LONG and z.formed_at_index == 2)
+    assert zone.touched_at_index == 3
+    assert zone.filled_at_index is None
+
+
+def test_bearish_fvg_exact_lower_boundary_counts_as_touch_not_fill():
+    request = make_request([
+        (100, 101, 99, 100),
+        (99, 100, 97, 98),
+        (96, 97, 95, 96),
+        (96, 97, 96, 96.5),
+    ])
+    result = FVGEngine(min_gap_fraction=0.001).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.SHORT and z.formed_at_index == 2)
+    assert zone.touched_at_index == 3
+    assert zone.filled_at_index is None
