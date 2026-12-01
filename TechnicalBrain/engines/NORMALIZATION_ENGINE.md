@@ -16,3 +16,11 @@
 
 ## Boundaries
 This module extracts context only. It does not vote LONG/SHORT and is not a trading signal.
+
+
+## Time-gap diagnostics
+- Fixed-duration timeframes `Ns`, `Nm`, `Nh`, `Nd`, and `Nw` are checked using candle open-time deltas.
+- Missing intervals and irregular spacing are warnings, not silently repaired and not automatically converted into a directional vote.
+- Warnings are propagated through Swing, normalization and the final BrainResult.
+- Calendar-month intervals (for example `1M`) are deliberately not approximated as 30 days; they return `TIMEFRAME_GAP_CHECK_UNSUPPORTED`.
+- Timestamps are Unix milliseconds; timezone conversion is outside this validator. The caller must normalize source timestamps to UTC epoch milliseconds before building the request.
