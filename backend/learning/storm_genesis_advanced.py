@@ -970,7 +970,11 @@ def analyze_liquidity_stress_and_capital_flow(
 
     overall = "available"
     if not evaluations and not recent_flow_rows:
-        overall = "partial" if flow_status == "partial" else "insufficient_data"
+        overall = (
+            "partial" if flow_status == "partial"
+            or liquidity_out.get("status") == "partial"
+            else "insufficient_data"
+        )
     elif liquidity_out.get("status") != "available" or flow_status != "available":
         overall = "partial"
     return {
