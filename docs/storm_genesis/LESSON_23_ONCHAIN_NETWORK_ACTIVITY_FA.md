@@ -63,3 +63,15 @@ policy باید metricهای مورد نیاز، تعداد دوره‌های ba
 3. اجرای Foundation مربوط به همین commit هنگام ثبت این گزارش هنوز در حال اجرا بود.
 4. نمرهٔ کیفیت implementation در Registry هنوز ثبت نشده است؛ تا تکمیل اجرای Foundation و ممیزی ZIP و ثبت شناسهٔ اجراهای لازم، درس approved یا دارای نمره اعلام نمی‌شود.
 5. `score=null` برای Lesson 23 به معنی حذف اجباری درس از شواهد نیست: stance و provenance معتبر آن به coordinator می‌رسند، اما تا وقتی رابطهٔ تاریخی on-chain با بازده آینده به‌صورت point-in-time و خارج از نمونه اعتبارسنجی نشده، این stance به نمرهٔ جهت‌دار بازار تبدیل نمی‌شود.
+
+## تکمیل replay چنددارایی — 2026-12-01
+
+پس از replay موفق BTC، یک replay مستقل ETH نیز به تست شبکهٔ تاریخی اضافه شد تا محدودیت BTC-only منبع Blockchain.com رعایت شود:
+
+- `Coin Metrics Community` برای ETH با asset id برابر `eth` و chain id برابر `ethereum`، در بازهٔ بستهٔ مارس ۲۰۲۴، دو metric `AdrActCnt` و `TxCnt` را دریافت کرد.
+- هر دو metric دارای حداقل ۲۸ مشاهدهٔ روزانه، پنجره‌های هم‌تراز و publication lag یک‌روزه بودند؛ payload از Lesson 23 عبور کرد و وضعیت `available` را با source identity درست برگرداند.
+- اجرای workflow آداپترها روی commit `164be0d0a1e374fbe9915053c2548768d737eb53`، run **46651456080**: تست‌های آفلاین **26 passed**؛ replay تاریخی **4 passed, 1 skipped**. مورد skipشده Bybit به علت HTTP 403 است؛ Binance Vision، OKX، BTC on-chain دو منبعی و ETH on-chain Coin Metrics موفق شدند.
+- اجرای Foundation همان commit، run **46651456258**: **362 passed**.
+- اجرای مجموعهٔ کامل Genesis همان commit، run **46651456104**: **662 passed, 24 skipped**؛ regression test مسیر Lesson 23 تا consensus نیز در همین اجرا پاس شد.
+
+بنابراین دریافت و اتصال تاریخی Lesson 23 اکنون روی BTC (دو provider) و ETH (Coin Metrics) با شواهد CI تأیید شده است. این تأیید به معنی کالیبره‌شدن نمرهٔ بازار نیست؛ score درس همچنان `null` باقی می‌ماند.
