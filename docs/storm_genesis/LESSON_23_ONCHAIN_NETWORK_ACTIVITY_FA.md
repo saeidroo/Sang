@@ -37,3 +37,10 @@ policy باید metricهای مورد نیاز، تعداد دوره‌های ba
 - پوشش Community برای همهٔ دارایی‌ها و metricها تضمین‌شده نیست؛ برای هر دارایی/شاخص باید coverage واقعی بررسی شود و در صورت نبود داده، درس partial/abstain بماند.
 
 آزمون CI اختصاصی، بازهٔ تاریخی مارس ۲۰۲۴ برای BTC را از API دریافت می‌کند و خروجی را از `run_lessons_21_to_24` عبور می‌دهد. این آزمون علاوه بر دریافت داده، وضعیت نهایی Lesson 23، هم‌ترازی پنجره‌ها و provenance را بررسی می‌کند.
+## منبع مستقل دوم برای BTC
+آداپتر `fetch_blockchain_com_charts_onchain_metrics` به‌عنوان منبع جداگانه اضافه شده است:
+- منبع: Blockchain.com Charts API، فقط برای شبکهٔ Bitcoin؛ endpointهای روزانهٔ Unique Addresses Used و Confirmed Transactions Per Day.
+- این metricها با `AdrActCnt` یا `TxCnt` در Coin Metrics یکی فرض نمی‌شوند و شناسه/تعریف مستقل خود را حفظ می‌کنند.
+- timestampهای ثانیه‌ای به بازه‌های روزانهٔ UTC تبدیل می‌شوند؛ زمان دسترسی محافظه‌کارانه با lag انتشار محاسبه می‌شود.
+- این provider برای ETH، SOL، ICP یا سایر شبکه‌ها fallback نیست؛ برای آن‌ها فقط وقتی source سازگار و پوشش واقعی وجود داشته باشد قابل استفاده است.
+- در تست یکپارچهٔ تاریخی BTC، observationهای دو provider در یک ورودی Lesson 23 جمع می‌شوند؛ اجماع فقط وقتی خروجی `available` می‌دهد که تمام metricهای اجباری پنجره‌های هم‌تراز و دادهٔ معتبر داشته باشند.
