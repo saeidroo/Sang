@@ -1466,3 +1466,29 @@ def test_lesson13_rejects_overflowed_and_underflowed_liquidity_ratios():
             assert latest["depth_ratio"] is None
             assert latest["depth_stress_by_configured_rule"] is False
         assert out["score"] is None
+
+
+def test_lesson13_bookdepth_rejects_overflowed_depth_ratio_and_resets_baseline():
+    rows = []
+    for index, total in enumerate((1e-308, 1e-308, 1e-308, 1e308)):
+        stamp = str(NOW - (4 - index) * 1_000)
+        for percentage in (-1.0, 1.0):
+            notional = total / 2
+            rows.append({
+                "timestamp": stamp, "percentage": percentage,
+                "depth": notional / 100, "notional": notional,
+            })
+    out = analyze_binance_bookdepth_depth_stress(
+        rows, observed_at_ms=NOW, instrument_id="BTCUSDT",
+        quote_currency="USDT", source_id="binance-vision:BTCUSDT:bookDepth:overflow",
+        archive_available_at_ms=NOW - 100, baseline_window=3,
+        min_baseline_samples=3, persistence_count=1, depth_ratio_max=0.6,
+        max_age_ms=60_000, max_gap_ms=2_000,
+    )
+    assert out["status"] == "partial"
+    assert out["evaluation_count"] == 0
+    assert out["latest"] is None
+    assert out["rejected"]["invalid"] == 1
+    assert out["rule_result"] == "unknown_insufficient_baseline"
+    assert out["score"] is None
+    assert out["directional_vote"] is False
