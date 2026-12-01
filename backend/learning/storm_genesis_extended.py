@@ -177,6 +177,11 @@ def analyze_news_event_risk(
             previous_group = source_group_by_event_source.get(source_key)
             if previous_group is not None and previous_group != source_group:
                 rejected["conflicting_source_group"] += 1
+                # Provenance conflict invalidates this event's corroboration as
+                # a whole; do not retain a previously corroborated row.
+                events_by_id.pop(event_id, None)
+                source_groups_by_event.pop(event_id, None)
+                conflicted_event_ids.add(event_id)
                 continue
             source_group_by_event_source[source_key] = source_group
             if event_id in source_groups_by_event:
@@ -273,6 +278,7 @@ def analyze_crowd_sentiment(
     rows_by_id: dict[str, dict] = {}
     conflicted_observation_ids: set[str] = set()
     source_group_by_asset_source: dict[tuple[str, str], str] = {}
+    conflicted_asset_sources: set[tuple[str, str]] = set()
     source_ids = {feed["source_id"]}
     for raw in observations:
         if not isinstance(raw, dict):
@@ -315,9 +321,17 @@ def analyze_crowd_sentiment(
                 conflicted_observation_ids.add(obs_id)
             continue
         source_key = (asset, source)
+        if source_key in conflicted_asset_sources:
+            rejected["conflicting_source_group"] += 1
+            continue
         previous_group = source_group_by_asset_source.get(source_key)
         if previous_group is not None and previous_group != group:
             rejected["conflicting_source_group"] += 1
+            conflicted_asset_sources.add(source_key)
+            source_group_by_asset_source.pop(source_key, None)
+            for existing_id, existing_row in list(rows_by_id.items()):
+                if (existing_row["asset_id"], existing_row["source_id"]) == source_key:
+                    rows_by_id.pop(existing_id, None)
             continue
         source_group_by_asset_source[source_key] = group
         rows_by_id[obs_id] = {
@@ -333,6 +347,8 @@ def analyze_crowd_sentiment(
     by_asset: dict[str, list[dict]] = {}
     for row in rows_by_id.values():
         by_asset.setdefault(row["asset_id"], []).append(row)
+    for asset, _source in conflicted_asset_sources:
+        by_asset.setdefault(asset, [])
 
     summaries = {}
     evidence_ids, event_ids = [], set()
@@ -379,7 +395,11 @@ def analyze_crowd_sentiment(
         )
         concentration_ok = concentration is not None and concentration <= required["max_source_concentration"]
         bot_ok = bot_fraction is not None and bot_fraction <= required["max_bot_fraction"]
-        valid = enough_groups and enough_authors and concentration_ok and bot_ok
+        source_provenance_conflict = any(
+            conflicted_asset == asset for conflicted_asset, _source in conflicted_asset_sources
+        )
+        valid = (enough_groups and enough_authors and concentration_ok and bot_ok
+                 and not source_provenance_conflict)
         if not valid:
             stance = "unknown"
         elif sentiment >= required["bullish_threshold"]:
@@ -391,6 +411,7 @@ def analyze_crowd_sentiment(
         summaries[asset] = {
             "status": "available" if valid else "partial",
             "source_group_count": group_count,
+            "source_provenance_conflict": source_provenance_conflict,
             "reported_source_unique_author_count_sum": reported_author_count_sum,
             "conservative_unique_author_count_lower_bound": conservative_unique_author_lower_bound,
             "author_count_aggregation": "sum_of_group_maxima_reported_only; gate_uses_max_group_count_as_lower_bound",
