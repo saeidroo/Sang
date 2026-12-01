@@ -9,7 +9,7 @@
 - هیچ موتور از کندل آینده استفاده نمی‌کند؛ ورودی خام نامرتب/دارای ردیف معیوب باید ابتدا از `run_analysis` و `prepare_request` عبور کند تا کندل‌های سالم حفظ و موارد مشکل‌دار با warning جدا شوند.
 - تست‌های روند صعودی/نزولی، بازار خنثی، warm-up، scale invariance و سازگاری با runner اضافه شده‌اند.
 - این نمره‌ها فعلاً heuristic و کالیبره‌نشده‌اند؛ هنوز برای تصمیم معاملاتی یا ادعای دقت/سودآوری آماده نیستند.
-- CI برای commitهای جدید باید بررسی شود؛ تا دریافت نتیجه موفق، این مرحله بسته محسوب نمی‌شود.
+- GitHub Actions run #191 روی commit `d9c1b0a10bf7f7b99949dd0c8c9de99ff369b8a1`: **success — 129 passed** (کل مجموعه تست). لینک: https://github.com/saeidroo/Sang/actions/runs/46750554716
 
 ## آخرین CI تأییدشده پیش از Trend/Momentum
 - GitHub Actions run #177، commit `358e71a0645116820d7930d38fc2d35372c830cf`: **success — 119 passed**.
