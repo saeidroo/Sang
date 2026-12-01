@@ -1182,6 +1182,8 @@ def fetch_blockchain_com_charts_onchain_metrics(
             "sampled": "false", "metadata": "true",
         })
         payload = _get_json(f"https://api.blockchain.info/charts/{endpoint}?{params}", transport)
+        if payload.get("status") != "ok" or payload.get("period") != "day":
+            raise HistoricalSourceError("Blockchain.com chart status or daily period metadata is invalid")
         values = payload.get("values")
         if not isinstance(values, list):
             raise HistoricalSourceError(f"Blockchain.com chart {endpoint} is missing its values array")
