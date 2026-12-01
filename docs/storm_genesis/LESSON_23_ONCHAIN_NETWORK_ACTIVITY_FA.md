@@ -83,3 +83,11 @@ policy باید metricهای مورد نیاز، تعداد دوره‌های ba
 - شواهد اولیه: Foundation run `46651839649`، Genesis run `46651839721`، ZIP Audit run `46651839679`، historical adapter run `46651839864`. اجرای مجدد Foundation روی PR merge tree، run `46652352276` نیز **362 passed** ثبت کرد.
 - پس از اصلاح aggregate و آزمون‌های مرتبط، اجرای مجدد روی PR merge tree نیز Genesis run `46652352912` را با **662 passed, 24 skipped**، آداپترها run `46652352800` را با **26 passed** و replay تاریخی همان run را با **4 passed, 1 skipped** ثبت کرد؛ ZIP Audit run `46652352114` نیز موفق شد.
 - نمرهٔ `9/10` فقط کیفیت پیاده‌سازی و ممیزی است؛ **نمرهٔ بازار Lesson 23 همچنان `null`** است و stance فعالیت شبکه به‌تنهایی به رأی سودآوری تبدیل نمی‌شود.
+
+### آخرین بازاجرای نهایی پس از regression ثبت نمره
+
+- Genesis run `46652797081`: **663 passed, 24 skipped**؛ شامل تست اختصاصی Registry و میانگین ۹٫۰۷ پس از اضافه‌شدن درس ۲۳.
+- ZIP Audit run `46652797466`: موفق؛ ۱۴۹۹ ورودی آرشیو بررسی و ۱۴۹۹ فایل استخراج شد.
+- Historical adapter run `46652797429`: تست‌های آفلاین **26 passed**؛ replay تاریخی BTC/ETH برابر **4 passed, 1 skipped**.
+- Foundation run `46652352276`: **362 passed**؛ این اجرا روی همان کد Foundation انجام شد و تغییرات بعدی فقط تست/Registry/مستندات بودند.
+- اجرای تازهٔ Foundation برای commit بعدی نیز در صف اجرا بود؛ نمرهٔ ثبت‌شده بر اساس اجرای موفق 362 تست روی همان کد Foundation است.
