@@ -111,15 +111,6 @@ def prepare_request(request: AnalysisRequest) -> tuple[AnalysisRequest | None, V
     if invalid_count:
         warnings.append(f"INVALID_CANDLES_EXCLUDED:{invalid_count}")
 
-    if len(candidates) != len(source) - invalid_count - sum(
-        1 for candle in source
-        if hasattr(candle, "close_time_ms")
-        and isinstance(getattr(candle, "close_time_ms"), int)
-        and not isinstance(getattr(candle, "close_time_ms"), bool)
-        and getattr(candle, "close_time_ms") > request.as_of_ms
-    ):
-        warnings.append("SOME_SOURCE_CANDLES_EXCLUDED")
-
     original_order = [c.open_time_ms for c in candidates]
     candidates.sort(key=lambda candle: candle.open_time_ms)
     if original_order != [c.open_time_ms for c in candidates]:
