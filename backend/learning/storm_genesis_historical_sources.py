@@ -71,8 +71,8 @@ HISTORICAL_SOURCE_CATALOG: dict[str, dict[str, Any]] = {
         "limits": ("volume units depend on category", "OI unit is contract-specific", "funding endpoint errors if only startTime is sent"),
     },
     "okx_v5_historical": {
-        "datasets": ("history_candles", "funding_rate_history"),
-        "history": "historical candles and funding history; endpoint retention limits apply",
+        "datasets": ("history_candles",),
+        "history": "historical candle adapter implemented; public funding-history endpoint is documented but not wired into this adapter yet",
         "integrity": "instrument ID, UTC timestamps, confirm flag, response status",
         "limits": ("bar volume fields have distinct units", "current open-interest endpoint is a snapshot, not historical evidence"),
     },
