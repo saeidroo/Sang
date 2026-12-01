@@ -21,8 +21,8 @@ def _training():
     day = 86_400_000
     day_open = (NOW // day) * day
     first_daily_open = day_open - 2 * day
-    training_first = first_daily_open - 2 * day
     training_last_open = first_daily_open - day
+    training_first = training_last_open - 9 * day
     training_last_close = first_daily_open - 1
     rules = [
         _trained_rule("doji", "neutral"),
@@ -37,8 +37,8 @@ def _training():
         "training_first_open_time_ms": training_first,
         "training_last_open_time_ms": training_last_open,
         "training_last_close_time_ms": training_last_close,
-        "training_bar_count": 2,
-        "training_evidence_ids": ["training:1", "training:2"],
+        "training_bar_count": 10,
+        "training_evidence_ids": [f"training:{index}" for index in range(10)],
         "trained_rules": rules,
         "trained_rule_ids": [rule["rule_id"] for rule in rules],
         "training_fingerprint_sha256": "fixture-only",
