@@ -83,16 +83,20 @@ def _extract_lesson(item: Any) -> dict:
     if isinstance(nested, dict):
         outer_status, inner_status = item.get("status"), nested.get("status")
         outer_stance, inner_stance = item.get("stance"), nested.get("stance")
+        outer_source, inner_source = _string(item.get("source_id")), _string(nested.get("source_id"))
         status_conflict = (outer_status is not None and inner_status is not None
                            and outer_status != inner_status)
         stance_conflict = (outer_stance is not None and inner_stance is not None
                            and outer_stance != inner_stance)
-        metadata_conflict = status_conflict or stance_conflict
+        source_conflict = (outer_source is not None and inner_source is not None
+                           and outer_source != inner_source)
+        metadata_conflict = status_conflict or stance_conflict or source_conflict
         return {"status": "invalid_data" if metadata_conflict else
                 (inner_status if inner_status is not None else outer_status or "not_evaluated"),
                 "wrapper": item, "result": nested,
                 "status_conflict": status_conflict,
-                "stance_conflict": stance_conflict}
+                "stance_conflict": stance_conflict,
+                "source_conflict": source_conflict}
     return {"status": item.get("status", "not_evaluated"),
             "wrapper": item, "result": item, "status_conflict": False}
 
@@ -207,7 +211,9 @@ def aggregate_genesis_evidence(
         result, wrapper = extracted["result"], extracted["wrapper"]
         status = extracted["status"]
         metadata_conflict = (extracted.get("status_conflict", False)
-                            or extracted.get("stance_conflict", False))
+                            or extracted.get("stance_conflict", False)
+                            or extracted.get("source_conflict", False))
+        source_conflict = extracted.get("source_conflict", False)
         if status not in VALID_STATUSES:
             status = "invalid_status"
             invalid_statuses.append(lesson_id)
@@ -238,7 +244,7 @@ def aggregate_genesis_evidence(
         available = _positive_int(available_raw)
         time_conflict = (_timestamp_conflict(wrapper, result, "observed_at_ms")
                          or _timestamp_conflict(wrapper, result, "available_at_ms"))
-        source_identity_valid = bool(source_ids)
+        source_identity_valid = bool(source_ids) and not source_conflict
         time_metadata_valid = (
             not metadata_conflict and not time_conflict
             and as_of is not None and available is not None
