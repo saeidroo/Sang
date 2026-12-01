@@ -91,3 +91,45 @@ def test_both_engines_are_runner_compatible():
     ])
     assert LiquiditySweepEngine(1, 1, 2)(request).engine == "liquidity_sweep"
     assert SupplyDemandEngine(1, 1)(request).engine == "supply_demand"
+
+
+
+def test_old_liquidity_sweep_loses_directional_weight_as_market_moves_on():
+    from technical_brain.engines.swing import SwingDetection, SwingPoint
+
+    rows = [
+        (100, 102, 99, 101),
+        (101, 103, 100, 102),
+        (100, 101, 98, 99),
+        (99, 101, 98, 100),
+        (100, 101, 94, 96),
+        (96, 100, 95, 99),
+    ]
+    short_history = make_request(rows)
+    long_history = make_request(rows + [(99, 101, 98, 100)] * 100)
+    point = SwingPoint(
+        index=2,
+        price=95.0,
+        kind="LOW",
+        formed_at_ms=short_history.candles[2].close_time_ms,
+        confirmed_at_index=3,
+        confirmed_at_ms=short_history.candles[3].close_time_ms,
+    )
+    detection = SwingDetection(
+        status=EngineStatus.VALID,
+        swings=(point,),
+        required_candles=3,
+        available_candles=len(short_history.candles),
+    )
+    short_engine = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2)
+    long_engine = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2)
+    short_engine.swing_engine.analyze = lambda _request: detection
+    long_engine.swing_engine.analyze = lambda _request: detection
+
+    recent = short_engine.analyze(short_history)
+    aged = long_engine.analyze(long_history)
+
+    assert recent.status == aged.status == EngineStatus.VALID
+    assert recent.sweeps[0].sweep_index == aged.sweeps[0].sweep_index == 4
+    assert recent.long_strength > aged.long_strength
+    assert aged.evidence[0].metadata["age_candles"] == 101
