@@ -421,6 +421,9 @@ def test_extended_runner_exposes_all_four_lessons_read_only():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["real_orders_enabled"] is False
     assert all(item["score"] is None for item in out["lessons"].values())
+    assert all(item["status"] == "not_evaluated" for item in out["lessons"].values())
+    assert all(item["reason"] == "source_payload_not_supplied"
+               for item in out["lessons"].values())
 
 
 def test_full_pipeline_wires_lessons_16_to_19_into_lesson20_consensus():

@@ -1,4 +1,4 @@
-"""Real SOLUSDT 1d historical replay through Genesis lessons 1-15.
+"""Real SOLUSDT 1d historical replay through Genesis lessons 1-20.
 
 Daily OHLCV only: this test must not fabricate derivatives, liquidation, or L2 evidence.
 """
@@ -51,7 +51,7 @@ def _status(item):
     return item.get("status") if isinstance(item, dict) else "missing"
 
 
-def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
+def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_20():
     raw_paths = os.environ.get(ARCHIVE_ENV)
     if not raw_paths:
         pytest.skip(f"{ARCHIVE_ENV} is not configured")
@@ -122,6 +122,8 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     foundation = output["lesson_1_to_5"]
     context = output["lesson_6_to_10"]
     advanced = output["lesson_11_to_15"]
+    extended = output["lesson_16_to_19"]
+    checkpoint20 = output["lesson_20_coordination_checkpoint"]
     statuses = {
         str(i): ("not_supplied" if i == 1 and foundation.get(key) is None
                  else _status(foundation.get(key)))
@@ -137,6 +139,8 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     advanced_lessons = advanced.get("lessons", {})
     statuses.update({str(i): _status(context_lessons.get(str(i))) for i in range(6, 11)})
     statuses.update({str(i): _status(advanced_lessons.get(str(i))) for i in range(11, 16)})
+    extended_lessons = extended.get("lessons", {})
+    statuses.update({str(i): _status(extended_lessons.get(str(i))) for i in range(16, 20)})
 
     lesson13 = advanced_lessons.get("13")
     lesson14 = advanced_lessons.get("14")
@@ -149,8 +153,11 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
         "first_open_time_ms": bars[0]["open_time_ms"],
         "last_open_time_ms": bars[-1]["open_time_ms"],
         "daily_gap_count": 0,
-        "lesson_statuses_1_to_15": statuses,
+        "lesson_statuses_1_to_19": statuses,
         "lesson14_score": lesson14.get("score") if isinstance(lesson14, dict) else None,
+        "lesson20_checkpoint_status": checkpoint20.get("status") if isinstance(checkpoint20, dict) else None,
+        "lesson20_is_voting": checkpoint20.get("independent_vote") if isinstance(checkpoint20, dict) else None,
+        "score_eligible_lesson_count": (output.get("lesson_score_aggregation") or {}).get("eligible_lesson_count"),
         "genesis_score": output.get("genesis_score"),
         "verdict": output.get("verdict"),
         "mode": output.get("mode"),
@@ -178,7 +185,14 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     assert statuses["1"] == "not_supplied"
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
-    assert len(statuses) == 15
+    assert len(statuses) == 19
+    # Missing external feeds abstain; the coordinator is a non-voting checkpoint.
+    assert all(statuses[str(i)] == "not_evaluated" for i in range(16, 20))
+    assert isinstance(checkpoint20, dict)
+    assert checkpoint20.get("lesson") == 20
+    assert checkpoint20.get("status") == "available"
+    assert checkpoint20.get("independent_vote") is False
+    assert checkpoint20.get("score") is None
     # Missing L2, derivatives and full-universe data must abstain explicitly.
     assert statuses["8"] == "insufficient_data"
     assert statuses["9"] == "insufficient_data"

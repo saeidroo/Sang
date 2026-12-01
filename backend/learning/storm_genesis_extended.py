@@ -753,27 +753,33 @@ def run_lessons_16_to_19(payload: dict, *, observed_at_ms: int) -> dict:
     execution_payload = payload.get("execution_payload")
     if not isinstance(execution_payload, dict):
         execution_payload = {}
+    def not_supplied(lesson_id: int) -> dict:
+        return {
+            **_base(lesson_id, "not_evaluated", now),
+            "reason": "source_payload_not_supplied",
+        }
+
     lessons = {
-        "16": analyze_news_event_risk(
+        "16": not_supplied(16) if not news_payload else analyze_news_event_risk(
             news_payload.get("events", []), observed_at_ms=now,
             feed_metadata=news_payload.get("feed_metadata"),
             feed_complete=news_payload.get("feed_complete", False),
             max_age_ms=news_payload.get("max_age_ms"),
             material_severity_min=news_payload.get("material_severity_min", 4),
         ),
-        "17": analyze_crowd_sentiment(
+        "17": not_supplied(17) if not sentiment_payload else analyze_crowd_sentiment(
             sentiment_payload.get("observations", []), observed_at_ms=now,
             feed_metadata=sentiment_payload.get("feed_metadata"),
             feed_complete=sentiment_payload.get("feed_complete", False),
             policy=sentiment_payload.get("policy", {}),
         ),
-        "18": analyze_token_supply_schedule(
+        "18": not_supplied(18) if not supply_payload else analyze_token_supply_schedule(
             supply_payload.get("events", []), observed_at_ms=now,
             feed_metadata=supply_payload.get("feed_metadata"),
             schedule_complete=supply_payload.get("schedule_complete", False),
             policy=supply_payload.get("policy", {}),
         ),
-        "19": estimate_execution_cost(
+        "19": not_supplied(19) if not execution_payload else estimate_execution_cost(
             execution_payload.get("book_snapshot", {}),
             observed_at_ms=now, policy=execution_payload.get("policy", {}),
         ),
