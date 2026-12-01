@@ -60,7 +60,7 @@ class SwingEngine:
                 status=EngineStatus.ERROR,
                 swings=(),
                 required_candles=self.required_candles,
-                available_candles=len(request.candles),
+                available_candles=validation.candle_count,
                 errors=validation.errors,
                 warnings=validation.warnings,
             )
