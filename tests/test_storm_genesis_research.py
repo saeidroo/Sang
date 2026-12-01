@@ -219,14 +219,16 @@ def _venues():
     return [
         {
             "venue_id": "A", "instrument_id": "BTC-USDT",
-            "quote_currency": "USDT", "source_id": "feed-a",
+            "quote_currency": "USDT", "instrument_type": "linear_perpetual",
+            "settlement_currency": "USDT", "source_id": "feed-a",
             "timestamp_ms": NOW - 500, "available_at_ms": NOW - 400,
             "bid": 99.9, "ask": 100.1,
             "mark_price": 100.0, "index_price": 100.0,
         },
         {
             "venue_id": "B", "instrument_id": "BTC-USDT",
-            "quote_currency": "USDT", "source_id": "feed-b",
+            "quote_currency": "USDT", "instrument_type": "linear_perpetual",
+            "settlement_currency": "USDT", "source_id": "feed-b",
             "timestamp_ms": NOW - 400, "available_at_ms": NOW - 300,
             "bid": 100.0, "ask": 100.2,
             "mark_price": 100.1, "index_price": 100.0,
@@ -281,6 +283,50 @@ def test_lesson22_deduplicates_venue_ids_case_insensitively():
     assert out["status"] == "partial"
     assert out["valid_venue_count"] == 1
     assert out["rejected"]["duplicate_venue"] == 1
+
+
+def test_lesson22_allows_spot_quotes_without_nonexistent_mark_or_index_prices():
+    rows = _venues()
+    for row in rows:
+        row["instrument_type"] = "spot"
+        row.pop("settlement_currency", None)
+        row.pop("mark_price", None)
+        row.pop("index_price", None)
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "available"
+    assert out["instrument_type"] == "spot"
+    assert out["mark_index_required"] is False
+    assert out["mark_index_coverage"] == 0
+    assert out["stance"] == "supports"
+
+
+def test_lesson22_never_mixes_spot_and_perpetual_in_one_comparison():
+    rows = _venues()
+    rows[1]["instrument_type"] = "spot"
+    rows[1].pop("settlement_currency", None)
+    rows[1].pop("mark_price", None)
+    rows[1].pop("index_price", None)
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["venue_count"] == 1
+    assert out["rejected"]["identity_mismatch"] == 1
+    assert out.get("stance") != "supports"
+
+
+def test_lesson22_derivatives_require_mark_and_index_at_every_venue():
+    rows = _venues()
+    rows[1].pop("mark_price", None)
+    rows[1].pop("index_price", None)
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["venue_count"] == 1
+    assert out["rejected"]["malformed"] == 1
 
 
 def test_lesson22_requires_same_instrument_and_quote_currency():

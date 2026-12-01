@@ -578,6 +578,131 @@ def download_cryptohftdata_hour(
     }
 
 
+_CROSS_VENUE_ORDERBOOK_EXCHANGE_IDS: dict[str, dict[str, str]] = {
+    "spot": {
+        "binance": "binance_spot",
+        "bybit": "bybit_spot",
+        "okx": "okx_spot",
+        "bitget": "bitget_spot",
+    },
+    "linear_perpetual": {
+        "binance": "binance_futures",
+        "bybit": "bybit",
+        "okx": "okx_futures",
+        "bitget": "bitget_futures",
+        "kraken": "kraken_derivatives",
+        "hyperliquid": "hyperliquid_futures",
+        "aster": "aster_futures",
+    },
+}
+
+
+def fetch_historical_cross_venue_orderbooks(
+    symbol: str,
+    instrument_type: str,
+    utc_date: str,
+    utc_hour: int,
+    *,
+    venue_order: tuple[str, ...] = ("binance", "bybit", "okx", "bitget"),
+    venue_symbol_map: dict[str, str] | None = None,
+    min_venues: int = 2,
+    jwt_token: str | None = None,
+    transport: Transport = _default_transport,
+    timeout: int = 90,
+) -> dict[str, Any]:
+    """Download same-hour L2 archives from independent venues for Lesson 22.
+
+    This acquisition layer returns raw Parquet bytes plus per-file SHA-256.
+    A separate replay/decoder must validate timestamp units, snapshot bootstrap,
+    venue-specific update-ID continuity and top-of-book integrity before the
+    data is turned into Lesson 22 quote snapshots.
+    """
+    if not isinstance(symbol, str) or not re.fullmatch(r"[A-Z0-9_-]{2,30}", symbol.strip().upper()):
+        raise ValueError("symbol must be a valid exchange symbol")
+    if instrument_type not in _CROSS_VENUE_ORDERBOOK_EXCHANGE_IDS:
+        raise ValueError("instrument_type must be spot or linear_perpetual")
+    if not isinstance(venue_order, tuple) or not venue_order or len(set(venue_order)) != len(venue_order):
+        raise ValueError("venue_order must be a non-empty tuple of unique venue names")
+    supported = _CROSS_VENUE_ORDERBOOK_EXCHANGE_IDS[instrument_type]
+    if any(not isinstance(venue, str) or venue not in supported for venue in venue_order):
+        raise ValueError("venue_order contains an unsupported venue for this instrument type")
+    if (isinstance(min_venues, bool) or not isinstance(min_venues, int)
+            or min_venues < 2 or min_venues > len(venue_order)):
+        raise ValueError("min_venues must be between two and venue_order length")
+    try:
+        date.fromisoformat(utc_date)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("utc_date must be YYYY-MM-DD") from exc
+    if isinstance(utc_hour, bool) or not isinstance(utc_hour, int) or not 0 <= utc_hour <= 23:
+        raise ValueError("utc_hour must be an integer in 0..23")
+
+    venue_symbols = dict(venue_symbol_map or {})
+    if any(not isinstance(key, str) or key not in supported
+           or not isinstance(value, str) or not value.strip()
+           for key, value in venue_symbols.items()):
+        raise ValueError("venue_symbol_map must contain supported venue-to-symbol strings")
+    files: list[dict[str, Any]] = []
+    attempts: list[dict[str, str]] = []
+    for venue in venue_order:
+        exchange_id = supported[venue]
+        file_symbol = venue_symbols.get(venue, symbol.strip().upper())
+        try:
+            item = download_cryptohftdata_hour(
+                exchange_id, file_symbol, "orderbook", utc_date, utc_hour,
+                jwt_token=jwt_token, transport=transport, timeout=timeout,
+            )
+            files.append({
+                "venue_id": venue,
+                "exchange_id": exchange_id,
+                "instrument_type": instrument_type,
+                "symbol": symbol.strip().upper(),
+                "file_symbol": file_symbol,
+                "dataset": "orderbook",
+                "source_id": f"cryptohftdata:{exchange_id}:orderbook",
+                "utc_date": utc_date,
+                "utc_hour": utc_hour,
+                "sha256": item["sha256"],
+                "byte_length": item["byte_length"],
+                "content": item["content"],
+                "timestamps_validated": False,
+                "sequence_validated": False,
+            })
+            attempts.append({"venue_id": venue, "exchange_id": exchange_id, "status": "downloaded"})
+        except Exception as exc:
+            attempts.append({
+                "venue_id": venue, "exchange_id": exchange_id,
+                "status": "unavailable",
+                "reason": f"{type(exc).__name__}: {str(exc)[:180]}",
+            })
+    status = "available" if len(files) >= min_venues else "partial"
+    return {
+        "status": status,
+        "provider": "cryptohftdata_hourly",
+        "symbol": symbol.strip().upper(),
+        "instrument_type": instrument_type,
+        "utc_date": utc_date,
+        "utc_hour": utc_hour,
+        "required_venue_count": min_venues,
+        "downloaded_venue_count": len(files),
+        "venue_ids": [item["venue_id"] for item in files],
+        "files": files,
+        "provider_attempts": attempts,
+        "integrity_contract": {
+            "sha256_recorded": True,
+            "timestamp_unit_is_venue_specific": True,
+            "received_time_is_nanoseconds": True,
+            "exchange_event_time_must_be_normalized_by_explicit_venue_rule": True,
+            "l2_requires_snapshot_and_contiguous_native_sequence": True,
+            "unverified_files_must_not_enter_lesson22": True,
+        },
+        "history_limitations": [
+            "CryptoHFTData hourly coverage begins 2025-06-28 for the initial venues",
+            "some venues have later start dates or known missing hours",
+            "a downloaded Parquet file is not proof of a complete or current order book",
+        ],
+    }
+
+
 def fetch_fred_alfred_vintage(
     series_id: str,
     start_date: str,

@@ -416,6 +416,9 @@ def analyze_cross_venue_integrity(
         venue_key = venue.casefold() if venue is not None else None
         instrument = _text(row.get("instrument_id"))
         quote = _text(row.get("quote_currency"))
+        instrument_type = _text(row.get("instrument_type"))
+        settlement_currency = _text(row.get("settlement_currency"))
+        contract_id = _text(row.get("contract_id"))
         source = _text(row.get("source_id"))
         stamp = _integer(row.get("timestamp_ms"))
         available = _integer(row.get("available_at_ms"))
@@ -423,10 +426,22 @@ def analyze_cross_venue_integrity(
         ask = _number(row.get("ask"), minimum=0.0)
         mark = _number(row.get("mark_price"), minimum=0.0) if row.get("mark_price") is not None else None
         index = _number(row.get("index_price"), minimum=0.0) if row.get("index_price") is not None else None
-        if (None in (venue, instrument, quote, source, stamp, available, bid, ask)
+        supported_instrument_types = {
+            "spot", "linear_perpetual", "inverse_perpetual", "dated_future",
+        }
+        if (None in (venue, instrument, quote, instrument_type, source, stamp, available, bid, ask)
+                or instrument_type not in supported_instrument_types
                 or bid <= 0 or ask <= bid
                 or (row.get("mark_price") is not None and (mark is None or mark <= 0))
-                or (row.get("index_price") is not None and (index is None or index <= 0))):
+                or (row.get("index_price") is not None and (index is None or index <= 0))
+                or (instrument_type != "spot" and not settlement_currency)
+                or (instrument_type == "dated_future" and not contract_id)):
+            rejected["malformed"] += 1
+            continue
+        if instrument_type == "spot":
+            settlement_currency = settlement_currency or quote
+        requires_mark_index = instrument_type != "spot"
+        if requires_mark_index and (mark is None or index is None):
             rejected["malformed"] += 1
             continue
         if stamp > now or available > now or available < stamp:
@@ -435,7 +450,8 @@ def analyze_cross_venue_integrity(
         if now - stamp > max_age:
             rejected["stale"] += 1
             continue
-        identity = (instrument, quote)
+        # Spot, linear/inverse perpetuals and dated contracts are not interchangeable.
+        identity = (instrument, quote, instrument_type, settlement_currency, contract_id)
         if instrument_identity is not None and identity != instrument_identity:
             rejected["identity_mismatch"] += 1
             continue
@@ -459,7 +475,9 @@ def analyze_cross_venue_integrity(
         sources.add(source)
         valid.append({
             "venue_id": venue, "instrument_id": instrument,
-            "quote_currency": quote, "source_id": source,
+            "quote_currency": quote, "instrument_type": instrument_type,
+            "settlement_currency": settlement_currency,
+            "contract_id": contract_id, "source_id": source,
             "timestamp_ms": stamp, "available_at_ms": available,
             "bid": bid, "ask": ask, "mid": mid,
             "spread_bps": spread, "mark_index_deviation_bps": mark_index,
@@ -498,15 +516,17 @@ def analyze_cross_venue_integrity(
             or (worst_mark_index is not None and not math.isfinite(worst_mark_index))):
         return {**_base(22, "invalid_data", now),
                 "reason": "non_finite_venue_integrity_metric"}
+    mark_index_required = instrument_identity[2] != "spot"
     if any(rejected.values()):
         status = "partial"
         stance = "unknown"
         integrity = "venue_rows_rejected_or_conflicted"
-    elif not mark_values or mark_index_coverage < min_venues:
+    elif mark_index_required and mark_index_coverage < min_venues:
         status = "partial"
         stance = "unknown"
         integrity = "insufficient_mark_index_coverage"
-    elif dispersion > max_dispersion or worst_spread > max_spread or worst_mark_index > max_mark_index:
+    elif dispersion > max_dispersion or worst_spread > max_spread or (
+            mark_index_required and worst_mark_index > max_mark_index):
         status = "available"
         stance = "contradicts"
         integrity = "venue_dislocation_or_quote_integrity_stress"
@@ -522,6 +542,10 @@ def analyze_cross_venue_integrity(
         "evidence_ids": [f"venue-integrity:{row['venue_id']}:{row['timestamp_ms']}" for row in valid],
         "instrument_id": instrument_identity[0],
         "quote_currency": instrument_identity[1],
+        "instrument_type": instrument_identity[2],
+        "settlement_currency": instrument_identity[3],
+        "contract_id": instrument_identity[4],
+        "mark_index_required": mark_index_required,
         "venue_count": len(valid), "venue_ids": sorted(venue_ids),
         "median_mid": median_mid, "mid_dispersion_bps": dispersion,
         "worst_spread_bps": worst_spread,

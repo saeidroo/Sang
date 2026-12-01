@@ -22,6 +22,7 @@ from backend.learning.storm_genesis_historical_sources import (
     build_genesis_historical_payload,
     fetch_historical_ohlcv_with_fallback,
     fetch_historical_multi_timeframe_structure,
+    fetch_historical_cross_venue_orderbooks,
 )
 
 
@@ -286,6 +287,39 @@ def test_fred_requires_api_key_and_no_unbounded_range():
     with pytest.raises(ValueError):
         fetch_fred_alfred_vintage("FEDFUNDS", "2022-01-01", "2022-12-31", "2023-01-01", api_key="")
 
+
+
+def test_cross_venue_orderbook_fetch_keeps_market_and_source_identity(monkeypatch):
+    calls = []
+
+    def fake_transport(url, headers, timeout):
+        calls.append(url)
+        return b"PARQUET_BYTES"
+
+    out = fetch_historical_cross_venue_orderbooks(
+        "BTCUSDT", "spot", "2026-09-02", 12,
+        venue_order=("binance", "bybit", "okx", "bitget"),
+        venue_symbol_map={"okx": "BTC-USDT"},
+        min_venues=2, transport=fake_transport,
+    )
+    assert out["status"] == "available"
+    assert out["downloaded_venue_count"] == 4
+    assert out["venue_ids"] == ["binance", "bybit", "okx", "bitget"]
+    assert len(calls) == 4
+    assert all("/v1/download?" in url for url in calls)
+    assert all(item["dataset"] == "orderbook" for item in out["files"])
+    assert {item["file_symbol"] for item in out["files"]} == {"BTCUSDT", "BTC-USDT"}
+    assert {item["instrument_type"] for item in out["files"]} == {"spot"}
+    assert len({item["sha256"] for item in out["files"]}) == 1
+    assert all(item["timestamps_validated"] is False for item in out["files"])
+
+
+def test_cross_venue_orderbook_fetch_rejects_spot_perpetual_venue_mix():
+    with pytest.raises(ValueError):
+        fetch_historical_cross_venue_orderbooks(
+            "BTCUSDT", "spot", "2026-09-02", 12,
+            venue_order=("binance", "aster"),
+        )
 
 
 def test_multi_timeframe_fetch_falls_back_as_one_provider_package(monkeypatch):
