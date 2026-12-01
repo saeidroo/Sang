@@ -492,3 +492,28 @@ def test_lesson16_rejects_same_source_relabelled_as_independent_group():
     assert out["events"][0]["source_count"] == 1
     assert out["events"][0]["independent_source_group_count"] == 1
     assert out["corroborated_event_ids"] == []
+
+
+def test_lesson17_rejects_same_provider_counted_as_two_independent_groups():
+    observation = {
+        "observation_id": "single-provider-a", "asset_id": "BTC",
+        "source_id": "single-provider", "source_group": "group-a",
+        "observed_at_ms": NOW - 1_000, "available_at_ms": NOW - 900,
+        "sentiment_score": 0.8, "sample_count": 100,
+        "unique_author_count": 60, "bot_fraction": 0.05,
+        "event_ids": [],
+    }
+    relabelled = {
+        **observation, "observation_id": "single-provider-b",
+        "source_group": "group-b",
+    }
+    out = analyze_crowd_sentiment(
+        [observation, relabelled], observed_at_ms=NOW,
+        feed_metadata=_feed(), feed_complete=True, policy=_sentiment_policy(),
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert out["status"] == "partial"
+    assert out["rejected"]["conflicting_source_group"] == 1
+    assert summary["source_group_count"] == 1
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
