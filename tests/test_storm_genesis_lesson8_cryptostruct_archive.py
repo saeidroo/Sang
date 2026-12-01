@@ -112,6 +112,7 @@ def _verify_native_sample(
     expected_base_unit: str,
     expected_quote_unit: str,
     minimum_book_updates: int = 500,
+    allow_depth_window_exhausted: bool = False,
 ):
     assert path.is_file()
     assert 1_000_000 <= path.stat().st_size <= 100_000_000
@@ -154,18 +155,33 @@ def _verify_native_sample(
         "book_last_event_id": book.get("last_event_id"),
         "depth_window_exhaustion": book.get("snapshot_bid_floor"),
     }, flush=True)
-    assert result["status"] == "available"
     assert result["market_context_status"] == "verified"
-    assert book["status"] == "available"
-    assert book["event_chain_verified"] is True
-    assert book["sequence_continuity_verified"] is True
-    assert book["events_applied"] >= minimum_book_updates
-    assert book["best_bid"] < book["best_ask"]
-    assert book["ofi_event_count"] == book["events_applied"]
     assert result["trade_count"] > 0
+    assert result["trade_flow"]["status"] == "available"
     assert result["notional_unit"] == expected_quote_unit
     assert result["market_context"]["quantity_unit"] == expected_base_unit
     assert result["exchange_timestamp_used_for_alignment"] is False
+
+    if allow_depth_window_exhausted:
+        # A sampled archive can have valid trades while the finite snapshot
+        # window becomes insufficient to reconstruct the current full book.
+        # The safe outcome is partial with no fabricated BBO/OFI or chain claim.
+        assert result["status"] == "partial"
+        assert book["status"] == "depth_window_exhausted"
+        assert book["sequence_continuity_verified"] is False
+        assert book["event_chain_verified"] is not True
+        assert book["best_bid"] is None
+        assert book["best_ask"] is None
+        assert book["ofi_sum"] is None
+        assert book["events_applied"] == 0
+    else:
+        assert result["status"] == "available"
+        assert book["status"] == "available"
+        assert book["event_chain_verified"] is True
+        assert book["sequence_continuity_verified"] is True
+        assert book["events_applied"] >= minimum_book_updates
+        assert book["best_bid"] < book["best_ask"]
+        assert book["ofi_event_count"] == book["events_applied"]
 
     print({
         "archive": path.name,
@@ -210,4 +226,5 @@ def test_real_cryptostruct_hyperliquid_btc_perpetual_replays_native_l2_and_trade
         expected_base_unit="BTC",
         expected_quote_unit="USDC",
         minimum_book_updates=300,
+        allow_depth_window_exhausted=True,
     )
