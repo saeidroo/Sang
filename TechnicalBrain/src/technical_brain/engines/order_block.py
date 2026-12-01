@@ -2,10 +2,20 @@
 
 from dataclasses import dataclass
 from math import isfinite
+import re
 
 from ..contracts import AnalysisRequest, Direction, EngineResult, EngineStatus, Evidence
 from ..validation import validate_request
 from .normalization import analyze_normalization
+
+
+def _timeframe_interval_ms(timeframe: str) -> int | None:
+    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", timeframe)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit_ms = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
+    return amount * unit_ms[match.group(2)]
 
 
 @dataclass(frozen=True)
@@ -79,6 +89,9 @@ class OrderBlockEngine:
         warnings.extend(atr.warnings)
         zones: list[OrderBlockZone] = []
         used_sources: set[int] = set()
+        interval_ms = _timeframe_interval_ms(request.timeframe)
+        if interval_ms is None:
+            warnings.append("ORDER_BLOCK_TIMEFRAME_CONTINUITY_UNVERIFIED")
 
         # Each displacement candle selects only the nearest qualifying opposite candle.
         for confirm_index in range(1, len(candles)):
@@ -96,6 +109,11 @@ class OrderBlockEngine:
                 if source_index in used_sources:
                     continue
                 source = candles[source_index]
+                if interval_ms is not None and any(
+                    candles[position].open_time_ms - candles[position - 1].open_time_ms != interval_ms
+                    for position in range(source_index + 1, confirm_index + 1)
+                ):
+                    continue
                 if source.close > source.open and confirming.close < source.low - buffer:
                     candidates.append((source_index, Direction.SHORT))
                 elif source.close < source.open and confirming.close > source.high + buffer:
