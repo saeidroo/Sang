@@ -3,6 +3,10 @@
 تاریخ: 2026-12-01
 
 ## انجام‌شده
+- تشخیص gap بر اساس فاصله open-time در تایم‌فریم‌های ثابت ثانیه/دقیقه/ساعت/روز/هفته؛ gap و interval کوتاه/نامنظم به‌صورت warning گزارش می‌شود.
+- هشدارهای کیفیت داده از validator به Swing، Normalization و BrainResult نهایی منتقل می‌شوند؛ gap پنهان یا بی‌صدا اصلاح نمی‌شود.
+- تایم‌فریم تقویمی ماهانه مثل `1M` عمداً با 30 روز تقریب زده نمی‌شود و هشدار unsupported می‌دهد.
+- اجرای ایزوله آخرین مجموعه تست بازسازی‌شده: **46 passed**.
 - سخت‌سازی validate_request: timestamp باید integer واقعی باشد؛ open/close time باید مرتب باشد؛ کندل‌های هم‌پوشان، OHLCV بولی، قیمت غیرمثبت و رکورد ناقص رد می‌شوند.
 - 39 تست در بازسازی ایزوله فعلی (شامل Swing، scoring، runner، normalization و validation سخت‌گیرانه) موفق شدند.
 - موتور مستقل نرمال‌سازی True Range / Wilder ATR در `engines/normalization.py`.
