@@ -19,6 +19,13 @@
 - تست‌های partial warm-up، روند صعودی/نزولی، بازار خنثی، abstention و runner compatibility اضافه شده‌اند.
 - GitHub Actions run #202 روی commit `f2fce39395f491e1920a49f66f7aa19d4a41f2a6`: **success — 135 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46750866790
 
+## تغییر جدید — Volatility و Volume (پیاده‌سازی اولیه؛ CI در انتظار)
+- `engines/volatility.py`: ATR/close فعلی با میانگین ATR fraction کندل‌های قبلی مقایسه می‌شود؛ ATR expansion به‌تنهایی جهت LONG/SHORT نمی‌سازد و فقط در صورت هم‌جهتی بازده قیمت رأی جهت‌دار می‌دهد.
+- baseline از کندل جاری استفاده نمی‌کند؛ warm-up صریح است و اگر ATR یا baseline کافی نباشد موتور فقط خودش ABSTAIN می‌کند.
+- `engines/volume.py`: حجم کندل‌ها بر اساس جهت تغییر close نسبت به close قبلی علامت‌گذاری و در پنجره لغزان به signed-volume imbalance تبدیل می‌شود.
+- اگر relative volume آماده نباشد، موتور Volume همچنان از جریان حجم امتیاز می‌دهد و warning ثبت می‌کند؛ فقط پنجره بدون حجم قابل استفاده نیست.
+- تست‌های expansion، بازار خنثی، جهت دوطرفه، صفر بودن حجم، relative-volume warm-up و runner compatibility اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+
 ## آخرین CI تأییدشده پیش از Trend/Momentum
 - GitHub Actions run #177، commit `358e71a0645116820d7930d38fc2d35372c830cf`: **success — 119 passed**.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46740313211
