@@ -231,6 +231,7 @@ def test_liquidity_rejects_instrument_mismatch():
         stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
         baseline_window=4, min_baseline_samples=3, max_age_ms=20_000,
     )
+    assert out["status"] == "partial"
     assert out["liquidity_stress"]["status"] == "partial"
     assert out["liquidity_stress"]["rejected"]["identity_mismatch"] == 1
 
