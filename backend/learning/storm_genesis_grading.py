@@ -55,6 +55,9 @@ def aggregate_lesson_grades(registry: Any) -> dict:
         # the mean of other independently approved lessons.
         status = "available_with_exclusions" if errors else "available"
         score = round(math.fsum(grade for _, grade in eligible) / len(eligible), 2)
+    elif errors:
+        status = "registry_integrity_error"
+        score = None
     else:
         status = "no_graded_lessons"
         score = None
