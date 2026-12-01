@@ -45,7 +45,7 @@ def _read_um_klines(paths: list[Path]) -> list[dict]:
                         "quote_volume": row[7], "trade_count": row[8],
                         "taker_buy_base_volume": row[9],
                     })
-    bars.sort(key=lambda item: item["open_time_ms"])
+    # Preserve provider order: sorting would conceal archive chronology defects.
     return bars
 
 
@@ -64,7 +64,9 @@ def test_real_icpusdt_daily_archive_through_genesis_lessons_1_to_15():
 
     bars = _read_um_klines(archive_paths)
     interval_ms = 86_400_000
-    assert len(bars) >= 360, f"expected at least 360 daily ICPUSDT bars, got {len(bars)}"
+    assert len(bars) == 365, f"expected all 365 daily ICPUSDT bars, got {len(bars)}"
+    assert bars[0]["open_time_ms"] == 1761955200000, "first daily session is missing or shifted"
+    assert bars[-1]["open_time_ms"] == 1793404800000, "last daily session is missing or shifted"
     assert all(row["open_time_ms"] % interval_ms == 0 for row in bars)
     assert all(
         bars[i]["open_time_ms"] < bars[i + 1]["open_time_ms"]
@@ -88,14 +90,29 @@ def test_real_icpusdt_daily_archive_through_genesis_lessons_1_to_15():
         "context_payload": {"instrument_id": "ICPUSDT"},
         # Daily OHLCV is not a substitute for liquidation, OI or L2 event streams.
         # No derivatives or order-book evidence is fabricated.
-        "advanced_payload": {"instrument_id": "ICPUSDT"},
+        "advanced_payload": {
+            "instrument_id": "ICPUSDT",
+            "quote_currency": "USDT",
+            # Valid policies isolate absent market feeds from invalid configuration.
+            "depth_levels": 20,
+            "liquidity_stress_policy": {
+                "spread_ratio_min": 2.0,
+                "depth_ratio_max": 0.5,
+            },
+            "cascade_policy": {
+                "liquidation_robust_z_min": 3.0,
+                "spread_ratio_min": 2.0,
+                "depth_ratio_max": 0.5,
+            },
+        },
     })
 
     foundation = output["lesson_1_to_5"]
     context = output["lesson_6_to_10"]
     advanced = output["lesson_11_to_15"]
     statuses = {
-        "1": _status(foundation.get("lesson_1_market_structure")),
+        "1": ("not_supplied" if foundation.get("lesson_1_market_structure") is None
+              else _status(foundation.get("lesson_1_market_structure"))),
         "2": _status(foundation.get("lesson_2_candles")),
         "3": _status(foundation.get("lesson_3_returns_risk")),
         "4": _status(foundation.get("lesson_4_volume_quality")),
@@ -106,6 +123,7 @@ def test_real_icpusdt_daily_archive_through_genesis_lessons_1_to_15():
     statuses.update({str(i): _status(context_lessons.get(str(i))) for i in range(6, 11)})
     statuses.update({str(i): _status(advanced_lessons.get(str(i))) for i in range(11, 16)})
 
+    lesson13 = advanced_lessons.get("13")
     lesson14 = advanced_lessons.get("14")
     lesson14_score = lesson14.get("score") if isinstance(lesson14, dict) else None
     report = {
@@ -136,6 +154,10 @@ def test_real_icpusdt_daily_archive_through_genesis_lessons_1_to_15():
     assert output["affects_radar_rank"] is False
     # No derivatives/L2 event evidence means Lesson 14 must abstain, not score from candles.
     assert lesson14_score is None
+    assert statuses["1"] == "not_supplied"
+    assert statuses["13"] == "insufficient_data"
+    assert lesson13.get("score") is None
+    assert statuses["14"] == "partial"
     assert _status(lesson14) not in {"available", "ok"}
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
