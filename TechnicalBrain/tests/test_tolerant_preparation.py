@@ -85,3 +85,23 @@ def test_entirely_open_batch_is_unavailable_with_reason():
     result = run_analysis(AnalysisRequest("SOLUSDT", "1s", 1500, (forming,)))
     assert result.direction == Direction.UNAVAILABLE
     assert "NO_USABLE_CLOSED_CANDLES" in result.errors["input_validation"]
+
+
+def test_identical_duplicate_records_collapse_to_one_valid_candle():
+    first = Candle(0, 999, 10, 11, 9, 10.5, 100)
+    duplicate = Candle(0, 999, 10, 11, 9, 10.5, 100)
+    last = Candle(1000, 1999, 10.5, 12, 10, 11.5, 120)
+    request = AnalysisRequest("SOLUSDT", "1s", 2500, (first, duplicate, last))
+    seen = {}
+
+    def engine(prepared):
+        seen["candles"] = prepared.candles
+        return EngineResult(
+            engine="test", version="1", status=EngineStatus.VALID,
+            long_strength=6, short_strength=4,
+        )
+
+    result = run_analysis(request, [engine])
+    assert seen["candles"] == (first, last)
+    assert "IDENTICAL_DUPLICATE_GROUPS_COLLAPSED:1" in result.warnings
+    assert result.direction == Direction.LONG
