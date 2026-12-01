@@ -81,7 +81,7 @@ class FVGEngine:
             for index in range(zone.confirmed_at_index + 1, len(candles)):
                 candle = candles[index]
                 if zone.direction == Direction.LONG:
-                    intersects = candle.low < zone.upper and candle.high > zone.lower
+                    intersects = candle.low <= zone.upper and candle.high >= zone.lower
                     if intersects and touched is None:
                         touched = index
                     if candle.low <= zone.lower and filled is None:
@@ -89,7 +89,7 @@ class FVGEngine:
                     if candle.close < zone.lower and invalidated is None:
                         invalidated = index
                 else:
-                    intersects = candle.high > zone.lower and candle.low < zone.upper
+                    intersects = candle.high >= zone.lower and candle.low <= zone.upper
                     if intersects and touched is None:
                         touched = index
                     if candle.high >= zone.upper and filled is None:
