@@ -1483,8 +1483,17 @@ def run_advanced(payload: dict) -> dict:
         correlation_evidence=correlation,
         max_evidence_age_ms=payload.get("max_evidence_age_ms", 86400000),
     )
+    # Missing feeds are absence of evidence, not malformed records.
+    # Keep explicit malformed supplied rows fail-closed, but normalize omitted
+    # optional streams to empty sequences so the lesson reports insufficient_data.
+    liquidity_snapshots = payload.get("liquidity_snapshots")
+    if liquidity_snapshots is None:
+        liquidity_snapshots = []
+    capital_flows = payload.get("capital_flows")
+    if capital_flows is None:
+        capital_flows = []
     liquidity = analyze_liquidity_stress_and_capital_flow(
-        payload.get("liquidity_snapshots"), payload.get("capital_flows"),
+        liquidity_snapshots, capital_flows,
         observed_at_ms=observed,
         instrument_id=payload.get("instrument_id", ""),
         quote_currency=payload.get("quote_currency", ""),
