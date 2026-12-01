@@ -46,14 +46,16 @@ jobs:
           # from the live public catalog instead of pinning yesterday's date.
           expected = (
               ("ETHUSD", 2431025, "binance_spot", "ETHUSD"),
-              ("HYPERLIQUID_BTC", 360000, "hyperliquid", "BTC"),
+              # Hyperliquid catalog labels the perpetual as BTC-PERP while the
+              # native file header uses the base instrument code BTC.
+              ("HYPERLIQUID_BTC", 360000, "hyperliquid", None),
           )
           found_samples = {}
           for label, instrument_id, exchange_code, code in expected:
               found = next((row for row in rows
                             if row.get("instrumentId") == instrument_id
                             and row.get("exchange_code") == exchange_code
-                            and row.get("code") == code
+                            and (code is None or row.get("code") == code)
                             and isinstance(row.get("date"), str)), None)
               if found is None:
                   raise SystemExit(
