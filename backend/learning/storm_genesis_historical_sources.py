@@ -1077,7 +1077,7 @@ def fetch_coinmetrics_community_onchain_metrics(
                     raise ValueError("missing timestamp")
                 day = date.fromisoformat(date_text[:10])
                 suffix = date_text[10:]
-                if suffix and not re.fullmatch(r"T00:00:00(?:\\.0+)?Z?", suffix):
+                if suffix and not re.fullmatch(r"T00:00:00(?:\.0+)?Z?", suffix):
                     raise ValueError("daily timestamp is not midnight UTC")
             except ValueError as exc:
                 raise HistoricalSourceError("Coin Metrics returned an invalid daily UTC timestamp") from exc
