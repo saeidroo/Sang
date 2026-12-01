@@ -234,6 +234,93 @@ def test_full_pipeline_runs_all_24_lessons_and_lesson25_vote_stays_unknown():
     assert out["real_orders_enabled"] is False
 
 
+def test_full_pipeline_bridges_v23_news_feed_without_overstating_article_lifecycle():
+    observed = NOW
+    feed_observed = observed - 500
+    feed_available = observed - 400
+    snapshot_at = observed - 200
+    news_alert = {
+        "asset": "BTC",
+        "block_trading": False,
+        "alert_text": None,
+        "sentiment": {"label": "neutral", "score": 0.0, "source": "not_available"},
+        "fear_greed": {"value": 42, "classification": "Fear"},
+        "genesis_news_feed": {
+            "schema_version": "storm-genesis-news-feed-v1",
+            "symbol": "BTCUSDT",
+            "snapshot_at_ms": snapshot_at,
+            "available_at_ms": observed - 100,
+            "coverage_complete": True,
+            "rss_sentiment_inferred": False,
+            "asset_alias_registry": {"BTCUSDT": ["BTC", "Bitcoin"]},
+            "feeds": {
+                feed_id: {
+                    "source_id": feed_id,
+                    "source_group": source_group,
+                    "status": "fresh",
+                    "cache_state": "fresh",
+                    "provider_fetch_success": True,
+                    "stale_fallback": False,
+                    "observed_at_ms": feed_observed,
+                    "available_at_ms": feed_available,
+                }
+                for feed_id, source_group in (
+                    ("coindesk_rss", "coindesk"),
+                    ("cointelegraph_rss", "cointelegraph"),
+                    ("macro_calendar", "forex_factory"),
+                )
+            },
+            "articles": [{
+                "article_id": "news-article:btc-update-1",
+                "event_id": "news-article:btc-update-1",
+                "source": "CoinDesk",
+                "source_id": "coindesk_rss",
+                "source_group": "coindesk",
+                "url": "https://www.coindesk.com/markets/bitcoin-update",
+                "title": "Bitcoin market update",
+                "published_at_ms": observed - 1_000,
+                "observed_at_ms": feed_observed,
+                "available_at_ms": feed_available,
+                "evidence_id": "news-evidence:btc-update-1",
+            }],
+            "macro_events": [],
+        },
+    }
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": observed,
+        "candidate_id": "BTCUSDT",
+        "news_alert": news_alert,
+    })
+
+    l56 = out["lesson_56_to_59"]["56"]
+    l57 = out["lesson_56_to_59"]["57"]
+    l61_to_63 = out["lesson_61_to_63"]
+    l64 = out["lesson_64_news_bridge"]
+
+    assert l56["status"] == "available"
+    assert l56["accepted_count"] == 1
+    assert l57["status"] == "available"
+    assert l57["mappings"][0]["asset_id"] == "BTCUSDT"
+    assert l61_to_63["61"]["status"] == "available"
+    # V23.0.334 RSS records do not carry correction/retraction lineage.
+    assert l61_to_63["62"]["status"] == "partial"
+    assert l61_to_63["62"]["correction_metadata_supported"] is False
+    assert l61_to_63["63"]["no_lookahead_verified"] is True
+    assert l64["status"] == "partial"
+    assert l64["news_packet_ready"] is False
+    assert l64["full_curriculum_ready"] is False
+    assert l64["bridge_ready"] is False
+    assert l64["rss_sentiment_inferred"] is False
+    assert l64["news_packet"]["rss_sentiment"] == "NOT_INFERRED"
+    assert l64["news_packet"]["existing_news_block_trading"] is False
+    assert l64["news_packet"]["trade_authorization"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["real_orders_enabled"] is False
+
+
 def test_consensus_does_not_pass_lesson15_on_status_alone():
     lessons = _lessons()
     lessons["15"]["result"] = {"lesson": 15, "status": "available", "score": None}
