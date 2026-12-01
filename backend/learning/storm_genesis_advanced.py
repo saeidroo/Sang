@@ -1202,30 +1202,44 @@ def analyze_leverage_liquidation_cascade(
         previous_stamp, previous_available = stamp, available
 
     spread_ratio = depth_ratio = None
-    if (liquidity_integrity_ok and len(valid_liquidity) - 1 >= min_liquidity_baseline
-            and valid_liquidity
-            and valid_liquidity[-1]["timestamp_ms"] > event_window_start):
-        # The latest snapshot is the current observation. Earlier snapshots are
-        # historical baseline and are not incorrectly discarded merely because
-        # they are older than the current-quote freshness threshold.
-        current_liquidity = valid_liquidity[-1]
-        baseline = valid_liquidity[:-1]
-        baseline_span = (
-            baseline[-1]["timestamp_ms"] - baseline[0]["timestamp_ms"]
-            if len(baseline) >= 2 else 0
-        )
-        current_is_fresh = observed - current_liquidity["available_at_ms"] <= age
-        if not current_is_fresh:
-            liq_rejected["stale_current"] += 1
-        if current_is_fresh and baseline_span >= min_liquidity_span:
-            spread_base = _median([row["spread"] for row in baseline])
-            depth_base = _median([row["depth"] for row in baseline])
-            if spread_base is not None and depth_base is not None and spread_base > 0 and depth_base > 0:
-                spread_ratio = current_liquidity["spread"] / spread_base
-                depth_ratio = current_liquidity["depth"] / depth_base
-                if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
-                    spread_ratio = depth_ratio = None
-        elif current_is_fresh:
+    liquidity_baseline_sample_count = 0
+    if liquidity_integrity_ok and valid_liquidity:
+        # Keep the current event window out of its own liquidity baseline.
+        # Only observations at or before event_window_start define the prior
+        # regime; the latest observation strictly inside the current window
+        # represents present spread/depth stress.
+        baseline = [
+            row for row in valid_liquidity
+            if row["timestamp_ms"] <= event_window_start
+        ]
+        current_rows = [
+            row for row in valid_liquidity
+            if row["timestamp_ms"] > event_window_start
+        ]
+        liquidity_baseline_sample_count = len(baseline)
+        if current_rows:
+            current_liquidity = current_rows[-1]
+            baseline_span = (
+                baseline[-1]["timestamp_ms"] - baseline[0]["timestamp_ms"]
+                if len(baseline) >= 2 else 0
+            )
+            current_is_fresh = observed - current_liquidity["available_at_ms"] <= age
+            if not current_is_fresh:
+                liq_rejected["stale_current"] += 1
+            if (current_is_fresh
+                    and len(baseline) >= min_liquidity_baseline
+                    and baseline_span >= min_liquidity_span):
+                spread_base = _median([row["spread"] for row in baseline])
+                depth_base = _median([row["depth"] for row in baseline])
+                if (spread_base is not None and depth_base is not None
+                        and spread_base > 0 and depth_base > 0):
+                    spread_ratio = current_liquidity["spread"] / spread_base
+                    depth_ratio = current_liquidity["depth"] / depth_base
+                    if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
+                        spread_ratio = depth_ratio = None
+            elif current_is_fresh:
+                liq_rejected["baseline_insufficient"] += 1
+        else:
             liq_rejected["baseline_insufficient"] += 1
     elif valid_liquidity and observed - valid_liquidity[-1]["available_at_ms"] > age:
         liq_rejected["stale_current"] += 1
@@ -1271,7 +1285,7 @@ def analyze_leverage_liquidation_cascade(
         "liquidity": {
             "spread_ratio": spread_ratio, "depth_ratio": depth_ratio,
             "sample_count": len(valid_liquidity),
-            "baseline_sample_count": max(0, len(valid_liquidity) - 1),
+            "baseline_sample_count": liquidity_baseline_sample_count,
             "baseline_min_span_ms": min_liquidity_span,
             "maximum_snapshot_gap_ms": liquidity_gap_limit,
             "integrity_ok": liquidity_integrity_ok,
