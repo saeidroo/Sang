@@ -44,8 +44,8 @@
 ## مرحله ۴ — موتورهای نقدینگی و نواحی
 - [x] FVG اولیه: سه‌کندلی، زمان تأیید و چرخه touch/fill/invalidation فقط بعد از تشکیل؛ CI در انتظار
 - [x] Order Block اولیه: آخرین کندل مخالف پیش از displacement تأییدشده، ATR/fallback و چرخه touch/mitigation/invalidation؛ CI در انتظار
-- [ ] Liquidity Sweep
-- [ ] Supply / Demand
+- [x] Liquidity Sweep اولیه: sweep wick فراتر از Swing تأییدشده + close برگشتی؛ ATR buffer/fallback و جلوگیری از double-count؛ CI در انتظار
+- [x] Supply / Demand اولیه: ناحیه از کندل Swing تأییدشده و retest/mitigation فقط پس از confirmation؛ CI در انتظار
 **قبولی:** تشخیص تشکیل، تأیید، mitigation و retest فقط با اطلاعات در دسترس همان زمان.
 
 ## مرحله ۵ — چندتایم‌فریمی و سناریو
