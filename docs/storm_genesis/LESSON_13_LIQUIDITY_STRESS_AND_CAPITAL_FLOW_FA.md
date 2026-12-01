@@ -23,7 +23,9 @@
 ## الگوریتم فشار نقدشوندگی
 - spread ratio = spread جاری / median spread از snapshotهای قبلی.
 - depth ratio = مجموع bid/ask quote depth جاری / median مجموع عمق از snapshotهای قبلی.
+- اگر نسبت محاسبه‌شده به‌دلیل overflow یا underflow غیرمتناهی یا غیرمثبت شود، آن مشاهده invalid شمرده می‌شود؛ مقدار صفر/بی‌نهایت به‌عنوان فشار بازار تفسیر نمی‌شود و status به partial می‌رود.
 - شروط `spread_ratio_min` و `depth_ratio_max` فقط policy تنظیم‌شده توسط caller هستند؛ threshold جهانی یا توصیه معامله نیستند.
+- در آرشیو Binance BookDepth نیز نسبت غیرقابل‌نمایش، آن snapshot را از baseline بعدی جدا می‌کند و اجازه نمی‌دهد مقدار extreme مبنای محاسبهٔ بعدی شود.
 - baseline به تعداد نمونهٔ حداقلی نیاز دارد.
 - gap زمانی بزرگ‌تر از `max_snapshot_gap_ms` یک sequence جدید می‌سازد؛ baseline و persistence از sequence قبلی به sequence جدید پل نمی‌زنند.
 - دادهٔ آینده، کهنه، شناسه/واحد ناسازگار، timestamp نامرتب یا available_at قبل از timestamp رد می‌شود.
