@@ -614,9 +614,10 @@ def estimate_execution_cost(
     max_age = _int(policy.get("max_age_ms"))
     expected_instrument = _text(policy.get("expected_instrument_id"))
     expected_quote = _text(policy.get("expected_quote_currency"))
-    if target is None or target <= 0 or fee is None or max_cost is None or max_age is None:
+    if (target is None or target <= 0 or fee is None or max_cost is None
+            or max_age is None or expected_instrument is None or expected_quote is None):
         return {**_base(19, "invalid_request", now),
-                "reason": "explicit_positive_notional_and_cost_policy_required"}
+                "reason": "explicit_notional_cost_and_market_identity_policy_required"}
 
     source = _text(book_snapshot.get("source_id"))
     snapshot_id = _text(book_snapshot.get("snapshot_id"))
@@ -628,8 +629,8 @@ def estimate_execution_cost(
             or stamp is None or available is None or stamp > now
             or available > now or available < stamp
             or now - stamp > max_age
-            or (expected_instrument is not None and instrument != expected_instrument)
-            or (expected_quote is not None and quote != expected_quote)):
+            or instrument != expected_instrument
+            or quote != expected_quote):
         return {**_base(19, "invalid_data", now),
                 "reason": "book_identity_or_point_in_time_metadata_invalid"}
     bids, asks = book_snapshot.get("bids"), book_snapshot.get("asks")
