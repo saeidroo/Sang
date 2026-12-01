@@ -721,3 +721,19 @@ def test_partial_lesson_4_volume_quality_is_excluded_and_blocks_genesis_consensu
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
     assert output["real_orders_enabled"] is False
+
+
+def test_consensus_rejects_conflicting_wrapper_and_result_source_ids():
+    lessons = _lessons()
+    lessons["1"]["source_id"] = "wrapper-provider"
+    lessons["1"]["result"]["source_id"] = "result-provider"
+    out = _aggregate(lessons=lessons)
+    lesson = out["lesson_statuses"]["1"]
+    assert lesson["status"] == "invalid_data"
+    assert lesson["source_identity_valid"] is False
+    assert lesson["time_metadata_valid"] is False
+    assert lesson["time_valid"] is False
+    assert 1 not in out["domains"]["microstructure"]["stance_summary"]["supports"]
+    assert "INVALID_LESSON_STATUS_OR_STANCE" in out["reason_codes"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
