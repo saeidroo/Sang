@@ -21,3 +21,15 @@ def test_empty_engine_registry_is_not_a_fake_neutral_score():
     result = run_analysis(request)
     assert result.direction == Direction.UNAVAILABLE
     assert result.score is None
+
+
+def test_input_gap_warnings_reach_brain_result():
+    request = AnalysisRequest(
+        "SOLUSDT", "1m", 180000,
+        (
+            Candle(0, 59999, 10, 12, 9, 11, 100),
+            Candle(120000, 179999, 11, 13, 10, 12, 120),
+        ),
+    )
+    result = run_analysis(request)
+    assert "CANDLE_1_GAP_DETECTED:1" in result.warnings
