@@ -189,3 +189,27 @@ def test_non_finite_atr_tolerance_is_rejected():
         assert "non_negative" in str(exc)
     else:
         raise AssertionError("infinite ATR tolerance must be rejected")
+
+
+def test_market_structure_integrates_with_real_swing_detector():
+    highs = [3, 4, 8, 5, 4, 5, 9, 6, 5, 6, 10, 7, 6, 7, 8, 7, 6]
+    lows = [1, 2, 3, 2, 1, 2, 3, 2, 1, 2, 3, 2, 1, 2, 3, 2, 1]
+    candles = tuple(
+        Candle(
+            open_time_ms=index * 60_000,
+            close_time_ms=(index + 1) * 60_000 - 1,
+            open=(high + low) / 2,
+            high=high,
+            low=low,
+            close=(high + low) / 2,
+            volume=100.0,
+        )
+        for index, (high, low) in enumerate(zip(highs, lows))
+    )
+    request = AnalysisRequest("WAVEUSDT", "1m", candles[-1].close_time_ms, candles)
+    result = MarketStructureEngine(
+        left_bars=2, right_bars=2, atr_period=3,
+    ).analyze(request)
+    assert result.status == EngineStatus.VALID
+    assert any(label.label == "HH" for label in result.labels)
+    assert any(label.label == "HL" for label in result.labels)
