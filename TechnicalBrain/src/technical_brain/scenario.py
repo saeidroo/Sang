@@ -87,15 +87,19 @@ class ScenarioEngine:
         matching_base = [
             item for item in mtf.snapshots
             if item.timeframe == prepared.timeframe
-            and item.request.symbol == prepared.symbol
-            and item.request.as_of_ms == prepared.as_of_ms
+            and item.request.symbol == request.symbol
+            and item.request.as_of_ms == request.as_of_ms
+            and tuple(item.request.candles) == tuple(request.candles)
         ]
         if not matching_base:
             return self._abstain("MTF_BASE_SNAPSHOT_MISMATCH", report.warnings)
 
         valid_timeframes = tuple(
             item.timeframe for item in mtf.snapshots
-            if item.result.direction != Direction.UNAVAILABLE
+            if item.request.symbol == prepared.symbol
+            and item.request.as_of_ms <= prepared.as_of_ms
+            and item.result.as_of_ms == item.request.as_of_ms
+            and item.result.direction != Direction.UNAVAILABLE
             and item.result.long_score is not None
             and item.result.short_score is not None
         )
