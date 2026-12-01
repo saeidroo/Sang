@@ -139,13 +139,13 @@ class MarketStructureEngine:
                 atr_fraction * request.candles[point.index].close
                 if atr_fraction is not None else None
             )
-            if atr_value is None:
+            if atr_value is None or not isfinite(atr_value) or atr_value <= 0:
                 tolerance = 0.0
                 warnings.append("ATR_UNAVAILABLE_EXACT_STRUCTURE_COMPARISON")
                 normalized_delta = None
             else:
                 tolerance = atr_value * self.equal_tolerance_atr
-                normalized_delta = (point.price - previous.price) / atr_value if atr_value > 0 else None
+                normalized_delta = (point.price - previous.price) / atr_value
 
             delta = point.price - previous.price
             if point.kind == "HIGH":
