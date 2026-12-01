@@ -62,7 +62,9 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
 
     bars = _read_um_klines(archive_paths)
     interval_ms = 86_400_000
-    assert len(bars) >= 360, f"expected at least 360 daily SOLUSDT bars, got {len(bars)}"
+    assert len(bars) == 365, f"expected all 365 daily SOLUSDT bars, got {len(bars)}"
+    assert bars[0]["open_time_ms"] == 1761955200000, "first daily session is missing or shifted"
+    assert bars[-1]["open_time_ms"] == 1793404800000, "last daily session is missing or shifted"
     assert all(row["open_time_ms"] % interval_ms == 0 for row in bars)
     assert all(
         bars[i]["open_time_ms"] < bars[i + 1]["open_time_ms"]
