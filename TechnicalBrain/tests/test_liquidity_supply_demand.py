@@ -1,0 +1,93 @@
+from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineStatus
+from technical_brain.engines.liquidity import LiquiditySweepEngine
+from technical_brain.engines.supply_demand import SupplyDemandEngine
+
+
+def make_request(rows):
+    candles = tuple(
+        Candle(
+            open_time_ms=i * 60_000,
+            close_time_ms=(i + 1) * 60_000 - 1,
+            open=row[0], high=row[1], low=row[2], close=row[3], volume=100.0,
+        )
+        for i, row in enumerate(rows)
+    )
+    return AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, candles)
+
+
+def test_high_sweep_requires_close_back_below_confirmed_swing():
+    request = make_request([
+        (9, 10, 8, 9),
+        (10, 12, 9, 11),
+        (10, 11, 8.5, 10),
+        (12, 13, 10.5, 11),
+    ])
+    result = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2).analyze(request)
+    assert result.status == EngineStatus.VALID
+    assert any(event.direction == Direction.SHORT for event in result.sweeps)
+    assert result.sweeps[0].sweep_index == 3
+
+
+def test_low_sweep_requires_close_back_above_confirmed_swing():
+    request = make_request([
+        (9, 10, 8, 9),
+        (7, 9, 6, 7),
+        (8, 10, 7, 9),
+        (6, 8, 5, 8),
+    ])
+    result = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2).analyze(request)
+    assert result.status == EngineStatus.VALID
+    assert any(event.direction == Direction.LONG for event in result.sweeps)
+
+
+def test_wick_break_without_close_reclaim_is_not_a_sweep():
+    request = make_request([
+        (9, 10, 8, 9), (10, 12, 9, 11), (10, 11, 8.5, 10),
+        (12, 13, 10.5, 12.5),
+    ])
+    result = LiquiditySweepEngine(1, 1, 2).analyze(request)
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_LIQUIDITY_SWEEP"
+
+
+def test_supply_demand_uses_confirmed_swing_low_and_future_retest_only():
+    request = make_request([
+        (9, 10, 8, 9), (7, 9, 6, 7), (8, 10, 7, 9),
+        (10, 11, 9, 10.5),
+    ])
+    result = SupplyDemandEngine(left_bars=1, right_bars=1).analyze(request)
+    demand = [zone for zone in result.active_zones if zone.direction == Direction.LONG]
+    assert result.status == EngineStatus.VALID
+    assert demand
+    assert demand[0].pivot_index == 1
+    assert demand[0].confirmed_at_index == 2
+
+
+def test_supply_demand_touch_after_confirmation_marks_zone_mitigated():
+    request = make_request([
+        (9, 10, 8, 9), (7, 9, 6, 7), (8, 10, 7, 9),
+        (7, 8, 5.5, 6.5),
+    ])
+    result = SupplyDemandEngine(left_bars=1, right_bars=1).analyze(request)
+    demand = [zone for zone in result.zones if zone.direction == Direction.LONG and zone.pivot_index == 1]
+    assert demand
+    assert demand[0].touched_at_index == 3
+    assert demand[0].mitigated_at_index == 3
+
+
+def test_supply_demand_does_not_use_pre_confirmation_retest():
+    request = make_request([
+        (9, 10, 8, 9), (7, 9, 6, 7), (8, 10, 7, 9),
+    ])
+    result = SupplyDemandEngine(left_bars=1, right_bars=1).analyze(request)
+    demand = next(zone for zone in result.zones if zone.direction == Direction.LONG)
+    assert demand.touched_at_index is None
+    assert demand.mitigated_at_index is None
+
+
+def test_both_engines_are_runner_compatible():
+    request = make_request([
+        (9, 10, 8, 9), (7, 9, 6, 7), (8, 10, 7, 9), (10, 11, 9, 10.5),
+    ])
+    assert LiquiditySweepEngine(1, 1, 2)(request).engine == "liquidity_sweep"
+    assert SupplyDemandEngine(1, 1)(request).engine == "supply_demand"
