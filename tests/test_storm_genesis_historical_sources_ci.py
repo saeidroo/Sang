@@ -120,3 +120,48 @@ def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
     assert lesson23["asset_id"] == "btc"
     assert lesson23["chain_id"] == "bitcoin"
     assert lesson23["score"] is None  # no unvalidated market-score mapping
+
+
+def test_eth_coinmetrics_community_onchain_metrics_fixed_historical_window():
+    # ETH is checked independently: Blockchain.com is BTC-only and must not
+    # be silently used as a fallback for Ethereum.
+    window = HistoricalWindow(
+        start_ms=1_709_251_200_000,
+        end_ms=1_711_929_600_000,
+        observed_at_ms=1_712_102_400_000,
+    )
+    policy = {
+        "required_metrics": ["AdrActCnt", "TxCnt"],
+        "current_period_count": 10,
+        "baseline_period_count": 10,
+        "min_samples_per_window": 10,
+        "max_age_ms": 40 * 86_400_000,
+        "positive_change_pct": 10.0,
+        "negative_change_pct": 10.0,
+    }
+    lesson_payload = build_lesson23_historical_payload(
+        "eth", "ethereum", window,
+        coinmetrics_metrics=["AdrActCnt", "TxCnt"],
+        coinmetrics_units={
+            "AdrActCnt": "addresses_per_day",
+            "TxCnt": "transactions_per_day",
+        },
+        policy=policy,
+        publication_lag_ms=86_400_000,
+    )
+    assert lesson_payload["historical_only"] is True
+    assert lesson_payload["live_stream_used"] is False
+    assert lesson_payload["source_errors"] == {}
+    assert set(lesson_payload["source_reports"]) == {"coinmetrics_community"}
+    assert len(lesson_payload["observations"]) >= 2 * 28
+
+    brain = run_lessons_21_to_24(
+        {"lesson_23_payload": lesson_payload}, observed_at_ms=window.observed_at_ms,
+    )
+    lesson23 = brain["lessons"]["23"]
+    assert lesson23["status"] == "available"
+    assert lesson23["metric_period_alignment_valid"] is True
+    assert lesson23["source_ids"] == ["coinmetrics_community"]
+    assert lesson23["asset_id"] == "eth"
+    assert lesson23["chain_id"] == "ethereum"
+    assert lesson23["score"] is None  # no validated market-score mapping
