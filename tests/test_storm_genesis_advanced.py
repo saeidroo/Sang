@@ -1518,3 +1518,55 @@ def test_liquidation_cascade_rejects_underflowed_current_depth_ratio():
     assert out["liquidity"]["depth_ratio"] is None
     assert out["rule_supported"] is None
     assert out["score"] is None
+
+
+def test_lesson13_liquidity_gap_with_short_new_segment_does_not_reuse_old_latest():
+    rows = []
+    groups = [(NOW - 20_000, [100, 100, 100, 100]), (NOW - 5_000, [20, 10])]
+    for start, depths in groups:
+        for index, depth in enumerate(depths):
+            stamp = start + index * 1_000
+            stressed = depth < 50
+            rows.append({
+                "timestamp_ms": stamp, "available_at_ms": stamp + 10,
+                "instrument_id": "BTC-PERP", "quote_currency": "USD",
+                "depth_levels": 10, "spread_bps": 3.0 if stressed else 1.0,
+                "bid_depth_quote": depth / 2, "ask_depth_quote": depth / 2,
+            })
+    out = analyze_liquidity_stress_and_capital_flow(
+        rows, [], observed_at_ms=NOW, instrument_id="BTC-PERP",
+        quote_currency="USD", depth_levels=10,
+        stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.6},
+        baseline_window=3, min_baseline_samples=3, persistence_count=2,
+        max_age_ms=30_000, max_snapshot_gap_ms=2_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidity_stress"]["status"] == "partial"
+    assert out["liquidity_stress"]["sequence_gap_count"] == 1
+    assert "latest" not in out["liquidity_stress"]
+
+
+def test_lesson13_bookdepth_gap_with_short_new_segment_does_not_reuse_old_latest():
+    rows = []
+    groups = [(NOW - 20_000, [200, 200, 200, 200]), (NOW - 5_000, [40, 30])]
+    for start, totals in groups:
+        for index, total in enumerate(totals):
+            stamp = str(start + index * 1_000)
+            for percentage in (-1.0, 1.0):
+                notional = total / 2
+                rows.append({
+                    "timestamp": stamp, "percentage": percentage,
+                    "depth": notional / 100, "notional": notional,
+                })
+    out = analyze_binance_bookdepth_depth_stress(
+        rows, observed_at_ms=NOW, instrument_id="BTCUSDT",
+        quote_currency="USDT", source_id="binance-vision:BTCUSDT:bookDepth:gap",
+        archive_available_at_ms=NOW - 100, baseline_window=3,
+        min_baseline_samples=3, persistence_count=2, depth_ratio_max=0.6,
+        max_age_ms=60_000, max_gap_ms=2_000,
+    )
+    assert out["status"] == "partial"
+    assert out["sequence_gap_count"] == 1
+    assert out["evaluation_count"] == 0
+    assert out["latest"] is None
+    assert out["rule_result"] == "unknown_insufficient_baseline"
