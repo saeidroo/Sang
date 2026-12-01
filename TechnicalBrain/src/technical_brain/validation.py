@@ -49,7 +49,11 @@ def validate_request(request: AnalysisRequest, min_candles: int = 2) -> Validati
 
     for index, candle in enumerate(candles):
         prefix = f"CANDLE_{index}"
-        if not hasattr(candle, "open_time_ms"):
+        required_fields = (
+            "open_time_ms", "close_time_ms", "open", "high",
+            "low", "close", "volume",
+        )
+        if any(not hasattr(candle, field) for field in required_fields):
             errors.append(f"{prefix}_INVALID_OBJECT")
             continue
 
