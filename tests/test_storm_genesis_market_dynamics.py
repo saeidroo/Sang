@@ -89,7 +89,10 @@ def test_lesson26_requires_training_and_closed_daily_bars():
     out=evaluate_previous_day_candle_learning(_training(),_daily(),observed_at_ms=NOW)
     assert out["status"]=="available" and out["trained_rule_count"]==3
     assert out["pattern_profitability_inferred"] is False
-    assert out["pattern_match_count"] >= 0
+    assert out["pattern_match_count"] == 0
+    assert out["stance"] == "unknown"
+    assert out["abstained"] is True
+    assert out["abstain_reason"] == "no_pattern_match_on_latest_closed_candle"
     bad=_daily(); bad["bars"][0]["close_time_ms"]=NOW+1
     assert evaluate_previous_day_candle_learning(_training(),bad,observed_at_ms=NOW)["status"]=="invalid_data"
 
@@ -162,7 +165,9 @@ def test_lesson26_matches_latest_trained_engulfing_rule_without_directional_vote
     assert out["pattern_matches"][0]["rule_id"] == "bearish_engulfing"
     assert out["pattern_matches"][0]["observed_pattern_direction"] == "bearish"
     assert out["pattern_matches"][0]["learned_expected_direction"] == "bearish"
-    assert out["stance"] == "neutral"
+    assert out["stance"] == "unknown"
+    assert out["pattern_matches"][0]["abstain_reason"] == "uncalibrated_directional_rule_abstained"
+    assert out["abstained"] is True
     assert out["directional_vote_created"] is False
     assert out["score"] is None
 

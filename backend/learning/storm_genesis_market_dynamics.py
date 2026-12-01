@@ -418,11 +418,12 @@ def evaluate_previous_day_candle_learning(
         current = bars[latest_index]
         match_ids = ([bars[latest_index-1]["evidence_id"], current["evidence_id"]]
                      if rule_id.endswith("engulfing") else [current["evidence_id"]])
-        abstain_reason = None
         if rule["expected_direction"] == "unknown":
             abstain_reason = "insufficient_training_samples"
         elif rule["expected_direction"] == "neutral":
             abstain_reason = "no_material_net_edge_in_training"
+        else:
+            abstain_reason = "uncalibrated_directional_rule_abstained"
         matches.append({
             "rule_id": rule_id,
             "observed_pattern_direction": (
@@ -440,13 +441,14 @@ def evaluate_previous_day_candle_learning(
             "abstain_reason": abstain_reason,
         })
     return {
-        **_base(26, "available", now), "stance": "neutral",
+        **_base(26, "available", now), "stance": "unknown",
         "available_at_ms": max(train_available, daily_available),
         "as_of_ms": as_of, "interval_ms": interval,
         "max_bar_age_ms": max_bar_age,
         "instrument_id": train_instrument,
         "training_cutoff_ms": train_cutoff,
-        "training_fingerprint_sha256": _str(training.get("training_fingerprint_sha256")),
+        "training_fingerprint_sha256": fingerprint,
+        "training_fingerprint_verified": True,
         "training_bar_count": train_count,
         "training_evidence_count": len(train_ids),
         "source_ids": sorted({train_source, daily_source}),
@@ -465,6 +467,11 @@ def evaluate_previous_day_candle_learning(
         "training_and_market_evidence_separate": True,
         "pattern_profitability_inferred": False,
         "directional_vote_created": False,
+        "abstained": True,
+        "abstain_reason": (
+            "no_pattern_match_on_latest_closed_candle" if not matches
+            else "pattern_rule_statistics_not_calibrated_for_directional_ballot"
+        ),
         "score": None,
     }
 
