@@ -9,7 +9,7 @@ def test_empty_input_is_rejected_but_does_not_fake_a_score():
     result = run_analysis(request)
     assert result.direction == Direction.UNAVAILABLE
     assert result.score is None
-    assert "INSUFFICIENT_CANDLES" in result.errors["input_validation"]
+    assert "NO_CANDLES" in result.errors["input_validation"]
 
 
 def test_single_valid_candle_reaches_engines_without_global_block():
