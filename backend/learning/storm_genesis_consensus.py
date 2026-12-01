@@ -102,7 +102,22 @@ def _validated_source_metadata(owner: dict) -> bool:
     return list_valid
 
 
-def _validated_lesson_identifiers(wrapper: dict, result: dict) -> tuple[bool, bool]:
+def _validated_instrument_metadata(owner: dict) -> bool:
+    values = []
+    for field in ("instrument_id", "candidate_instrument_id"):
+        raw = owner.get(field)
+        if raw is None:
+            continue
+        value = _string(raw)
+        if value is None:
+            return False
+        values.append(value)
+    return len(set(values)) <= 1
+
+
+def _validated_lesson_identifiers(
+    wrapper: dict, result: dict
+) -> tuple[bool, bool, bool]:
     source_valid = all(
         _validated_source_metadata(layer) for layer in (wrapper, result)
     )
@@ -111,7 +126,10 @@ def _validated_lesson_identifiers(wrapper: dict, result: dict) -> tuple[bool, bo
         for layer in (wrapper, result)
         for field in ("evidence_ids", "event_ids")
     )
-    return source_valid, evidence_valid
+    instrument_valid = all(
+        _validated_instrument_metadata(layer) for layer in (wrapper, result)
+    )
+    return source_valid, evidence_valid, instrument_valid
 
 
 def _extract_lesson(item: Any) -> dict:
@@ -390,10 +408,12 @@ def aggregate_genesis_evidence(
                             or extracted.get("source_conflict", False)
                             or extracted.get("instrument_conflict", False))
         source_conflict = extracted.get("source_conflict", False)
-        source_metadata_valid, evidence_metadata_valid = _validated_lesson_identifiers(
-            wrapper, result
-        )
-        if not source_metadata_valid or not evidence_metadata_valid:
+        (
+            source_metadata_valid, evidence_metadata_valid,
+            instrument_metadata_valid,
+        ) = _validated_lesson_identifiers(wrapper, result)
+        if (not source_metadata_valid or not evidence_metadata_valid
+                or not instrument_metadata_valid):
             invalid_statuses.append(lesson_id)
             status = "invalid_data"
         if status not in VALID_STATUSES:
@@ -437,6 +457,7 @@ def aggregate_genesis_evidence(
         )
         time_valid = (
             time_metadata_valid and source_identity_valid and evidence_metadata_valid
+            and instrument_metadata_valid
         )
         if status not in ("available", "ok"):
             partial.append(lesson_id)
@@ -450,7 +471,11 @@ def aggregate_genesis_evidence(
             "time_metadata_valid": time_metadata_valid,
             "source_identity_valid": source_identity_valid,
             "evidence_identity_valid": evidence_identity_valid,
-            "identifier_metadata_valid": source_metadata_valid and evidence_metadata_valid,
+            "evidence_event_metadata_valid": evidence_metadata_valid,
+            "instrument_metadata_valid": instrument_metadata_valid,
+            "identifier_metadata_valid": (
+                source_metadata_valid and evidence_metadata_valid and instrument_metadata_valid
+            ),
             "wrapper": wrapper,
             "result": result,
         }
@@ -499,7 +524,7 @@ def aggregate_genesis_evidence(
 
     event_owners = {}
     for lesson_id, item in normalized.items():
-        if lesson_id == 20 or item.get("identifier_metadata_valid") is not True:
+        if lesson_id == 20 or item.get("evidence_event_metadata_valid") is not True:
             continue
         for event_id in item["event_ids"]:
             event_owners.setdefault(event_id, []).append(lesson_id)
@@ -510,7 +535,7 @@ def aggregate_genesis_evidence(
     ]
     evidence_owners = {}
     for lesson_id, item in normalized.items():
-        if lesson_id == 20 or item.get("identifier_metadata_valid") is not True:
+        if lesson_id == 20 or item.get("evidence_event_metadata_valid") is not True:
             continue
         for evidence_id in item["evidence_ids"]:
             evidence_owners.setdefault(evidence_id, []).append(lesson_id)
@@ -737,6 +762,8 @@ def aggregate_genesis_evidence(
                 "time_metadata_valid": item.get("time_metadata_valid", False),
                 "source_identity_valid": item.get("source_identity_valid", False),
                 "evidence_identity_valid": item.get("evidence_identity_valid", False),
+                "evidence_event_metadata_valid": item.get("evidence_event_metadata_valid", False),
+                "instrument_metadata_valid": item.get("instrument_metadata_valid", False),
                 "identifier_metadata_valid": item.get("identifier_metadata_valid", False),
             }
             for lesson_id, item in normalized.items()

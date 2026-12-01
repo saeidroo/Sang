@@ -939,6 +939,27 @@ def test_lesson25_rejects_wrapper_result_instrument_identity_conflict():
     assert out["genesis_score"] is None
 
 
+def test_lesson25_rejects_malformed_instrument_identity_even_if_nested_value_is_valid():
+    lessons = _lessons()
+    lessons["1"]["instrument_id"] = 12345
+    lessons["1"]["result"]["score"] = 8
+    out = _aggregate(lessons=lessons)
+    assert out["lesson_statuses"]["1"]["status"] == "invalid_data"
+    assert out["lesson_statuses"]["1"]["instrument_metadata_valid"] is False
+    assert out["lesson_score_aggregation"]["eligible_lesson_ids"] == []
+
+
+def test_lesson25_rejects_two_conflicting_instrument_fields_in_same_wrapper():
+    lessons = _lessons()
+    lessons["1"]["instrument_id"] = "BINANCE:SPOT:BTCUSDT"
+    lessons["1"]["candidate_instrument_id"] = "BINANCE:SPOT:ETHUSDT"
+    lessons["1"]["result"]["score"] = 8
+    out = _aggregate(lessons=lessons)
+    assert out["lesson_statuses"]["1"]["status"] == "invalid_data"
+    assert out["lesson_statuses"]["1"]["instrument_metadata_valid"] is False
+    assert out["lesson_score_aggregation"]["eligible_lesson_ids"] == []
+
+
 def test_partial_lesson_score_uses_mean_of_other_verified_lesson_scores():
     lessons = _lessons()
     lessons["1"]["result"]["score"] = 8
