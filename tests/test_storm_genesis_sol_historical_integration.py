@@ -84,14 +84,29 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
             "close_time_semantics": "exclusive",
         },
         "context_payload": {"instrument_id": "SOLUSDT"},
-        "advanced_payload": {"instrument_id": "SOLUSDT"},
+        "advanced_payload": {
+            "instrument_id": "SOLUSDT",
+            "quote_currency": "USDT",
+            # Valid configuration is supplied so missing market feeds are reported
+            # as insufficient evidence, not confused with invalid caller settings.
+            "depth_levels": 20,
+            "liquidity_stress_policy": {
+                "spread_ratio_min": 2.0,
+                "depth_ratio_max": 0.5,
+            },
+            "cascade_policy": {
+                "liquidation_robust_z_min": 3.0,
+                "spread_ratio_min": 2.0,
+                "depth_ratio_max": 0.5,
+            },
+        },
     })
 
     foundation = output["lesson_1_to_5"]
     context = output["lesson_6_to_10"]
     advanced = output["lesson_11_to_15"]
     statuses = {
-        str(i): _status(foundation.get(key))
+        str(i): ("not_supplied" if i == 1 and foundation.get(key) is None\n                 else _status(foundation.get(key)))
         for i, key in {
             1: "lesson_1_market_structure",
             2: "lesson_2_candles",
@@ -105,7 +120,7 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     statuses.update({str(i): _status(context_lessons.get(str(i))) for i in range(6, 11)})
     statuses.update({str(i): _status(advanced_lessons.get(str(i))) for i in range(11, 16)})
 
-    lesson14 = advanced_lessons.get("14")
+    lesson13 = advanced_lessons.get("13")\n    lesson14 = advanced_lessons.get("14")
     report = {
         "symbol": "SOLUSDT",
         "venue": "Binance USD-M",
@@ -134,7 +149,14 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     assert output["affects_radar_rank"] is False
     # Daily OHLCV cannot be used as a proxy for liquidation/OI/L2 event evidence.
     assert report["lesson14_score"] is None
+    # With valid thresholds but no depth/flow/liquidation/OI feeds, these lessons
+    # must report evidence insufficiency rather than malformed configuration.
+    assert statuses["13"] == "insufficient_data"
+    assert lesson13.get("score") is None
+    assert statuses["14"] == "partial"
     assert _status(lesson14) not in {"available", "ok"}
+    assert lesson14.get("score") is None
+    assert statuses["1"] == "not_supplied"
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
     assert len(statuses) == 15
