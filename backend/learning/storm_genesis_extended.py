@@ -199,6 +199,14 @@ def analyze_news_event_risk(
         source_groups_by_event[event_id] = {source_group}
         source_ids.add(source_id)
 
+    # Rebuild provenance from surviving event rows only. A source whose
+    # event was removed after a provenance conflict must not remain in the
+    # evidence source list merely because it was accepted earlier in the loop.
+    source_ids = {feed["source_id"]} | {
+        source_id
+        for event in events_by_id.values()
+        for source_id in event["source_ids"]
+    }
     normalized = []
     asset_index: dict[str, list[str]] = {}
     for event_id, event in sorted(events_by_id.items()):
@@ -344,6 +352,11 @@ def analyze_crowd_sentiment(
         }
         source_ids.add(source)
 
+    # Provenance is derived from the rows that survive all conflict checks;
+    # a provider purged after source-group relabeling is not evidence provenance.
+    source_ids = {feed["source_id"]} | {
+        row["source_id"] for row in rows_by_id.values()
+    }
     by_asset: dict[str, list[dict]] = {}
     for row in rows_by_id.values():
         by_asset.setdefault(row["asset_id"], []).append(row)
