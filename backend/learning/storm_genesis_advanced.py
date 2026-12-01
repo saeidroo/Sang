@@ -1053,11 +1053,13 @@ def analyze_leverage_liquidation_cascade(
     source_feed_is_sampled = feed.get("is_sampled") is True
     covers_all_market_liquidations = feed.get("covers_all_market_liquidations") is True
     coverage_start = _time(feed.get("coverage_start_ms"))
+    coverage_end = _time(feed.get("coverage_end_ms"))
     feed_available = _time(feed.get("available_at_ms"))
     feed_source = _unit(feed.get("source"))
     feed_capture_complete = (
         feed.get("is_complete") is True and coverage_start is not None
         and coverage_start <= observed - window * (baseline_count + 1)
+        and coverage_end is not None and coverage_end >= observed
         and feed_available is not None and feed_available <= observed
         and feed_source is not None
     )
