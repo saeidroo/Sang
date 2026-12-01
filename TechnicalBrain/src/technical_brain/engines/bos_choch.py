@@ -196,6 +196,24 @@ class BOSCHOCHEngine:
             if found is not None:
                 events.append(found)
 
+        # One candle can cross several historical levels at once. Keep only
+        # the nearest broken level per direction so one price impulse is not
+        # counted repeatedly as independent evidence.
+        grouped_events: dict[tuple[int, Direction], StructureBreak] = {}
+        for event in events:
+            key = (event.break_index, event.direction)
+            previous_event = grouped_events.get(key)
+            if previous_event is None:
+                grouped_events[key] = event
+            elif event.direction == Direction.LONG and event.level_price > previous_event.level_price:
+                grouped_events[key] = event
+            elif event.direction == Direction.SHORT and event.level_price < previous_event.level_price:
+                grouped_events[key] = event
+        events = sorted(
+            grouped_events.values(),
+            key=lambda event: (event.break_at_ms, event.break_index, event.level_kind),
+        )
+
         if not events:
             return self._abstain(
                 "NO_CONFIRMED_STRUCTURE_BREAK",
