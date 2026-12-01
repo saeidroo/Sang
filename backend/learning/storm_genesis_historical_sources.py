@@ -1073,11 +1073,14 @@ def fetch_coinmetrics_community_onchain_metrics(
                 raise HistoricalSourceError("Coin Metrics returned malformed or unexpected asset row")
             date_text = clean_text(raw.get("time"))
             try:
-                day = date.fromisoformat(date_text) if date_text else None
+                if not date_text:
+                    raise ValueError("missing timestamp")
+                day = date.fromisoformat(date_text[:10])
+                suffix = date_text[10:]
+                if suffix and not re.fullmatch(r"T00:00:00(?:\\.0+)?Z?", suffix):
+                    raise ValueError("daily timestamp is not midnight UTC")
             except ValueError as exc:
-                raise HistoricalSourceError("Coin Metrics returned an invalid daily timestamp") from exc
-            if day is None:
-                raise HistoricalSourceError("Coin Metrics row has no daily timestamp")
+                raise HistoricalSourceError("Coin Metrics returned an invalid daily UTC timestamp") from exc
             period_start = int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp() * 1000)
             period_end = period_start + 86_400_000
             if period_start < window.start_ms or period_end > window.end_ms:
