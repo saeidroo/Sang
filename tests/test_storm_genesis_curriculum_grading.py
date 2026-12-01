@@ -466,7 +466,7 @@ def test_approved_lesson26_grade_is_included_after_historical_and_full_ci_passed
     result = build_curriculum_grading()
     assert result["consensus_grade_0_to_10"] == 9.06
     assert result["eligible_lesson_ids"] == [
-        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26,
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26, 27,
     ]
     assert 26 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["26"]["grade_0_to_10"] == 9.0
@@ -529,7 +529,7 @@ def test_approved_lesson25_grade_is_included_in_current_curriculum_mean():
     result = build_curriculum_grading()
     assert result["consensus_grade_0_to_10"] == 9.06
     assert result["eligible_lesson_ids"] == [
-        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26,
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26, 27,
     ]
     assert 25 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["25"]["grade_0_to_10"] == 9.0
@@ -562,7 +562,7 @@ def test_approved_lesson24_grade_is_included_in_current_curriculum_mean():
     result = build_curriculum_grading()
     assert result["consensus_grade_0_to_10"] == 9.06
     assert result["eligible_lesson_ids"] == [
-        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26,
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26, 27,
     ]
     assert 24 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["24"]["grade_0_to_10"] == 9.0
@@ -590,7 +590,7 @@ def test_approved_lesson23_grade_is_included_in_current_curriculum_mean():
     result = build_curriculum_grading()
     assert result["consensus_grade_0_to_10"] == 9.06
     assert result["eligible_lesson_ids"] == [
-        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26,
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23, 24, 25, 26, 27,
     ]
     assert 23 not in result["ungraded_lesson_ids"]
     assert 24 not in result["ungraded_lesson_ids"]
