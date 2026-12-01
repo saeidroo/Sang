@@ -1159,12 +1159,12 @@
           "evidence_scope": "Foundation suite including dedicated checksum-verified BTC/ETH daily volatility replay; 732 rolling 60-return windows in held-out 2024."
         },
         "genesis": {
-          "run_id": "46727832079",
-          "job_id": "142930637653",
+          "run_id": "46729033440",
+          "job_id": "142934954354",
           "status": "success",
-          "tests_passed": 697,
+          "tests_passed": 698,
           "tests_skipped": 24,
-          "evidence_scope": "Full Genesis regression including strict source/asset/price/time validation, no-lookahead, continuity, price chain, duplicate/gap handling, numerical stability, abstention, Lesson30 and full Genesis integration."
+          "evidence_scope": "Full Genesis regression suite on the Lesson 27 implementation, including strict source/asset/time validation, point-in-time chronology, numerical stability, abstention, Genesis and Lesson30 integration."
         },
         "zip_audit": {
           "run_id": "46727833118",
