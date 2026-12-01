@@ -10,7 +10,9 @@ from .runner import run_analysis
 
 
 def _timeframe_ms(value: str) -> int | None:
-    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", value or "")
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", value)
     if not match:
         return None
     count = int(match.group(1))
@@ -69,6 +71,8 @@ class MultiTimeframeEngine:
         base_request: AnalysisRequest,
         higher_timeframes: tuple[AnalysisRequest, ...] | list[AnalysisRequest],
     ) -> MultiTimeframeAnalysis:
+        if isinstance(base_request.as_of_ms, bool) or not isinstance(base_request.as_of_ms, int) or base_request.as_of_ms <= 0:
+            return self._error(("BASE_AS_OF_INVALID",))
         base_duration = _timeframe_ms(base_request.timeframe)
         if base_duration is None:
             return self._error(("BASE_TIMEFRAME_UNSUPPORTED",))
@@ -94,9 +98,21 @@ class MultiTimeframeEngine:
                 continue
             seen_timeframes.add(higher.timeframe)
 
+            if isinstance(higher.as_of_ms, bool) or not isinstance(higher.as_of_ms, int) or higher.as_of_ms <= 0:
+                warnings.append(f"MTF_INVALID_AS_OF_SKIPPED:{higher.timeframe}")
+                continue
             cutoff = min(base_request.as_of_ms, higher.as_of_ms)
-            source_candles = tuple(higher.candles)
-            closed = tuple(c for c in source_candles if getattr(c, "close_time_ms", cutoff + 1) <= cutoff)
+            try:
+                source_candles = tuple(higher.candles)
+            except (TypeError, AttributeError):
+                warnings.append(f"MTF_INVALID_CANDLE_COLLECTION_SKIPPED:{higher.timeframe}")
+                continue
+            closed = tuple(
+                candle for candle in source_candles
+                if not isinstance(getattr(candle, "close_time_ms", None), bool)
+                and isinstance(getattr(candle, "close_time_ms", None), int)
+                and candle.close_time_ms <= cutoff
+            )
             excluded = len(source_candles) - len(closed)
             if excluded:
                 warnings.append(f"MTF_FUTURE_OR_OPEN_CANDLES_EXCLUDED:{higher.timeframe}:{excluded}")
