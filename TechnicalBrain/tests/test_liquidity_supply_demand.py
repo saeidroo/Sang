@@ -133,3 +133,22 @@ def test_old_liquidity_sweep_loses_directional_weight_as_market_moves_on():
     assert recent.sweeps[0].sweep_index == aged.sweeps[0].sweep_index == 4
     assert recent.long_strength > aged.long_strength
     assert aged.evidence[0].metadata["age_candles"] == 101
+
+
+
+def test_supply_demand_records_invalidation_after_initial_mitigation():
+    request = make_request([
+        (9, 10, 8, 9),
+        (7, 9, 6, 7),
+        (8, 10, 7, 9),
+        (7, 8, 6.5, 6.8),
+        (5.5, 6.5, 5, 5.5),
+    ])
+    result = SupplyDemandEngine(left_bars=1, right_bars=1).analyze(request)
+    demand = next(
+        zone for zone in result.zones
+        if zone.direction == Direction.LONG and zone.pivot_index == 1
+    )
+    assert demand.touched_at_index == 3
+    assert demand.mitigated_at_index == 3
+    assert demand.invalidated_at_index == 4
