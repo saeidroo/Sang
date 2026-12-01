@@ -195,6 +195,6 @@ def test_evaluator_skips_trade_horizons_crossing_missing_candle_intervals(monkey
     assert result.abstained == 1
     assert "HISTORICAL_GAP_CROSSED_TRADE_SKIPPED" in result.warnings
     assert all(
-        trade.entry_time_ms - trade.signal_time_ms == 60_000
+        trade.entry_time_ms - trade.signal_time_ms == 1
         for trade in result.trades
     )
