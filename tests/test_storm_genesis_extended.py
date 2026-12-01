@@ -224,8 +224,12 @@ def test_lesson17_rejects_reused_observation_id_with_conflicting_provenance_or_e
         )
         assert out["status"] == "partial"
         assert out["rejected"]["duplicate_conflict"] == 1
-        assert "social-a" not in out["asset_summaries"].get("BTC", {}).get(
-            "observation_ids", [])
+        summary = out["asset_summaries"]["BTC"]
+        assert "social-a" not in summary["observation_ids"]
+        assert summary["source_provenance_conflict"] is True
+        assert summary["status"] == "partial"
+        assert summary["stance"] == "unknown"
+        assert "social-a-provider" not in out["source_ids"]
 
 
 def test_lesson17_rejects_invalid_policy_instead_of_using_magic_thresholds():
