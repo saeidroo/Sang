@@ -1571,3 +1571,22 @@ def test_lesson13_bookdepth_gap_with_short_new_segment_does_not_reuse_old_latest
     assert out["evaluation_count"] == 0
     assert out["latest"] is None
     assert out["rule_result"] == "unknown_insufficient_baseline"
+
+
+def test_advanced_runner_treats_omitted_lesson13_feeds_as_insufficient_data():
+    out = run_advanced({
+        "observed_at_ms": NOW,
+        "instrument_id": "SOLUSDT",
+        "quote_currency": "USDT",
+        "depth_levels": 20,
+        "liquidity_stress_policy": {
+            "spread_ratio_min": 2.0, "depth_ratio_max": 0.5,
+        },
+        "bars": _ohlcv(),
+        "expected_interval_ms": 60_000,
+    })
+    lesson13 = out["lessons"]["13"]
+    assert lesson13["status"] == "insufficient_data"
+    assert lesson13["liquidity_stress"]["status"] == "insufficient_baseline"
+    assert lesson13["capital_flow"]["status"] == "insufficient_data"
+    assert lesson13["score"] is None
