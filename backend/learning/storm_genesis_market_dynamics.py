@@ -478,91 +478,160 @@ def evaluate_previous_day_candle_learning(
 
 
 
+
 def analyze_volatility_clustering(
     returns: Any, *, observed_at_ms: int, policy: dict,
 ) -> dict:
-    """Lesson 27: measure persistence in absolute returns without forecasting."""
+    """Lesson 27: measure lag-1 clustering from source-bound close-price returns.
+
+    This is non-directional volatility-risk context. Returns are recomputed from
+    adjacent close prices; caller-supplied return_pct, when present, is only a
+    cross-check and is never trusted as the calculation input.
+    """
     now = _int(observed_at_ms)
     if now is None or not isinstance(returns, (list, tuple)) or not isinstance(policy, dict):
-        return {**_base(27, "invalid_request", now), "reason": "returns_and_policy_required"}
+        return {**_base(27, "invalid_request", now),
+                "reason": "returns_and_policy_required"}
     source = _str(policy.get("source_id"))
     instrument = _str(policy.get("instrument_id"))
     interval = _int(policy.get("interval_ms"))
     min_count = _int(policy.get("min_samples"))
     max_age = _int(policy.get("max_age_ms"))
+    as_of = _int(policy.get("as_of_ms"))
     threshold = _num(policy.get("high_persistence_threshold"), minimum=0.0)
     max_abs_return = _num(policy.get("max_abs_return_pct"), minimum=0.0)
-    if (None in (source, instrument, interval, min_count, max_age, threshold,
-                 max_abs_return)
-            or threshold > 1 or min_count < 5):
+    if (None in (source, instrument, interval, min_count, max_age, as_of,
+                 threshold, max_abs_return)
+            or min_count < 20 or threshold <= 0 or threshold > 1
+            or max_abs_return <= 0 or max_age < interval or as_of > now):
         return {**_base(27, "invalid_request", now),
-                "reason": "explicit_volatility_policy_and_at_least_five_samples_required"}
-    rows, seen = [], set()
+                "reason": "explicit_asset_source_asof_and_minimum_volatility_policy_required"}
+
+    rows = []
+    seen_times, seen_evidence = set(), set()
     for row in returns:
         if not isinstance(row, dict):
             return {**_base(27, "invalid_data", now), "reason": "return_row_must_be_object"}
+        row_source = _str(row.get("source_id"))
+        row_instrument = _str(row.get("instrument_id"))
         stamp = _int(row.get("close_time_ms"))
+        previous_stamp = _int(row.get("previous_close_time_ms"))
         available = _int(row.get("available_at_ms"))
-        value = _num(row.get("return_pct"))
-        if (stamp is None or available is None or value is None
-                or value <= -100.0 or abs(value) > max_abs_return
-                or available < stamp or available > now or stamp > now
-                or stamp in seen):
-            return {**_base(27, "invalid_data", now), "reason": "invalid_or_duplicate_return_observation"}
-        seen.add(stamp)
-        rows.append((stamp, available, value))
-    rows.sort()
-    if len(rows) < min_count or now - rows[-1][0] > max_age:
-        return {**_base(27, "insufficient_data", now), "reason": "insufficient_or_stale_return_history"}
-    if any(b[0]-a[0] != interval for a, b in zip(rows, rows[1:])):
-        return {**_base(27, "partial", now), "reason": "return_series_gap_or_interval_mismatch"}
-    magnitudes = [abs(row[2]) for row in rows]
+        previous_close = _num(row.get("previous_close_price"), minimum=0.0)
+        close = _num(row.get("close_price"), minimum=0.0)
+        evidence_id = _str(row.get("evidence_id"))
+        if (row_source != source or row_instrument != instrument
+                or stamp is None or previous_stamp is None or available is None
+                or previous_close is None or close is None or evidence_id is None
+                or previous_close <= 0 or close <= 0
+                or previous_stamp != stamp-interval
+                or stamp % interval != 0
+                or available < stamp or available > as_of
+                or stamp > as_of or previous_stamp <= 0
+                or stamp in seen_times or evidence_id in seen_evidence):
+            return {**_base(27, "invalid_data", now),
+                    "reason": "return_price_source_asset_or_timestamp_invalid"}
+        ratio = close/previous_close
+        if not math.isfinite(ratio) or ratio <= 0:
+            return {**_base(27, "invalid_data", now),
+                    "reason": "close_price_ratio_non_finite"}
+        value = (ratio-1.0)*100.0
+        supplied_return = row.get("return_pct")
+        if supplied_return is not None:
+            supplied = _num(supplied_return)
+            if supplied is None or not math.isclose(
+                value, supplied, rel_tol=1e-8, abs_tol=1e-8
+            ):
+                return {**_base(27, "invalid_data", now),
+                        "reason": "supplied_return_does_not_match_close_prices"}
+        if not math.isfinite(value) or value <= -100.0 or abs(value) > max_abs_return:
+            return {**_base(27, "invalid_data", now),
+                    "reason": "simple_return_outside_explicit_policy_bound"}
+        seen_times.add(stamp)
+        seen_evidence.add(evidence_id)
+        rows.append({
+            "close_time_ms": stamp, "previous_close_time_ms": previous_stamp,
+            "available_at_ms": available, "return_pct": value,
+            "previous_close_price": previous_close, "close_price": close,
+            "evidence_id": evidence_id,
+        })
+
+    rows.sort(key=lambda item: item["close_time_ms"])
+    if len(rows) < min_count or not rows or as_of-rows[-1]["close_time_ms"] > max_age:
+        return {**_base(27, "insufficient_data", now),
+                "reason": "insufficient_or_stale_return_history"}
+    if any(
+        right["close_time_ms"]-left["close_time_ms"] != interval
+        or right["previous_close_time_ms"] != left["close_time_ms"]
+        for left, right in zip(rows, rows[1:])
+    ):
+        return {**_base(27, "partial", now),
+                "reason": "return_series_gap_or_previous_close_chain_mismatch"}
+    if any(
+        not math.isclose(right["previous_close_price"], left["close_price"],
+                         rel_tol=1e-12, abs_tol=0.0)
+        for left, right in zip(rows, rows[1:])
+    ):
+        return {**_base(27, "invalid_data", now),
+                "reason": "return_price_chain_mismatch"}
+
+    magnitudes = [abs(row["return_pct"]) for row in rows]
     left, right = magnitudes[:-1], magnitudes[1:]
 
     def _stable_mean(values):
         scale = max((abs(value) for value in values), default=0.0)
         if scale == 0:
             return 0.0
-        return scale * (math.fsum(value / scale for value in values) / len(values))
+        return scale * (math.fsum(value/scale for value in values)/len(values))
 
+    mean_abs = _stable_mean(magnitudes)
     mean_left, mean_right = _stable_mean(left), _stable_mean(right)
-    left_dev = [value - mean_left for value in left]
-    right_dev = [value - mean_right for value in right]
+    left_dev = [value-mean_left for value in left]
+    right_dev = [value-mean_right for value in right]
     scale_left = max((abs(value) for value in left_dev), default=0.0)
     scale_right = max((abs(value) for value in right_dev), default=0.0)
     if scale_left == 0 or scale_right == 0:
         persistence = None
     else:
-        normalized_left = [value / scale_left for value in left_dev]
-        normalized_right = [value / scale_right for value in right_dev]
-        numerator = math.fsum(a * b for a, b in zip(normalized_left, normalized_right))
+        normalized_left = [value/scale_left for value in left_dev]
+        normalized_right = [value/scale_right for value in right_dev]
+        numerator = math.fsum(a*b for a,b in zip(normalized_left, normalized_right))
         denominator = math.sqrt(
-            math.fsum(a * a for a in normalized_left)
-            * math.fsum(b * b for b in normalized_right)
+            math.fsum(a*a for a in normalized_left)
+            * math.fsum(b*b for b in normalized_right)
         )
-        persistence = numerator / denominator if denominator > 0 else None
+        persistence = numerator/denominator if denominator > 0 else None
     if persistence is not None and (
         not math.isfinite(persistence) or persistence < -1.000000000001
         or persistence > 1.000000000001
     ):
         return {**_base(27, "invalid_data", now), "reason": "non_finite_persistence"}
-    if persistence is not None:
-        persistence = min(1.0, max(-1.0, persistence))
     if persistence is None:
-        return {**_base(27, "partial", now), "reason": "volatility_persistence_not_measurable"}
-    stance = "neutral"
-    state = "low_or_mixed_persistence"
-    if persistence is not None and persistence >= threshold:
-        state = "high_volatility_clustering"
-        stance = "contradicts"
+        return {**_base(27, "partial", now),
+                "reason": "volatility_persistence_not_measurable"}
+    persistence = min(1.0, max(-1.0, persistence))
+    high_clustering = persistence >= threshold
     return {
-        **_base(27, "available", now), "stance": stance,
+        **_base(27, "available", now), "stance": "unknown",
         "source_id": source, "source_ids": [source],
-        "available_at_ms": max(row[1] for row in rows),
-        "evidence_ids": [f"vol-cluster:{instrument}:{row[0]}" for row in rows],
-        "instrument_id": instrument, "sample_count": len(rows),
+        "available_at_ms": max(row["available_at_ms"] for row in rows),
+        "instrument_id": instrument, "as_of_ms": as_of,
+        "interval_ms": interval, "max_age_ms": max_age,
+        "lookback_start_time_ms": rows[0]["previous_close_time_ms"],
+        "last_close_time_ms": rows[-1]["close_time_ms"],
+        "sample_count": len(rows), "paired_sample_count": len(left),
+        "evidence_ids": [row["evidence_id"] for row in rows],
         "lag1_abs_return_correlation": persistence,
-        "volatility_persistence_state": state,
+        "mean_absolute_return_pct": mean_abs,
+        "max_absolute_return_pct": max(magnitudes),
+        "volatility_persistence_state": (
+            "high_volatility_clustering" if high_clustering
+            else "low_or_mixed_persistence"
+        ),
+        "high_persistence_threshold": threshold,
+        "risk_context_only": True,
+        "directional_vote_created": False,
+        "score": None,
         "forecast_generated": False,
     }
 

@@ -1,4 +1,5 @@
 import hashlib
+import math
 import json
 
 from backend.learning.storm_genesis_market_dynamics import (
@@ -296,64 +297,171 @@ def test_lesson26_abstains_on_unsupported_or_malformed_pattern_rule():
     assert malformed["status"] == "invalid_data"
     assert malformed["score"] is None
 
-def test_lesson27_measures_abs_return_persistence_without_forecast():
-    rows=[{"close_time_ms":NOW-5_000+i*1_000,"available_at_ms":NOW-5_000+i*1_000,
-           "return_pct":v} for i,v in enumerate([1,-1,2,-2,3,-3])]
-    out=analyze_volatility_clustering(rows,observed_at_ms=NOW,policy={
-        "source_id":"returns-feed","instrument_id":"BTC-USDT","interval_ms":1_000,
-        "min_samples":5,"max_age_ms":10_000,"high_persistence_threshold":0.1,"max_abs_return_pct":10})
-    assert out["status"]=="available" and out["forecast_generated"] is False
+
+def _lesson27_rows(values, *, interval_ms=1_000, source="returns-feed",
+                    instrument="BTC-USDT", initial_price=100.0):
+    first_close_time = NOW-(len(values)-1)*interval_ms
+    previous_close = initial_price
+    rows = []
+    for index, value in enumerate(values):
+        close_time = first_close_time+index*interval_ms
+        close = previous_close*(1.0+value/100.0)
+        rows.append({
+            "source_id": source, "instrument_id": instrument,
+            "evidence_id": f"return-evidence:{instrument}:{close_time}",
+            "previous_close_time_ms": close_time-interval_ms,
+            "close_time_ms": close_time, "available_at_ms": close_time,
+            "previous_close_price": previous_close, "close_price": close,
+        })
+        previous_close = close
+    return rows
 
 
-def test_lesson27_rejects_impossible_simple_return_and_too_few_samples():
-    values = [1, -1, 2, -2, 3]
-    rows = [{"close_time_ms": NOW - 4_000 + i * 1_000,
-             "available_at_ms": NOW - 4_000 + i * 1_000,
-             "return_pct": value}
-            for i, value in enumerate(values)]
-    policy = {"source_id":"returns-feed","instrument_id":"BTC-USDT",
-              "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
-              "high_persistence_threshold":0.1,"max_abs_return_pct":10}
-    rows[0]["return_pct"] = -100.0
-    out = analyze_volatility_clustering(rows, observed_at_ms=NOW, policy=policy)
+def _lesson27_policy(*, as_of_ms=NOW, min_samples=20, interval_ms=1_000,
+                     source="returns-feed", instrument="BTC-USDT",
+                     max_abs_return_pct=20.0):
+    return {
+        "source_id": source, "instrument_id": instrument,
+        "interval_ms": interval_ms, "min_samples": min_samples,
+        "max_age_ms": 10_000*interval_ms, "as_of_ms": as_of_ms,
+        "high_persistence_threshold": 0.25,
+        "max_abs_return_pct": max_abs_return_pct,
+    }
+
+
+def test_lesson27_measures_absolute_return_persistence_without_directional_vote():
+    values = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5,
+              6, -6, 7, -7, 8, -8, 9, -9, 10, -10]
+    out = analyze_volatility_clustering(
+        _lesson27_rows(values), observed_at_ms=NOW,
+        policy=_lesson27_policy(min_samples=20),
+    )
+    assert out["status"] == "available"
+    assert out["sample_count"] == 20 and out["paired_sample_count"] == 19
+    assert out["volatility_persistence_state"] == "high_volatility_clustering"
+    assert out["stance"] == "unknown"
+    assert out["risk_context_only"] is True
+    assert out["directional_vote_created"] is False
+    assert out["forecast_generated"] is False
+    assert out["score"] is None
+
+
+def test_lesson27_rejects_return_that_cannot_be_reconciled_to_close_prices():
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[0]["return_pct"] = 99.0
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW,
+                                        policy=_lesson27_policy(min_samples=20))
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "supplied_return_does_not_match_close_prices"
+
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[0]["close_price"] = 0.0
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW,
+                                        policy=_lesson27_policy(min_samples=20))
     assert out["status"] == "invalid_data"
 
-    rows[0]["return_pct"] = 1
-    policy["min_samples"] = 4
+
+def test_lesson27_requires_asset_source_evidence_and_time_binding():
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[3]["instrument_id"] = "ETH-USDT"
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW,
+                                        policy=_lesson27_policy(min_samples=20))
+    assert out["status"] == "invalid_data"
+
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[4]["source_id"] = "other-feed"
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW,
+                                        policy=_lesson27_policy(min_samples=20))
+    assert out["status"] == "invalid_data"
+
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[4]["evidence_id"] = rows[3]["evidence_id"]
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW,
+                                        policy=_lesson27_policy(min_samples=20))
+    assert out["status"] == "invalid_data"
+
+
+def test_lesson27_rejects_broken_price_chain_even_when_timestamps_are_continuous():
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[8]["previous_close_price"] *= 1.01
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW,
+        policy=_lesson27_policy(min_samples=20),
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_price_chain_mismatch"
+
+
+def test_lesson27_rejects_gaps_future_availability_and_stale_cutoffs():
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[8]["close_time_ms"] += 1_000
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW,
+                                         policy=_lesson27_policy(min_samples=20))
+    assert out["status"] == "invalid_data"
+
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    rows[-1]["available_at_ms"] = NOW+1
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW,
+                                         policy=_lesson27_policy(min_samples=20))
+    assert out["status"] == "invalid_data"
+
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    policy = _lesson27_policy(as_of_ms=NOW+20_000, min_samples=20)
+    policy["max_age_ms"] = 1_000
+    out = analyze_volatility_clustering(rows, observed_at_ms=NOW+20_000, policy=policy)
+    assert out["status"] == "insufficient_data"
+
+
+def test_lesson27_requires_at_least_twenty_samples_and_explicit_asof():
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3]*4)
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_lesson27_policy(min_samples=19))
+    assert out["status"] == "invalid_request"
+
+    policy = _lesson27_policy(min_samples=20)
+    policy.pop("as_of_ms")
     out = analyze_volatility_clustering(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_request"
 
 
 def test_lesson27_abstains_when_absolute_return_variance_is_zero():
-    rows = [{"close_time_ms": NOW - 4_000 + i * 1_000,
-             "available_at_ms": NOW - 4_000 + i * 1_000,
-             "return_pct": value}
-            for i, value in enumerate([1, -1, 1, -1, 1])]
+    rows = _lesson27_rows([1, -1, 1, -1, 1, -1]*4)
     out = analyze_volatility_clustering(
-        rows, observed_at_ms=NOW,
-        policy={"source_id":"returns-feed","instrument_id":"BTC-USDT",
-                "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
-                "high_persistence_threshold":0.1,"max_abs_return_pct":10},
-    )
+        rows, observed_at_ms=NOW, policy=_lesson27_policy(min_samples=20))
     assert out["status"] == "partial"
     assert out["stance"] == "unknown"
     assert out["reason"] == "volatility_persistence_not_measurable"
 
 
 def test_lesson27_scaled_correlation_remains_finite_for_extreme_returns():
-    values = [1e308, -99.0, 1e308, -98.0, 1e308, -97.0]
-    rows = [{"close_time_ms": NOW - 5_000 + i * 1_000,
-             "available_at_ms": NOW - 5_000 + i * 1_000,
-             "return_pct": value}
-            for i, value in enumerate(values)]
+    values = [1e300, -1, 2, -2, 3, -3, 4, -4, 5, -5,
+              6, -6, 7, -7, 8, -8, 9, -9, 10, -10]
+    rows = _lesson27_rows(values, initial_price=1e-300)
     out = analyze_volatility_clustering(
         rows, observed_at_ms=NOW,
-        policy={"source_id":"returns-feed","instrument_id":"BTC-USDT",
-                "interval_ms":1_000,"min_samples":5,"max_age_ms":10_000,
-                "high_persistence_threshold":0.1,"max_abs_return_pct":1e308},
-    )
+        policy=_lesson27_policy(min_samples=20, max_abs_return_pct=1e301))
     assert out["status"] == "available"
+    assert math.isfinite(out["lag1_abs_return_correlation"])
     assert -1.0 <= out["lag1_abs_return_correlation"] <= 1.0
+
+
+def test_lesson27_reaches_lesson30_as_non_voting_risk_context():
+    from backend.learning.storm_genesis_market_dynamics import run_lessons_26_to_30
+    out = run_lessons_26_to_30({
+        "previous_day_training": _training(),
+        "daily_candles": _daily(),
+        "returns": _lesson27_rows([1, -1, 2, -2, 3, -3]*4),
+        "volatility_policy": _lesson27_policy(min_samples=20),
+        "lesson_results_1_to_25": {},
+    }, observed_at_ms=NOW)
+    lesson27 = out["lessons"]["27"]
+    assert lesson27["status"] == "available"
+    assert lesson27["stance"] == "unknown"
+    assert lesson27["instrument_id"] == "BTC-USDT"
+    assert lesson27["directional_vote_created"] is False
+    assert out["lessons"]["30"]["lesson_statuses"]["27"] == "available"
+    assert 27 in out["lessons"]["30"]["eligible_lessons"]
+    assert out["genesis_score"] is None and out["verdict"] == "UNKNOWN"
 
 
 def test_lesson28_requires_survivorship_control_and_common_snapshot():
@@ -597,3 +705,26 @@ def test_runner_exposes_lessons_26_to_30_and_shadow_only():
         observed_at_ms=NOW)
     assert set(out["lessons"])=={"26","27","28","29","30"}
     assert out["mode"]=="SHADOW_ONLY" and out["genesis_score"] is None
+
+
+def test_lesson27_is_preserved_through_full_genesis_and_non_voting_coordinators():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+    rows = _lesson27_rows([1, -1, 2, -2, 3, -3, 4, -4, 5, -5,
+                           6, -6, 7, -7, 8, -8, 9, -9, 10, -10])
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "market_dynamics_payload": {
+            "returns": rows,
+            "volatility_policy": _lesson27_policy(min_samples=20),
+        },
+    })
+    lesson27 = out["lesson_26_to_29"]["lessons"]["27"]
+    assert lesson27["status"] == "available"
+    assert lesson27["stance"] == "unknown"
+    assert lesson27["directional_vote_created"] is False
+    assert out["lesson_25_final_coordination"]["lesson_statuses"]["27"]["status"] == "available"
+    assert out["lesson_30_final_integration_audit"]["lesson_statuses"]["27"] == "available"
+    assert 27 in out["lesson_30_final_integration_audit"]["eligible_lessons"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
