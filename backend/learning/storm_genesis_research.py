@@ -564,15 +564,17 @@ def analyze_onchain_network_activity(
     if now is None or not isinstance(observations, (list, tuple)) or not isinstance(policy, dict):
         return {**_base(23, "invalid_request", now),
                 "reason": "onchain_observations_and_policy_required"}
-    metrics = policy.get("required_metrics")
+    raw_metrics = policy.get("required_metrics")
+    metrics = ([_text(item) for item in raw_metrics]
+               if isinstance(raw_metrics, (list, tuple)) else None)
     current_count = _integer(policy.get("current_period_count"))
     baseline_count = _integer(policy.get("baseline_period_count"))
     max_age = _integer(policy.get("max_age_ms"))
     positive_threshold = _number(policy.get("positive_change_pct"), minimum=0.0)
     negative_threshold = _number(policy.get("negative_change_pct"), minimum=0.0)
     min_samples = _integer(policy.get("min_samples_per_window"))
-    if (not isinstance(metrics, (list, tuple)) or not metrics
-            or any(not _text(item) for item in metrics)
+    if (not isinstance(metrics, list) or not metrics
+            or any(item is None for item in metrics)
             or len(set(metrics)) != len(metrics)
             or None in (current_count, baseline_count, max_age,
                         positive_threshold, negative_threshold, min_samples)
