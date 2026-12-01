@@ -21,6 +21,7 @@ from backend.learning.storm_genesis_historical_sources import (
     fetch_okx_historical_candles,
     build_genesis_historical_payload,
     fetch_historical_ohlcv_with_fallback,
+    fetch_historical_multi_timeframe_structure,
 )
 
 
@@ -287,6 +288,55 @@ def test_fred_requires_api_key_and_no_unbounded_range():
 
 
 
+def test_multi_timeframe_fetch_falls_back_as_one_provider_package(monkeypatch):
+    from backend.learning import storm_genesis_historical_sources as sources
+
+    window = HistoricalWindow(1_700_000_000_000, 1_700_100_000_000,
+                              1_700_100_000_000)
+    calls = []
+
+    def fake_fetch(symbol, interval_ms, requested_window, **kwargs):
+        provider = kwargs["source_order"][0]
+        calls.append((provider, interval_ms))
+        if provider == "binance_vision" and interval_ms == 3_600_000:
+            raise HistoricalSourceError("hourly archive unavailable")
+        close_semantics = "inclusive" if provider == "binance_vision" else "exclusive"
+        rows = []
+        for index in range(12):
+            open_ms = requested_window.start_ms + index * interval_ms
+            close_ms = open_ms + interval_ms - (1 if close_semantics == "inclusive" else 0)
+            rows.append({
+                "open_time_ms": open_ms, "close_time_ms": close_ms,
+                "open": 100.0, "high": 101.0, "low": 99.0,
+                "close": 100.5, "volume": 10.0,
+            })
+        return {
+            "provider": provider, "source_id": f"{provider}:BTCUSDT:{interval_ms}",
+            "close_time_semantics": close_semantics, "rows": rows,
+            "interior_gap_count": 0, "provider_metadata": {},
+        }
+
+    monkeypatch.setattr(sources, "fetch_historical_ohlcv_with_fallback", fake_fetch)
+    out = fetch_historical_multi_timeframe_structure(
+        "BTCUSDT", "BTCUSDT", "USDT", ("15m", "1h"), window,
+        source_order=("binance_vision", "bybit_v5_historical"),
+    )
+    assert out["status"] == "available"
+    assert out["provider"] == "bybit_v5_historical"
+    assert out["coverage"]["usable_timeframes"] == 2
+    assert calls == [
+        ("binance_vision", 900_000), ("binance_vision", 3_600_000),
+        ("bybit_v5_historical", 900_000), ("bybit_v5_historical", 3_600_000),
+    ]
+    assert {frame["venue_id"] for frame in out["timeframes"]} == {"bybit"}
+    assert {frame["instrument_type"] for frame in out["timeframes"]} == {"spot"}
+    assert all(frame["availability_semantics"] == "bar_close_time_proxy"
+               for frame in out["timeframes"])
+    for frame in out["timeframes"]:
+        assert all(bar["close_time_ms"] - bar["open_time_ms"] == frame["interval_ms"]
+                   for bar in frame["bars"])
+
+
 def test_payload_builder_preserves_missing_lesson_inputs_and_canonical_asof():
     bars = [
         {"open_time_ms": 1_700_000_000_000, "close_time_ms": 1_700_000_060_000,
@@ -298,6 +348,9 @@ def test_payload_builder_preserves_missing_lesson_inputs_and_canonical_asof():
         symbol="ETHUSDT", instrument_id="ETHUSDT", interval_ms=60_000,
         observed_at_ms=1_700_000_120_000, bars=bars,
         source_id="binance_vision:um:ETHUSDT:1m", close_time_semantics="exclusive",
+        research_payload={"lesson_21_payload": {
+            "timeframes": [], "policy": {"min_timeframes": 2},
+        }},
     )
     assert payload["foundation_payload"]["bars"] is bars
     assert payload["context_payload"]["bars"] is bars
@@ -305,6 +358,7 @@ def test_payload_builder_preserves_missing_lesson_inputs_and_canonical_asof():
     assert "funding" not in payload["context_payload"]
     assert "liquidation_events" not in payload["advanced_payload"]
     assert "news_payload" not in payload["extended_payload"]
+    assert payload["research_payload"]["lesson_21_payload"]["policy"]["min_timeframes"] == 2
 
 
 def test_payload_builder_rejects_future_or_duplicate_bars():

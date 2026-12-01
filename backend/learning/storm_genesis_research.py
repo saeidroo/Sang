@@ -341,6 +341,9 @@ def analyze_multi_timeframe_structure(
     return {
         **_base(21, status, now),
         "available_at_ms": latest_available,
+        "venue_id": valid[0]["venue_id"],
+        "instrument_type": valid[0]["instrument_type"],
+        "availability_semantics": sorted({row["availability_semantics"] for row in valid}),
         "source_id": sources[0] if len(sources) == 1 else None,
         "source_ids": sources, "evidence_ids": evidences,
         "event_ids": events, "stance": stance,

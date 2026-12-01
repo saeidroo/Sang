@@ -32,7 +32,9 @@ def _frame(tf, interval):
     bars = _bars(interval)
     return {
         "timeframe_id": tf, "instrument_id": "BTC-USDT",
-        "quote_currency": "USDT", "source_id": "venue-feed-"+tf,
+        "quote_currency": "USDT", "venue_id": "binance",
+        "instrument_type": "spot", "availability_semantics": "provider_observed",
+        "source_id": "venue-feed-"+tf,
         "interval_ms": interval, "observed_at_ms": NOW - 900,
         "available_at_ms": NOW - 800, "bars": bars,
     }
@@ -77,7 +79,63 @@ def test_lesson21_rejects_aliases_of_the_same_interval_as_duplicate_timeframes()
         observed_at_ms=NOW, policy=_mtf_policy(),
     )
     assert out["status"] == "invalid_data"
-    assert out["reason"] == "timeframes_must_share_instrument_quote_and_unique_intervals"
+    assert out["reason"] == "timeframes_must_share_instrument_quote_venue_market_type_and_unique_intervals"
+
+
+def test_lesson21_rejects_venue_or_instrument_type_mixing():
+    other_venue = _frame("5m", 300_000)
+    other_venue["venue_id"] = "bybit"
+    out = analyze_multi_timeframe_structure(
+        [_frame("1m", 60_000), other_venue],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == (
+        "timeframes_must_share_instrument_quote_venue_market_type_and_unique_intervals"
+    )
+
+    other_market = _frame("5m", 300_000)
+    other_market["instrument_type"] = "linear_perpetual"
+    out = analyze_multi_timeframe_structure(
+        [_frame("1m", 60_000), other_market],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "invalid_data"
+
+
+def test_lesson21_requires_explicit_market_and_availability_identity():
+    missing = _frame("1m", 60_000)
+    missing.pop("venue_id")
+    out = analyze_multi_timeframe_structure(
+        [missing, _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["timeframes"][0]["status"] == "insufficient_data"
+    assert out["timeframes"][0]["reason"] == (
+        "timeframe_market_identity_provenance_and_sufficient_bars_required"
+    )
+
+    unknown_semantics = _frame("1m", 60_000)
+    unknown_semantics["availability_semantics"] = "guessed"
+    out = analyze_multi_timeframe_structure(
+        [unknown_semantics, _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    assert out["timeframes"][0]["status"] == "invalid_data"
+    assert out["timeframes"][0]["reason"] == "availability_semantics_must_be_explicit"
+
+
+def test_lesson21_exposes_when_each_swing_pivot_was_confirmed():
+    out = analyze_multi_timeframe_structure(
+        [_frame("1m", 60_000), _frame("5m", 300_000)],
+        observed_at_ms=NOW, policy=_mtf_policy(),
+    )
+    for frame in out["timeframes"]:
+        for key in ("confirmed_swing_high", "confirmed_swing_low"):
+            pivot = frame[key]
+            assert pivot["confirmed_at_ms"] >= pivot["time_ms"]
+            assert pivot["confirmed_at_ms"] <= frame["latest_close_time_ms"]
 
 
 def test_lesson21_rejects_unknown_candidate_side_policy():

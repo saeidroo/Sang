@@ -619,6 +619,270 @@ def fetch_fred_alfred_vintage(
     }
 
 
+
+_MULTI_TIMEFRAME_PROVIDER_MAP: dict[str, tuple[int, str, str, str]] = {
+    # timeframe_id: (interval_ms, Binance interval, Bybit interval, OKX bar)
+    "1m":  (60_000, "1m", "1", "1m"),
+    "3m":  (180_000, "3m", "3", "3m"),
+    "5m":  (300_000, "5m", "5", "5m"),
+    "15m": (900_000, "15m", "15", "15m"),
+    "30m": (1_800_000, "30m", "30", "30m"),
+    "1h":  (3_600_000, "1h", "60", "1H"),
+    "2h":  (7_200_000, "2h", "120", "2H"),
+    "4h":  (14_400_000, "4h", "240", "4H"),
+    "6h":  (21_600_000, "6h", "360", "6H"),
+    "12h": (43_200_000, "12h", "720", "12H"),
+    "1d":  (86_400_000, "1d", "D", "1Dutc"),
+    "1w":  (604_800_000, "1w", "W", "1W"),
+}
+
+
+def fetch_historical_multi_timeframe_structure(
+    symbol: str,
+    instrument_id: str,
+    quote_currency: str,
+    timeframe_ids: list[str] | tuple[str, ...],
+    window: HistoricalWindow,
+    *,
+    market: str = "spot",
+    source_order: tuple[str, ...] = (
+        "binance_vision", "bybit_v5_historical", "okx_v5_historical",
+    ),
+    okx_instrument_id: str | None = None,
+    transport: Transport = _default_transport,
+    timeout: int = 60,
+    min_bars_per_timeframe: int = 9,
+) -> dict[str, Any]:
+    """Fetch one coherent venue package for Lesson 21, falling back by venue.
+
+    Every requested timeframe is fetched from the same provider/market. This
+    avoids combining Binance 15m with Bybit 1h or mixing Spot and Perpetual.
+    Binance archive close timestamps are normalized from inclusive to
+    exclusive. Archive bars use an explicit bar-close availability proxy;
+    this is not proof of the provider's original first-publication time.
+    """
+    if not isinstance(symbol, str) or not re.fullmatch(r"[A-Z0-9_-]{2,30}", symbol.strip().upper()):
+        raise ValueError("symbol must be a valid exchange symbol")
+    if not isinstance(instrument_id, str) or not instrument_id.strip():
+        raise ValueError("instrument_id is required")
+    if not isinstance(quote_currency, str) or not quote_currency.strip():
+        raise ValueError("quote_currency is required")
+    if not isinstance(window, HistoricalWindow):
+        raise TypeError("window must be a HistoricalWindow")
+    if market not in {"spot", "um"}:
+        raise ValueError("market must be spot or um")
+    if (isinstance(min_bars_per_timeframe, bool)
+            or not isinstance(min_bars_per_timeframe, int)
+            or min_bars_per_timeframe < 9):
+        raise ValueError("min_bars_per_timeframe must be an integer >= 9")
+    if not isinstance(timeframe_ids, (list, tuple)) or not timeframe_ids or len(timeframe_ids) > 8:
+        raise ValueError("one to eight timeframe ids are required")
+
+    canonical_ids = []
+    aliases = {"60m": "1h", "120m": "2h", "240m": "4h",
+               "360m": "6h", "720m": "12h", "1440m": "1d"}
+    for raw in timeframe_ids:
+        if not isinstance(raw, str):
+            raise ValueError("timeframe ids must be strings")
+        label = aliases.get(raw.strip().lower(), raw.strip().lower())
+        if label not in _MULTI_TIMEFRAME_PROVIDER_MAP:
+            raise ValueError(f"unsupported fixed-duration timeframe: {raw}")
+        if label in canonical_ids:
+            raise ValueError("duplicate timeframe aliases are not independent frames")
+        canonical_ids.append(label)
+
+    allowed = {"binance_vision", "bybit_v5_historical", "okx_v5_historical"}
+    if (not isinstance(source_order, tuple) or not source_order
+            or len(set(source_order)) != len(source_order)
+            or any(provider not in allowed for provider in source_order)):
+        raise ValueError("source_order must contain unique supported providers")
+
+    instrument_type = "spot" if market == "spot" else "linear_perpetual"
+    bybit_category = "spot" if market == "spot" else "linear"
+    binance_market = "spot" if market == "spot" else "um"
+    # OKX contract ids are venue-specific (for example BTC-USDT-SWAP); never guess from a generic symbol.
+    okx_id = okx_instrument_id
+    attempts: list[dict[str, Any]] = []
+    candidates: list[tuple[int, int, int, int, dict[str, Any]]] = []
+
+    for provider_index, provider in enumerate(source_order):
+        frames: list[dict[str, Any]] = []
+        missing_frames = 0
+        total_gaps = 0
+        total_rows = 0
+        provider_errors: list[dict[str, str]] = []
+        for timeframe_id in canonical_ids:
+            interval_ms, binance_interval, bybit_interval, okx_bar = (
+                _MULTI_TIMEFRAME_PROVIDER_MAP[timeframe_id]
+            )
+            try:
+                if provider == "okx_v5_historical" and not okx_id:
+                    raise ValueError("okx_instrument_id must be explicit for OKX fallback")
+                result = fetch_historical_ohlcv_with_fallback(
+                    symbol.strip().upper(), interval_ms, window,
+                    source_order=(provider,),
+                    binance_interval=binance_interval,
+                    binance_market=binance_market,
+                    bybit_interval=bybit_interval,
+                    bybit_category=bybit_category,
+                    okx_instrument_id=okx_id,
+                    okx_bar=okx_bar,
+                    transport=transport,
+                    timeout=timeout,
+                )
+                raw_rows = result.get("rows", [])
+                if not isinstance(raw_rows, list) or not raw_rows:
+                    raise HistoricalSourceError("provider returned no bars for timeframe")
+                close_semantics = result.get("close_time_semantics")
+                if close_semantics not in {"inclusive", "exclusive"}:
+                    raise HistoricalSourceError("provider close-time semantics are unknown")
+
+                bars = []
+                for row in raw_rows:
+                    if not isinstance(row, dict):
+                        continue
+                    open_ms = row.get("open_time_ms")
+                    close_ms = row.get("close_time_ms")
+                    if (isinstance(open_ms, bool) or not isinstance(open_ms, int)
+                            or isinstance(close_ms, bool) or not isinstance(close_ms, int)):
+                        continue
+                    close_exclusive = close_ms + 1 if close_semantics == "inclusive" else close_ms
+                    if (close_exclusive <= open_ms
+                            or close_exclusive - open_ms != interval_ms
+                            or close_exclusive > window.observed_at_ms):
+                        continue
+                    bars.append({
+                        "open_time_ms": open_ms,
+                        "close_time_ms": close_exclusive,
+                        "available_at_ms": close_exclusive,
+                        "open": row.get("open"), "high": row.get("high"),
+                        "low": row.get("low"), "close": row.get("close"),
+                        "volume": row.get("volume"),
+                    })
+                bars.sort(key=lambda item: item["open_time_ms"])
+                if len({row["open_time_ms"] for row in bars}) != len(bars):
+                    raise HistoricalSourceError("normalized timeframe has duplicate bars")
+                gap_count = sum(
+                    1 for previous, current in zip(bars, bars[1:])
+                    if current["open_time_ms"] - previous["open_time_ms"] != interval_ms
+                )
+                if len(bars) < min_bars_per_timeframe:
+                    missing_frames += 1
+                total_gaps += gap_count
+                total_rows += len(bars)
+                provider_source_id = result.get("source_id")
+                if not isinstance(provider_source_id, str) or not provider_source_id.strip():
+                    raise HistoricalSourceError("provider source identity missing")
+                frames.append({
+                    "timeframe_id": timeframe_id,
+                    "instrument_id": instrument_id.strip(),
+                    "quote_currency": quote_currency.strip().upper(),
+                    "venue_id": {
+                        "binance_vision": "binance",
+                        "bybit_v5_historical": "bybit",
+                        "okx_v5_historical": "okx",
+                    }[provider],
+                    "instrument_type": instrument_type,
+                    "availability_semantics": "bar_close_time_proxy",
+                    "source_id": provider_source_id,
+                    "interval_ms": interval_ms,
+                    "observed_at_ms": window.observed_at_ms,
+                    "available_at_ms": window.observed_at_ms,
+                    "bars": bars,
+                    "row_count": len(bars),
+                    "interior_gap_count": gap_count,
+                    "source_close_time_semantics": close_semantics,
+                    "provider_metadata": result.get("provider_metadata", {}),
+                })
+            except Exception as exc:
+                missing_frames += 1
+                provider_errors.append({
+                    "timeframe_id": timeframe_id,
+                    "reason": f"{type(exc).__name__}: {str(exc)[:180]}",
+                })
+                frames.append({
+                    "timeframe_id": timeframe_id,
+                    "instrument_id": instrument_id.strip(),
+                    "quote_currency": quote_currency.strip().upper(),
+                    "venue_id": {
+                        "binance_vision": "binance",
+                        "bybit_v5_historical": "bybit",
+                        "okx_v5_historical": "okx",
+                    }[provider],
+                    "instrument_type": instrument_type,
+                    "availability_semantics": "bar_close_time_proxy",
+                    "source_id": f"{provider}:{symbol.strip().upper()}:{timeframe_id}",
+                    "interval_ms": interval_ms,
+                    "observed_at_ms": window.observed_at_ms,
+                    "available_at_ms": window.observed_at_ms,
+                    "bars": [],
+                    "row_count": 0,
+                    "interior_gap_count": None,
+                    "provider_error": provider_errors[-1]["reason"],
+                })
+
+        complete = (
+            missing_frames == 0 and total_gaps == 0
+            and len(frames) == len(canonical_ids)
+            and all(frame["row_count"] >= min_bars_per_timeframe for frame in frames)
+        )
+        candidate = {
+            "status": "available" if complete else "partial",
+            "provider": provider, "symbol": symbol.strip().upper(),
+            "instrument_id": instrument_id.strip(),
+            "instrument_type": instrument_type,
+            "quote_currency": quote_currency.strip().upper(),
+            "window": {
+                "start_ms": window.start_ms, "end_ms": window.end_ms,
+                "observed_at_ms": window.observed_at_ms,
+            },
+            "timeframes": frames,
+            "provider_errors": provider_errors,
+            "coverage": {
+                "requested_timeframes": len(canonical_ids),
+                "usable_timeframes": sum(
+                    frame["row_count"] >= min_bars_per_timeframe
+                    and frame["interior_gap_count"] == 0
+                    for frame in frames
+                ),
+                "missing_or_short_timeframes": missing_frames,
+                "interior_gap_count": total_gaps,
+                "bar_count": total_rows,
+            },
+            "availability_limitations": [
+                "bar_close_time_proxy_is_not_provider_first_seen_time",
+                "historical_archive_is_not_a_live_or_original_capture",
+            ],
+        }
+        candidates.append((missing_frames, total_gaps, -total_rows, provider_index, candidate))
+        if complete:
+            candidate["provider_attempts"] = attempts + [{
+                "provider": provider, "status": "selected_complete_package",
+            }]
+            return candidate
+        attempts.append({
+            "provider": provider, "status": "partial_package",
+            "missing_or_short_timeframes": missing_frames,
+            "interior_gap_count": total_gaps,
+            "bar_count": total_rows,
+            "errors": provider_errors,
+        })
+
+    if not candidates or all(candidate[4]["coverage"]["bar_count"] == 0 for candidate in candidates):
+        return {
+            "status": "unavailable", "symbol": symbol.strip().upper(),
+            "instrument_id": instrument_id.strip(), "instrument_type": instrument_type,
+            "quote_currency": quote_currency.strip().upper(),
+            "timeframes": [], "provider_attempts": attempts,
+            "reason": "all_historical_providers_unavailable_for_requested_timeframes",
+        }
+    best = min(candidates, key=lambda item: item[:4])[4]
+    best["provider_attempts"] = attempts + [{
+        "provider": best["provider"], "status": "selected_best_single_provider_partial",
+    }]
+    return best
+
+
 def build_genesis_historical_payload(
     *,
     symbol: str,
@@ -631,6 +895,7 @@ def build_genesis_historical_payload(
     context_evidence: dict[str, Any] | None = None,
     advanced_evidence: dict[str, Any] | None = None,
     extended_evidence: dict[str, Any] | None = None,
+    research_payload: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the existing Genesis runner payload without inventing missing feeds.
 
@@ -671,7 +936,8 @@ def build_genesis_historical_payload(
     context = dict(context_evidence or {})
     advanced = dict(advanced_evidence or {})
     extended = dict(extended_evidence or {})
-    if not all(isinstance(item, dict) for item in (context, advanced, extended)):
+    research = dict(research_payload or {})
+    if not all(isinstance(item, dict) for item in (context, advanced, extended, research)):
         raise ValueError("evidence containers must be objects")
     reserved = {"observed_at_ms", "bars", "instrument_id", "expected_interval_ms"}
     if reserved.intersection(context) or reserved.intersection(advanced):
@@ -699,6 +965,7 @@ def build_genesis_historical_payload(
         "context_payload": context_payload,
         "advanced_payload": advanced_payload,
         "extended_payload": extended,
+        "research_payload": research,
     }
 
 
