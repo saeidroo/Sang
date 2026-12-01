@@ -1,6 +1,7 @@
 """Independent orchestration entry point."""
 
 from collections.abc import Callable
+from dataclasses import replace
 
 from .contracts import AnalysisRequest, BrainResult, Direction, EngineResult, EngineStatus
 from .scoring import aggregate_results
@@ -45,4 +46,8 @@ def run_analysis(
                 status=EngineStatus.ERROR,
                 warnings=(f"ENGINE_EXCEPTION:{type(exc).__name__}",),
             ))
-    return aggregate_results(request.symbol, request.timeframe, request.as_of_ms, results)
+    aggregated = aggregate_results(request.symbol, request.timeframe, request.as_of_ms, results)
+    return replace(
+        aggregated,
+        warnings=tuple(dict.fromkeys((*report.warnings, *aggregated.warnings))),
+    )
