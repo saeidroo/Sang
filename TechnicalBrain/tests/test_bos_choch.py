@@ -265,3 +265,20 @@ def test_bos_choch_runs_end_to_end_with_real_swing_and_market_structure():
     assert result.status == EngineStatus.VALID, (result.errors, result.warnings)
     assert any(event.direction == Direction.LONG for event in result.events)
     assert any(event.event_type in ("BOS", "CHOCH", "BREAKOUT") for event in result.events)
+
+
+def test_misaligned_structure_label_cannot_create_false_bos_or_choch():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    structure = make_structure(request, "HH")
+    invalid_label = replace(
+        structure.labels[0],
+        confirmed_at_ms=request.candles[6].close_time_ms,
+    )
+    structure = replace(structure, labels=(invalid_label,))
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=structure, context=make_context(request),
+    )
+    assert result.events[0].event_type == "BREAKOUT"
+    assert "INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED" in result.warnings
