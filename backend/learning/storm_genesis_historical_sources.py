@@ -1223,6 +1223,74 @@ def fetch_blockchain_com_charts_onchain_metrics(
         "historical_only": True, "live_stream_used": False,
     }
 
+
+def build_lesson23_historical_payload(
+    asset: str,
+    chain_id: str,
+    window: HistoricalWindow,
+    *,
+    coinmetrics_metrics: tuple[str, ...] | list[str],
+    coinmetrics_units: dict[str, str],
+    policy: dict[str, Any],
+    blockchain_metrics: tuple[str, ...] | list[str] = (),
+    publication_lag_ms: int = 86_400_000,
+    transport: Transport = _default_transport,
+) -> dict[str, Any]:
+    """Acquire and assemble point-in-time Lesson 23 evidence from known providers.
+
+    Provider failures are reported individually. They do not fabricate values
+    or silently relax the caller's required_metrics policy; the lesson will
+    return partial/unknown if any required evidence is absent.
+    """
+    if not isinstance(policy, dict) or not isinstance(coinmetrics_units, dict):
+        raise ValueError("Lesson 23 policy and Coin Metrics unit map are required")
+    observations: list[dict[str, Any]] = []
+    reports: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+
+    try:
+        result = fetch_coinmetrics_community_onchain_metrics(
+            asset, coinmetrics_metrics, window, chain_id=chain_id,
+            metric_units=coinmetrics_units, publication_lag_ms=publication_lag_ms,
+            transport=transport,
+        )
+        reports["coinmetrics_community"] = {
+            "status": "available", "observation_count": len(result["observations"]),
+            "eligible_count": len(result["eligible_observations"]),
+            "excluded_not_yet_available": result["excluded_not_yet_available"],
+        }
+        observations.extend(result["eligible_observations"])
+    except HistoricalSourceError as exc:
+        errors["coinmetrics_community"] = str(exc)
+        reports["coinmetrics_community"] = {"status": "unavailable"}
+
+    if blockchain_metrics:
+        if isinstance(asset, str) and asset.strip().lower() == "btc":
+            try:
+                result = fetch_blockchain_com_charts_onchain_metrics(
+                    asset, blockchain_metrics, window,
+                    publication_lag_ms=publication_lag_ms, transport=transport,
+                )
+                reports["blockchain_com_charts"] = {
+                    "status": "available", "observation_count": len(result["observations"]),
+                    "eligible_count": len(result["eligible_observations"]),
+                    "excluded_not_yet_available": result["excluded_not_yet_available"],
+                }
+                observations.extend(result["eligible_observations"])
+            except HistoricalSourceError as exc:
+                errors["blockchain_com_charts"] = str(exc)
+                reports["blockchain_com_charts"] = {"status": "unavailable"}
+        else:
+            errors["blockchain_com_charts"] = "provider supports BTC/bitcoin only"
+            reports["blockchain_com_charts"] = {"status": "not_applicable"}
+
+    return {
+        "observations": observations, "policy": dict(policy),
+        "source_reports": reports, "source_errors": errors,
+        "historical_only": True, "live_stream_used": False,
+        "observed_at_ms": window.observed_at_ms,
+    }
+
 def build_genesis_historical_payload(
     *,
     symbol: str,
