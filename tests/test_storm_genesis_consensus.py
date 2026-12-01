@@ -883,3 +883,58 @@ def test_no_lesson_scores_does_not_fabricate_a_mean():
     assert aggregate["score_1_to_10"] is None
     assert aggregate["eligible_lesson_count"] == 0
     assert out["genesis_score"] is None
+
+def test_lesson23_historical_evidence_reaches_full_genesis_without_fabricated_market_score():
+    day_ms = 86_400_000
+    rows = []
+    metrics = (
+        ("active_addresses", "coinmetrics_community", "addresses_per_day"),
+        ("transaction_count", "coinmetrics_community", "transactions_per_day"),
+    )
+    for metric, source_id, unit in metrics:
+        for index, value in enumerate((100.0, 100.0, 120.0, 130.0)):
+            start = NOW - 6 * day_ms + index * day_ms
+            end = start + day_ms
+            rows.append({
+                "observation_id": f"{metric}-{index}",
+                "metric": metric,
+                "asset_id": "btc",
+                "chain_id": "bitcoin",
+                "source_id": source_id,
+                "unit": unit,
+                "period_start_ms": start,
+                "period_end_ms": end,
+                "available_at_ms": end + day_ms,
+                "value": value,
+            })
+    policy = {
+        "required_metrics": ["active_addresses", "transaction_count"],
+        "current_period_count": 2,
+        "baseline_period_count": 2,
+        "min_samples_per_window": 2,
+        "max_age_ms": 10 * day_ms,
+        "positive_change_pct": 10.0,
+        "negative_change_pct": 10.0,
+    }
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "foundation_payload": {},
+        "context_payload": {},
+        "advanced_payload": {},
+        "research_payload": {
+            "lesson_23_payload": {"observations": rows, "policy": policy},
+        },
+    })
+
+    lesson23 = out["lesson_21_to_24"]["lessons"]["23"]
+    assert lesson23["status"] == "available"
+    assert lesson23["stance"] == "supports"
+    assert lesson23["activity_state"] == "broad_activity_expansion"
+    assert lesson23["score"] is None
+    assert lesson23["source_ids"] == ["coinmetrics_community"]
+    assert out["consensus"]["lesson_statuses"]["23"]["status"] == "available"
+    assert out["consensus"]["lesson_statuses"]["23"]["source_identity_valid"] is True
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
