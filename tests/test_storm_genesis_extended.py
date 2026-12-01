@@ -589,3 +589,18 @@ def test_lesson17_canonicalizes_event_links_before_duplicate_id_check():
     assert out["rejected"]["duplicate_conflict"] == 0
     assert out["asset_summaries"]["BTC"]["observation_ids"].count("social-a") == 1
     assert out["event_ids"] == ["headline-1", "headline-2"]
+
+
+def test_lesson19_rejects_book_not_bound_to_expected_instrument_or_quote():
+    for key, value in (
+        ("expected_instrument_id", "ETH-USDT"),
+        ("expected_quote_currency", "USDC"),
+    ):
+        policy = {**_execution_policy(), key: value}
+        out = estimate_execution_cost(
+            _book(), observed_at_ms=NOW, policy=policy,
+        )
+        assert out["status"] == "invalid_data"
+        assert out["reason"] == "book_identity_or_point_in_time_metadata_invalid"
+        assert out["score"] is None
+        assert out["stance"] == "unknown"
