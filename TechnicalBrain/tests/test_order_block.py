@@ -100,3 +100,33 @@ def test_order_block_does_not_confirm_across_missing_timeframe_candle():
     assert result.status == EngineStatus.ABSTAIN
     assert not result.zones
     assert result.abstain_reason == "NO_ACTIVE_ORDER_BLOCK"
+
+
+def test_order_block_invalidation_takes_precedence_over_same_candle_mitigation():
+    request = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+        (98, 100, 97, 98),
+    ])
+    result = OrderBlockEngine(
+        confirmation_window=2, atr_period=2, displacement_atr=0.2,
+    ).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.LONG)
+    assert zone.touched_at_index == 2
+    assert zone.invalidated_at_index == 2
+    assert zone.mitigated_at_index is None
+
+
+def test_bearish_order_block_invalidation_takes_precedence_over_same_candle_mitigation():
+    request = make_request([
+        (100, 102, 99, 101),
+        (98, 99, 96, 97),
+        (100, 103, 98, 103),
+    ])
+    result = OrderBlockEngine(
+        confirmation_window=2, atr_period=2, displacement_atr=0.2,
+    ).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.SHORT)
+    assert zone.touched_at_index == 2
+    assert zone.invalidated_at_index == 2
+    assert zone.mitigated_at_index is None
