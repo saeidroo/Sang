@@ -1152,11 +1152,11 @@
       },
       "verification_runs": {
         "foundation": {
-          "run_id": "46727832540",
-          "job_id": "142930639713",
+          "run_id": "46729033313",
+          "job_id": "142934953614",
           "status": "success",
           "tests_passed": 364,
-          "evidence_scope": "Foundation suite including the SHA-256-verified BTC/ETH daily volatility replay: 732 rolling 60-return windows in held-out 2024."
+          "evidence_scope": "Foundation suite including dedicated checksum-verified BTC/ETH daily volatility replay; 732 rolling 60-return windows in held-out 2024."
         },
         "genesis": {
           "run_id": "46727832079",

@@ -488,7 +488,7 @@ def test_approved_lesson27_grade_is_included_after_full_historical_and_ci_verifi
         for key in ("foundation", "genesis", "zip_audit", "historical_replay")
     )
     assert lesson27["verification_runs"]["foundation"]["tests_passed"] == 364
-    assert lesson27["verification_runs"]["genesis"]["tests_passed"] == 697
+    assert lesson27["verification_runs"]["genesis"]["tests_passed"] == 698
     assert lesson27["verification_runs"]["genesis"]["tests_skipped"] == 24
     assert lesson27["verification_runs"]["historical_replay"]["tests_passed"] == 1
 

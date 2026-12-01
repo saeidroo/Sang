@@ -1120,7 +1120,7 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - همبستگی lag-1 روی قدرمطلق بازده‌ها با محاسبهٔ عددی scale-normalized محاسبه می‌شود. واریانس صفر، دادهٔ stale، آینده، gap، زنجیرهٔ قیمت ناسازگار یا source/asset متعارض موجب abstain/رد شواهد می‌شوند.
 - خروجی فقط زمینهٔ ریسک نوسان است: `stance=unknown`، `score=null`، `directional_vote_created=false` و `forecast_generated=false`. بالا بودن clustering به هیچ‌وجه سیگنال صعود یا نزول نیست.
 - replay تاریخی از آرشیو رسمی Binance Spot روزانهٔ BTCUSDT و ETHUSDT سال‌های ۲۰۲۲ تا ۲۰۲۴ با SHA-256 sidecar رسمی انجام شد؛ در سال خارج از نمونهٔ ۲۰۲۴، برای هر دارایی ۳۶۶ پنجرهٔ rolling با ۶۰ بازده قبلی اجرا شد؛ مجموعاً **۷۳۲ پنجرهٔ point-in-time**.
-- Foundation run `46727832540` / job `142930639713`: **364 passed**، شامل replay تاریخی Lesson 27. Genesis run `46727832079` / job `142930637653`: **697 passed, 24 skipped**. ZIP Audit run `46727833118` / job `142930640217`: موفق.
+- Foundation run `46729033313` / job `142934953614`: **364 passed**، شامل replay تاریخی Lesson 27. Genesis run `46727832079` / job `142930637653`: **697 passed, 24 skipped**. ZIP Audit run `46727833118` / job `142930640217`: موفق.
 - **درس ۲۷ با نمرهٔ کیفیت پیاده‌سازی ۹/۱۰ Approved شد.** یک امتیاز بابت محدودیت دو دارایی و یک سال OOS، proxy بودن close timestamp و کالیبره‌نبودن آستانهٔ ۰٫۲۵ کسر شد.
 - میانگین رسمی کیفیت درس‌های approved اکنون **۹٫۰۶ از ۱۰** است: **۱۸ درس approved** و **۴۶ درس ungraded** که از مخرج حذف می‌شوند و صفر محسوب نمی‌شوند. این میانگین کیفیت پیاده‌سازی است، نه نمرهٔ بازار یا احتمال سود.
 - `SHADOW_ONLY`، `verdict=UNKNOWN`، score بازار null، سفارش واقعی خاموش و Radar read-only باقی می‌مانند. Lesson 27 رأی مستقل جهت‌دار تولید نمی‌کند.
