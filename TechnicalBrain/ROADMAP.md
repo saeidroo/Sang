@@ -36,7 +36,7 @@
 - [ ] Market Structure: کالیبراسیون و آزمون تاریخی SOL/ICP هنوز باقی است.
 - [x] BOS / CHOCH اولیه: close-confirmation پس از Swing confirmation، طبقه‌بندی با bias قبلی، ATR buffer/fallback، جلوگیری از double-count و temporal alignment؛ run #177 با 119 تست موفق.
 - [ ] BOS / CHOCH: کالیبراسیون و آزمون تاریخی SOL/ICP هنوز باقی است.
-- [ ] Trend و Momentum
+- [x] Trend و Momentum: EMA fast/slow و شیب‌ها، RSI Wilder + ROC؛ خروجی متقارن، abstention در warm-up و EngineResult مستقل (نیازمند CI و کالیبراسیون تاریخی)
 - [ ] Ichimoku
 - [ ] Volatility و Volume
 **قبولی:** هر موتور LONG/SHORT متقارن، evidence، abstention و تست ضد نشت داشته باشد. Swing detector به‌تنهایی رأی جهت‌دار نمی‌دهد.
