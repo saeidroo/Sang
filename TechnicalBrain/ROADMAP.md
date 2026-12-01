@@ -38,7 +38,7 @@
 - [ ] BOS / CHOCH: کالیبراسیون و آزمون تاریخی SOL/ICP هنوز باقی است.
 - [x] Trend و Momentum: EMA fast/slow و شیب‌ها، RSI Wilder + ROC؛ خروجی متقارن، abstention در warm-up و EngineResult مستقل (نیازمند CI و کالیبراسیون تاریخی)
 - [x] Ichimoku اولیه: Tenkan/Kijun، ابر قابل‌مشاهده با جابه‌جایی زمانی صحیح، Chikou، شواهد جزئی در warm-up؛ نیازمند CI و کالیبراسیون تاریخی
-- [ ] Volatility و Volume
+- [x] Volatility و Volume اولیه: ATR regime با baseline قبلی و جهت‌گیری فقط با return همسو؛ signed-volume flow با relative-volume اختیاری؛ نیازمند CI و کالیبراسیون تاریخی
 **قبولی:** هر موتور LONG/SHORT متقارن، evidence، abstention و تست ضد نشت داشته باشد. Swing detector به‌تنهایی رأی جهت‌دار نمی‌دهد.
 
 ## مرحله ۴ — موتورهای نقدینگی و نواحی
