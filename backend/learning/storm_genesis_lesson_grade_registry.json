@@ -1133,6 +1133,69 @@
         "Production Radar and Manual Analysis UI/API end-to-end delivery of Lesson 26 training/observation payloads is not proven by this repository test."
       ],
       "grading_note": "Approved at 9/10 for implementation and audit quality. The lesson fits per-asset daily candle-rule statistics only from prior closed sessions, applies explicit costs and minimum sample gates, binds training and market data to the same instrument, enforces a strict chronological cutoff and non-overlapping evidence IDs, verifies a canonical SHA-256 manifest, matches only the latest closed daily candle and abstains instead of creating an uncalibrated directional ballot. Official checksum-verified BTC/ETH Spot archives, 2022-2023 training, 2024 held-out replay, Genesis (691 passed, 24 skipped), Foundation (363 passed) and ZIP audit succeeded. One point is withheld for the limited three-rule/two-asset/one-year scope, close-time availability proxy, fixed scenario cost, caller-supplied metadata and unproven production UI wiring. Lesson 26 score remains null and does not cast a Genesis vote."
+    },
+    "27": {
+      "lesson_id": 27,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "source_bound_return_and_volatility_contract": 2,
+        "point_in_time_asset_provenance_and_continuity": 2,
+        "numerical_stability_fail_closed_regressions_and_genesis_integration": 2,
+        "checksum_verified_btc_eth_2024_rolling_oos_replay": 2,
+        "non_directional_risk_context_and_no_order_side_effects": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46727832540",
+          "job_id": "142930639713",
+          "status": "success",
+          "tests_passed": 364,
+          "evidence_scope": "Foundation suite including the SHA-256-verified BTC/ETH daily volatility replay: 732 rolling 60-return windows in held-out 2024."
+        },
+        "genesis": {
+          "run_id": "46727832079",
+          "job_id": "142930637653",
+          "status": "success",
+          "tests_passed": 697,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis regression including strict source/asset/price/time validation, no-lookahead, continuity, price chain, duplicate/gap handling, numerical stability, abstention, Lesson30 and full Genesis integration."
+        },
+        "zip_audit": {
+          "run_id": "46727833118",
+          "job_id": "142930640217",
+          "status": "success",
+          "evidence_scope": "Exact PR source ZIP validation passed."
+        },
+        "historical_replay": {
+          "run_id": "46727832540",
+          "job_id": "142930639713",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Official Binance Spot BTCUSDT and ETHUSDT daily archives 2022-2024 with SHA-256 sidecars; 366 point-in-time rolling windows per asset in held-out 2024, 732 total."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_market_dynamics.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_market_dynamics.py",
+        "tests/test_storm_genesis_lesson27_historical.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        "docs/storm_genesis/LESSON_27_VOLATILITY_PERSISTENCE_FA.md"
+      ],
+      "non_blocking_limitations": [
+        "Historical universe is Binance Spot BTCUSDT and ETHUSDT only; 2024 is a single held-out year.",
+        "The 0.25 high-persistence threshold is an explicit test policy, not a calibrated financial decision threshold.",
+        "Binance daily archive close is an availability proxy, not provider-certified first-seen time.",
+        "This lesson emits non-directional volatility-risk context only; it has not been calibrated as a forecast or market score.",
+        "Source and instrument identity are validated from caller-supplied metadata; provider authenticity depends on official archive checksums and source controls."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality. Lesson 27 recomputes simple returns from adjacent close prices rather than trusting caller-supplied returns; binds each observation to an explicit source, instrument, interval and point-in-time cutoff; verifies previous-close timestamp and price chains; rejects gaps, duplicates, future/stale data and out-of-policy returns; and computes numerically stable lag-1 correlation on absolute returns. The checksum-verified BTC/ETH replay evaluated 732 rolling 60-return windows in held-out 2024. Genesis (697 passed, 24 skipped), Foundation (364 passed) and ZIP audit succeeded. One point is withheld for the two-asset/one-year OOS scope, close-time availability proxy and uncalibrated 0.25 risk-state threshold. Lesson27 remains risk context only with stance=unknown, score=null and no independent directional vote."
     }
   },
   "aggregate_policy": {
@@ -1166,8 +1229,8 @@
   },
   "current_aggregate": {
     "score_0_to_10": 9.06,
-    "approved_lesson_count": 17,
-    "excluded_ungraded_lesson_count": 47,
+    "approved_lesson_count": 18,
+    "excluded_ungraded_lesson_count": 46,
     "eligible_lessons": [
       "3",
       "4",
@@ -1185,10 +1248,11 @@
       "23",
       "24",
       "25",
-      "26"
+      "26",
+      "27"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9 + 9 + 9) / 17, 2) = 9.06",
-    "note": "Lessons 3 through 15 plus Lessons 23, 24, 25 and 26 are approved and verified. The remaining 47 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9 + 9 + 9 + 9) / 18, 2) = 9.06",
+    "note": "Lessons 3 through 15 plus Lessons 23 through 27 are approved and verified. The remaining 46 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }

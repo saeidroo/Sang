@@ -81,7 +81,7 @@ def test_committed_lesson_registry_and_stored_aggregate_match_grade_policy():
     result = aggregate_lesson_grades(registry)
 
     assert result["status"] == "available"
-    assert result["eligible_lesson_ids"] == ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "23", "24", "25", "26"]
+    assert result["eligible_lesson_ids"] == ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "23", "24", "25", "26", "27"]
     assert result["score_0_to_10"] == 9.06
     assert registry["current_aggregate"]["score_0_to_10"] == result["score_0_to_10"]
     assert registry["current_aggregate"]["eligible_lessons"] == result["eligible_lesson_ids"]
@@ -105,6 +105,8 @@ def test_committed_lesson_registry_and_stored_aggregate_match_grade_policy():
     assert registry["lessons"]["25"]["grade_status"] == "approved"
     assert registry["lessons"]["26"]["grade_0_to_10"] == 9
     assert registry["lessons"]["26"]["grade_status"] == "approved"
+    assert registry["lessons"]["27"]["grade_0_to_10"] == 9
+    assert registry["lessons"]["27"]["grade_status"] == "approved"
     assert registry["lessons"]["11"]["grade_0_to_10"] == 9
     assert registry["lessons"]["11"]["grade_status"] == "approved"
     assert registry["lessons"]["12"]["grade_0_to_10"] == 9
