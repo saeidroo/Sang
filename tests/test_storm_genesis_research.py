@@ -370,6 +370,27 @@ def _onchain_policy():
     }
 
 
+
+def test_lesson23_normalizes_required_metric_names_before_validation():
+    policy = _onchain_policy()
+    policy["required_metrics"] = [" active_addresses ", "transaction_count"]
+    out = analyze_onchain_network_activity(
+        _onchain_observations(), observed_at_ms=NOW, policy=policy
+    )
+    assert out["status"] == "available"
+    assert out["required_metrics"] == ["active_addresses", "transaction_count"]
+
+
+def test_lesson23_rejects_duplicate_metric_names_after_normalization():
+    policy = _onchain_policy()
+    policy["required_metrics"] = ["active_addresses", " active_addresses "]
+    out = analyze_onchain_network_activity(
+        _onchain_observations(), observed_at_ms=NOW, policy=policy
+    )
+    assert out["status"] == "invalid_request"
+    assert out["score"] is None
+    assert out["stance"] == "unknown"
+
 def test_lesson23_detects_broad_network_activity_expansion():
     out = analyze_onchain_network_activity(
         _onchain_observations(), observed_at_ms=NOW, policy=_onchain_policy()
