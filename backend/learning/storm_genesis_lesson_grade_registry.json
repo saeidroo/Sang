@@ -772,14 +772,14 @@
           "evidence_scope": "Checksum-verified Binance Spot BTCUSDT and ETHUSDT daily kline archives, 2022-01 through 2024-12; 1,095 daily returns per instrument; prefix replay."
         },
         "genesis": {
-          "run_id": "46764515321",
+          "run_id": "46764709718",
           "status": "success",
           "tests_passed": 584,
           "tests_skipped": 24,
           "evidence_scope": "Full Storm Genesis regression suite including lesson 27 full-runner integration and non-directional volatility-domain assertions."
         },
         "zip_audit": {
-          "run_id": "46764515363",
+          "run_id": "46764709606",
           "status": "success"
         }
       },
