@@ -1008,6 +1008,120 @@ def fetch_historical_multi_timeframe_structure(
     return best
 
 
+
+def fetch_coinmetrics_community_onchain_metrics(
+    asset: str,
+    metrics: tuple[str, ...] | list[str],
+    window: HistoricalWindow,
+    *,
+    chain_id: str,
+    metric_units: dict[str, str],
+    publication_lag_ms: int = 86_400_000,
+    page_size: int = 1000,
+    max_pages: int = 20,
+    transport: Transport = _default_transport,
+) -> dict[str, Any]:
+    """Fetch bounded daily on-chain metrics from Coin Metrics Community API.
+
+    Community access is unauthenticated and rate-limited. This adapter requests
+    only an explicit historical interval, follows a bounded pagination token,
+    and applies a conservative publication lag before making observations
+    eligible for point-in-time analysis. It never calls stream/live endpoints.
+    """
+    asset_id = asset.strip().lower() if isinstance(asset, str) else ""
+    chain = chain_id.strip() if isinstance(chain_id, str) else ""
+    requested = tuple(item.strip() for item in metrics if isinstance(item, str) and item.strip())
+    if (not re.fullmatch(r"[a-z0-9]{2,20}", asset_id)
+            or not chain or not requested or len(set(requested)) != len(requested)
+            or not isinstance(metric_units, dict)
+            or any(not isinstance(metric_units.get(metric), str) or not metric_units[metric].strip()
+                   for metric in requested)
+            or not isinstance(publication_lag_ms, int) or isinstance(publication_lag_ms, bool)
+            or publication_lag_ms < 0
+            or not isinstance(page_size, int) or isinstance(page_size, bool)
+            or not 1 <= page_size <= 10000
+            or not isinstance(max_pages, int) or isinstance(max_pages, bool)
+            or not 1 <= max_pages <= 100):
+        raise ValueError("invalid Coin Metrics asset, metrics, units, lag, or pagination policy")
+
+    start = datetime.fromtimestamp(window.start_ms / 1000, tz=timezone.utc).date().isoformat()
+    # API end_time is inclusive; use the UTC date containing the last millisecond
+    # inside the requested half-open window.
+    end = datetime.fromtimestamp((window.end_ms - 1) / 1000, tz=timezone.utc).date().isoformat()
+    base = "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics"
+    params = {
+        "assets": asset_id, "metrics": ",".join(requested), "frequency": "1d",
+        "start_time": start, "end_time": end, "page_size": str(page_size),
+    }
+    rows_by_key: dict[tuple[str, int], dict[str, Any]] = {}
+    seen_page_tokens: set[str] = set()
+    page_count = 0
+    next_token: str | None = None
+    while True:
+        query = dict(params)
+        if next_token:
+            query["next_page_token"] = next_token
+        url = base + "?" + urllib.parse.urlencode(query)
+        payload = _get_json(url, transport)
+        page_count += 1
+        data = payload.get("data")
+        if not isinstance(data, list):
+            raise HistoricalSourceError("Coin Metrics response is missing its data array")
+        for raw in data:
+            if not isinstance(raw, dict) or _text(raw.get("asset")) != asset_id:
+                raise HistoricalSourceError("Coin Metrics returned malformed or unexpected asset row")
+            date_text = _text(raw.get("time"))
+            try:
+                day = date.fromisoformat(date_text) if date_text else None
+            except ValueError as exc:
+                raise HistoricalSourceError("Coin Metrics returned an invalid daily timestamp") from exc
+            if day is None:
+                raise HistoricalSourceError("Coin Metrics row has no daily timestamp")
+            period_start = int(datetime(day.year, day.month, day.day, tzinfo=timezone.utc).timestamp() * 1000)
+            period_end = period_start + 86_400_000
+            if period_start < window.start_ms or period_end > window.end_ms:
+                continue
+            for metric in requested:
+                raw_value = raw.get(metric)
+                if raw_value is None:
+                    continue
+                value = _number(raw_value, f"{metric}")
+                key = (metric, period_start)
+                observation = {
+                    "observation_id": f"coinmetrics:{asset_id}:{metric}:{period_start}",
+                    "metric": metric, "asset_id": asset_id, "chain_id": chain,
+                    "source_id": "coinmetrics_community", "unit": metric_units[metric],
+                    "period_start_ms": period_start, "period_end_ms": period_end,
+                    "available_at_ms": period_end + publication_lag_ms,
+                    "value": value,
+                }
+                if key in rows_by_key and rows_by_key[key] != observation:
+                    raise HistoricalSourceError("Coin Metrics returned conflicting duplicate daily observations")
+                rows_by_key[key] = observation
+        token = payload.get("next_page_token")
+        if token in (None, ""):
+            break
+        if not isinstance(token, str) or token in seen_page_tokens:
+            raise HistoricalSourceError("Coin Metrics pagination token is invalid or repeated")
+        if page_count >= max_pages:
+            raise HistoricalSourceError("Coin Metrics pagination exceeded the configured page limit")
+        seen_page_tokens.add(token)
+        next_token = token
+
+    observations = sorted(rows_by_key.values(), key=lambda row: (row["period_start_ms"], row["metric"]))
+    eligible = [row for row in observations if row["available_at_ms"] <= window.observed_at_ms]
+    if not observations:
+        raise HistoricalSourceError("Coin Metrics returned no requested on-chain observations")
+    return {
+        "provider": "coinmetrics_community", "source_id": "coinmetrics_community",
+        "asset_id": asset_id, "chain_id": chain, "frequency": "1d",
+        "requested_metrics": list(requested), "requested_start": start, "requested_end": end,
+        "publication_lag_ms": publication_lag_ms, "page_count": page_count,
+        "observations": observations, "eligible_observations": eligible,
+        "excluded_not_yet_available": len(observations) - len(eligible),
+        "historical_only": True, "live_stream_used": False,
+    }
+
 def build_genesis_historical_payload(
     *,
     symbol: str,
