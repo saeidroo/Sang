@@ -162,3 +162,36 @@ def test_profit_factor_is_not_infinite_when_there_are_no_losses(monkeypatch):
     )
     assert result.profit_factor is None
     assert "PROFIT_FACTOR_UNDEFINED_NO_LOSSES" in result.warnings
+
+
+
+def test_evaluator_skips_trade_horizons_crossing_missing_candle_intervals(monkeypatch):
+    request = make_request(6)
+    candles = list(request.candles)
+    # Simulate one missing 1m candle before index 3 while keeping OHLCV valid.
+    candles[3] = replace(
+        candles[3],
+        open_time_ms=candles[3].open_time_ms + 60_000,
+        close_time_ms=candles[3].close_time_ms + 60_000,
+    )
+    request = replace(
+        request,
+        as_of_ms=candles[-1].close_time_ms,
+        candles=tuple(candles),
+    )
+    monkeypatch.setattr(
+        historical_eval, "run_analysis",
+        lambda prefix: brain_result(prefix, Direction.LONG),
+    )
+    result = evaluate_history(
+        request, EvaluationConfig(min_history=2, horizon_bars=1)
+    )
+    assert result.status == EngineStatus.VALID
+    assert len(result.trades) == 2
+    assert result.unavailable == 1
+    assert result.abstained == 1
+    assert "HISTORICAL_GAP_CROSSED_TRADE_SKIPPED" in result.warnings
+    assert all(
+        trade.entry_time_ms - trade.signal_time_ms == 60_000
+        for trade in result.trades
+    )
