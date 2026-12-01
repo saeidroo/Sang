@@ -441,3 +441,31 @@ def test_approved_lesson_15_grade_is_included_after_all_required_ci_passed():
     assert result["lesson_grades"]["15"]["grade_0_to_10"] == 9.0
     assert result["coverage"]["graded_lesson_count"] == 14
     assert result["coverage"]["ungraded_lesson_count"] == 50
+
+
+def test_approved_lesson23_grade_is_included_in_current_curriculum_mean():
+    registry = load_lesson_grade_registry()
+    lesson23 = registry["lessons"]["23"]
+
+    assert lesson23["grade_status"] == "approved"
+    assert lesson23["grade_0_to_10"] == 9
+    assert lesson23["information_complete"] is True
+    assert lesson23["known_bug_count"] == 0
+    assert lesson23["open_blocker_count"] == 0
+    assert lesson23["verification_status"] == "passed"
+    assert all(
+        lesson23["verification_runs"][key]["status"] == "success"
+        for key in ("foundation", "genesis", "zip_audit")
+    )
+    assert lesson23["verification_runs"]["foundation"]["tests_passed"] == 362
+    assert lesson23["verification_runs"]["genesis"]["tests_passed"] == 662
+
+    result = build_curriculum_grading()
+    assert result["consensus_grade_0_to_10"] == 9.07
+    assert result["eligible_lesson_ids"] == [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 23,
+    ]
+    assert 23 not in result["ungraded_lesson_ids"]
+    assert result["lesson_grades"]["23"]["grade_0_to_10"] == 9.0
+    assert result["coverage"]["graded_lesson_count"] == 14
+    assert result["coverage"]["ungraded_lesson_count"] == 50
