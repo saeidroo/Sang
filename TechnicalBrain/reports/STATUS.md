@@ -71,6 +71,15 @@
 - تست LONG/SHORT، neutral abstention، snapshot mismatch، future timeframe، نبود swing و پذیرش candle batch معیوب با حفظ داده سالم اضافه شده است.
 - GitHub Actions run #282 روی commit `e338488e425b679349dab213573cac9bc176fa01`: **success — 177 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46755599895
 
+## تغییر جدید — Scenario Outcome Monitor (CI در انتظار)
+- `TechnicalScenario` اکنون symbol، timeframe و زمان ایجاد سناریو را نگه می‌دارد.
+- `scenario_monitor.py` فقط کندل‌های بسته‌شده بعد از `created_at_ms` را ارزیابی می‌کند.
+- وضعیت‌ها: ACTIVE، INVALIDATED، TARGET_REACHED، EXPIRED و AMBIGUOUS.
+- اگر target و invalidation در یک کندل لمس شوند، نتیجه AMBIGUOUS است؛ چون OHLC ترتیب درون‌کندلی را نشان نمی‌دهد.
+- expiry پس از تعداد کندل قابل‌تنظیم رخ می‌دهد و کندل‌های بعد از پنجره expiry برای تصمیم قبلی دیده نمی‌شوند.
+- قبل از پایش، symbol/timeframe، قیمت‌ها، جهت target/invalidation و فاصله ریسک اعتبارسنجی می‌شوند.
+- تست‌های LONG/SHORT، target، invalidation، ambiguity، expiry، active، market mismatch و حذف کندل آینده اضافه شده‌اند. CI این مرحله هنوز دریافت نشده است.
+
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46751137679
