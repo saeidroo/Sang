@@ -33,7 +33,8 @@
 - `engines/order_block.py`: آخرین کندل مخالف پیش از displacement تأییدشده انتخاب می‌شود؛ threshold با ATR و در warm-up با fallback نسبی قیمت محاسبه می‌شود.
 - lifecycle هر OB از کندل بعد از confirmation شروع می‌شود؛ touch، mitigation و invalidation جداگانه ثبت می‌شوند.
 - هر دو موتور برای zoneهای فعال Evidence و امتیاز متقارن می‌دهند؛ اگر zone فعال باقی نماند، ABSTAIN می‌کنند.
-- تست‌های bullish/bearish، چرخه عمر، جلوگیری از نگاه به قبل از confirmation، fallback و runner compatibility اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+- تست‌های bullish/bearish، چرخه عمر، جلوگیری از نگاه به قبل از confirmation، fallback و runner compatibility اضافه شده‌اند.
+- GitHub Actions run #226 روی commit `4aca0e12961a65f296aaa2c06b64f8369b1c24fc`: **success — 154 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46751618918
 
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
