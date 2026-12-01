@@ -1455,16 +1455,10 @@ def test_lesson13_rejects_overflowed_and_underflowed_liquidity_ratios():
             baseline_window=3, min_baseline_samples=3, persistence_count=1,
             max_age_ms=10_000,
         )
-        latest = out["liquidity_stress"]["latest"]
         assert out["status"] == "partial"
         assert out["liquidity_stress"]["status"] == "partial"
         assert out["liquidity_stress"]["rejected"]["invalid"] >= 1
-        if metric == "spread":
-            assert latest["spread_ratio"] is None
-            assert latest["spread_stress_by_configured_rule"] is False
-        else:
-            assert latest["depth_ratio"] is None
-            assert latest["depth_stress_by_configured_rule"] is False
+        assert "latest" not in out["liquidity_stress"]
         assert out["score"] is None
 
 
