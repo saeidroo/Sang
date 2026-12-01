@@ -425,7 +425,7 @@ def test_lesson27_requires_at_least_twenty_samples_and_explicit_asof():
 
 
 def test_lesson27_abstains_when_absolute_return_variance_is_zero():
-    rows = _lesson27_rows([1, -1, 1, -1, 1, -1]*4)
+    rows = _lesson27_rows([0]*24)
     out = analyze_volatility_clustering(
         rows, observed_at_ms=NOW, policy=_lesson27_policy(min_samples=20))
     assert out["status"] == "partial"
