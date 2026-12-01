@@ -81,16 +81,18 @@ class SupplyDemandEngine:
                     intersects = current.low <= upper and current.high >= lower
                     if intersects and touched is None:
                         touched = index
-                        mitigated = index
                     if current.close < lower and invalidated is None:
                         invalidated = index
+                    elif intersects and mitigated is None:
+                        mitigated = index
                 else:
                     intersects = current.high >= lower and current.low <= upper
                     if intersects and touched is None:
                         touched = index
-                        mitigated = index
                     if current.close > upper and invalidated is None:
                         invalidated = index
+                    elif intersects and mitigated is None:
+                        mitigated = index
                 # Keep tracking after first touch so a later close-through is recorded.
             zones.append(SupplyDemandZone(
                 direction, lower, upper, swing.index, swing.formed_at_ms,
