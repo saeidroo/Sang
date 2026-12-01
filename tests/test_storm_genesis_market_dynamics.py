@@ -91,3 +91,102 @@ def test_runner_exposes_lessons_26_to_30_and_shadow_only():
         observed_at_ms=NOW)
     assert set(out["lessons"])=={"26","27","28","29","30"}
     assert out["mode"]=="SHADOW_ONLY" and out["genesis_score"] is None
+
+
+
+def _volatility_rows(values=(1, -1, 2, -2, 3, -3), *, source=None, instrument=None):
+    rows = []
+    for i, value in enumerate(values):
+        row = {
+            "close_time_ms": NOW - (len(values)-1-i)*1_000,
+            "available_at_ms": NOW - (len(values)-1-i)*1_000,
+            "return_pct": value,
+        }
+        if source is not None:
+            row["source_id"] = source
+        if instrument is not None:
+            row["instrument_id"] = instrument
+        rows.append(row)
+    return rows
+
+
+def _volatility_policy(**overrides):
+    policy = {
+        "source_id": "returns-feed", "instrument_id": "BTC-USDT",
+        "interval_ms": 1_000, "min_samples": 5, "max_age_ms": 10_000,
+        "high_persistence_threshold": 0.1,
+    }
+    policy.update(overrides)
+    return policy
+
+
+def test_lesson27_high_volatility_is_neutral_context_not_bearish_vote():
+    out = analyze_volatility_clustering(
+        _volatility_rows(), observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "available"
+    assert out["volatility_persistence_state"] == "high_volatility_clustering"
+    assert out["high_volatility_risk_flag"] is True
+    assert out["stance"] == "neutral"
+    assert out["directional_interpretation"] is False
+    assert out["risk_context_only"] is True
+    assert out["forecast_generated"] is False
+
+
+def test_lesson27_rejects_mismatched_row_source_and_instrument():
+    rows = _volatility_rows(source="another-feed", instrument="BTC-USDT")
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "invalid_data"
+    rows = _volatility_rows(source="returns-feed", instrument="ETH-USDT")
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "invalid_data"
+
+
+def test_lesson27_constant_returns_are_available_but_not_measurable():
+    rows = _volatility_rows(values=(1, 1, 1, 1, 1))
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "available"
+    assert out["lag1_abs_return_correlation"] is None
+    assert out["volatility_persistence_state"] == "not_measurable"
+    assert out["stance"] == "neutral"
+    assert out["high_volatility_risk_flag"] is False
+
+
+def test_lesson27_rejects_duplicate_timestamps_and_future_availability():
+    rows = _volatility_rows()
+    rows[-1]["close_time_ms"] = rows[-2]["close_time_ms"]
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "invalid_data"
+    rows = _volatility_rows()
+    rows[-1]["available_at_ms"] = NOW + 1
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "invalid_data"
+
+
+def test_lesson27_reports_gaps_as_partial_and_stale_or_short_history_as_insufficient():
+    rows = _volatility_rows()
+    rows[-1]["close_time_ms"] += 500
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "partial"
+    rows = _volatility_rows()
+    for row in rows:
+        row["close_time_ms"] -= 100_000
+        row["available_at_ms"] = row["close_time_ms"]
+    out = analyze_volatility_clustering(
+        rows, observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "insufficient_data"
+    out = analyze_volatility_clustering(
+        rows[:3], observed_at_ms=NOW, policy=_volatility_policy())
+    assert out["status"] == "insufficient_data"
+
+
+def test_lesson27_requires_at_least_three_samples_for_lag1_correlation():
+    out = analyze_volatility_clustering(
+        _volatility_rows(), observed_at_ms=NOW,
+        policy=_volatility_policy(min_samples=2))
+    assert out["status"] == "invalid_request"
