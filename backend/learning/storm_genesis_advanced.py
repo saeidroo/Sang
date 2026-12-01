@@ -843,18 +843,16 @@ def analyze_liquidity_stress_and_capital_flow(
         depth_ratio = current["total_depth_quote"] / depth_base if depth_base is not None and depth_base > 0 else None
         # Finite inputs can still overflow or underflow during relative-ratio
         # calculation. Never let inf/0 masquerade as valid stress evidence.
-        if spread_ratio is not None and (
-            not math.isfinite(spread_ratio) or spread_ratio <= 0
-        ):
+        if ((spread_ratio is not None and
+             (not math.isfinite(spread_ratio) or spread_ratio <= 0))
+                or (depth_ratio is not None and
+                    (not math.isfinite(depth_ratio) or depth_ratio <= 0))):
             rejected["invalid"] += 1
             liquidity_quality_problem = True
-            spread_ratio = None
-        if depth_ratio is not None and (
-            not math.isfinite(depth_ratio) or depth_ratio <= 0
-        ):
-            rejected["invalid"] += 1
-            liquidity_quality_problem = True
-            depth_ratio = None
+            # Do not publish a fabricated ratio or let the extreme snapshot
+            # contaminate subsequent prior-only baselines.
+            segment_start = index + 1
+            continue
         spread_stressed = spread_ratio is not None and spread_ratio >= spread_min
         depth_stressed = depth_ratio is not None and depth_ratio <= depth_max
         stressed = spread_stressed and depth_stressed
@@ -898,7 +896,8 @@ def analyze_liquidity_stress_and_capital_flow(
         }
     else:
         liquidity_out = {
-            "status": "insufficient_baseline", "baseline_required": minimum,
+            "status": "partial" if liquidity_quality_problem else "insufficient_baseline",
+            "baseline_required": minimum,
             "accepted_snapshots": len(liquidity), "rejected": rejected,
             "sequence_gap_count": rejected["sequence_gaps"],
         }
