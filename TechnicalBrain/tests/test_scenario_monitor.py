@@ -4,6 +4,8 @@ from technical_brain.scenario_monitor import ScenarioMonitor, ScenarioState
 
 
 def make_scenario(direction=Direction.LONG, target=110.0, symbol="SOLUSDT", timeframe="1h"):
+    if direction == Direction.SHORT and target == 110.0:
+        target = 90.0
     return TechnicalScenario(
         symbol=symbol,
         timeframe=timeframe,
