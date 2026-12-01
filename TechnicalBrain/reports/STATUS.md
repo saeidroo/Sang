@@ -92,3 +92,13 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - آزمون رگرسیون افزوده شد: همان sweep با افزودن ۱۰۰ کندل بعدی باید امتیاز LONG کمتری از حالت تازه داشته باشد.
 - GitHub Actions روی PR merge commit شامل این تغییر: **۱۹۵ تست موفق** (run #356، job تست موفق؛ 0.31s).
 - Push workflow برای commit نهایی نیز در حال اجرا بود؛ نتیجه نهایی آن جداگانه بررسی می‌شود.
+
+
+## تکمیل ممیزی چرخه عمر Supply/Demand و Liquidity Sweep
+
+- Liquidity Sweep: رویدادهای قدیمی دیگر با قدرت کامل رأی نمی‌دهند؛ تازگی و قدرت sweep هر دو در وزن شواهد دخالت دارند.
+- Supply/Demand: یک ایراد چرخه عمر پیدا شد؛ اسکن پس از اولین mitigation متوقف می‌شد و شکست نهایی بعدی zone ثبت نمی‌شد.
+- اصلاح حداقلی: ثبت mitigation حفظ شد، اما اسکن ادامه می‌یابد تا close-through بعدی نیز در `invalidated_at_index` ثبت شود.
+- آزمون رگرسیون برای توالی «تأیید zone ← لمس/mitigation ← بسته‌شدن بعدی بیرون zone» اضافه شد.
+- تأیید GitHub Actions روی commit آزمون Supply/Demand: **۱۹۷ تست موفق در ۰٫۵۹ ثانیه** (run #360، push).
+- تأیید قبلی recency اصلاح Liquidity Sweep: **۱۹۶ تست موفق در ۰٫۴۵ ثانیه** (run #358، push).
