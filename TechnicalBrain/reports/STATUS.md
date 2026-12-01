@@ -41,7 +41,8 @@
 - ATR buffer در صورت دسترس استفاده می‌شود؛ در warm-up مقایسه دقیق با warning انجام می‌شود. برای یک کندل و یک جهت، چند سطح شکسته‌شده چندبار شمرده نمی‌شوند.
 - `engines/supply_demand.py`: demand از محدوده کندل Swing Low و supply از محدوده کندل Swing High ساخته می‌شود؛ timestamp تشکیل و تأیید نگه داشته می‌شود.
 - retest/mitigation فقط از کندل بعد از Swing confirmation بررسی می‌شود؛ لمس قبل از تأیید نمی‌تواند zone را مصرف کند.
-- تست‌های sweep صعودی/نزولی، wick-only بدون reclaim، تأیید زمانی، retest و runner compatibility اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+- تست‌های sweep صعودی/نزولی، wick-only بدون reclaim، تأیید زمانی، retest و runner compatibility اضافه شده‌اند.
+- GitHub Actions run #237 روی commit `a5a38a82b8496158a0a613c88f15694e9faaceed`: **success — 161 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46751947854
 
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
