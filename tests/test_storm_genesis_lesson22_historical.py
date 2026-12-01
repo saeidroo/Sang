@@ -108,7 +108,9 @@ def test_real_btcusdt_spot_l2_replay_reaches_genesis_lesson22_consensus():
     assert registry_lesson22["status"] == "available"
     assert registry_lesson22["time_valid"] is True
     assert registry_lesson22["source_identity_valid"] is True
-    assert registry_lesson22["evidence_ids"]
+    assert lesson22["evidence_ids"]
+    assert registry_lesson22["evidence_count"] == len(lesson22["evidence_ids"])
+    assert registry_lesson22["evidence_count"] >= 2
     assert output["mode"] == "SHADOW_ONLY"
     assert output["real_orders_enabled"] is False
     assert output["affects_radar_membership"] is False
