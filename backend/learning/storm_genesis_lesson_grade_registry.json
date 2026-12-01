@@ -1159,18 +1159,18 @@
           "evidence_scope": "Foundation suite including dedicated checksum-verified BTC/ETH daily volatility replay; 732 rolling 60-return windows in held-out 2024."
         },
         "genesis": {
-          "run_id": "46729033440",
-          "job_id": "142934954354",
+          "run_id": "46729935534",
+          "job_id": "142938189420",
           "status": "success",
           "tests_passed": 698,
           "tests_skipped": 24,
-          "evidence_scope": "Full Genesis regression suite on the Lesson 27 implementation, including strict source/asset/time validation, point-in-time chronology, numerical stability, abstention, Genesis and Lesson30 integration."
+          "evidence_scope": "Full Genesis regression on current Lesson27 branch head; all 698 tests passed, 24 expected historical-data skips."
         },
         "zip_audit": {
-          "run_id": "46727833118",
-          "job_id": "142930640217",
+          "run_id": "46729935825",
+          "job_id": "142938190377",
           "status": "success",
-          "evidence_scope": "Exact PR source ZIP validation passed."
+          "evidence_scope": "Current PR source ZIP passed archive validation and extraction audit."
         },
         "historical_replay": {
           "run_id": "46727832540",
@@ -1195,7 +1195,7 @@
         "This lesson emits non-directional volatility-risk context only; it has not been calibrated as a forecast or market score.",
         "Source and instrument identity are validated from caller-supplied metadata; provider authenticity depends on official archive checksums and source controls."
       ],
-      "grading_note": "Approved at 9/10 for implementation and audit quality. Lesson 27 recomputes simple returns from adjacent close prices rather than trusting caller-supplied returns; binds each observation to an explicit source, instrument, interval and point-in-time cutoff; verifies previous-close timestamp and price chains; rejects gaps, duplicates, future/stale data and out-of-policy returns; and computes numerically stable lag-1 correlation on absolute returns. The checksum-verified BTC/ETH replay evaluated 732 rolling 60-return windows in held-out 2024. Genesis (697 passed, 24 skipped), Foundation (364 passed) and ZIP audit succeeded. One point is withheld for the two-asset/one-year OOS scope, close-time availability proxy and uncalibrated 0.25 risk-state threshold. Lesson27 remains risk context only with stance=unknown, score=null and no independent directional vote."
+      "grading_note": "Approved at 9/10 for implementation and audit quality. Lesson 27 recomputes simple returns from adjacent close prices rather than trusting caller-supplied returns; binds each observation to an explicit source, instrument, interval and point-in-time cutoff; verifies previous-close timestamp and price chains; rejects gaps, duplicates, future/stale data and out-of-policy returns; and computes numerically stable lag-1 correlation on absolute returns. The checksum-verified BTC/ETH replay evaluated 732 rolling 60-return windows in held-out 2024. Genesis (698 passed, 24 skipped), Foundation (364 passed) and ZIP audit succeeded. One point is withheld for the two-asset/one-year OOS scope, close-time availability proxy and uncalibrated 0.25 risk-state threshold. Lesson27 remains risk context only with stance=unknown, score=null and no independent directional vote."
     }
   },
   "aggregate_policy": {
