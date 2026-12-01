@@ -28,24 +28,26 @@ def analyze_normalization(
     atr_period: int = 14,
 ) -> NormalizationResult:
     """Calculate True Range, Wilder ATR and ATR/close without future data."""
-    empty = NormalizationResult(
-        status=EngineStatus.ERROR,
-        true_range=(),
-        atr=(),
-        atr_fraction=(),
-        timestamps_ms=(),
-        atr_period=atr_period if isinstance(atr_period, int) else 0,
-    )
     if isinstance(atr_period, bool) or not isinstance(atr_period, int):
-        return NormalizationResult(**{
-            **empty.__dict__,
-            "errors": ("ATR_PERIOD_MUST_BE_INTEGER",),
-        })
+        return NormalizationResult(
+            status=EngineStatus.ERROR,
+            true_range=(),
+            atr=(),
+            atr_fraction=(),
+            timestamps_ms=(),
+            atr_period=0,
+            errors=("ATR_PERIOD_MUST_BE_INTEGER",),
+        )
     if atr_period < 1 or atr_period > 10000:
-        return NormalizationResult(**{
-            **empty.__dict__,
-            "errors": ("ATR_PERIOD_OUT_OF_RANGE",),
-        })
+        return NormalizationResult(
+            status=EngineStatus.ERROR,
+            true_range=(),
+            atr=(),
+            atr_fraction=(),
+            timestamps_ms=(),
+            atr_period=atr_period,
+            errors=("ATR_PERIOD_OUT_OF_RANGE",),
+        )
 
     validation = validate_request(request, min_candles=1)
     if not validation.valid:
@@ -60,20 +62,8 @@ def analyze_normalization(
             warnings=validation.warnings,
         )
 
+    # validate_request owns all input-quality checks, including positive prices.
     candles = request.candles
-    for index, candle in enumerate(candles):
-        prices = (candle.open, candle.high, candle.low, candle.close)
-        if any(isinstance(value, bool) or value <= 0 for value in prices):
-            return NormalizationResult(
-                status=EngineStatus.ERROR,
-                true_range=(),
-                atr=(),
-                atr_fraction=(),
-                timestamps_ms=(),
-                atr_period=atr_period,
-                errors=(f"CANDLE_{index}_NON_POSITIVE_OR_BOOLEAN_PRICE",),
-            )
-
     ranges: list[float] = []
     for index, candle in enumerate(candles):
         if index == 0:
