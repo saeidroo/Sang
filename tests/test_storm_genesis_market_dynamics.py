@@ -170,6 +170,7 @@ def test_lesson27_rejects_duplicate_timestamps_and_future_availability():
 def test_lesson27_reports_gaps_as_partial_and_stale_or_short_history_as_insufficient():
     rows = _volatility_rows()
     rows[2]["close_time_ms"] += 500
+    rows[2]["available_at_ms"] += 500
     out = analyze_volatility_clustering(
         rows, observed_at_ms=NOW, policy=_volatility_policy())
     assert out["status"] == "partial"
