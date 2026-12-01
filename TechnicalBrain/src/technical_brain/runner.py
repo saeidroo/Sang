@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from .contracts import AnalysisRequest, BrainResult, Direction, EngineResult, EngineStatus
+from .registry import build_default_engines
 from .scoring import aggregate_results
 from .validation import prepare_request
 
@@ -34,8 +35,10 @@ def run_analysis(
             warnings=report.warnings,
         )
 
+    # None means use the complete independent registry; [] explicitly disables all engines.
+    selected_engines = build_default_engines() if engines is None else engines
     results: list[EngineResult] = []
-    for engine in engines or []:
+    for engine in selected_engines:
         try:
             result = engine(prepared)
             if not isinstance(result, EngineResult):
