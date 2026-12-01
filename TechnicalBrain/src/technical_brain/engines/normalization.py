@@ -20,6 +20,7 @@ class NormalizationResult:
     atr_period: int
     abstain_reason: str | None = None
     errors: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 def analyze_normalization(
@@ -56,6 +57,7 @@ def analyze_normalization(
             timestamps_ms=(),
             atr_period=atr_period,
             errors=validation.errors,
+            warnings=validation.warnings,
         )
 
     candles = request.candles
@@ -96,6 +98,7 @@ def analyze_normalization(
             timestamps_ms=tuple(c.close_time_ms for c in candles),
             atr_period=atr_period,
             abstain_reason="ATR_WARMUP_INCOMPLETE",
+            warnings=validation.warnings,
         )
 
     # Wilder seed: arithmetic mean of the first N True Range observations.
@@ -119,4 +122,5 @@ def analyze_normalization(
         atr_fraction=tuple(fraction_values),
         timestamps_ms=tuple(c.close_time_ms for c in candles),
         atr_period=atr_period,
+        warnings=validation.warnings,
     )
