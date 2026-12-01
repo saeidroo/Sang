@@ -1,6 +1,7 @@
 """Causal market-structure labels built from confirmed swing points."""
 
 from dataclasses import dataclass
+from math import isfinite
 
 from ..contracts import (
     AnalysisRequest, Direction, EngineResult, EngineStatus, Evidence,
@@ -59,6 +60,7 @@ class MarketStructureEngine:
         if (
             isinstance(equal_tolerance_atr, bool)
             or not isinstance(equal_tolerance_atr, (int, float))
+            or not isfinite(equal_tolerance_atr)
             or equal_tolerance_atr < 0
         ):
             raise ValueError("equal_tolerance_atr_must_be_non_negative")
@@ -92,9 +94,15 @@ class MarketStructureEngine:
         )
         if features.status == EngineStatus.ERROR:
             return self._error(features.errors, features.warnings)
+        expected_timestamps = tuple(candle.close_time_ms for candle in request.candles)
         if len(features.atr_fraction) != len(request.candles):
             return self._error(
                 ("FEATURE_CONTEXT_LENGTH_MISMATCH",),
+                features.warnings,
+            )
+        if features.timestamps_ms != expected_timestamps:
+            return self._error(
+                ("FEATURE_CONTEXT_TIMESTAMP_MISMATCH",),
                 features.warnings,
             )
 
@@ -105,7 +113,8 @@ class MarketStructureEngine:
         confirmed = [
             point for point in detection.swings
             if 0 <= point.index < len(request.candles)
-            and 0 <= point.confirmed_at_index < len(request.candles)
+            and point.index <= point.confirmed_at_index < len(request.candles)
+            and point.confirmed_at_ms == request.candles[point.confirmed_at_index].close_time_ms
             and point.confirmed_at_ms <= request.as_of_ms
             and request.candles[point.confirmed_at_index].close_time_ms <= request.as_of_ms
         ]
