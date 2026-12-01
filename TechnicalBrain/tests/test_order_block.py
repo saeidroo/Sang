@@ -1,0 +1,80 @@
+from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineStatus
+from technical_brain.engines.order_block import OrderBlockEngine
+
+
+def make_request(rows):
+    candles = tuple(
+        Candle(
+            open_time_ms=i * 60_000,
+            close_time_ms=(i + 1) * 60_000 - 1,
+            open=row[0], high=row[1], low=row[2], close=row[3], volume=100.0,
+        )
+        for i, row in enumerate(rows)
+    )
+    return AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, candles)
+
+
+def test_bullish_order_block_uses_last_bearish_candle_before_displacement():
+    request = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+        (104, 106, 103, 105),
+    ])
+    result = OrderBlockEngine(confirmation_window=2, atr_period=2, displacement_atr=0.2).analyze(request)
+    bullish = [zone for zone in result.active_zones if zone.direction == Direction.LONG]
+    assert result.status == EngineStatus.VALID
+    assert bullish
+    assert bullish[0].source_index == 0
+    assert bullish[0].confirmed_at_index == 1
+
+
+def test_bearish_order_block_uses_last_bullish_candle_before_displacement():
+    request = make_request([
+        (100, 102, 99, 101),
+        (98, 99, 96, 97),
+        (97, 98, 95, 96),
+    ])
+    result = OrderBlockEngine(confirmation_window=2, atr_period=2, displacement_atr=0.2).analyze(request)
+    assert result.status == EngineStatus.VALID
+    assert any(zone.direction == Direction.SHORT for zone in result.active_zones)
+
+
+def test_order_block_touch_and_mitigation_only_after_confirmation():
+    request = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+        (101, 103, 100, 102),
+        (98, 100, 97, 99),
+    ])
+    result = OrderBlockEngine(confirmation_window=2, atr_period=2, displacement_atr=0.2).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.LONG and z.source_index == 0)
+    assert zone.touched_at_index == 2
+    assert zone.mitigated_at_index == 3
+
+
+def test_pre_confirmation_candles_cannot_touch_order_block():
+    request = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+    ])
+    result = OrderBlockEngine(confirmation_window=2, atr_period=2, displacement_atr=0.2).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.LONG)
+    assert zone.touched_at_index is None
+    assert zone.mitigated_at_index is None
+
+
+def test_order_block_falls_back_when_atr_warmup_missing():
+    request = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+    ])
+    result = OrderBlockEngine(confirmation_window=2, atr_period=20).analyze(request)
+    assert result.status == EngineStatus.VALID
+    assert "ORDER_BLOCK_ATR_UNAVAILABLE_RELATIVE_FALLBACK" in result.warnings
+
+
+def test_order_block_callable_is_runner_compatible():
+    request = make_request([
+        (101, 102, 99, 100), (103, 105, 102, 104), (104, 106, 103, 105),
+    ])
+    assert OrderBlockEngine(2, 2, 0.2)(request).engine == "order_block"
