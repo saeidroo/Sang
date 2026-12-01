@@ -62,6 +62,14 @@
 - تست‌های cutoff زمانی، حذف 25 کندل آینده، رد timeframe پایین‌تر/نماد متفاوت، abstention و قرارداد EngineResult اضافه شده‌اند.
 - GitHub Actions run #267 روی commit `744d159ec0669dffd94fbe2e5e2fbd748ef936ac`: **success — 170 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46752898059
 
+## تغییر جدید — Scenario & Structural Invalidation (CI در انتظار)
+- `scenario.py` فقط پس از رأی VALID و جهت قطعی LONG/SHORT از MTF سناریو می‌سازد؛ NEUTRAL/UNAVAILABLE به abstain منتهی می‌شود.
+- entry reference آخرین close بسته است؛ سفارش یا دستور معامله صادر نمی‌شود.
+- invalidation از آخرین swing مخالفِ تأییدشده می‌آید؛ buffer اختیاری ATR است. اگر ATR آماده نباشد مقایسه دقیق با warning انجام می‌شود.
+- target فقط از swing تأییدشده واقعی در سمت هدف انتخاب می‌شود؛ اگر سطحی موجود نباشد target و R/R خالی می‌مانند و سطح ساختگی تولید نمی‌شود.
+- snapshot پایه باید با ورودی سناریو از نظر symbol/timeframe/as_of/candles یکسان باشد؛ snapshotهای آینده یا ناسازگار در حمایت زمانی حساب نمی‌شوند.
+- تست LONG/SHORT، neutral abstention، snapshot mismatch، future timeframe، نبود swing و پذیرش candle batch معیوب با حفظ داده سالم اضافه شده است. CI این تغییر هنوز دریافت نشده است.
+
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46751137679
