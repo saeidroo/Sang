@@ -24,9 +24,15 @@
 - baseline از کندل جاری استفاده نمی‌کند؛ warm-up صریح است و اگر ATR یا baseline کافی نباشد موتور فقط خودش ABSTAIN می‌کند.
 - `engines/volume.py`: حجم کندل‌ها بر اساس جهت تغییر close نسبت به close قبلی علامت‌گذاری و در پنجره لغزان به signed-volume imbalance تبدیل می‌شود.
 - اگر relative volume آماده نباشد، موتور Volume همچنان از جریان حجم امتیاز می‌دهد و warning ثبت می‌کند؛ فقط پنجره بدون حجم قابل استفاده نیست.
-- تست‌های expansion، بازار خنثی، جهت دوطرفه، صفر بودن حجم، relative-volume warm-up و runner compatibility اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+- تست‌های expansion، بازار خنثی، جهت دوطرفه، صفر بودن حجم، relative-volume warm-up و runner compatibility اضافه شده‌اند.
+- GitHub Actions run #213 روی commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46751137679
 
-## آخرین CI تأییدشده پیش از Trend/Momentum
+## آخرین CI تأییدشده
+- Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
+- لینک: https://github.com/saeidroo/Sang/actions/runs/46751137679
+
+## CIهای مراحل قبلی
+- آخرین CI تأییدشده پیش از Trend/Momentum
 - GitHub Actions run #177، commit `358e71a0645116820d7930d38fc2d35372c830cf`: **success — 119 passed**.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46740313211
 - این نتیجه فقط کد پیش از افزودن Trend/Momentum را پوشش می‌دهد.
