@@ -65,7 +65,9 @@
 **قبولی:** تست تضاد، تک‌موتور، صفر موتور معتبر، coverage ناکافی و استقلال LONG/SHORT.
 
 ## مرحله ۷ — آزمون تاریخی واقعی
-- [ ] SOL و ICP با داده واقعی کافی و checksum/provenance.
+- [x] موتور ارزیابی تاریخی عمومی: فقط prefix کندل‌های موجود تا لحظه سیگنال را به مغز می‌دهد؛ ورود از open کندل بعدی و خروج در close افق ثابت.
+- [x] هزینه دوطرفه fee/slippage، LONG و SHORT جداگانه، abstention، پوشش، expectancy، win rate، profit factor و drawdown توالی معاملات غیرهم‌پوشان گزارش می‌شود؛ هش SHA-256 مجموعه کندل پاک‌سازی‌شده برای تکرارپذیری ثبت می‌شود.
+- [ ] SOL و ICP با داده واقعی کافی، منبع معتبر، checksum و provenance بیرونی؛ موتور ارزیابی فعلاً با fixture تست شده و نتیجه واقعی بازار ندارد.
 - [ ] walk-forward و out-of-sample.
 - [ ] LONG و SHORT جداگانه، coverage، abstention، expectancy و drawdown.
 - [ ] کنترل کارمزد/لغزش در صورت وجود داده.
