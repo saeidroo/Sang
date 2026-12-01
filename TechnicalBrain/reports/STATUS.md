@@ -50,7 +50,8 @@
 - `scoring.py` موتورهای هم‌بسته را در گروه‌های structure، flow و zones با سقف وزن گروهی تجمیع می‌کند؛ سایر موتورها گروه مستقل دارند.
 - coverage نیز پس از group cap محاسبه می‌شود و abstention در همان گروه سهم coverage را کاهش می‌دهد؛ abstain به صفر امتیاز تبدیل نمی‌شود.
 - وزن، score و پارامترهای threshold از نظر عددی/finite بررسی می‌شوند؛ وزن bool یا غیرعددی معتبر نیست.
-- تست‌های group cap، abstention coverage، وزن نامعتبر و اجرای registry پیش‌فرض اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+- تست‌های group cap، abstention coverage، وزن نامعتبر و اجرای registry پیش‌فرض اضافه شده‌اند.
+- GitHub Actions run #253 روی commit `28974b7024471745ceacfb6d1653b229579c7b49`: **success — 165 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46752471214
 
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
