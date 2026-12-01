@@ -2,17 +2,18 @@
 
 تاریخ: 2026-12-01
 
-## آخرین تغییر — پذیرش منعطف داده (تأییدشده با CI)
+## آخرین تغییر — پذیرش منعطف داده و آداپتور استاندارد (تأییدشده)
 - مسیر اجرای مغز از `prepare_request` استفاده می‌کند؛ یک کندل بسته و سالم برای ورود به pipeline کافی است.
 - کندل باز/آینده از batch کنار گذاشته می‌شود؛ تاریخچه بسته و سالم باقی‌مانده به موتورهای تحلیل می‌رسد.
 - داده خارج از ترتیب با open_time مرتب می‌شود و warning ثبت می‌گردد.
-- duplicateهای یکسان به یک رکورد کاهش می‌یابند؛ duplicateهای متعارض در همان timestamp همگی کنار گذاشته می‌شوند.
+- duplicateهای یکسان ادغام و duplicateهای متعارض حذف می‌شوند؛ کندل هم‌پوشان حذف و gap/interval نامنظم گزارش می‌شود.
 - کندل دارای OHLCV یا timestamp نامعتبر به‌صورت مجزا حذف می‌شود؛ باقی داده سالم مسدود نمی‌شود.
-- کندل هم‌پوشان حذف می‌شود؛ gap و interval نامنظم هشدار می‌گیرند و داده گمشده جعل یا پر نمی‌شود.
-- اگر هیچ کندل بسته و سالمی باقی نماند، نتیجه UNAVAILABLE است و امتیاز ساختگی تولید نمی‌شود.
-- 6 تست اختصاصی batch preparation اضافه شد؛ با یک تست جدید runner، مجموع تست‌ها از 80 به 87 رسید.
-- GitHub Actions run #116 روی commit `bf476268c28c4c0c23dd5c86c09d1d24f3e40fa9`: **success — 87 passed**.
-- لینک اجرا: https://github.com/saeidroo/Sang/actions/runs/46738093515
+- آداپتور آفلاین `adapters/standard.py` ردیف‌های استاندارد OHLCV را به AnalysisRequest تبدیل می‌کند.
+- ISO-8601 با timezone و datetime آگاه از timezone پشتیبانی می‌شود؛ timestamp عددی فقط با واحد صریح s/ms مجاز است.
+- numeric stringها تبدیل می‌شوند؛ bool، NaN، Infinity و overflow به‌عنوان ردیف نامعتبر کنار گذاشته می‌شوند.
+- close_time از timeframe حدس زده نمی‌شود؛ منبع باید زمان بسته‌شدن واقعی را ارائه کند.
+- 7 تست آداپتور به مجموعه اضافه شد؛ GitHub Actions run #135 روی commit `32cc241d8e73b5cf20a65e5bb02f0b402320a510`: **success — 94 passed**.
+- لینک CI: https://github.com/saeidroo/Sang/actions/runs/46738669692
 
 ## کارهای باز
 - اتصال source adapterها به timestamp normalizer و تعریف مرز کندل از منبع واقعی.
