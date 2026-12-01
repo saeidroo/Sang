@@ -472,3 +472,23 @@ def test_lesson19_rejects_orderbook_level_quote_notional_overflow():
     assert out["buy_depth_status"] == "invalid_book"
     assert out["sell_depth_status"] == "invalid_book"
 
+
+
+def test_lesson16_rejects_same_source_relabelled_as_independent_group():
+    event = {
+        "event_id": "exploit-duplicate", "source_id": "wire-a",
+        "source_group": "group-a", "asset_ids": ["BTC"],
+        "category": "security_incident", "impact_direction": "bearish",
+        "severity": 5, "published_at_ms": NOW - 1_000,
+        "available_at_ms": NOW - 900, "event_time_ms": NOW - 800,
+    }
+    relabelled = {**event, "source_group": "group-b"}
+    out = analyze_news_event_risk(
+        [event, relabelled], observed_at_ms=NOW,
+        feed_metadata=_feed(), feed_complete=True, max_age_ms=5_000,
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["conflicting_source_group"] == 1
+    assert out["events"][0]["source_count"] == 1
+    assert out["events"][0]["independent_source_group_count"] == 1
+    assert out["corroborated_event_ids"] == []
