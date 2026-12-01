@@ -13,6 +13,8 @@ def _finite_number(value) -> bool:
 ENGINE_GROUPS = {
     "market_structure": "structure",
     "bos_choch": "structure",
+    "trend": "structure",
+    "ichimoku": "structure",
     "momentum": "flow",
     "volume": "flow",
     "fvg": "zones",
