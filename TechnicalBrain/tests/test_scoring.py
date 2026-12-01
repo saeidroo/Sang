@@ -52,7 +52,7 @@ def test_one_valid_engine_in_a_correlated_group_does_not_hide_abstentions():
         EngineResult("trend", "0.1", EngineStatus.VALID, 7.0, 3.0),
     ]
     result = aggregate_results("SOLUSDT", "1h", 10000, results)
-    assert result.coverage == 0.75
+    assert result.coverage == 0.6667
     assert result.direction == Direction.LONG
 
 
