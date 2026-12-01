@@ -89,6 +89,21 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
         "advanced_payload": {
             "instrument_id": "SOLUSDT",
             "quote_currency": "USDT",
+            # No correlation streams are supplied in this daily-only replay.
+            # Valid matching metadata ensures the result is insufficient_data,
+            # not a false incompatible_market_metadata configuration failure.
+            "correlation_metadata": {
+                "asset": {
+                    "timeframe_ms": interval_ms,
+                    "quote_currency": "USDT",
+                    "return_unit": "simple_return",
+                },
+                "benchmark": {
+                    "timeframe_ms": interval_ms,
+                    "quote_currency": "USDT",
+                    "return_unit": "simple_return",
+                },
+            },
             # Valid configuration is supplied so missing market feeds are reported
             # as insufficient evidence, not confused with invalid caller settings.
             "depth_levels": 20,
@@ -164,6 +179,11 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
     assert len(statuses) == 15
+    # Missing L2, derivatives and full-universe data must abstain explicitly.
+    assert statuses["8"] == "insufficient_data"
+    assert statuses["9"] == "insufficient_data"
+    assert statuses["10"] == "insufficient_universe"
+    assert statuses["11"] == "insufficient_data"
     assert statuses["2"] in {"available", "ok"}
     assert statuses["3"] in {"available", "ok"}
     assert statuses["4"] in {"available", "ok", "partial"}
