@@ -86,7 +86,6 @@ def evaluate_previous_day_candle_learning(
             or daily_available is None or daily_instrument is None
             or as_of is None or as_of > now or timezone != "UTC"
             or interval != 86_400_000 or max_bar_age is None
-            or max_bar_age < interval
             or daily_candles.get("fully_closed") is not True
             or not isinstance(bars, (list, tuple)) or not bars):
         return {**_base(26, "partial", now),
