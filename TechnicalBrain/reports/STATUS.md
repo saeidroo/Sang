@@ -3,6 +3,8 @@
 تاریخ: 2026-12-01
 
 ## انجام‌شده
+- سخت‌سازی validate_request: timestamp باید integer واقعی باشد؛ open/close time باید مرتب باشد؛ کندل‌های هم‌پوشان، OHLCV بولی، قیمت غیرمثبت و رکورد ناقص رد می‌شوند.
+- 39 تست در بازسازی ایزوله فعلی (شامل Swing، scoring، runner، normalization و validation سخت‌گیرانه) موفق شدند.
 - موتور مستقل نرمال‌سازی True Range / Wilder ATR در `engines/normalization.py`.
 - هم‌ترازی خروجی‌ها با close timestamp هر کندل؛ warm-up با `None` و وضعیت ABSTAIN، نه مقدار صفر.
 - محاسبه ATR با seed میانگین TRهای اولیه و سپس هموارسازی Wilder؛ ATR/close به‌عنوان ویژگی بدون‌بُعد.
@@ -17,9 +19,9 @@
 - این اجرای محلی/ایزوله جایگزین CI نیست.
 
 ## CI
-- GitHub Actions run شماره 28 برای commit `396ef06763b4d83241161d082de41f121cb3a6cc` با نتیجه **success**.
-- اجرای واقعی `pytest` در GitHub Actions: **30 passed**.
-- اجرای ایزوله مستقل تست‌های نرمال‌سازی: **13 passed**؛ این اجرا مکمل CI است، نه جایگزین آن.
+- GitHub Actions run شماره 28 برای commit `396ef06763b4d83241161d082de41f121cb3a6cc` با نتیجه **success**؛ اجرای واقعی `pytest`: **30 passed** (نسخه ATR پیش از سخت‌سازی نهایی validation).
+- پس از سخت‌سازی validation، اجرای ایزوله بازسازی‌شده از فایل‌های شاخه: **39 passed**.
+- برای commitهای validation نهایی، اجرای تازه GitHub Actions از طریق داده قابل‌دسترسی تأیید نشد؛ بنابراین CI سبز برای آخرین commit ادعا نمی‌شود.
 
 ## یافته‌های ممیزی منبع ۱۵‌بخشی
 گزارش تفصیلی در `reports/SOURCE_AUDIT_15_MODULES.md` ثبت شده است.
