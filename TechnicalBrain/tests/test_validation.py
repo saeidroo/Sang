@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from technical_brain.contracts import AnalysisRequest, Candle
 from technical_brain.validation import validate_request
 
@@ -31,3 +33,49 @@ def test_inconsistent_ohlc_is_rejected():
     candles = (Candle(1000, 1999, 10, 10.5, 9, 11, 10),)
     report = validate_request(AnalysisRequest("SOLUSDT", "1h", 2000, candles))
     assert "CANDLE_0_HIGH_INCONSISTENT" in report.errors
+
+
+def test_boolean_ohlcv_is_rejected_as_non_numeric():
+    bad = (Candle(1000, 1999, 10, 12, 9, 11, True),)
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", 2000, bad))
+    assert "CANDLE_0_NON_NUMERIC" in report.errors
+
+
+def test_non_positive_prices_are_rejected():
+    bad = (Candle(1000, 1999, 0, 12, 0, 11, 10),)
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", 2000, bad))
+    assert "CANDLE_0_NON_POSITIVE_PRICE" in report.errors
+
+
+def test_close_time_must_be_monotonic():
+    candles = (
+        Candle(1000, 2500, 10, 12, 9, 11, 100),
+        Candle(2000, 2400, 11, 13, 10, 12, 120),
+    )
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", 3000, candles))
+    assert "CANDLE_1_CLOSE_TIME_OUT_OF_ORDER" in report.errors
+
+
+def test_overlapping_candles_are_rejected():
+    candles = (
+        Candle(1000, 2200, 10, 12, 9, 11, 100),
+        Candle(2000, 2999, 11, 13, 10, 12, 120),
+    )
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", 3000, candles))
+    assert "CANDLE_1_CANDLES_OVERLAP" in report.errors
+
+
+def test_timestamp_boolean_and_float_are_rejected():
+    bad = (Candle(True, 1999, 10, 12, 9, 11, 10),)
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", 2000, bad))
+    assert "CANDLE_0_TIMESTAMP_NON_INTEGER" in report.errors
+
+
+def test_boolean_as_of_is_rejected():
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", True, sample_candles()))
+    assert "AS_OF_INVALID" in report.errors
+
+
+def test_bad_minimum_candle_contract_is_rejected():
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", 3000, sample_candles()), min_candles=0)
+    assert "MIN_CANDLES_INVALID" in report.errors
