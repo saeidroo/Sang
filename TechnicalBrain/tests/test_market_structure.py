@@ -192,7 +192,7 @@ def test_non_finite_atr_tolerance_is_rejected():
 
 
 def test_market_structure_integrates_with_real_swing_detector():
-    highs = [3, 4, 8, 5, 4, 5, 9, 6, 5, 6, 10, 7, 6, 7, 8, 7, 6]
+    highs = [8, 9, 12, 9, 8, 9, 13, 10, 9, 10, 14, 11, 10, 11, 12, 11, 10]
     lows = [5, 4, 3, 4, 5, 5, 4, 5, 6, 6, 5, 6, 7, 7, 6, 7, 8]
     candles = tuple(
         Candle(
@@ -210,7 +210,7 @@ def test_market_structure_integrates_with_real_swing_detector():
     result = MarketStructureEngine(
         left_bars=2, right_bars=2, atr_period=3,
     ).analyze(request)
-    assert result.status == EngineStatus.VALID
+    assert result.status == EngineStatus.VALID, (result.errors, result.warnings)
     assert any(label.label == "HH" for label in result.labels)
     assert any(label.label == "HL" for label in result.labels)
 
