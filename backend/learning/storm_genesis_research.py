@@ -87,6 +87,26 @@ def _time_metadata(feed: Any, observed_at_ms: int) -> dict:
     }
 
 
+def _timeframe_interval_ms(value: Any) -> int | None:
+    """Parse fixed-duration timeframe IDs; calendar months are intentionally unsupported."""
+    label = _text(value)
+    if not label or len(label) < 2:
+        return None
+    amount = _integer(label[:-1])
+    unit = label[-1]
+    if unit == "M":  # calendar month is variable-length, unlike minute
+        return None
+    unit = unit.lower()
+    multipliers = {
+        "s": 1_000, "m": 60_000, "h": 3_600_000,
+        "d": 86_400_000, "w": 604_800_000,
+    }
+    multiplier = multipliers.get(unit)
+    if amount is None or multiplier is None:
+        return None
+    return amount * multiplier
+
+
 def _confirmed_pivots(bars: list[dict], left: int, right: int) -> tuple[list[dict], list[dict]]:
     highs: list[dict] = []
     lows: list[dict] = []
@@ -96,10 +116,18 @@ def _confirmed_pivots(bars: list[dict], left: int, right: int) -> tuple[list[dic
         low = bars[index]["low"]
         if (high >= max(row["high"] for row in window)
                 and any(high > row["high"] for row in window if row is not bars[index])):
-            highs.append({"index": index, "time_ms": bars[index]["close_time_ms"], "price": high})
+            highs.append({
+                "index": index, "time_ms": bars[index]["close_time_ms"],
+                "confirmed_at_ms": bars[index + right]["close_time_ms"],
+                "price": high,
+            })
         if (low <= min(row["low"] for row in window)
                 and any(low < row["low"] for row in window if row is not bars[index])):
-            lows.append({"index": index, "time_ms": bars[index]["close_time_ms"], "price": low})
+            lows.append({
+                "index": index, "time_ms": bars[index]["close_time_ms"],
+                "confirmed_at_ms": bars[index + right]["close_time_ms"],
+                "price": low,
+            })
     return highs, lows
 
 
@@ -125,17 +153,34 @@ def _analyze_timeframe_structure(
     timeframe = _text(frame.get("timeframe_id"))
     instrument = _text(frame.get("instrument_id"))
     quote = _text(frame.get("quote_currency"))
+    venue = _text(frame.get("venue_id"))
+    instrument_type = _text(frame.get("instrument_type"))
+    availability_semantics = _text(frame.get("availability_semantics"))
     source = _text(frame.get("source_id"))
     interval = _integer(frame.get("interval_ms"))
     feed_observed = _integer(frame.get("observed_at_ms"))
     feed_available = _integer(frame.get("available_at_ms"))
     raw_bars = frame.get("bars")
-    if (None in (timeframe, instrument, quote, source, interval, feed_observed, feed_available)
+    if (None in (timeframe, instrument, quote, venue, instrument_type,
+                 availability_semantics, source, interval, feed_observed, feed_available)
             or not isinstance(raw_bars, (list, tuple))
             or len(raw_bars) < left + right + 5):
         return {"status": "insufficient_data", "bias": "unknown",
                 "timeframe_id": timeframe, "source_id": source,
-                "reason": "timeframe_identity_interval_and_sufficient_bars_required"}
+                "reason": "timeframe_market_identity_provenance_and_sufficient_bars_required"}
+    if availability_semantics not in {"provider_observed", "bar_close_time_proxy"}:
+        return {"status": "invalid_data", "bias": "unknown",
+                "timeframe_id": timeframe, "source_id": source,
+                "reason": "availability_semantics_must_be_explicit"}
+    if instrument_type not in {"spot", "linear_perpetual", "inverse_perpetual", "dated_future"}:
+        return {"status": "invalid_data", "bias": "unknown",
+                "timeframe_id": timeframe, "source_id": source,
+                "reason": "unsupported_instrument_type"}
+    expected_interval = _timeframe_interval_ms(timeframe)
+    if expected_interval is None or interval != expected_interval:
+        return {"status": "invalid_data", "bias": "unknown",
+                "timeframe_id": timeframe, "source_id": source,
+                "reason": "timeframe_id_interval_mismatch_or_unsupported"}
     if (feed_observed > observed_at_ms or feed_available > observed_at_ms
             or feed_available < feed_observed):
         return {"status": "invalid_data", "bias": "unknown",
@@ -225,6 +270,8 @@ def _analyze_timeframe_structure(
     return {
         "status": "available", "timeframe_id": timeframe,
         "instrument_id": instrument, "quote_currency": quote,
+        "venue_id": venue, "instrument_type": instrument_type,
+        "availability_semantics": availability_semantics,
         "source_id": source, "interval_ms": interval,
         "latest_close_time_ms": latest_close,
         "available_at_ms": latest_available,
@@ -236,6 +283,7 @@ def _analyze_timeframe_structure(
         "break_level": last_high["price"] if bullish_break else (last_low["price"] if bearish_break else None),
         "event_id": break_event, "evidence_id": evidence_id,
         "confirmed_pivot_lookahead_bars": right,
+        "pivot_confirmation_rule": "pivot_only_after_right_bars_close",
         "lookahead_safe": True,
     }
 
@@ -252,9 +300,13 @@ def analyze_multi_timeframe_structure(
     right = _integer(policy.get("right_bars"))
     max_age = _integer(policy.get("max_bar_age_ms"))
     min_timeframes = _integer(policy.get("min_timeframes"))
+    candidate_side = _text(policy.get("candidate_side"))
     if None in (left, right, max_age, min_timeframes) or min_timeframes < 2:
         return {**_base(21, "invalid_request", now),
                 "reason": "explicit_swing_age_and_min_timeframe_policy_required"}
+    if candidate_side not in (None, "long", "short"):
+        return {**_base(21, "invalid_request", now),
+                "reason": "candidate_side_must_be_long_or_short_when_supplied"}
     if len(timeframes) > 8:
         return {**_base(21, "invalid_request", now), "reason": "too_many_timeframes"}
     results = [
@@ -264,14 +316,18 @@ def analyze_multi_timeframe_structure(
         for frame in timeframes
     ]
     valid = [row for row in results if row.get("status") == "available"]
+    # A spot instrument and its perpetual contract are not the same market.
+    # Different venues are also kept separate inside one MTF structure packet.
     identities = {
-        (row["instrument_id"], row["quote_currency"]) for row in valid
+        (row["instrument_id"], row["quote_currency"],
+         row["venue_id"], row["instrument_type"]) for row in valid
     }
-    duplicate_frames = len({row["timeframe_id"] for row in valid}) != len(valid)
+    # Aliases such as 1h and 60m are the same timeframe, not two independent frames.
+    duplicate_frames = len({row["interval_ms"] for row in valid}) != len(valid)
     if len(identities) > 1 or duplicate_frames:
         return {
             **_base(21, "invalid_data", now),
-            "reason": "timeframes_must_share_instrument_quote_and_unique_timeframe_ids",
+            "reason": "timeframes_must_share_instrument_quote_venue_market_type_and_unique_intervals",
             "timeframes": results,
         }
     if len(valid) < min_timeframes:
@@ -285,15 +341,24 @@ def analyze_multi_timeframe_structure(
     bearish = bool(biases) and all(item == "bearish" for item in biases)
     conflict = "bullish" in biases and "bearish" in biases
     if conflict:
-        alignment, stance = "divergent_timeframes", "unknown"
+        alignment, market_bias = "divergent_timeframes", "unknown"
     elif bullish:
-        alignment, stance = "aligned_bullish", "supports"
+        alignment, market_bias = "aligned_bullish", "bullish"
     elif bearish:
-        alignment, stance = "aligned_bearish", "contradicts"
+        alignment, market_bias = "aligned_bearish", "bearish"
     elif all(item == "neutral" for item in biases):
-        alignment, stance = "no_directional_alignment", "neutral"
+        alignment, market_bias = "no_directional_alignment", "neutral"
     else:
-        alignment, stance = "incomplete_timeframe_alignment", "unknown"
+        alignment, market_bias = "incomplete_timeframe_alignment", "unknown"
+    if market_bias == "neutral":
+        stance = "neutral"
+    elif candidate_side is None or market_bias == "unknown":
+        stance = "unknown"
+    elif ((candidate_side == "long" and market_bias == "bullish")
+          or (candidate_side == "short" and market_bias == "bearish")):
+        stance = "supports"
+    else:
+        stance = "contradicts"
     latest_available = max(row["available_at_ms"] for row in valid)
     sources = sorted({row["source_id"] for row in valid})
     events = sorted({row["event_id"] for row in valid if row["event_id"]})
@@ -302,9 +367,13 @@ def analyze_multi_timeframe_structure(
     return {
         **_base(21, status, now),
         "available_at_ms": latest_available,
+        "venue_id": valid[0]["venue_id"],
+        "instrument_type": valid[0]["instrument_type"],
+        "availability_semantics": sorted({row["availability_semantics"] for row in valid}),
         "source_id": sources[0] if len(sources) == 1 else None,
         "source_ids": sources, "evidence_ids": evidences,
         "event_ids": events, "stance": stance,
+        "candidate_side": candidate_side, "market_bias": market_bias,
         "alignment": alignment, "conflict": conflict,
         "valid_timeframe_count": len(valid),
         "required_timeframe_count": min_timeframes,
@@ -344,8 +413,12 @@ def analyze_cross_venue_integrity(
             rejected["malformed"] += 1
             continue
         venue = _text(row.get("venue_id"))
+        venue_key = venue.casefold() if venue is not None else None
         instrument = _text(row.get("instrument_id"))
         quote = _text(row.get("quote_currency"))
+        instrument_type = _text(row.get("instrument_type"))
+        settlement_currency = _text(row.get("settlement_currency"))
+        contract_id = _text(row.get("contract_id"))
         source = _text(row.get("source_id"))
         stamp = _integer(row.get("timestamp_ms"))
         available = _integer(row.get("available_at_ms"))
@@ -353,10 +426,22 @@ def analyze_cross_venue_integrity(
         ask = _number(row.get("ask"), minimum=0.0)
         mark = _number(row.get("mark_price"), minimum=0.0) if row.get("mark_price") is not None else None
         index = _number(row.get("index_price"), minimum=0.0) if row.get("index_price") is not None else None
-        if (None in (venue, instrument, quote, source, stamp, available, bid, ask)
+        supported_instrument_types = {
+            "spot", "linear_perpetual", "inverse_perpetual", "dated_future",
+        }
+        if (None in (venue, instrument, quote, instrument_type, source, stamp, available, bid, ask)
+                or instrument_type not in supported_instrument_types
                 or bid <= 0 or ask <= bid
                 or (row.get("mark_price") is not None and (mark is None or mark <= 0))
-                or (row.get("index_price") is not None and (index is None or index <= 0))):
+                or (row.get("index_price") is not None and (index is None or index <= 0))
+                or (instrument_type != "spot" and not settlement_currency)
+                or (instrument_type == "dated_future" and not contract_id)):
+            rejected["malformed"] += 1
+            continue
+        if instrument_type == "spot":
+            settlement_currency = settlement_currency or quote
+        requires_mark_index = instrument_type != "spot"
+        if requires_mark_index and (mark is None or index is None):
             rejected["malformed"] += 1
             continue
         if stamp > now or available > now or available < stamp:
@@ -365,25 +450,34 @@ def analyze_cross_venue_integrity(
         if now - stamp > max_age:
             rejected["stale"] += 1
             continue
-        identity = (instrument, quote)
-        if instrument_identity is None:
-            instrument_identity = identity
-        if identity != instrument_identity:
+        # Spot, linear/inverse perpetuals and dated contracts are not interchangeable.
+        identity = (instrument, quote, instrument_type, settlement_currency, contract_id)
+        if instrument_identity is not None and identity != instrument_identity:
             rejected["identity_mismatch"] += 1
             continue
-        if venue in venue_ids:
+        if venue_key in venue_ids:
             rejected["duplicate_venue"] += 1
             continue
-        venue_ids.add(venue)
-        sources.add(source)
-        mid = (bid + ask) / 2.0
+        # Avoid overflow in bid + ask while preserving the midpoint.
+        mid = bid + (ask - bid) / 2.0
         spread = (ask - bid) / mid * 10_000.0
         mark_index = None
         if mark is not None and index is not None:
             mark_index = abs(mark - index) / index * 10_000.0
+        if (not math.isfinite(mid) or mid <= 0
+                or not math.isfinite(spread)
+                or (mark_index is not None and not math.isfinite(mark_index))):
+            rejected["malformed"] += 1
+            continue
+        if instrument_identity is None:
+            instrument_identity = identity
+        venue_ids.add(venue_key)
+        sources.add(source)
         valid.append({
             "venue_id": venue, "instrument_id": instrument,
-            "quote_currency": quote, "source_id": source,
+            "quote_currency": quote, "instrument_type": instrument_type,
+            "settlement_currency": settlement_currency,
+            "contract_id": contract_id, "source_id": source,
             "timestamp_ms": stamp, "available_at_ms": available,
             "bid": bid, "ask": ask, "mid": mid,
             "spread_bps": spread, "mark_index_deviation_bps": mark_index,
@@ -407,7 +501,7 @@ def analyze_cross_venue_integrity(
         }
     mids = [row["mid"] for row in valid]
     median_mid = _median_or_none(mids)
-    if median_mid is None or median_mid <= 0:
+    if median_mid is None or not math.isfinite(median_mid) or median_mid <= 0:
         return {**_base(22, "invalid_data", now),
                 "reason": "invalid_cross_venue_median_price"}
     dispersion = (max(mids) - min(mids)) / median_mid * 10_000.0
@@ -418,18 +512,21 @@ def analyze_cross_venue_integrity(
     ]
     worst_mark_index = max(mark_values) if mark_values else None
     mark_index_coverage = len(mark_values)
-    if not all(math.isfinite(x) for x in (dispersion, worst_spread)):
+    if (not all(math.isfinite(x) for x in (dispersion, worst_spread))
+            or (worst_mark_index is not None and not math.isfinite(worst_mark_index))):
         return {**_base(22, "invalid_data", now),
                 "reason": "non_finite_venue_integrity_metric"}
+    mark_index_required = instrument_identity[2] != "spot"
     if any(rejected.values()):
         status = "partial"
         stance = "unknown"
         integrity = "venue_rows_rejected_or_conflicted"
-    elif not mark_values or mark_index_coverage < min_venues:
+    elif mark_index_required and mark_index_coverage < min_venues:
         status = "partial"
         stance = "unknown"
         integrity = "insufficient_mark_index_coverage"
-    elif dispersion > max_dispersion or worst_spread > max_spread or worst_mark_index > max_mark_index:
+    elif dispersion > max_dispersion or worst_spread > max_spread or (
+            mark_index_required and worst_mark_index > max_mark_index):
         status = "available"
         stance = "contradicts"
         integrity = "venue_dislocation_or_quote_integrity_stress"
@@ -445,6 +542,10 @@ def analyze_cross_venue_integrity(
         "evidence_ids": [f"venue-integrity:{row['venue_id']}:{row['timestamp_ms']}" for row in valid],
         "instrument_id": instrument_identity[0],
         "quote_currency": instrument_identity[1],
+        "instrument_type": instrument_identity[2],
+        "settlement_currency": instrument_identity[3],
+        "contract_id": instrument_identity[4],
+        "mark_index_required": mark_index_required,
         "venue_count": len(valid), "venue_ids": sorted(venue_ids),
         "median_mid": median_mid, "mid_dispersion_bps": dispersion,
         "worst_spread_bps": worst_spread,
@@ -463,15 +564,17 @@ def analyze_onchain_network_activity(
     if now is None or not isinstance(observations, (list, tuple)) or not isinstance(policy, dict):
         return {**_base(23, "invalid_request", now),
                 "reason": "onchain_observations_and_policy_required"}
-    metrics = policy.get("required_metrics")
+    raw_metrics = policy.get("required_metrics")
+    metrics = ([_text(item) for item in raw_metrics]
+               if isinstance(raw_metrics, (list, tuple)) else None)
     current_count = _integer(policy.get("current_period_count"))
     baseline_count = _integer(policy.get("baseline_period_count"))
     max_age = _integer(policy.get("max_age_ms"))
     positive_threshold = _number(policy.get("positive_change_pct"), minimum=0.0)
     negative_threshold = _number(policy.get("negative_change_pct"), minimum=0.0)
     min_samples = _integer(policy.get("min_samples_per_window"))
-    if (not isinstance(metrics, (list, tuple)) or not metrics
-            or any(not _text(item) for item in metrics)
+    if (not isinstance(metrics, list) or not metrics
+            or any(item is None for item in metrics)
             or len(set(metrics)) != len(metrics)
             or None in (current_count, baseline_count, max_age,
                         positive_threshold, negative_threshold, min_samples)
@@ -482,12 +585,14 @@ def analyze_onchain_network_activity(
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
                 "stale": 0, "duplicate_period": 0,
-                "unit_or_identity_mismatch": 0, "period_gap": 0}
+                "unit_or_identity_mismatch": 0, "source_mismatch": 0,
+                "period_gap": 0, "metric_window_mismatch": 0}
     grouped: dict[tuple, dict[int, dict]] = {}
     conflicted_periods: set[tuple[str, str, int]] = set()
     metric_units: dict[str, str] = {}
-    observation_locations: dict[str, tuple[tuple[str, str], int]] = {}
-    conflicted_observation_ids: set[str] = set()
+    metric_sources: dict[str, str] = {}
+    observation_locations: dict[tuple[str, str, str], tuple[tuple[str, str], int]] = {}
+    conflicted_observation_ids: set[tuple[str, str, str]] = set()
     sources = set()
     asset_chain = None
     for row in observations:
@@ -495,6 +600,11 @@ def analyze_onchain_network_activity(
             rejected["malformed"] += 1
             continue
         metric = _text(row.get("metric"))
+        if metric is None:
+            rejected["malformed"] += 1
+            continue
+        if metric not in metrics:
+            continue
         asset = _text(row.get("asset_id"))
         chain = _text(row.get("chain_id"))
         source = _text(row.get("source_id"))
@@ -523,13 +633,18 @@ def analyze_onchain_network_activity(
         if prior_unit != unit:
             rejected["unit_or_identity_mismatch"] += 1
             continue
-        if observation_id in conflicted_observation_ids:
+        prior_source = metric_sources.setdefault(metric, source)
+        if prior_source != source:
+            rejected["source_mismatch"] += 1
             continue
-        if observation_id in observation_locations:
+        observation_key = (metric, source, observation_id)
+        if observation_key in conflicted_observation_ids:
+            continue
+        if observation_key in observation_locations:
             rejected["duplicate_period"] += 1
-            old_key, old_start = observation_locations.pop(observation_id)
+            old_key, old_start = observation_locations.pop(observation_key)
             grouped.get(old_key, {}).pop(old_start, None)
-            conflicted_observation_ids.add(observation_id)
+            conflicted_observation_ids.add(observation_key)
             continue
         key = (metric, unit)
         period_key = (metric, unit, start)
@@ -547,12 +662,13 @@ def analyze_onchain_network_activity(
             "unit": unit, "period_start_ms": start, "period_end_ms": end,
             "available_at_ms": available, "value": value,
         }
-        observation_locations[observation_id] = (key, start)
+        observation_locations[observation_key] = (key, start)
         sources.add(source)
 
     summaries = {}
     evidence_ids = []
     event_ids = []
+    metric_windows = {}
     for (metric, unit), periods in sorted(grouped.items()):
         if metric not in metrics:
             continue
@@ -571,6 +687,9 @@ def analyze_onchain_network_activity(
             summaries[metric] = {"status": "partial", "unit": unit,
                                  "reason": "periods_must_be_contiguous_and_equal"}
             continue
+        metric_windows[metric] = tuple(
+            (row["period_start_ms"], row["period_end_ms"]) for row in chosen
+        )
         baseline = chosen[:baseline_count]
         current = chosen[baseline_count:]
         baseline_median = _median_or_none([row["value"] for row in baseline])
@@ -611,7 +730,13 @@ def analyze_onchain_network_activity(
         isinstance(item, dict) and item.get("status") == "available"
         for item in required_summaries
     )
-    if not all_available:
+    metric_period_alignment_valid = (
+        all(metric in metric_windows for metric in metrics)
+        and len({metric_windows[metric] for metric in metrics}) == 1
+    )
+    if not metric_period_alignment_valid and all_available:
+        rejected["metric_window_mismatch"] += 1
+    if not all_available or any(rejected.values()) or not metric_period_alignment_valid:
         status, stance, state = "partial", "unknown", "incomplete_network_evidence"
     else:
         metric_stances = [item["stance"] for item in required_summaries]
@@ -624,9 +749,21 @@ def analyze_onchain_network_activity(
         else:
             stance, state = "unknown", "mixed_metric_activity"
         status = "available"
+    # Recompute provenance after duplicate/conflicting observations have been removed.
+    required_grouped = [
+        periods for (metric, _unit), periods in grouped.items() if metric in metrics
+    ]
+    sources = {
+        row["source_id"] for periods in required_grouped for row in periods.values()
+    }
+    remaining_identities = {
+        (row["asset_id"], row["chain_id"])
+        for periods in required_grouped for row in periods.values()
+    }
+    asset_chain = next(iter(remaining_identities)) if len(remaining_identities) == 1 else None
     return {
         **_base(23, status, now),
-        "available_at_ms": max((row["available_at_ms"] for rows in grouped.values()
+        "available_at_ms": max((row["available_at_ms"] for rows in required_grouped
                                  for row in rows.values()), default=None),
         "source_id": next(iter(sources)) if len(sources) == 1 else None,
         "source_ids": sorted(sources),
@@ -635,6 +772,7 @@ def analyze_onchain_network_activity(
         "asset_id": asset_chain[0] if asset_chain else None,
         "chain_id": asset_chain[1] if asset_chain else None,
         "required_metrics": list(metrics), "metric_summaries": summaries,
+        "metric_period_alignment_valid": metric_period_alignment_valid,
         "activity_state": state, "stance": stance,
         "rejected": rejected,
         "does_not_claim_wallet_identity_or_exchange_netflow": True,
@@ -665,6 +803,7 @@ def evaluate_walk_forward_outcomes(
     negative_label = _number(policy.get("negative_label_threshold_bps"), minimum=0.0)
     min_oos_positive = _integer(policy.get("min_oos_positive"))
     min_oos_negative = _integer(policy.get("min_oos_negative"))
+    min_oos_instruments = _integer(policy.get("min_oos_instruments"))
     dataset_version = _text(dataset_metadata.get("dataset_version"))
     universe_snapshot = _text(dataset_metadata.get("universe_snapshot_id"))
     label_version = _text(dataset_metadata.get("label_policy_version"))
@@ -672,7 +811,7 @@ def evaluate_walk_forward_outcomes(
     dataset_available = _integer(dataset_metadata.get("available_at_ms"))
     if (None in (train_fraction, min_train, min_oos, embargo,
                  positive_label, negative_label, min_oos_positive,
-                 min_oos_negative, dataset_available)
+                 min_oos_negative, min_oos_instruments, dataset_available)
             or train_fraction >= 1.0 or positive_label <= 0 or negative_label <= 0
             or None in (dataset_version, universe_snapshot, label_version)
             or dataset_available > now):
@@ -683,15 +822,17 @@ def evaluate_walk_forward_outcomes(
                 "duplicate_id": 0, "conflicting_duplicate": 0}
     by_id: dict[str, dict] = {}
     conflicted_ids = set()
-    sources = set()
     for raw in samples:
         if not isinstance(raw, dict):
             rejected["malformed"] += 1
             continue
         sample_id = _text(raw.get("sample_id"))
         candidate = _text(raw.get("candidate_id"))
+        candidate_side = _text(raw.get("candidate_side"))
         instrument = _text(raw.get("instrument_id"))
         source = _text(raw.get("source_id"))
+        contract_model = _text(raw.get("contract_model"))
+        cost_scope = _text(raw.get("cost_scope"))
         decision = _integer(raw.get("decision_time_ms"))
         decision_available = _integer(raw.get("decision_available_at_ms"))
         entry_time = _integer(raw.get("entry_time_ms"))
@@ -700,9 +841,14 @@ def evaluate_walk_forward_outcomes(
         entry = _number(raw.get("entry_price"), minimum=0.0)
         exit_price = _number(raw.get("exit_price"), minimum=0.0)
         cost = _number(raw.get("total_cost_bps"), minimum=0.0)
-        if (None in (sample_id, candidate, instrument, source, decision,
-                     decision_available, entry_time, exit_time, outcome_available,
-                     entry, exit_price, cost) or entry <= 0 or exit_price <= 0):
+        if (None in (sample_id, candidate, candidate_side, instrument, source,
+                     contract_model, cost_scope, decision, decision_available,
+                     entry_time, exit_time, outcome_available, entry, exit_price, cost)
+                or candidate_side not in ("long", "short")
+                or contract_model not in ("spot", "linear")
+                or (contract_model == "spot" and candidate_side == "short")
+                or cost_scope != "all_in_bps"
+                or entry <= 0 or exit_price <= 0):
             rejected["malformed"] += 1
             continue
         if (decision_available > decision or entry_time < decision
@@ -711,14 +857,19 @@ def evaluate_walk_forward_outcomes(
                 or decision > now):
             rejected["future_or_unavailable"] += 1
             continue
-        gross = (exit_price / entry - 1.0) * 10_000.0
+        gross = (
+            (exit_price / entry - 1.0) * 10_000.0
+            if candidate_side == "long"
+            else (entry - exit_price) / entry * 10_000.0
+        )
         net = gross - cost
         if not math.isfinite(gross) or not math.isfinite(net):
             rejected["malformed"] += 1
             continue
         signature = (
-            candidate, instrument, decision, decision_available, entry_time,
+            candidate, candidate_side, instrument, decision, decision_available, entry_time,
             exit_time, outcome_available, entry, exit_price, cost, source,
+            contract_model, cost_scope,
         )
         if sample_id in conflicted_ids:
             continue
@@ -738,7 +889,9 @@ def evaluate_walk_forward_outcomes(
             label = "neutral"
         by_id[sample_id] = {
             "sample_id": sample_id, "candidate_id": candidate,
+            "candidate_side": candidate_side,
             "instrument_id": instrument, "source_id": source,
+            "contract_model": contract_model, "cost_scope": cost_scope,
             "decision_time_ms": decision, "decision_available_at_ms": decision_available,
             "entry_time_ms": entry_time, "exit_time_ms": exit_time,
             "outcome_available_at_ms": outcome_available,
@@ -746,16 +899,27 @@ def evaluate_walk_forward_outcomes(
             "net_return_bps": net, "label": label,
             "signature": signature,
         }
-        sources.add(source)
-
     ordered = sorted(by_id.values(), key=lambda row: (row["decision_time_ms"], row["sample_id"]))
+    sources = {row["source_id"] for row in ordered}
     counts = {"positive": 0, "negative": 0, "neutral": 0}
     for row in ordered:
         counts[row["label"]] += 1
-    split_index = int(math.floor(len(ordered) * train_fraction))
-    raw_train = ordered[:split_index]
-    oos = ordered[split_index:]
-    first_oos_decision = oos[0]["decision_time_ms"] if oos else None
+
+    # Split by unique decision timestamps, not individual rows. All assets and
+    # candidates observed at the same decision instant stay on the same side.
+    decision_times = sorted({row["decision_time_ms"] for row in ordered})
+    split_time_index = int(math.floor(len(decision_times) * train_fraction))
+    first_oos_decision = (
+        decision_times[split_time_index] if split_time_index < len(decision_times) else None
+    )
+    raw_train = [
+        row for row in ordered
+        if first_oos_decision is not None and row["decision_time_ms"] < first_oos_decision
+    ]
+    oos = [
+        row for row in ordered
+        if first_oos_decision is not None and row["decision_time_ms"] >= first_oos_decision
+    ]
     purge_boundary = first_oos_decision - embargo if first_oos_decision is not None else None
     train = [
         row for row in raw_train
@@ -773,7 +937,14 @@ def evaluate_walk_forward_outcomes(
         oos_positive_count >= min_oos_positive
         and oos_negative_count >= min_oos_negative
     )
-    mean_oos = (math.fsum(oos_returns) / len(oos_returns)) if oos_returns else None
+    # Divide before summing so large but individually finite returns do not
+    # overflow an otherwise representable arithmetic mean.
+    mean_oos = (
+        sum(value / len(oos_returns) for value in oos_returns)
+        if oos_returns else None
+    )
+    if mean_oos is not None and not math.isfinite(mean_oos):
+        mean_oos = None
     hit_rate = (
         sum(1 for row in directional_oos if row["label"] == "positive") / len(directional_oos)
         if directional_oos else None
@@ -785,9 +956,10 @@ def evaluate_walk_forward_outcomes(
         and all(row["outcome_available_at_ms"] < purge_boundary for row in train)
     )
     outcome_clean = not any(rejected.values())
+    oos_instrument_coverage = len(oos_instruments) >= min_oos_instruments
     validation_pass = (
         split_valid and outcome_clean and universe_controlled
-        and bool(ordered) and len(oos_instruments) >= 1 and oos_class_covered
+        and bool(ordered) and oos_instrument_coverage and oos_class_covered
     )
     reasons = []
     if not split_valid:
@@ -798,6 +970,8 @@ def evaluate_walk_forward_outcomes(
         reasons.append("SURVIVORSHIP_CONTROL_NOT_VERIFIED")
     if not oos_class_covered:
         reasons.append("OOS_POSITIVE_AND_NEGATIVE_CLASS_COVERAGE_INSUFFICIENT")
+    if not oos_instrument_coverage:
+        reasons.append("OOS_INSTRUMENT_COVERAGE_INSUFFICIENT")
     if not ordered:
         reasons.append("NO_VALID_HISTORICAL_OUTCOME_SAMPLES")
     status = "available" if validation_pass else "partial"
@@ -825,22 +999,37 @@ def evaluate_walk_forward_outcomes(
         "sample_count": len(ordered),
         "chronological_split": {
             "train_fraction_requested": train_fraction,
+            "split_unit": "unique_decision_timestamp",
+            "decision_timestamp_count": len(decision_times),
+            "raw_train_decision_timestamp_count": len({
+                row["decision_time_ms"] for row in raw_train
+            }),
+            "oos_decision_timestamp_count": len({
+                row["decision_time_ms"] for row in oos
+            }),
             "raw_train_count": len(raw_train),
+            "raw_train_sample_ids": [row["sample_id"] for row in raw_train],
             "purged_train_count": purged_count,
             "train_count_after_purge": len(train),
             "train_sample_ids_after_purge": [row["sample_id"] for row in train],
             "purged_sample_ids": purged_sample_ids,
+            "oos_sample_ids": [row["sample_id"] for row in oos],
             "train_purge_uses_outcome_available_time": True,
+            "same_decision_timestamp_never_split": True,
             "oos_count": len(oos),
             "first_oos_decision_time_ms": first_oos_decision,
             "purge_embargo_ms": embargo,
             "purge_boundary_ms": purge_boundary,
             "oos_instrument_count": len(oos_instruments),
+            "required_oos_instrument_count": min_oos_instruments,
+            "oos_instrument_coverage": oos_instrument_coverage,
             "oos_instrument_ids": oos_instruments,
         },
         "oos_metrics": {
             "mean_net_return_bps": mean_oos,
             "directional_hit_rate": hit_rate,
+            "metric_semantics": "positive_outcome_share_among_non_neutral_candidate_side_oos_rows",
+            "not_model_prediction_accuracy": True,
             "directional_oos_count": len(directional_oos),
             "positive_oos_count": oos_positive_count,
             "negative_oos_count": oos_negative_count,

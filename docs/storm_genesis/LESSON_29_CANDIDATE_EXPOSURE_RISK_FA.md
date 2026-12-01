@@ -7,9 +7,9 @@
 `analyze_candidate_exposure_risk(exposures, observed_at_ms=..., policy=...)`
 
 ## قرارداد
-- هر ردیف دارای `exposure_id` یکتا، `risk_bucket` و وزن غیرمنفی است.
+- هر ردیف دارای `exposure_id` یکتا به‌صورت case-insensitive، `risk_bucket` و وزن غیرمنفی است؛ bucketها نیز case-insensitive تجمیع می‌شوند تا `Tech` و `tech` تمرکز را مصنوعی پخش نکنند.
 - مجموع وزن‌ها نباید از ۱ عبور کند.
-- منبع، زمان دسترسی، سقف وزن هر bucket و سقف HHI باید صریح باشند.
+- منبع، `snapshot_time_ms`، `available_at_ms`، `max_age_ms`، سقف وزن هر bucket و سقف HHI باید صریح باشند؛ snapshot کهنه یا metadata زمانی ناسازگار رد می‌شود.
 - تمرکز بالا evidence ریسک است؛ تابع هیچ موقعیت یا سفارشی ایجاد/تغییر نمی‌دهد.
 
 ## محدودیت

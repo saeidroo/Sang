@@ -163,7 +163,10 @@ def test_derivatives_preserve_units_and_no_oi_direction():
         [{"timestamp_ms": NOW-1000, "value": 1200, "unit": "contracts"}],
         [], observed_at_ms=NOW,
     )
-    assert out["status"] == "available"
+    assert out["status"] == "partial"
+    assert out["instrument_identity_checked"] is False
+    assert out["instrument_identity_unverified"] is True
+    assert out["market_context_status"] == "unverified"
     assert out["funding"]["unit"] == "fraction_per_8h"
     assert out["open_interest"]["unit"] == "contracts"
     assert out["open_interest_direction"] == "not_inferable_from_oi_alone"
@@ -2504,3 +2507,36 @@ def test_run_context_passes_binance_btc_pair_symbol_to_lesson10():
     assert out["read_only"] is True
     assert out["radar_mutation"] is False
     assert out["real_orders_enabled"] is False
+
+
+def test_derivatives_without_instrument_identity_cannot_be_fully_available():
+    out = analyze_derivatives_context(
+        [{"timestamp_ms": NOW - 1_000, "rate": 0.0001, "unit": "fraction_per_8h"}],
+        [{"timestamp_ms": NOW - 1_000, "value": 1_200, "unit": "contracts"}],
+        [], observed_at_ms=NOW,
+    )
+    assert out["status"] == "partial"
+    assert out["funding"] is not None
+    assert out["open_interest"] is not None
+    assert out["instrument_identity_checked"] is False
+    assert out["instrument_identity_unverified"] is True
+
+
+def test_derivatives_instrument_id_alone_is_not_full_contract_verification():
+    rows = [
+        {"timestamp_ms": NOW - 3_000, "rate": 0.0001, "unit": "fraction_per_8h",
+         "instrument_id": "BTCUSDT"},
+        {"timestamp_ms": NOW - 2_000, "value": 1_200, "unit": "contracts",
+         "instrument_id": "BTCUSDT"},
+        {"timestamp_ms": NOW - 1_000, "quantity": 2, "unit": "contracts",
+         "side": "unknown", "instrument_id": "BTCUSDT"},
+    ]
+    out = analyze_derivatives_context(
+        [rows[0]], [rows[1]], [rows[2]], observed_at_ms=NOW,
+        expected_instrument_id="BTCUSDT",
+    )
+    assert out["status"] == "partial"
+    assert out["instrument_identity_checked"] is True
+    assert out["instrument_identity_unverified"] is False
+    assert out["market_context_unverified"] is True
+    assert out["market_context_status"] == "instrument_id_checked"

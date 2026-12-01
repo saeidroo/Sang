@@ -119,7 +119,7 @@ def analyze_news_event_risk(
     if (now is None or not isinstance(events, (list, tuple))
             or not isinstance(feed_complete, bool)
             or minimum_severity is None or minimum_severity > 5
-            or (max_age_ms is not None and age_limit is None)):
+            or age_limit is None):
         return {**_base(16, "invalid_request", now),
                 "reason": "invalid_news_input_or_policy"}
     feed = _feed_metadata(feed_metadata, now)
@@ -128,17 +128,20 @@ def analyze_news_event_risk(
                 "reason": feed["reason"]}
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
-                "stale": 0, "conflicting_event_id": 0}
+                "stale": 0, "conflicting_event_id": 0,
+                "conflicting_source_group": 0}
     events_by_id: dict[str, dict] = {}
     conflicted_event_ids: set[str] = set()
     source_ids = {feed["source_id"]}
     source_groups_by_event: dict[str, set[str]] = {}
+    source_group_by_event_source: dict[tuple[str, str], str] = {}
     for raw in events:
         if not isinstance(raw, dict):
             rejected["malformed"] += 1
             continue
         event_id, source_id = _text(raw.get("event_id")), _text(raw.get("source_id"))
-        source_group, asset_ids = _text(raw.get("source_group")), _strings(raw.get("asset_ids"))
+        source_group = _text(raw.get("source_group"))
+        asset_ids = sorted(set(_strings(raw.get("asset_ids"))))
         category, direction = _text(raw.get("category")), raw.get("impact_direction")
         severity = _int(raw.get("severity"))
         published = _int(raw.get("published_at_ms"))
@@ -156,7 +159,7 @@ def analyze_news_event_risk(
                 or available > feed["available_at_ms"]):
             rejected["future_or_unavailable"] += 1
             continue
-        if age_limit is not None and now - published > age_limit:
+        if now - published > age_limit:
             rejected["stale"] += 1
             continue
         signature = (tuple(asset_ids), category, direction, severity, event_time)
@@ -170,10 +173,22 @@ def analyze_news_event_risk(
                 source_groups_by_event.pop(event_id, None)
                 conflicted_event_ids.add(event_id)
                 continue
+            source_key = (event_id, source_id)
+            previous_group = source_group_by_event_source.get(source_key)
+            if previous_group is not None and previous_group != source_group:
+                rejected["conflicting_source_group"] += 1
+                # Provenance conflict invalidates this event's corroboration as
+                # a whole; do not retain a previously corroborated row.
+                events_by_id.pop(event_id, None)
+                source_groups_by_event.pop(event_id, None)
+                conflicted_event_ids.add(event_id)
+                continue
+            source_group_by_event_source[source_key] = source_group
             if event_id in source_groups_by_event:
                 source_groups_by_event[event_id].add(source_group)
                 previous["source_ids"].add(source_id)
             continue
+        source_group_by_event_source[(event_id, source_id)] = source_group
         events_by_id[event_id] = {
             "event_id": event_id, "asset_ids": asset_ids, "category": category,
             "impact_direction": direction, "severity": severity,
@@ -184,6 +199,14 @@ def analyze_news_event_risk(
         source_groups_by_event[event_id] = {source_group}
         source_ids.add(source_id)
 
+    # Rebuild provenance from surviving event rows only. A source whose
+    # event was removed after a provenance conflict must not remain in the
+    # evidence source list merely because it was accepted earlier in the loop.
+    source_ids = {feed["source_id"]} | {
+        source_id
+        for event in events_by_id.values()
+        for source_id in event["source_ids"]
+    }
     normalized = []
     asset_index: dict[str, list[str]] = {}
     for event_id, event in sorted(events_by_id.items()):
@@ -258,9 +281,12 @@ def analyze_crowd_sentiment(
         return {**_base(17, "invalid_data", now), "reason": feed["reason"]}
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
-                "stale": 0, "duplicate_conflict": 0}
+                "stale": 0, "duplicate_conflict": 0,
+                "conflicting_source_group": 0}
     rows_by_id: dict[str, dict] = {}
     conflicted_observation_ids: set[str] = set()
+    source_group_by_asset_source: dict[tuple[str, str], str] = {}
+    conflicted_asset_sources: set[tuple[str, str]] = set()
     source_ids = {feed["source_id"]}
     for raw in observations:
         if not isinstance(raw, dict):
@@ -288,7 +314,11 @@ def analyze_crowd_sentiment(
         if now - stamp > required["max_age_ms"]:
             rejected["stale"] += 1
             continue
-        signature = (asset, group, stamp, available, sentiment, samples, authors, bots)
+        event_ids = sorted(set(_strings(raw.get("event_ids"))))
+        # An observation ID must bind both its provenance and its event links.
+        # Otherwise a reused ID could silently hide a conflicting source/event map.
+        signature = (asset, source, group, stamp, available, sentiment,
+                     samples, authors, bots, tuple(event_ids))
         if obs_id in conflicted_observation_ids:
             continue
         previous = rows_by_id.get(obs_id)
@@ -297,20 +327,48 @@ def analyze_crowd_sentiment(
                 rejected["duplicate_conflict"] += 1
                 rows_by_id.pop(obs_id, None)
                 conflicted_observation_ids.add(obs_id)
+                # A reused observation ID with changed provenance or event links
+                # compromises both the original and conflicting provider/asset
+                # claims. Purge their rows and force asset-level abstention.
+                conflicted_asset_sources.add(
+                    (previous["asset_id"], previous["source_id"])
+                )
+                conflicted_asset_sources.add((asset, source))
             continue
+        source_key = (asset, source)
+        if source_key in conflicted_asset_sources:
+            rejected["conflicting_source_group"] += 1
+            continue
+        previous_group = source_group_by_asset_source.get(source_key)
+        if previous_group is not None and previous_group != group:
+            rejected["conflicting_source_group"] += 1
+            conflicted_asset_sources.add(source_key)
+            source_group_by_asset_source.pop(source_key, None)
+            for existing_id, existing_row in list(rows_by_id.items()):
+                if (existing_row["asset_id"], existing_row["source_id"]) == source_key:
+                    rows_by_id.pop(existing_id, None)
+            continue
+        source_group_by_asset_source[source_key] = group
         rows_by_id[obs_id] = {
             "observation_id": obs_id, "asset_id": asset, "source_id": source,
             "source_group": group, "observed_at_ms": stamp,
             "available_at_ms": available, "sentiment": sentiment,
             "sample_count": samples, "unique_author_count": authors,
             "bot_fraction": bots, "signature": signature,
-            "event_ids": _strings(raw.get("event_ids")),
+            "event_ids": event_ids,
         }
         source_ids.add(source)
 
+    # Provenance is derived from the rows that survive all conflict checks;
+    # a provider purged after source-group relabeling is not evidence provenance.
+    source_ids = {feed["source_id"]} | {
+        row["source_id"] for row in rows_by_id.values()
+    }
     by_asset: dict[str, list[dict]] = {}
     for row in rows_by_id.values():
         by_asset.setdefault(row["asset_id"], []).append(row)
+    for asset, _source in conflicted_asset_sources:
+        by_asset.setdefault(asset, [])
 
     summaries = {}
     evidence_ids, event_ids = [], set()
@@ -323,23 +381,45 @@ def analyze_crowd_sentiment(
         group_scores = [median(item["sentiment"] for item in group_rows)
                         for group_rows in by_group.values()]
         sentiment = median(group_scores) if group_scores else None
-        total_samples = sum(row["sample_count"] for row in rows)
-        total_authors = sum(row["unique_author_count"] for row in rows)
-        group_samples = {
-            group: sum(row["sample_count"] for row in group_rows)
+        # Repeated snapshots from one declared source group must not inflate
+        # sample counts, author counts, or dilute the reported bot fraction.
+        group_sample_counts = {
+            group: max(row["sample_count"] for row in group_rows)
+            for group, group_rows in by_group.items()
+        }
+        total_samples = sum(group_sample_counts.values())
+        group_author_counts = {
+            group: max(row["unique_author_count"] for row in group_rows)
+            for group, group_rows in by_group.items()
+        }
+        # Provider-level unique-author counts cannot be added across groups:
+        # the same person may appear on multiple sources. Their maximum is the
+        # conservative lower bound on the cross-source unique-author union.
+        reported_author_count_sum = sum(group_author_counts.values())
+        conservative_unique_author_lower_bound = (
+            max(group_author_counts.values()) if group_author_counts else 0
+        )
+        group_bot_fractions = {
+            group: median(row["bot_fraction"] for row in group_rows)
             for group, group_rows in by_group.items()
         }
         concentration = (
-            max(group_samples.values()) / total_samples if total_samples else None)
+            max(group_sample_counts.values()) / total_samples if total_samples else None)
         bot_fraction = (
-            sum(row["bot_fraction"] * row["sample_count"] for row in rows)
-            / total_samples if total_samples else None)
+            sum(group_bot_fractions[group] * group_sample_counts[group]
+                for group in by_group) / total_samples if total_samples else None)
         group_count = len(by_group)
         enough_groups = group_count >= required["min_source_groups"]
-        enough_authors = total_authors >= required["min_unique_authors"]
+        enough_authors = (
+            conservative_unique_author_lower_bound >= required["min_unique_authors"]
+        )
         concentration_ok = concentration is not None and concentration <= required["max_source_concentration"]
         bot_ok = bot_fraction is not None and bot_fraction <= required["max_bot_fraction"]
-        valid = enough_groups and enough_authors and concentration_ok and bot_ok
+        source_provenance_conflict = any(
+            conflicted_asset == asset for conflicted_asset, _source in conflicted_asset_sources
+        )
+        valid = (enough_groups and enough_authors and concentration_ok and bot_ok
+                 and not source_provenance_conflict)
         if not valid:
             stance = "unknown"
         elif sentiment >= required["bullish_threshold"]:
@@ -351,9 +431,14 @@ def analyze_crowd_sentiment(
         summaries[asset] = {
             "status": "available" if valid else "partial",
             "source_group_count": group_count,
-            "reported_source_unique_author_count_sum": total_authors,
+            "source_provenance_conflict": source_provenance_conflict,
+            "reported_source_unique_author_count_sum": reported_author_count_sum,
+            "conservative_unique_author_count_lower_bound": conservative_unique_author_lower_bound,
+            "author_count_aggregation": "sum_of_group_maxima_reported_only; gate_uses_max_group_count_as_lower_bound",
             "cross_source_author_deduplicated": False,
             "sample_count_total": total_samples,
+            "sample_count_aggregation": "sum_of_group_maxima",
+            "bot_fraction_aggregation": "sample_weighted_median_per_source_group",
             "median_source_balanced_sentiment": sentiment,
             "source_concentration": concentration,
             "weighted_bot_fraction": bot_fraction,
@@ -433,7 +518,9 @@ def analyze_token_supply_schedule(
             rejected["outside_window"] += 1
             continue
         pct = amount / circulating * 100.0
-        if not math.isfinite(pct):
+        if not math.isfinite(pct) or pct <= 0:
+            # A positive event that rounds/underflows to zero is not a valid
+            # measured percentage; abstain instead of silently hiding supply risk.
             rejected["malformed"] += 1
             continue
         signature = (asset, event_type, event_time, amount, circulating, amount_unit)
@@ -469,10 +556,13 @@ def analyze_token_supply_schedule(
         if item["unit"] != row["unit"]:
             rejected["malformed"] += 1
             continue
-        if row["event_type"] == "burn":
-            item["announced_burn_pct"] += row["pct_of_circulating"]
-        else:
-            item["announced_release_pct"] += row["pct_of_circulating"]
+        total_key = ("announced_burn_pct" if row["event_type"] == "burn"
+                     else "announced_release_pct")
+        next_total = item[total_key] + row["pct_of_circulating"]
+        if not math.isfinite(next_total):
+            rejected["malformed"] += 1
+            continue
+        item[total_key] = next_total
         item["event_ids"].append(event_id)
         evidence_ids.append(f"supply:{event_id}")
 
@@ -495,6 +585,10 @@ def analyze_token_supply_schedule(
         "future_announced_events_allowed": True,
         "unlock_or_vesting_is_not_proof_of_selling": True,
         "event_execution_is_not_verified": True,
+        "asset_total_percentage_semantics": (
+            "sum_of_event_level_percentages_each_using_its_own_pre_event_circulating_supply;"
+            "not_a_single_cumulative_supply_ratio"
+        ),
     }
 
 
@@ -562,9 +656,10 @@ def estimate_execution_cost(
     max_age = _int(policy.get("max_age_ms"))
     expected_instrument = _text(policy.get("expected_instrument_id"))
     expected_quote = _text(policy.get("expected_quote_currency"))
-    if target is None or target <= 0 or fee is None or max_cost is None or max_age is None:
+    if (target is None or target <= 0 or fee is None or max_cost is None
+            or max_age is None or expected_instrument is None or expected_quote is None):
         return {**_base(19, "invalid_request", now),
-                "reason": "explicit_positive_notional_and_cost_policy_required"}
+                "reason": "explicit_notional_cost_and_market_identity_policy_required"}
 
     source = _text(book_snapshot.get("source_id"))
     snapshot_id = _text(book_snapshot.get("snapshot_id"))
@@ -576,8 +671,8 @@ def estimate_execution_cost(
             or stamp is None or available is None or stamp > now
             or available > now or available < stamp
             or now - stamp > max_age
-            or (expected_instrument is not None and instrument != expected_instrument)
-            or (expected_quote is not None and quote != expected_quote)):
+            or instrument != expected_instrument
+            or quote != expected_quote):
         return {**_base(19, "invalid_data", now),
                 "reason": "book_identity_or_point_in_time_metadata_invalid"}
     bids, asks = book_snapshot.get("bids"), book_snapshot.get("asks")
@@ -658,27 +753,33 @@ def run_lessons_16_to_19(payload: dict, *, observed_at_ms: int) -> dict:
     execution_payload = payload.get("execution_payload")
     if not isinstance(execution_payload, dict):
         execution_payload = {}
+    def not_supplied(lesson_id: int) -> dict:
+        return {
+            **_base(lesson_id, "not_evaluated", now),
+            "reason": "source_payload_not_supplied",
+        }
+
     lessons = {
-        "16": analyze_news_event_risk(
+        "16": not_supplied(16) if not news_payload else analyze_news_event_risk(
             news_payload.get("events", []), observed_at_ms=now,
             feed_metadata=news_payload.get("feed_metadata"),
             feed_complete=news_payload.get("feed_complete", False),
             max_age_ms=news_payload.get("max_age_ms"),
             material_severity_min=news_payload.get("material_severity_min", 4),
         ),
-        "17": analyze_crowd_sentiment(
+        "17": not_supplied(17) if not sentiment_payload else analyze_crowd_sentiment(
             sentiment_payload.get("observations", []), observed_at_ms=now,
             feed_metadata=sentiment_payload.get("feed_metadata"),
             feed_complete=sentiment_payload.get("feed_complete", False),
             policy=sentiment_payload.get("policy", {}),
         ),
-        "18": analyze_token_supply_schedule(
+        "18": not_supplied(18) if not supply_payload else analyze_token_supply_schedule(
             supply_payload.get("events", []), observed_at_ms=now,
             feed_metadata=supply_payload.get("feed_metadata"),
             schedule_complete=supply_payload.get("schedule_complete", False),
             policy=supply_payload.get("policy", {}),
         ),
-        "19": estimate_execution_cost(
+        "19": not_supplied(19) if not execution_payload else estimate_execution_cost(
             execution_payload.get("book_snapshot", {}),
             observed_at_ms=now, policy=execution_payload.get("policy", {}),
         ),

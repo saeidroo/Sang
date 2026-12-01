@@ -460,7 +460,7 @@ def synthesize_market_regime(
         "breadth_state": breadth_state,
         "correlation_context_status": correlation_note,
         "correlation_context_is_directional_vote": False,
-        "correlation_context_score_contribution": 0.0,
+        "correlation_context_score_contribution": None,
         "volatility_is_directional_vote": False,
         "component_statuses": components,
         "component_coverage": {"available": usable, "required": 3},
@@ -731,7 +731,14 @@ def analyze_binance_bookdepth_depth_stress(
             continue
         baseline = _median([item["total_depth_quote"] for item in prior])
         ratio = current["total_depth_quote"] / baseline if baseline is not None and baseline > 0 else None
-        if ratio is None or not math.isfinite(ratio):
+        if ratio is None:
+            continue
+        if not math.isfinite(ratio) or ratio <= 0:
+            # This snapshot cannot be represented as a safe relative depth
+            # measurement. Exclude it and reset the prior-only baseline so a
+            # numeric extreme cannot contaminate subsequent evaluations.
+            rejected["invalid"] += 1
+            segment_start = index + 1
             continue
         evaluations.append({
             "timestamp_ms": current["timestamp_ms"], "available_at_ms": current["available_at_ms"],
@@ -739,6 +746,12 @@ def analyze_binance_bookdepth_depth_stress(
             "depth_imbalance": current["depth_imbalance"],
             "baseline_samples": len(prior), "sequence_id": current["sequence_id"],
         })
+
+    # If the newest accepted snapshot belongs to a newer segment that has not
+    # accumulated its own baseline, never present an older segment's evaluation
+    # as the current market state.
+    if evaluations and accepted and evaluations[-1]["timestamp_ms"] != accepted[-1]["timestamp_ms"]:
+        evaluations = []
 
     stress_run = 0
     if evaluations:
@@ -760,7 +773,8 @@ def analyze_binance_bookdepth_depth_stress(
         )
     else:
         stress_status, latest, rule_result = (
-            "insufficient_baseline" if accepted else "insufficient_data",
+            "partial" if quality_problem else
+            ("insufficient_baseline" if accepted else "insufficient_data"),
             None, "unknown_insufficient_baseline"
         )
     return {
@@ -833,6 +847,18 @@ def analyze_liquidity_stress_and_capital_flow(
         depth_base = _median([row["total_depth_quote"] for row in prior])
         spread_ratio = current["spread_bps"] / spread_base if spread_base is not None and spread_base > 0 else None
         depth_ratio = current["total_depth_quote"] / depth_base if depth_base is not None and depth_base > 0 else None
+        # Finite inputs can still overflow or underflow during relative-ratio
+        # calculation. Never let inf/0 masquerade as valid stress evidence.
+        if ((spread_ratio is not None and
+             (not math.isfinite(spread_ratio) or spread_ratio <= 0))
+                or (depth_ratio is not None and
+                    (not math.isfinite(depth_ratio) or depth_ratio <= 0))):
+            rejected["invalid"] += 1
+            liquidity_quality_problem = True
+            # Do not publish a fabricated ratio or let the extreme snapshot
+            # contaminate subsequent prior-only baselines.
+            segment_start = index + 1
+            continue
         spread_stressed = spread_ratio is not None and spread_ratio >= spread_min
         depth_stressed = depth_ratio is not None and depth_ratio <= depth_max
         stressed = spread_stressed and depth_stressed
@@ -844,6 +870,11 @@ def analyze_liquidity_stress_and_capital_flow(
             "stress_by_configured_rule": stressed, "baseline_samples": len(prior),
             "sequence_id": current["sequence_id"],
         })
+
+    # A prior segment's last evaluation is not a substitute for the current
+    # snapshot when a new segment has not yet rebuilt its own baseline.
+    if evaluations and liquidity and evaluations[-1]["timestamp_ms"] != liquidity[-1]["timestamp_ms"]:
+        evaluations = []
 
     stress_run = 0
     if evaluations:
@@ -876,7 +907,8 @@ def analyze_liquidity_stress_and_capital_flow(
         }
     else:
         liquidity_out = {
-            "status": "insufficient_baseline", "baseline_required": minimum,
+            "status": "partial" if liquidity_quality_problem else "insufficient_baseline",
+            "baseline_required": minimum,
             "accepted_snapshots": len(liquidity), "rejected": rejected,
             "sequence_gap_count": rejected["sequence_gaps"],
         }
@@ -938,7 +970,11 @@ def analyze_liquidity_stress_and_capital_flow(
 
     overall = "available"
     if not evaluations and not recent_flow_rows:
-        overall = "partial" if flow_status == "partial" else "insufficient_data"
+        overall = (
+            "partial" if flow_status == "partial"
+            or liquidity_out.get("status") == "partial"
+            else "insufficient_data"
+        )
     elif liquidity_out.get("status") != "available" or flow_status != "available":
         overall = "partial"
     return {
@@ -1053,11 +1089,13 @@ def analyze_leverage_liquidation_cascade(
     source_feed_is_sampled = feed.get("is_sampled") is True
     covers_all_market_liquidations = feed.get("covers_all_market_liquidations") is True
     coverage_start = _time(feed.get("coverage_start_ms"))
+    coverage_end = _time(feed.get("coverage_end_ms"))
     feed_available = _time(feed.get("available_at_ms"))
     feed_source = _unit(feed.get("source"))
     feed_capture_complete = (
         feed.get("is_complete") is True and coverage_start is not None
         and coverage_start <= observed - window * (baseline_count + 1)
+        and coverage_end is not None and coverage_end >= observed
         and feed_available is not None and feed_available <= observed
         and feed_source is not None
     )
@@ -1200,30 +1238,47 @@ def analyze_leverage_liquidation_cascade(
         previous_stamp, previous_available = stamp, available
 
     spread_ratio = depth_ratio = None
-    if (liquidity_integrity_ok and len(valid_liquidity) - 1 >= min_liquidity_baseline
-            and valid_liquidity
-            and valid_liquidity[-1]["timestamp_ms"] > event_window_start):
-        # The latest snapshot is the current observation. Earlier snapshots are
-        # historical baseline and are not incorrectly discarded merely because
-        # they are older than the current-quote freshness threshold.
-        current_liquidity = valid_liquidity[-1]
-        baseline = valid_liquidity[:-1]
-        baseline_span = (
-            baseline[-1]["timestamp_ms"] - baseline[0]["timestamp_ms"]
-            if len(baseline) >= 2 else 0
-        )
-        current_is_fresh = observed - current_liquidity["available_at_ms"] <= age
-        if not current_is_fresh:
-            liq_rejected["stale_current"] += 1
-        if current_is_fresh and baseline_span >= min_liquidity_span:
-            spread_base = _median([row["spread"] for row in baseline])
-            depth_base = _median([row["depth"] for row in baseline])
-            if spread_base is not None and depth_base is not None and spread_base > 0 and depth_base > 0:
-                spread_ratio = current_liquidity["spread"] / spread_base
-                depth_ratio = current_liquidity["depth"] / depth_base
-                if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
-                    spread_ratio = depth_ratio = None
-        elif current_is_fresh:
+    liquidity_baseline_sample_count = 0
+    if liquidity_integrity_ok and valid_liquidity:
+        # Keep the current event window out of its own liquidity baseline.
+        # Only observations at or before event_window_start define the prior
+        # regime; the latest observation strictly inside the current window
+        # represents present spread/depth stress.
+        baseline = [
+            row for row in valid_liquidity
+            if row["timestamp_ms"] <= event_window_start
+        ]
+        current_rows = [
+            row for row in valid_liquidity
+            if row["timestamp_ms"] > event_window_start
+        ]
+        liquidity_baseline_sample_count = len(baseline)
+        if current_rows:
+            current_liquidity = current_rows[-1]
+            baseline_span = (
+                baseline[-1]["timestamp_ms"] - baseline[0]["timestamp_ms"]
+                if len(baseline) >= 2 else 0
+            )
+            current_is_fresh = observed - current_liquidity["available_at_ms"] <= age
+            if not current_is_fresh:
+                liq_rejected["stale_current"] += 1
+            if (current_is_fresh
+                    and len(baseline) >= min_liquidity_baseline
+                    and baseline_span >= min_liquidity_span):
+                spread_base = _median([row["spread"] for row in baseline])
+                depth_base = _median([row["depth"] for row in baseline])
+                if (spread_base is not None and depth_base is not None
+                        and spread_base > 0 and depth_base > 0):
+                    spread_ratio = current_liquidity["spread"] / spread_base
+                    depth_ratio = current_liquidity["depth"] / depth_base
+                    if (not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio)
+                            or spread_ratio <= 0 or depth_ratio <= 0):
+                        liq_rejected["invalid"] += 1
+                        liquidity_integrity_ok = False
+                        spread_ratio = depth_ratio = None
+            elif current_is_fresh:
+                liq_rejected["baseline_insufficient"] += 1
+        else:
             liq_rejected["baseline_insufficient"] += 1
     elif valid_liquidity and observed - valid_liquidity[-1]["available_at_ms"] > age:
         liq_rejected["stale_current"] += 1
@@ -1269,7 +1324,7 @@ def analyze_leverage_liquidation_cascade(
         "liquidity": {
             "spread_ratio": spread_ratio, "depth_ratio": depth_ratio,
             "sample_count": len(valid_liquidity),
-            "baseline_sample_count": max(0, len(valid_liquidity) - 1),
+            "baseline_sample_count": liquidity_baseline_sample_count,
             "baseline_min_span_ms": min_liquidity_span,
             "maximum_snapshot_gap_ms": liquidity_gap_limit,
             "integrity_ok": liquidity_integrity_ok,
@@ -1297,6 +1352,7 @@ def analyze_data_integrity(
     target_interval_ms: int | None = None,
     source_id: str | None = None,
     instrument_id: str | None = None,
+    available_at_ms: int | None = None,
 ) -> dict:
     """Lesson 15: expose the existing OHLCV normalizer/resampler as quality evidence."""
     base = {"version": VERSION, "lesson": 15, "score": None,
@@ -1312,31 +1368,82 @@ def analyze_data_integrity(
         bars, observed_at_ms=observed, expected_interval_ms=interval,
         require_closed=True, close_time_semantics=close_time_semantics,
     )
+    requested_resampling = target_interval_ms is not None
     resampled = None
-    if target_interval_ms is not None:
+    if requested_resampling:
         target = _int(target_interval_ms)
         if target is None or target <= interval or target % interval:
-            resampled = {"status": "invalid_request", "bars": [],
-                         "reason": "target_interval_must_be_multiple_of_base"}
+            resampled = {
+                "status": "invalid_request", "bars": [],
+                "reason": "target_interval_must_be_multiple_of_base",
+            }
         elif normalized.get("status") in ("available", "partial"):
             resampled = resample_ohlcv(
                 normalized, base_interval_ms=interval, target_interval_ms=target)
+        else:
+            resampled = {
+                "status": "blocked_source_normalization_unusable", "bars": [],
+                "reason": "source_normalization_not_usable",
+                "source_status": normalized.get("status"),
+            }
     quality = normalized.get("quality", {})
     if not isinstance(quality, dict):
         quality = {}
     status = normalized.get("status", "invalid_data")
-    resample_status = resampled.get("status") if isinstance(resampled, dict) else None
+    availability_value = _time(available_at_ms) if available_at_ms is not None else None
+    availability_status = (
+        "missing" if available_at_ms is None else
+        ("invalid_or_future" if availability_value is None or availability_value > observed
+         else "declared_point_in_time")
+    )
+    resample_status = (
+        resampled.get("status") if isinstance(resampled, dict)
+        else ("not_requested" if not requested_resampling else "not_run")
+    )
+    normalization_gate = (
+        "pass" if status == "available"
+        and quality.get("interval_spacing_verified") is True
+        and quality.get("require_closed") is True
+        and quality.get("no_synthetic_fill") is True
+        else ("partial" if status == "partial" else "blocked")
+    )
+    if not requested_resampling:
+        resampling_gate = "not_requested"
+        evidence_gate = normalization_gate
+    else:
+        resampling_gate = (
+            "pass" if resample_status == "available"
+            else ("partial" if resample_status == "partial" else "blocked")
+        )
+        if normalization_gate == "blocked" or resampling_gate == "blocked":
+            evidence_gate = "blocked"
+        elif normalization_gate == "partial" or resampling_gate == "partial":
+            evidence_gate = "partial"
+        else:
+            evidence_gate = "pass"
+    # An explicitly supplied availability timestamp is a point-in-time claim.
+    # If it is malformed or later than the decision cutoff, it cannot pass the
+    # evidence gate even when OHLCV normalization itself is otherwise valid.
+    if available_at_ms is not None and availability_status == "invalid_or_future":
+        evidence_gate = "blocked"
     return {
         **base, "status": status, "normalization": normalized,
         "resampling": resampled, "resampling_status": resample_status,
+        "normalization_gate": normalization_gate,
+        "resampling_gate": resampling_gate,
+        "resampling_requested": requested_resampling,
         "quality": quality,
         "source_id": _unit(source_id), "instrument_id": _unit(instrument_id),
+        "observed_at_ms": observed,
+        "available_at_ms": availability_value,
+        "availability_metadata_status": availability_status,
         "provenance_status": "caller_declared_not_independently_authenticated",
         "time_contract": {
             "observed_at_ms": observed, "expected_interval_ms": interval,
             "close_time_semantics_input": close_time_semantics,
             "interval_spacing_verified": quality.get("interval_spacing_verified") is True,
             "require_closed": quality.get("require_closed") is True,
+            "close_time_semantics_output": quality.get("close_time_semantics_output"),
         },
         "coverage": {
             "input_count": quality.get("input_count"),
@@ -1345,10 +1452,7 @@ def analyze_data_integrity(
             "gap_count": quality.get("gap_count"),
             "no_synthetic_fill": quality.get("no_synthetic_fill") is True,
         },
-        "evidence_gate": (
-            "pass" if status == "available" and quality.get("interval_spacing_verified") is True
-            else ("partial" if status == "partial" else "blocked")
-        ),
+        "evidence_gate": evidence_gate,
         "score": None,
     }
 
@@ -1379,8 +1483,17 @@ def run_advanced(payload: dict) -> dict:
         correlation_evidence=correlation,
         max_evidence_age_ms=payload.get("max_evidence_age_ms", 86400000),
     )
+    # Missing feeds are absence of evidence, not malformed records.
+    # Keep explicit malformed supplied rows fail-closed, but normalize omitted
+    # optional streams to empty sequences so the lesson reports insufficient_data.
+    liquidity_snapshots = payload.get("liquidity_snapshots")
+    if liquidity_snapshots is None:
+        liquidity_snapshots = []
+    capital_flows = payload.get("capital_flows")
+    if capital_flows is None:
+        capital_flows = []
     liquidity = analyze_liquidity_stress_and_capital_flow(
-        payload.get("liquidity_snapshots"), payload.get("capital_flows"),
+        liquidity_snapshots, capital_flows,
         observed_at_ms=observed,
         instrument_id=payload.get("instrument_id", ""),
         quote_currency=payload.get("quote_currency", ""),
@@ -1441,6 +1554,7 @@ def run_advanced(payload: dict) -> dict:
         close_time_semantics=payload.get("close_time_semantics", "exclusive"),
         target_interval_ms=payload.get("target_interval_ms"),
         source_id=payload.get("source_id"), instrument_id=payload.get("instrument_id"),
+        available_at_ms=payload.get("available_at_ms"),
     )
     return {
         "version": VERSION, "status": "shadow_only", "read_only": True,

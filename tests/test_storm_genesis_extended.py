@@ -28,7 +28,8 @@ def test_lesson16_accepts_future_scheduled_event_only_when_published_before_cuto
         "available_at_ms": NOW - 900, "event_time_ms": NOW + 3_600_000,
     }]
     out = analyze_news_event_risk(
-        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True,
+        max_age_ms=5_000,
     )
     assert out["status"] == "available"
     assert out["event_count"] == 1
@@ -47,11 +48,33 @@ def test_lesson16_rejects_future_information_and_marks_incomplete_feed_partial()
         "event_time_ms": NOW + 3,
     }]
     out = analyze_news_event_risk(
-        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=False
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=False,
+        max_age_ms=5_000,
     )
     assert out["status"] == "partial"
     assert out["rejected"]["future_or_unavailable"] == 1
     assert out["event_ids"] == []
+
+
+def test_lesson16_requires_explicit_freshness_and_rejects_stale_news():
+    events = [{
+        "event_id": "stale-news", "source_id": "wire-a",
+        "source_group": "group-a", "asset_ids": ["BTC"],
+        "category": "macro_rate_decision", "impact_direction": "unknown",
+        "severity": 5, "published_at_ms": NOW - 10_000,
+        "available_at_ms": NOW - 9_000, "event_time_ms": NOW - 8_000,
+    }]
+    missing_policy = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+    )
+    assert missing_policy["status"] == "invalid_request"
+    stale = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True,
+        max_age_ms=5_000,
+    )
+    assert stale["status"] == "partial"
+    assert stale["rejected"]["stale"] == 1
+    assert stale["event_ids"] == []
 
 
 def test_lesson16_corroborates_same_event_without_counting_it_twice():
@@ -65,7 +88,8 @@ def test_lesson16_corroborates_same_event_without_counting_it_twice():
             "available_at_ms": NOW - 900, "event_time_ms": NOW - 800,
         })
     out = analyze_news_event_risk(
-        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+        events, observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True,
+        max_age_ms=5_000,
     )
     assert out["event_count"] == 1
     assert out["corroborated_event_ids"] == ["exploit-1"]
@@ -129,6 +153,49 @@ def test_lesson17_blocks_concentrated_or_bot_heavy_sentiment():
     assert out["asset_summaries"]["BTC"]["source_concentration_ok"] is False
 
 
+def test_lesson17_does_not_double_count_authors_across_same_group_snapshots():
+    rows = _sentiment_observations()
+    repeated_snapshot = dict(rows[0])
+    repeated_snapshot["observation_id"] = "social-a-repeat"
+    rows.append(repeated_snapshot)
+    policy = _sentiment_policy()
+    policy["min_unique_authors"] = 100
+    policy["max_source_concentration"] = 0.90
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=policy,
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert summary["reported_source_unique_author_count_sum"] == 90
+    assert summary["sample_count_total"] == 150
+    assert summary["sample_count_aggregation"] == "sum_of_group_maxima"
+    assert summary["bot_fraction_aggregation"] == "sample_weighted_median_per_source_group"
+    assert summary["author_count_aggregation"].startswith("sum_of_group_maxima")
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
+
+
+def test_lesson17_repeated_snapshot_cannot_dilute_group_bot_fraction():
+    rows = _sentiment_observations()
+    rows[0]["bot_fraction"] = 0.0
+    rows[1]["bot_fraction"] = 0.50
+    repeated = dict(rows[0])
+    repeated["observation_id"] = "social-a-repeat"
+    rows.append(repeated)
+    policy = _sentiment_policy()
+    policy["max_source_concentration"] = 0.85
+    policy["max_bot_fraction"] = 0.12
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=policy,
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert summary["sample_count_total"] == 150
+    assert summary["weighted_bot_fraction"] > 0.12
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
+
+
 def test_lesson17_rejects_future_availability_and_stale_observations():
     rows = _sentiment_observations()
     rows[0]["available_at_ms"] = NOW + 1
@@ -140,6 +207,29 @@ def test_lesson17_rejects_future_availability_and_stale_observations():
     assert out["status"] == "partial"
     assert out["rejected"]["future_or_unavailable"] == 1
     assert out["rejected"]["stale"] == 1
+
+
+def test_lesson17_rejects_reused_observation_id_with_conflicting_provenance_or_events():
+    for field, conflicting_value in (
+        ("source_id", "forged-provider"),
+        ("event_ids", ["different-headline"]),
+    ):
+        rows = _sentiment_observations()
+        duplicate = dict(rows[0])
+        duplicate[field] = conflicting_value
+        rows.append(duplicate)
+        out = analyze_crowd_sentiment(
+            rows, observed_at_ms=NOW, feed_metadata=_feed(),
+            feed_complete=True, policy=_sentiment_policy(),
+        )
+        assert out["status"] == "partial"
+        assert out["rejected"]["duplicate_conflict"] == 1
+        summary = out["asset_summaries"]["BTC"]
+        assert "social-a" not in summary["observation_ids"]
+        assert summary["source_provenance_conflict"] is True
+        assert summary["status"] == "partial"
+        assert summary["stance"] == "unknown"
+        assert "social-a-provider" not in out["source_ids"]
 
 
 def test_lesson17_rejects_invalid_policy_instead_of_using_magic_thresholds():
@@ -176,6 +266,7 @@ def test_lesson18_measures_announced_future_unlock_without_claiming_selling():
     assert out["asset_totals"]["XYZ"]["announced_release_pct"] == 5.0
     assert out["unlock_or_vesting_is_not_proof_of_selling"] is True
     assert out["event_execution_is_not_verified"] is True
+    assert out["asset_total_percentage_semantics"].startswith("sum_of_event_level_percentages")
 
 
 def test_lesson18_rejects_unannounced_or_future_available_supply_events():
@@ -187,6 +278,37 @@ def test_lesson18_rejects_unannounced_or_future_available_supply_events():
     )
     assert out["status"] == "partial"
     assert out["rejected"]["future_or_unavailable"] == 1
+
+
+def test_lesson18_rejects_overflow_when_aggregating_supply_percentages():
+    events = _supply_events()
+    events[0]["amount"] = 1e306
+    events[0]["circulating_supply_before"] = 1
+    second = dict(events[0])
+    second["event_id"] = "unlock-q2"
+    second["event_time_ms"] += 1
+    events.append(second)
+    out = analyze_token_supply_schedule(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=True, policy=_supply_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert out["asset_totals"]["XYZ"]["announced_release_pct"] == 1e308
+    assert out["asset_totals"]["XYZ"]["event_ids"] == ["unlock-q1"]
+
+
+def test_lesson18_rejects_underflowed_event_percentage():
+    events = _supply_events()
+    events[0]["amount"] = 1e-300
+    events[0]["circulating_supply_before"] = 1e300
+    out = analyze_token_supply_schedule(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=True, policy=_supply_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert out["events"] == []
 
 
 def test_lesson18_requires_matching_supply_units_and_complete_schedule():
@@ -299,6 +421,9 @@ def test_extended_runner_exposes_all_four_lessons_read_only():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["real_orders_enabled"] is False
     assert all(item["score"] is None for item in out["lessons"].values())
+    assert all(item["status"] == "not_evaluated" for item in out["lessons"].values())
+    assert all(item["reason"] == "source_payload_not_supplied"
+               for item in out["lessons"].values())
 
 
 def test_full_pipeline_wires_lessons_16_to_19_into_lesson20_consensus():
@@ -313,6 +438,7 @@ def test_full_pipeline_wires_lessons_16_to_19_into_lesson20_consensus():
         "extended_payload": {
             "news_payload": {
                 "events": [], "feed_metadata": _feed(), "feed_complete": True,
+                "max_age_ms": 5_000,
             },
             "sentiment_payload": {
                 "observations": _sentiment_observations(),
@@ -353,3 +479,186 @@ def test_lesson19_rejects_orderbook_level_quote_notional_overflow():
     assert out["buy_depth_status"] == "invalid_book"
     assert out["sell_depth_status"] == "invalid_book"
 
+
+
+def test_lesson16_rejects_same_source_relabelled_as_independent_group():
+    event = {
+        "event_id": "exploit-duplicate", "source_id": "wire-a",
+        "source_group": "group-a", "asset_ids": ["BTC"],
+        "category": "security_incident", "impact_direction": "bearish",
+        "severity": 5, "published_at_ms": NOW - 1_000,
+        "available_at_ms": NOW - 900, "event_time_ms": NOW - 800,
+    }
+    relabelled = {**event, "source_group": "group-b"}
+    out = analyze_news_event_risk(
+        [event, relabelled], observed_at_ms=NOW,
+        feed_metadata=_feed(), feed_complete=True, max_age_ms=5_000,
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["conflicting_source_group"] == 1
+    assert out["events"] == []
+    assert out["event_count"] == 0
+    assert out["corroborated_event_ids"] == []
+    assert out["source_ids"] == ["aggregator-feed-v1"]
+
+
+def test_lesson17_rejects_same_provider_counted_as_two_independent_groups():
+    observation = {
+        "observation_id": "single-provider-a", "asset_id": "BTC",
+        "source_id": "single-provider", "source_group": "group-a",
+        "observed_at_ms": NOW - 1_000, "available_at_ms": NOW - 900,
+        "sentiment_score": 0.8, "sample_count": 100,
+        "unique_author_count": 60, "bot_fraction": 0.05,
+        "event_ids": [],
+    }
+    relabelled = {
+        **observation, "observation_id": "single-provider-b",
+        "source_group": "group-b",
+    }
+    out = analyze_crowd_sentiment(
+        [observation, relabelled], observed_at_ms=NOW,
+        feed_metadata=_feed(), feed_complete=True, policy=_sentiment_policy(),
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert out["status"] == "partial"
+    assert out["rejected"]["conflicting_source_group"] == 1
+    assert summary["source_group_count"] == 0
+    assert summary["source_provenance_conflict"] is True
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
+    assert "social-a-provider" not in out["source_ids"]
+    assert out["source_ids"] == ["aggregator-feed-v1"]
+
+
+def test_lesson17_does_not_sum_overlapping_authors_across_independent_sources():
+    rows = _sentiment_observations()
+    rows[0]["unique_author_count"] = 30
+    rows[1]["unique_author_count"] = 30
+    policy = _sentiment_policy()
+    policy["min_unique_authors"] = 50
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=policy,
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert summary["reported_source_unique_author_count_sum"] == 60
+    assert summary["conservative_unique_author_count_lower_bound"] == 30
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
+
+
+def test_lesson19_requires_expected_instrument_and_quote_identity():
+    for missing_key in ("expected_instrument_id", "expected_quote_currency"):
+        policy = _execution_policy()
+        policy.pop(missing_key)
+        out = estimate_execution_cost(
+            _book(), observed_at_ms=NOW, policy=policy,
+        )
+        assert out["status"] == "invalid_request"
+        assert out["reason"] == "explicit_notional_cost_and_market_identity_policy_required"
+        assert out["score"] is None
+        assert out["stance"] == "unknown"
+
+
+
+def test_lesson16_canonicalizes_asset_ids_before_event_corroboration():
+    base = {
+        "event_id": "same-market-event", "asset_ids": ["BTC", "ETH"],
+        "category": "macro_rate_decision", "impact_direction": "unknown",
+        "severity": 5, "published_at_ms": NOW - 1_000,
+        "available_at_ms": NOW - 900, "event_time_ms": NOW + 3_600_000,
+    }
+    events = [
+        {**base, "source_id": "wire-a", "source_group": "group-a"},
+        {**base, "source_id": "wire-b", "source_group": "group-b",
+         "asset_ids": ["ETH", "BTC", "BTC"]},
+    ]
+    out = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, max_age_ms=5_000,
+    )
+    assert out["status"] == "available"
+    assert out["event_count"] == 1
+    assert out["corroborated_event_ids"] == ["same-market-event"]
+    assert out["assets"] == {
+        "BTC": ["same-market-event"], "ETH": ["same-market-event"],
+    }
+
+
+def test_lesson17_canonicalizes_event_links_before_duplicate_id_check():
+    rows = _sentiment_observations()
+    rows[0]["event_ids"] = ["headline-1", "headline-2"]
+    duplicate = {
+        **rows[0], "event_ids": ["headline-2", "headline-1", "headline-1"],
+    }
+    rows.append(duplicate)
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=_sentiment_policy(),
+    )
+    assert out["status"] == "available"
+    assert out["rejected"]["duplicate_conflict"] == 0
+    assert out["asset_summaries"]["BTC"]["observation_ids"].count("social-a") == 1
+    assert out["event_ids"] == ["headline-1", "headline-2"]
+
+
+def test_lesson19_rejects_book_not_bound_to_expected_instrument_or_quote():
+    for key, value in (
+        ("expected_instrument_id", "ETH-USDT"),
+        ("expected_quote_currency", "USDC"),
+    ):
+        policy = {**_execution_policy(), key: value}
+        out = estimate_execution_cost(
+            _book(), observed_at_ms=NOW, policy=policy,
+        )
+        assert out["status"] == "invalid_data"
+        assert out["reason"] == "book_identity_or_point_in_time_metadata_invalid"
+        assert out["score"] is None
+        assert out["stance"] == "unknown"
+
+
+def test_lesson16_removes_previously_corroborated_event_after_source_group_conflict():
+    event = {
+        "event_id": "corroborated-then-conflicted",
+        "asset_ids": ["BTC"], "category": "security_incident",
+        "impact_direction": "bearish", "severity": 5,
+        "published_at_ms": NOW - 1_000, "available_at_ms": NOW - 900,
+        "event_time_ms": NOW - 800,
+    }
+    rows = [
+        {**event, "source_id": "wire-a", "source_group": "group-a"},
+        {**event, "source_id": "wire-b", "source_group": "group-b"},
+        {**event, "source_id": "wire-a", "source_group": "forged-group"},
+    ]
+    out = analyze_news_event_risk(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, max_age_ms=5_000,
+    )
+    assert out["status"] == "partial"
+    assert out["event_count"] == 0
+    assert out["corroborated_event_ids"] == []
+
+
+def test_lesson17_source_group_conflict_abstains_even_with_other_valid_groups():
+    rows = _sentiment_observations()
+    third = {
+        **rows[1], "observation_id": "social-c", "source_id": "social-c-provider",
+        "source_group": "social-c", "sentiment_score": 0.7,
+        "sample_count": 70, "unique_author_count": 50,
+    }
+    conflict = {
+        **rows[0], "observation_id": "social-a-conflict",
+        "source_group": "forged-social-a-group",
+    }
+    out = analyze_crowd_sentiment(
+        [*rows, third, conflict], observed_at_ms=NOW,
+        feed_metadata=_feed(), feed_complete=True, policy=_sentiment_policy(),
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert out["status"] == "partial"
+    assert summary["source_group_count"] == 2
+    assert summary["source_provenance_conflict"] is True
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
+    assert "social-a-provider" not in out["source_ids"]
+    assert {"aggregator-feed-v1", "social-b-provider", "social-c-provider"} <= set(out["source_ids"])

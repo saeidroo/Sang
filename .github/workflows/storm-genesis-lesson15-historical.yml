@@ -1,0 +1,92 @@
+name: Storm Genesis Lesson 15 Historical OHLCV Replay
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_advanced.py"
+      - "backend/learning/storm_genesis_foundation.py"
+      - "tests/test_storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_lesson15_historical_archive.py"
+      - "docs/storm_genesis/LESSON_15_DATA_INTEGRITY_FA.md"
+      - ".github/workflows/storm-genesis-lesson15-historical.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_advanced.py"
+      - "backend/learning/storm_genesis_foundation.py"
+      - "tests/test_storm_genesis_advanced.py"
+      - "tests/test_storm_genesis_lesson15_historical_archive.py"
+      - ".github/workflows/storm-genesis-lesson15-historical.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lesson15-historical-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact source tree
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+      - name: Download official Binance USD-M BTCUSDT 1m archive and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive_dir="${RUNNER_TEMP}"
+          archive_name="BTCUSDT-1m-2026-10-05.zip"
+          echo "STORM_GENESIS_L15_ARCHIVE=${archive_dir}/${archive_name}" >> "$GITHUB_ENV"
+          base="https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/1m"
+          curl --fail --location --retry 3 --retry-all-errors --max-time 180 \
+            "${base}/${archive_name}" --output "${archive_dir}/${archive_name}"
+          curl --fail --location --retry 3 --retry-all-errors --max-time 60 \
+            "${base}/${archive_name}.CHECKSUM" --output "${archive_dir}/${archive_name}.CHECKSUM"
+          test -s "${archive_dir}/${archive_name}"
+          (cd "${archive_dir}" && sha256sum -c "${archive_name}.CHECKSUM")
+      - name: Replay 1,440 real closed candles and 288 five-minute aggregates
+        run: python -m pytest -q -s tests/test_storm_genesis_lesson15_historical_archive.py
+      - name: Run Genesis and Foundation regression suites
+        run: >-
+          python -m pytest -q
+          tests/test_storm_genesis_foundation.py
+          tests/test_storm_genesis_advanced.py
+          tests/test_storm_genesis_context.py
+          tests/test_storm_genesis_market_structure.py
+          tests/test_storm_genesis_consensus.py
+          tests/test_storm_genesis_curriculum_grading.py
+          tests/test_storm_genesis_grading.py
+          tests/test_storm_genesis_extended.py
+          tests/test_storm_genesis_research.py
+          tests/test_storm_genesis_market_dynamics.py
+          tests/test_storm_genesis_lessons_31_35.py
+          tests/test_storm_genesis_lessons_36_40.py
+          tests/test_storm_genesis_lessons_41_45.py
+          tests/test_storm_genesis_lessons_46_50.py
+          tests/test_storm_genesis_lessons_51_55.py
+          tests/test_storm_genesis_lessons_56_64.py
+      - name: Package and audit exact tested source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip_path="${RUNNER_TEMP}/storm-genesis-lesson15-source.zip"
+          audit_dir="${RUNNER_TEMP}/storm-genesis-lesson15-audit"
+          git archive --format=zip --output "${zip_path}" HEAD
+          unzip -t "${zip_path}"
+          mkdir -p "${audit_dir}"
+          unzip -q "${zip_path}" -d "${audit_dir}"
+          test -f "${audit_dir}/backend/learning/storm_genesis_advanced.py"
+          test -f "${audit_dir}/tests/test_storm_genesis_lesson15_historical_archive.py"
+          test -f "${audit_dir}/docs/storm_genesis/LESSON_15_DATA_INTEGRITY_FA.md"
+          python -m compileall -q "${audit_dir}/backend/learning"
+      - name: Upload audited source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: storm-genesis-lesson15-source-zip
+          path: ${{ runner.temp }}/storm-genesis-lesson15-source.zip
+          if-no-files-found: error

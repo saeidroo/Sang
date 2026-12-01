@@ -231,7 +231,7 @@ def analyze_market_structure(
     base = {
         "version": VERSION, "read_only": True, "paper_only": True,
         "entry_ready": False, "real_orders_enabled": False,
-        "score": None, "score_contribution": 0.0,
+        "score": None, "score_contribution": None,
         "affects_candidate_membership": False, "affects_candidate_order": False,
         "affects_candidate_score": False,
     }
@@ -364,6 +364,7 @@ def analyze_market_structure(
         "invalid": 0, "stale": 0, "future": 0, "numeric_overflow": 0,
         "identity_missing": 0, "instrument_mismatch": 0,
         "duplicate_trade_id": 0, "conflicting_duplicate_trade_id": 0,
+        "missing_trade_id": 0,
     }
     parsed_trades: list[tuple[str, float, int]] = []
     valid_trade_timestamps: list[int] = []
@@ -399,6 +400,7 @@ def analyze_market_structure(
         raw_id = row.get("trade_id")
         if raw_id is None:
             rows_without_id.append(row)
+            ignored["missing_trade_id"] += 1
         elif isinstance(raw_id, (str, int)) and not isinstance(raw_id, bool) and str(raw_id).strip():
             rows_by_id.setdefault(str(raw_id).strip(), []).append(row)
         else:
@@ -410,7 +412,8 @@ def analyze_market_structure(
             continue
         normalized_payloads = [
             (row.get("price"), row.get("size"), str(row.get("side") or "").strip().lower(),
-             _strict_int(row.get("timestamp_ms")))
+             _strict_int(row.get("timestamp_ms")),
+             row.get("instrument_identity_key"))
             for row in rows
         ]
         if all(item == normalized_payloads[0] for item in normalized_payloads[1:]):
@@ -486,7 +489,8 @@ def analyze_market_structure(
             trade_status = "partial" if any(ignored[key] for key in
                                                ("invalid", "stale", "future", "numeric_overflow",
                                                 "identity_missing", "instrument_mismatch",
-                                                "conflicting_duplicate_trade_id")) else "available"
+                                                "conflicting_duplicate_trade_id",
+                                                "missing_trade_id")) else "available"
             taker_imbalance = (buy_quote - sell_quote) / total_quote if total_quote > 0 else None
             buy_share = buy_quote / total_quote if total_quote > 0 else None
         else:

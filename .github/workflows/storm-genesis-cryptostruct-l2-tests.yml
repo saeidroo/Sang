@@ -42,36 +42,55 @@ jobs:
           import json
           from pathlib import Path
           rows = json.loads(Path("/tmp/cryptostruct-samples.json").read_text()).get("files", [])
-          # The public catalog is dynamic and may omit valid free files
-          # from its short showcase list. Validate ETHUSD there; fetch the
-          # previously confirmed public Hyperliquid sample by its stable path.
-          expected = (2431025, "binance_spot", "ETHUSD", "2026-11-23")
-          found = next((row for row in rows
-                        if row.get("instrumentId") == expected[0]
-                        and row.get("exchange_code") == expected[1]
-                        and row.get("code") == expected[2]
-                        and row.get("date") == expected[3]), None)
-          if found is None:
-              raise SystemExit(f"free ETHUSD sample missing from catalog: {expected}")
-          print("PINNED_FREE_SAMPLE", json.dumps(found, sort_keys=True))
-          print("HYPERLIQUID_SAMPLE", {
-              "instrumentId": 360000, "exchange_code": "hyperliquid",
-              "code": "BTC", "date": "2026-11-23",
-              "discovery": "previously confirmed successful public download",
-          })
+          # CryptoStruct rotates rolling sample dates. Resolve both instruments
+          # from the live public catalog instead of pinning yesterday's date.
+          expected = (
+              ("ETHUSD", 2431025, "binance_spot", "ETHUSD"),
+              # Hyperliquid catalog labels the perpetual as BTC-PERP while the
+              # native file header uses the base instrument code BTC.
+              ("HYPERLIQUID_BTC", 360000, "hyperliquid", None),
+          )
+          found_samples = {}
+          for label, instrument_id, exchange_code, code in expected:
+              found = next((row for row in rows
+                            if row.get("instrumentId") == instrument_id
+                            and row.get("exchange_code") == exchange_code
+                            and (code is None or row.get("code") == code)
+                            and isinstance(row.get("date"), str)), None)
+              if found is None:
+                  raise SystemExit(
+                      f"required free sample missing from public catalog: "
+                      f"{(instrument_id, exchange_code, code)}"
+                  )
+              found_samples[label] = found
+              print(f"{label}_SAMPLE", json.dumps(found, sort_keys=True))
+          eth_date = found_samples["ETHUSD"]["date"]
+          hyperliquid_date = found_samples["HYPERLIQUID_BTC"]["date"]
+          Path("/tmp/cryptostruct-sample-dates.env").write_text(
+              f"ETH_DATE={eth_date}\nHYPERLIQUID_DATE={hyperliquid_date}\n",
+              encoding="utf-8",
+          )
+          env_path = Path(__import__("os").environ["GITHUB_ENV"])
+          with env_path.open("a", encoding="utf-8") as output:
+              output.write(f"ETHUSD_SAMPLE_DATE={eth_date}\n")
+              output.write(f"HYPERLIQUID_SAMPLE_DATE={hyperliquid_date}\n")
           PY
+          source /tmp/cryptostruct-sample-dates.env
+          ETH_ARCHIVE="/tmp/cryptostruct-ethusd-${ETH_DATE}.txt.zst"
+          HYPERLIQUID_ARCHIVE="/tmp/cryptostruct-hyperliquid-btc-perp-${HYPERLIQUID_DATE}.txt.zst"
           curl --fail --location --retry 3 \
-            https://cryptostruct.com/api/download/sample/2431025/2026-11-23 \
-            -o /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
+            "https://cryptostruct.com/api/download/sample/2431025/${ETH_DATE}" \
+            -o "$ETH_ARCHIVE"
           curl --fail --location --retry 3 \
-            https://cryptostruct.com/api/download/sample/360000/2026-11-23 \
-            -o /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
-          test -s /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
-          test -s /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
-          sha256sum /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
-          sha256sum /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
+            "https://cryptostruct.com/api/download/sample/360000/${HYPERLIQUID_DATE}" \
+            -o "$HYPERLIQUID_ARCHIVE"
+          test -s "$ETH_ARCHIVE"
+          test -s "$HYPERLIQUID_ARCHIVE"
+          sha256sum "$ETH_ARCHIVE"
+          sha256sum "$HYPERLIQUID_ARCHIVE"
+          {
+            echo "STORM_GENESIS_CRYPOSTRUCT_ARCHIVE=$ETH_ARCHIVE"
+            echo "STORM_GENESIS_CRYPOSTRUCT_HYPERLIQUID_ARCHIVE=$HYPERLIQUID_ARCHIVE"
+          } >> "$GITHUB_ENV"
       - name: Replay verified real native snapshot and event chain
-        env:
-          STORM_GENESIS_CRYPOSTRUCT_ARCHIVE: /tmp/cryptostruct-ethusd-2026-11-23.txt.zst
-          STORM_GENESIS_CRYPOSTRUCT_HYPERLIQUID_ARCHIVE: /tmp/cryptostruct-hyperliquid-btc-perp-2026-11-23.txt.zst
         run: python -m pytest -q -s tests/test_storm_genesis_lesson8_cryptostruct_archive.py

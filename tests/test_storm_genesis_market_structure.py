@@ -25,8 +25,8 @@ def book(ts=NOW-1000, instrument=INSTRUMENT):
 
 def test_market_structure_computes_spread_depth_imbalance_and_microprice():
     out=analyze_market_structure(INSTRUMENT,book(),[
-        {"price":100,"size":2,"side":"buy","timestamp_ms":NOW-500},
-        {"price":100,"size":1,"side":"sell","timestamp_ms":NOW-300}],
+        {"trade_id":"trade-1","price":100,"size":2,"side":"buy","timestamp_ms":NOW-500},
+        {"trade_id":"trade-2","price":100,"size":1,"side":"sell","timestamp_ms":NOW-300}],
         trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW)
     assert out["status"]=="ok"
     assert out["instrument"]["instrument_type"]=="spot"
@@ -35,7 +35,7 @@ def test_market_structure_computes_spread_depth_imbalance_and_microprice():
     assert out["orderbook"]["depth_imbalance"] is not None
     assert out["orderbook"]["microprice"]>0
     assert out["trade_flow"]["taker_imbalance"]>0
-    assert out["score"] is None and out["score_contribution"]==0
+    assert out["score"] is None and out["score_contribution"] is None
     assert out["entry_ready"] is False and out["real_orders_enabled"] is False
 
 
@@ -77,8 +77,23 @@ def test_invalid_stale_and_future_trades_are_counted_not_imputed():
         {"price":100,"size":1,"side":"unknown","timestamp_ms":NOW-100}]
     out=analyze_market_structure(INSTRUMENT,book(),trades,trade_instrument_identity_key=IDENTITY_KEY,observed_at_ms=NOW)
     assert out["trade_flow"]["valid_trade_count"]==0
-    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0,"identity_missing":0,"instrument_mismatch":0,"duplicate_trade_id":0,"conflicting_duplicate_trade_id":0}
+    assert out["trade_flow"]["ignored"]=={"invalid":1,"stale":1,"future":1,"numeric_overflow":0,"identity_missing":0,"instrument_mismatch":0,"duplicate_trade_id":0,"conflicting_duplicate_trade_id":0,"missing_trade_id":3}
     assert out["trade_flow"]["taker_imbalance"] is None
+
+
+def test_trade_rows_without_stable_ids_are_partial_not_complete():
+    trades = [
+        {"price": 100, "size": 2, "side": "buy", "timestamp_ms": NOW - 500},
+        {"price": 100, "size": 1, "side": "sell", "timestamp_ms": NOW - 300},
+    ]
+    out = analyze_market_structure(
+        INSTRUMENT, book(), trades,
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    assert out["trade_flow"]["valid_trade_count"] == 2
+    assert out["trade_flow"]["ignored"]["missing_trade_id"] == 2
+    assert out["trade_flow"]["status"] == "partial"
+    assert out["status"] == "partial"
 
 
 def test_invalid_numeric_levels_do_not_contaminate_depth():
@@ -328,6 +343,25 @@ def test_market_structure_deduplicates_identical_trade_ids_and_rejects_conflicts
     assert rejected["trade_flow"]["valid_trade_count"] == 0
     assert rejected["trade_flow"]["status"] == "invalid_data"
     assert rejected["trade_flow"]["ignored"]["conflicting_duplicate_trade_id"] == 2
+
+
+def test_market_structure_rejects_duplicate_trade_id_with_conflicting_instrument_identity():
+    foreign = identity_key({
+        **INSTRUMENT, "symbol": "ETHUSDT", "base_asset": "ETH",
+    })
+    trades = [
+        {"trade_id": "same-id", "instrument_identity_key": IDENTITY_KEY,
+         "price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 2},
+        {"trade_id": "same-id", "instrument_identity_key": foreign,
+         "price": 100, "size": 1, "side": "buy", "timestamp_ms": NOW - 2},
+    ]
+    out = analyze_market_structure(
+        INSTRUMENT, book(), trades,
+        trade_instrument_identity_key=IDENTITY_KEY, observed_at_ms=NOW,
+    )
+    assert out["trade_flow"]["valid_trade_count"] == 0
+    assert out["trade_flow"]["status"] == "invalid_data"
+    assert out["trade_flow"]["ignored"]["conflicting_duplicate_trade_id"] == 2
 
 
 def test_market_structure_distinguishes_empty_trade_batch_from_unsupplied():

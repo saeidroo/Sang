@@ -71,14 +71,14 @@ MAD برابر median انحراف مطلق از median است. اگر MAD صف�
 | ورودی | فیلدهای کلیدی | قاعده |
 |---|---|---|
 | Liquidation events | event_id, timestamp_ms, available_at_ms, instrument_id, notional, unit, side, source | ID، source، ابزار و quote معتبر و یکسان؛ notional مثبت |
-| Feed quality | is_complete, coverage_start_ms, available_at_ms, source, is_sampled, covers_all_market_liquidations | metadata پوشش و زمان دسترسی؛ sampled بودن جدا از complete بودن ثبت می‌شود |
+| Feed quality | is_complete, coverage_start_ms, coverage_end_ms, available_at_ms, source, is_sampled, covers_all_market_liquidations | بازهٔ پوشش باید کل پنجرهٔ baseline تا زمان مشاهده را در بر بگیرد؛ sampled بودن جدا از complete بودن ثبت می‌شود |
 | Open Interest | timestamp_ms, available_at_ms, instrument_id, value, unit | سری مرتب، همان قرارداد و واحد ثابت |
 | Liquidity snapshots | timestamp_ms, available_at_ms, instrument_id, quote_currency, spread_bps, depth_quote | spread/depth مثبت، ابزار و quote یکسان، ترتیب/فاصله معتبر |
 | Policy | liquidation_robust_z_min, spread_ratio_min, depth_ratio_max | پارامترهای قابل تنظیم و غیرجهانی |
 
 زمان رخداد (`timestamp_ms`) با زمان دسترسی (`available_at_ms`) یکی نیست. هیچ رکوردی نباید پیش از زمان واقعیِ دسترسی برای تصمیم تاریخی استفاده شود. رکورد آینده، دادهٔ خارج از lookback، و duplicate متعارض اجازهٔ تأیید نمی‌دهد.
 
-برای مقدار `event_feed_quality` فیلد `is_complete=True` به‌تنهایی کافی نیست. علاوه بر پوشش زمانی و زمان دسترسی، منبع باید صریحاً `covers_all_market_liquidations=True` و `is_sampled=False` داشته باشد. اگر آرشیو به‌طور کامل دانلود شده اما فید صرافی نمونه‌برداری‌شده باشد، `archive_capture_complete=True` ممکن است برقرار باشد، ولی `market_census_complete=False` و `feed_capture_complete=False` می‌ماند؛ بنابراین burst رأی نمی‌گیرد.
+برای مقدار `event_feed_quality` فیلد `is_complete=True` به‌تنهایی کافی نیست. `coverage_start_ms` باید ابتدای پنجرهٔ baseline موردنیاز یا قدیمی‌تر باشد و `coverage_end_ms` باید تا `observed_at_ms` را پوشش دهد؛ `available_at_ms` نیز نباید بعد از زمان مشاهده باشد. علاوه بر این کنترل‌های زمانی، منبع باید صریحاً `covers_all_market_liquidations=True` و `is_sampled=False` داشته باشد. برای ریسک نقدشوندگی نیز snapshotهای داخل پنجرهٔ جاری رویداد وارد baseline تاریخی نمی‌شوند؛ baseline فقط از snapshotهای timestampدار در یا پیش از ابتدای پنجرهٔ جاری ساخته می‌شود و جدیدترین snapshot داخل پنجرهٔ جاری، مشاهدهٔ فعلی است. نسبت spread/depth که به‌دلیل overflow یا underflow غیرمتناهی یا غیرمثبت شود، invalid است؛ هر دو نسبت حذف می‌شوند، integrity نامعتبر می‌شود و فرضیهٔ cascade رأی نمی‌گیرد. اگر آرشیو به‌طور کامل دانلود شده اما فید صرافی نمونه‌برداری‌شده باشد، `archive_capture_complete=True` ممکن است برقرار باشد، ولی `market_census_complete=False` و `feed_capture_complete=False` می‌ماند؛ بنابراین burst رأی نمی‌گیرد.
 
 ## ۴. ممیزی دادهٔ تاریخی چندمنبعی
 
@@ -143,3 +143,17 @@ SHA-256 آرشیوها در هر اجرای CI پس از دانلود محاسب
 - تأیید چندvenue و causal identification انجام نمی‌شود.
 - کالیبراسیون آستانه‌ها و ارزیابی walk-forward خارج از نمونه برای این قاعده هنوز لازم است.
 - تا زمانی که پوشش کامل و معتبر در دسترس نباشد، نتیجه باید unknown بماند.
+
+## ۸. کنترل بین‌تایم‌فریمی ICPUSDT در 1D
+
+برای جلوگیری از برداشت اشتباه از «تست یک‌روزه»، یک replay مستقل با تایم‌فریم واقعی روزانه (`1d`) اضافه شد. CI دوازده آرشیو ماهانهٔ Binance USD-M برای ICPUSDT را از نوامبر ۲۰۲۵ تا اکتبر ۲۰۲۶ دانلود و هر ZIP را با فایل checksum منتشرشدهٔ Binance بررسی می‌کند.
+
+نتیجهٔ اجرای ثبت‌شده:
+- ۳۶۵ کندل روزانهٔ واقعی؛
+- صفر شکاف یا کندل تکراری در توالی روزانه؛
+- درس‌های ۲ تا ۷ برای این ورودی روزانه قابل استفاده بودند؛ درس‌های نیازمند universe، مشتقات یا دادهٔ اختصاصی همچنان abstain کردند؛
+- درس ۱۴ با وضعیت `invalid_request` و `score=None` باقی ماند، چون OHLCV روزانه به‌تنهایی liquidation events، سری Open Interest و snapshotهای زمان‌دار L2 را فراهم نمی‌کند؛
+- نمرهٔ نهایی Genesis برابر `null` و verdict برابر `UNKNOWN` بود؛
+- حالت `SHADOW_ONLY`، بدون سفارش واقعی و بدون تغییر عضویت/ترتیب/رتبهٔ Radar حفظ شد.
+
+این تست، وجود تاریخچهٔ روزانهٔ حدود یک‌ساله برای ICP را در آرشیو Binance اثبات می‌کند؛ اما جایگزین تست درون‌روزی درس ۱۴ نیست و هیچ ادعایی دربارهٔ کامل‌بودن تاریخچهٔ مشتقات ICP یا تأیید آبشار لیکوییدیشن ندارد. نمرهٔ رسمی درس ۱۴ به‌دلیل این تست افزایش داده نشده و همچنان ۸ از ۱۰ باقی می‌ماند.

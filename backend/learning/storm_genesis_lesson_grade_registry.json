@@ -727,6 +727,13 @@
           "tests_passed": 1,
           "commit": "e2a4edd9d95853b457ed93edf27206e786547e10",
           "note": "Real Binance USD-M BTCUSDT liquidation, OI and snapshot-backed L2 archive replay; 61 valid book samples, zero sequence gaps. Sampled liquidation feed intentionally remained incomplete and Genesis abstained."
+        },
+        "icp_daily_1d_integration": {
+          "run_id": "46499902181",
+          "status": "success",
+          "tests_passed": 1,
+          "commit": "eda1de2c1408c25cfc481c166a1e8b97fd71d28c",
+          "evidence_scope": "Checksum-verified Binance USD-M ICPUSDT monthly 1d archives from 2025-11 through 2026-10; 365 consecutive daily candles, zero gaps; integrated Genesis 1-15 replay correctly left Lesson 14 invalid_request/score=None because daily OHLCV contains no liquidation, OI or timestamped L2 evidence; final score null/UNKNOWN, SHADOW_ONLY, no Radar mutation or real orders."
         }
       },
       "evidence_refs": [
@@ -736,7 +743,9 @@
         "docs/storm_genesis/LESSON_14_LEVERAGE_LIQUIDATION_CASCADE_FA.md",
         ".github/workflows/storm-genesis-lesson14-historical.yml",
         "https://github.com/saeidroo/Sang/actions/runs/46480869004",
-        "https://github.com/saeidroo/Sang/actions/runs/46480483191"
+        "https://github.com/saeidroo/Sang/actions/runs/46480483191",
+        "tests/test_storm_genesis_icp_historical_integration.py",
+        ".github/workflows/storm-genesis-icp-historical-integration.yml"
       ],
       "grading_note": "Approved at 8/10 for implementation and audit quality, not market prediction. The engine has strict point-in-time validation, multi-source checks, conflict deduplication, prior-only liquidity baseline controls, full-runner read-only routing, and regression plus real historical archive replay. Two points are withheld because the public liquidation history is sampled rather than a full market census, and venue-specific Mark Price, maintenance-margin tiers, cross-venue causal confirmation and end-to-end UI/manual-analysis validation are not completed. On sampled source data the engine is required to abstain; that is the correct result, not a cascade confirmation.",
       "non_blocking_limitations": [
@@ -746,6 +755,447 @@
         "The historical replay covers one BTCUSDT USD-M UTC hour and one venue/provider sample; further multi-regime and multi-instrument OOS validation is future work.",
         "Manual Analysis UI/API and production Radar end-to-end wiring are not certified by this lesson's sidecar tests."
       ]
+    },
+    "15": {
+      "lesson_id": 15,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "scope_and_output_contract": 2,
+        "canonical_normalizer_and_safe_resampling_review": 2,
+        "edge_case_and_point_in_time_regression_tests": 2,
+        "checksum_verified_historical_archive_replay": 2,
+        "cross_source_provenance_and_downstream_limits": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46603715636",
+          "status": "success",
+          "tests_passed": 362,
+          "job_id": "142491058128"
+        },
+        "genesis": {
+          "run_id": "46603715634",
+          "status": "success",
+          "tests_passed": 650,
+          "tests_skipped": 24,
+          "job_id": "142491057860"
+        },
+        "zip_audit": {
+          "run_id": "46603715647",
+          "status": "success",
+          "job_id": "142491058499"
+        },
+        "historical_replay": {
+          "run_id": "46603715658",
+          "status": "success",
+          "tests_passed": 1,
+          "job_id": "142491057945"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_15_DATA_INTEGRITY_FA.md",
+        "docs/storm_genesis/LESSON_15_MARKET_DATA_INTEGRITY_OHLCV_NORMALIZATION_AND_SAFE_RESAMPLING_FA.md",
+        "backend/learning/storm_genesis_advanced.py",
+        "backend/learning/storm_genesis_foundation.py",
+        "backend/learning/storm_genesis_historical_sources.py",
+        "tests/test_storm_genesis_advanced.py",
+        "tests/test_storm_genesis_foundation.py",
+        "tests/test_storm_genesis_historical_sources.py",
+        "tests/test_storm_genesis_lesson15_historical_archive.py"
+      ],
+      "non_blocking_limitations": [
+        "The lesson grade measures implementation and audit quality, not market direction or profitability.",
+        "Provider authenticity beyond the documented archive checksum and source metadata remains dependent on upstream provenance.",
+        "The lesson emits no directional market score; missing or unsupported market evidence must abstain."
+      ],
+      "grading_note": "Approved at 9/10 after the latest Foundation, Genesis, ZIP audit and dedicated historical replay workflows all passed. The canonical OHLCV normalizer/resampler, closed-candle point-in-time checks, duplicate/gap handling, historical source fallback and regression coverage are verified. One point is withheld because upstream provider identity and complete provenance are not independently established for every possible source."
+    },
+    "23": {
+      "lesson_id": 23,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "scope_and_evidence_contract": 1.8,
+        "point_in_time_provenance_and_validation": 1.8,
+        "regression_and_full_genesis_integration_tests": 2,
+        "fixed_historical_multi_asset_replay": 1.8,
+        "fail_closed_scoring_and_downstream_safety": 1.6
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46652797053",
+          "status": "success",
+          "tests_passed": 362,
+          "job_id": "142661162871"
+        },
+        "genesis": {
+          "run_id": "46652797081",
+          "status": "success",
+          "tests_passed": 663,
+          "tests_skipped": 24,
+          "job_id": "142661162879"
+        },
+        "zip_audit": {
+          "run_id": "46652797466",
+          "status": "success",
+          "job_id": "142661164916",
+          "archive_entries": 1499,
+          "extracted_files": 1499
+        },
+        "historical_replay": {
+          "run_id": "46652797429",
+          "status": "success",
+          "tests_passed": 4,
+          "tests_skipped": 1,
+          "job_id": "142661164859",
+          "evidence_scope": "Fixed March 2024 historical replay: BTC Coin Metrics plus Blockchain.com, ETH Coin Metrics; Bybit skipped on HTTP 403 without geographic bypass."
+        },
+        "offline_adapter_tests": {
+          "run_id": "46652797429",
+          "status": "success",
+          "tests_passed": 26,
+          "job_id": "142661164017"
+        },
+        "full_genesis_lesson23_flow": {
+          "run_id": "46652797081",
+          "status": "success",
+          "tests_passed": 1,
+          "job_id": "142661162879",
+          "evidence_scope": "Lesson 23 historical evidence routed through run_full_genesis_evidence to final consensus; status and source identity preserved, market score remains null."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_historical_sources.py",
+        "backend/learning/storm_genesis_research.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_historical_sources.py",
+        "tests/test_storm_genesis_historical_sources_ci.py",
+        "tests/test_storm_genesis_research.py",
+        "tests/test_storm_genesis_consensus.py",
+        "docs/storm_genesis/LESSON_23_ONCHAIN_NETWORK_ACTIVITY_FA.md",
+        ".github/workflows/storm-genesis-historical-sources.yml",
+        ".github/workflows/storm-genesis-zip-audit.yml"
+      ],
+      "non_blocking_limitations": [
+        "Bybit historical API returned HTTP 403 from the CI region and was skipped; no alternate-region host or geo-restriction bypass was attempted.",
+        "Blockchain.com Charts coverage in this adapter is Bitcoin-only; ETH was validated through Coin Metrics Community only.",
+        "Coin Metrics publication availability uses a conservative one-day lag proxy, not an exact provider first-publication timestamp.",
+        "The lesson measures network-activity expansion/contraction and does not claim wallet identity, exchange netflow, whale intent, or causality.",
+        "No calibrated out-of-sample mapping from on-chain activity to forward market returns is activated; the lesson correctly emits score=null while preserving validated stance and provenance.",
+        "This lesson's full Genesis coordinator path is tested; production Radar UI and manual-analysis end-to-end wiring remain outside this lesson's verification scope."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality, not market direction or profitability. The historical adapters, strict point-in-time/provenance checks, independent BTC multi-provider and ETH Coin Metrics replays, offline regressions, full Genesis route and ZIP integrity audit passed. One point is withheld for the region-blocked Bybit feed, conservative publication-time proxy, limited non-BTC provider coverage and lack of out-of-sample market-score calibration. Lesson 23 retains score=null rather than manufacturing a directional market score."
+    },
+    "24": {
+      "lesson_id": 24,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "scope_and_side_aware_outcome_contract": 1.8,
+        "point_in_time_atomic_walk_forward_and_purge": 2,
+        "negative_regressions_and_genesis_consensus_integration": 1.9,
+        "fixed_real_btc_eth_historical_replay": 1.8,
+        "fail_closed_no_market_score_or_live_execution": 1.5
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46663826094",
+          "job_id": "142700227374",
+          "status": "success",
+          "tests_passed": 362,
+          "evidence_scope": "Python 3.11 Foundation regression suite."
+        },
+        "genesis": {
+          "run_id": "46663825951",
+          "job_id": "142700227782",
+          "status": "success",
+          "tests_passed": 669,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis regression suite, including Lesson 24 contract, duplicate/provenance, atomic split, OOS gate, and full pipeline regressions."
+        },
+        "zip_audit": {
+          "run_id": "46663826049",
+          "job_id": "142700227225",
+          "status": "success",
+          "evidence_scope": "Repository source ZIP passed archive integrity audit."
+        },
+        "historical_replay": {
+          "run_id": "46663825889",
+          "job_id": "142700227384",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Official Binance Spot BTCUSDT and ETHUSDT daily archives for March 2024; both SHA-256 sidecars passed; 60 long-only spot outcome samples; chronological OOS, post-purge training minimum, both label classes and 2-instrument OOS coverage passed; Lesson 24 reached Genesis consensus and remained score=null / SHADOW_ONLY."
+        },
+        "research_and_consensus_regressions": {
+          "run_id": "46663825889",
+          "job_id": "142700227384",
+          "status": "success",
+          "tests_passed": 88,
+          "evidence_scope": "tests/test_storm_genesis_research.py and tests/test_storm_genesis_consensus.py."
+        },
+        "lesson15_historical_regression": {
+          "run_id": "46663825960",
+          "job_id": "142700472795",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Adjacent historical OHLCV integrity replay remained green on the same source head."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_research.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_research.py",
+        "tests/test_storm_genesis_lesson24_historical.py",
+        "tests/test_storm_genesis_consensus.py",
+        "docs/storm_genesis/LESSON_24_HISTORICAL_OUTCOME_WALK_FORWARD_VALIDATION_FA.md",
+        ".github/workflows/storm-genesis-lesson24-historical.yml"
+      ],
+      "non_blocking_limitations": [
+        "Historical replay is limited to a predeclared BTC/ETH Spot sample for March 2024; it is not a broad historical universe or multi-regime profitability study.",
+        "Binance candle close is used as a conservative availability proxy; the archive does not expose the exact original first-publication timestamp.",
+        "survivorship_controlled is caller-attested metadata; this replay does not independently audit survivorship across the full market universe.",
+        "The historical replay uses a fixed 1 bps scenario cost, not a user's actual account fees or a verified borrow/funding schedule.",
+        "Spot historical replay is long-only. Spot-short is rejected; inverse/quanto, leveraged, borrow/funding-aware contracts require a separate validated return adapter.",
+        "Lesson 24 creates historical labels and validates a chronological OOS split; it does not fit a predictive model, calibrate score probabilities, or activate a market score."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality, not market direction or profitability. The validator now requires explicit spot/linear contract type and all-in cost scope, groups equal decision timestamps atomically, purges train labels using outcome availability time, recomputes provenance after conflicting duplicate removal, and blocks the Genesis readiness gate when validation fails. Official checksum-verified BTC/ETH Spot history, the full Genesis suite, Foundation suite, Lesson 24 research/consensus regressions and ZIP integrity audit passed. One point is withheld for the narrow one-month/two-asset replay, candle-close availability proxy, caller-attested survivorship flag and fixed scenario cost. Market score remains null."
+    },
+    "25": {
+      "lesson_id": 25,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "coordinator_scope_and_non_voting_contract": 1.8,
+        "candidate_asset_binding_and_score_isolation": 1.9,
+        "source_time_and_identifier_integrity": 1.8,
+        "overlap_domain_conflict_and_abstention_safety": 1.9,
+        "full_pipeline_regressions_and_shadow_execution": 1.6
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46673824402",
+          "job_id": "142736061755",
+          "status": "success",
+          "tests_passed": 362,
+          "evidence_scope": "Foundation and market-structure regression suite on current Lesson25 approval commit."
+        },
+        "genesis": {
+          "run_id": "46673824456",
+          "job_id": "142736062250",
+          "status": "success",
+          "tests_passed": 682,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis regression suite including current Lesson25 candidate-instrument binding, strict identifier validation, overlap/domain conflict exclusions and approval-grade regression."
+        },
+        "zip_audit": {
+          "run_id": "46673824290",
+          "job_id": "142736061318",
+          "status": "success",
+          "evidence_scope": "Exact PR source tree ZIP packaged, extracted and audited successfully."
+        },
+        "lesson24_historical_replay": {
+          "run_id": "46673824265",
+          "job_id": "142736060888",
+          "status": "success",
+          "tests_passed": 1,
+          "research_and_consensus_tests_passed": 88,
+          "evidence_scope": "Checksum-verified BTC/ETH historical replay plus 88 Lesson24 research/consensus regressions on the current approval commit."
+        },
+        "lesson21_historical_replay": {
+          "run_id": "46673824496",
+          "status": "success",
+          "evidence_scope": "BTCUSDT multi-timeframe replay green on same source tree."
+        },
+        "lesson22_historical_replay": {
+          "run_id": "46673824473",
+          "status": "success",
+          "evidence_scope": "Cross-venue BTCUSDT historical order-book replay green on same source tree."
+        },
+        "lesson9_derivatives_replay": {
+          "run_id": "46673824482",
+          "status": "success",
+          "tests_passed": 2,
+          "evidence_scope": "Current-head Bybit and Binance perpetual funding/OI/liquidation archives replayed successfully."
+        },
+        "lesson14_liquidation_oi_l2_replay": {
+          "run_id": "46671683508",
+          "job_id": "142728319614",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "136,169 Binance Futures L2 updates, 61 valid book samples, zero sequence gaps."
+        },
+        "lesson15_historical_replay": {
+          "run_id": "46671683185",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Adjacent OHLCV integrity/resampling replay green."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_consensus.py",
+        "docs/storm_genesis/LESSON_25_FINAL_GENESIS_COORDINATOR_FA.md",
+        "backend/learning/storm_genesis_market_dynamics.py",
+        "tests/test_storm_genesis_curriculum_grading.py",
+        "tests/test_storm_genesis_grading.py"
+      ],
+      "non_blocking_limitations": [
+        "The coordinator is non-voting and assembles evidence coverage, domain conflicts, overlap diagnostics, quality gates and the asset-bound mean of explicit 1-10 scores from Lessons 1-19.",
+        "A numeric candidate mean requires explicit candidate_instrument_id and matching per-lesson instrument metadata; missing/mismatched identity is excluded, never inferred from candidate_id.",
+        "Instrument identity is caller/lesson metadata; external instrument authenticity and end-to-end Radar/Manual Analysis UI/API delivery are not proven by this coordinator.",
+        "Cross-lesson overlaps and within-domain stance conflicts exclude all affected lessons from the score mean; valid evidence may therefore leave no eligible score.",
+        "The descriptive 1-10 arithmetic mean is not a calibrated profit probability, trade authorization, or approve/reject verdict."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality. Lesson 25 keeps Lessons 20/25/30 non-voting, validates source/time/identifier metadata, binds any numeric lesson mean to an explicit candidate_instrument_id, excludes mismatched/missing asset identity, cross-lesson overlaps and within-domain stance conflicts, and fails closed on malformed/duplicate identifiers. Full Genesis (682 passed), Foundation (362 passed), ZIP audit and supporting historical workflows passed. One point is withheld because end-to-end Radar/Manual Analysis identity delivery and externally authenticated instrument binding are not proven, and the descriptive mean is not calibrated for trading."
+    },
+    "26": {
+      "lesson_id": 26,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "scope_pattern_definitions_and_training_output": 2,
+        "point_in_time_asset_provenance_and_manifest_integrity": 2,
+        "regression_edge_cases_and_genesis_gate_integration": 2,
+        "checksum_verified_btc_eth_training_and_oos_replay": 2,
+        "explicit_abstention_no_score_and_no_order_side_effects": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46703281700",
+          "job_id": "142842393089",
+          "status": "success",
+          "tests_passed": 363,
+          "evidence_scope": "Python 3.11 Foundation suite including dedicated Lesson 26 checksum-verified historical BTCUSDT/ETHUSDT training and 2024 OOS replay."
+        },
+        "genesis": {
+          "run_id": "46703281459",
+          "job_id": "142842392623",
+          "status": "success",
+          "tests_passed": 691,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis suite covering Lesson 26 rule fitting/matching, invalid manifests, fingerprint mismatch, lookahead, asset mismatch, evidence overlap, abstention and coordinator gates."
+        },
+        "zip_audit": {
+          "run_id": "46703281842",
+          "job_id": "142842418448",
+          "status": "success",
+          "evidence_scope": "Exact PR source-tree ZIP successfully packaged, extracted and audited."
+        },
+        "historical_replay": {
+          "run_id": "46703281700",
+          "job_id": "142842393089",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Official Binance Spot BTCUSDT and ETHUSDT monthly daily archives for 2022-2024; SHA-256 matched official checksum sidecars; 730 training bars and 366 OOS bars per asset; chronological 2024 OOS replay with 364 daily decisions per asset; Lesson 26 routed through the 26-30 SHADOW_ONLY runner and Lesson 30 audit."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_market_dynamics.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_market_dynamics.py",
+        "tests/test_storm_genesis_consensus.py",
+        "tests/test_storm_genesis_lesson26_historical.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        "docs/storm_genesis/LESSON_26_PREVIOUS_DAY_CANDLE_LEARNING_FA.md"
+      ],
+      "non_blocking_limitations": [
+        "Only doji, bullish engulfing and bearish engulfing rules are implemented; this is not an exhaustive candlestick-pattern catalogue.",
+        "Historical validation is limited to Binance Spot BTCUSDT and ETHUSDT, training in 2022-2023 and one held-out calendar year (2024); the OOS study is not broad-market probability calibration.",
+        "The Binance archive does not expose exact first-publication timestamps; candle close is used as a conservative availability proxy.",
+        "The fixed 10 bps all-in transaction cost is a declared test scenario, not an account-specific fee schedule or verified borrow/funding cost.",
+        "The SHA-256 training fingerprint detects payload modification but is not a provider signature; external source authenticity still depends on verified archive checksums and source controls.",
+        "Production Radar and Manual Analysis UI/API end-to-end delivery of Lesson 26 training/observation payloads is not proven by this repository test."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality. The lesson fits per-asset daily candle-rule statistics only from prior closed sessions, applies explicit costs and minimum sample gates, binds training and market data to the same instrument, enforces a strict chronological cutoff and non-overlapping evidence IDs, verifies a canonical SHA-256 manifest, matches only the latest closed daily candle and abstains instead of creating an uncalibrated directional ballot. Official checksum-verified BTC/ETH Spot archives, 2022-2023 training, 2024 held-out replay, Genesis (691 passed, 24 skipped), Foundation (363 passed) and ZIP audit succeeded. One point is withheld for the limited three-rule/two-asset/one-year scope, close-time availability proxy, fixed scenario cost, caller-supplied metadata and unproven production UI wiring. Lesson 26 score remains null and does not cast a Genesis vote."
+    },
+    "27": {
+      "lesson_id": 27,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "source_bound_return_and_volatility_contract": 2,
+        "point_in_time_asset_provenance_and_continuity": 2,
+        "numerical_stability_fail_closed_regressions_and_genesis_integration": 2,
+        "checksum_verified_btc_eth_2024_rolling_oos_replay": 2,
+        "non_directional_risk_context_and_no_order_side_effects": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46729033313",
+          "job_id": "142934953614",
+          "status": "success",
+          "tests_passed": 364,
+          "evidence_scope": "Foundation suite including dedicated checksum-verified BTC/ETH daily volatility replay; 732 rolling 60-return windows in held-out 2024."
+        },
+        "genesis": {
+          "run_id": "46729935534",
+          "job_id": "142938189420",
+          "status": "success",
+          "tests_passed": 698,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis regression on current Lesson27 branch head; all 698 tests passed, 24 expected historical-data skips."
+        },
+        "zip_audit": {
+          "run_id": "46729935825",
+          "job_id": "142938190377",
+          "status": "success",
+          "evidence_scope": "Current PR source ZIP passed archive validation and extraction audit."
+        },
+        "historical_replay": {
+          "run_id": "46727832540",
+          "job_id": "142930639713",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Official Binance Spot BTCUSDT and ETHUSDT daily archives 2022-2024 with SHA-256 sidecars; 366 point-in-time rolling windows per asset in held-out 2024, 732 total."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_market_dynamics.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_market_dynamics.py",
+        "tests/test_storm_genesis_lesson27_historical.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        "docs/storm_genesis/LESSON_27_VOLATILITY_PERSISTENCE_FA.md"
+      ],
+      "non_blocking_limitations": [
+        "Historical universe is Binance Spot BTCUSDT and ETHUSDT only; 2024 is a single held-out year.",
+        "The 0.25 high-persistence threshold is an explicit test policy, not a calibrated financial decision threshold.",
+        "Binance daily archive close is an availability proxy, not provider-certified first-seen time.",
+        "This lesson emits non-directional volatility-risk context only; it has not been calibrated as a forecast or market score.",
+        "Source and instrument identity are validated from caller-supplied metadata; provider authenticity depends on official archive checksums and source controls."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality. Lesson 27 recomputes simple returns from adjacent close prices rather than trusting caller-supplied returns; binds each observation to an explicit source, instrument, interval and point-in-time cutoff; verifies previous-close timestamp and price chains; rejects gaps, duplicates, future/stale data and out-of-policy returns; and computes numerically stable lag-1 correlation on absolute returns. The checksum-verified BTC/ETH replay evaluated 732 rolling 60-return windows in held-out 2024. Genesis (698 passed, 24 skipped), Foundation (364 passed) and ZIP audit succeeded. One point is withheld for the two-asset/one-year OOS scope, close-time availability proxy and uncalibrated 0.25 risk-state threshold. Lesson27 remains risk context only with stance=unknown, score=null and no independent directional vote."
     }
   },
   "aggregate_policy": {
@@ -778,9 +1228,9 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.08,
-    "approved_lesson_count": 12,
-    "excluded_ungraded_lesson_count": 52,
+    "score_0_to_10": 9.06,
+    "approved_lesson_count": 18,
+    "excluded_ungraded_lesson_count": 46,
     "eligible_lessons": [
       "3",
       "4",
@@ -793,10 +1243,16 @@
       "11",
       "12",
       "13",
-      "14"
+      "14",
+      "15",
+      "23",
+      "24",
+      "25",
+      "26",
+      "27"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8) / 12, 2) = 9.08",
-    "note": "Lessons 3 through 14 are approved and verified. The remaining 52 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9 + 9 + 9 + 9) / 18, 2) = 9.06",
+    "note": "Lessons 3 through 15 plus Lessons 23 through 27 are approved and verified. The remaining 46 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
