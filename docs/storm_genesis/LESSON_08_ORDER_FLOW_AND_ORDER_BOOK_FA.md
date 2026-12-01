@@ -1,6 +1,6 @@
 # درس ۸ — جریان سفارش و دفتر سفارش (Order Flow & Order Book)
 
-> وضعیت: مستند بر اساس کد واقعی شاخهٔ main.
+> وضعیت: مستند بر اساس سورس شاخهٔ `lesson-15-data-integrity` در PR شمارهٔ ۹؛ این شاخه هنوز در `main` ادغام نشده است.
 > کد مرجع: `backend/learning/storm_genesis_context.py`
 > تابع واقعی: `analyze_order_flow(trades, orderbook, observed_at_ms, max_age_ms=5000)`
 > اتصال: `run_context(payload)` ← `lessons["8"]`
