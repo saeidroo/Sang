@@ -975,6 +975,100 @@
         "Lesson 24 creates historical labels and validates a chronological OOS split; it does not fit a predictive model, calibrate score probabilities, or activate a market score."
       ],
       "grading_note": "Approved at 9/10 for implementation and audit quality, not market direction or profitability. The validator now requires explicit spot/linear contract type and all-in cost scope, groups equal decision timestamps atomically, purges train labels using outcome availability time, recomputes provenance after conflicting duplicate removal, and blocks the Genesis readiness gate when validation fails. Official checksum-verified BTC/ETH Spot history, the full Genesis suite, Foundation suite, Lesson 24 research/consensus regressions and ZIP integrity audit passed. One point is withheld for the narrow one-month/two-asset replay, candle-close availability proxy, caller-attested survivorship flag and fixed scenario cost. Market score remains null."
+    },
+    "25": {
+      "lesson_id": 25,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "coordinator_scope_and_non_voting_contract": 1.8,
+        "candidate_asset_binding_and_score_isolation": 1.9,
+        "source_time_and_identifier_integrity": 1.8,
+        "overlap_domain_conflict_and_abstention_safety": 1.9,
+        "full_pipeline_regressions_and_shadow_execution": 1.6
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46671683373",
+          "job_id": "142728319470",
+          "status": "success",
+          "tests_passed": 362,
+          "evidence_scope": "Foundation and market-structure regression suite on Lesson 25 source head."
+        },
+        "genesis": {
+          "run_id": "46671683101",
+          "job_id": "142728315742",
+          "status": "success",
+          "tests_passed": 681,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis regression suite including Lesson 25 candidate-instrument binding, overlap/domain conflict exclusion, strict identifier validation and full-runner pass-through."
+        },
+        "zip_audit": {
+          "run_id": "46671683569",
+          "job_id": "142728318477",
+          "status": "success",
+          "evidence_scope": "Exact PR source tree ZIP packaged, extracted and audited successfully."
+        },
+        "lesson24_historical_replay": {
+          "run_id": "46671683131",
+          "job_id": "142728316511",
+          "status": "success",
+          "tests_passed": 1,
+          "research_and_consensus_tests_passed": 88,
+          "evidence_scope": "Checksum-verified BTCUSDT/ETHUSDT historical replay and Lesson 24 research/consensus regression suite."
+        },
+        "lesson21_historical_replay": {
+          "run_id": "46671683345",
+          "status": "success",
+          "evidence_scope": "BTCUSDT multi-timeframe replay green on same source tree."
+        },
+        "lesson22_historical_replay": {
+          "run_id": "46671683789",
+          "status": "success",
+          "evidence_scope": "Cross-venue BTCUSDT historical order-book replay green on same source tree."
+        },
+        "lesson9_derivatives_replay": {
+          "run_id": "46671683092",
+          "job_id": "142728315717",
+          "status": "success",
+          "tests_passed": 2,
+          "evidence_scope": "Bybit and Binance perpetual funding/OI/liquidation archives replayed; zero stream-chain gaps, state errors or rejected rows."
+        },
+        "lesson14_liquidation_oi_l2_replay": {
+          "run_id": "46671683508",
+          "job_id": "142728319614",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "136,169 Binance Futures L2 updates, 61 valid book samples, zero sequence gaps."
+        },
+        "lesson15_historical_replay": {
+          "run_id": "46671683185",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Adjacent OHLCV integrity/resampling replay green."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_consensus.py",
+        "docs/storm_genesis/LESSON_25_FINAL_GENESIS_COORDINATOR_FA.md",
+        "backend/learning/storm_genesis_market_dynamics.py",
+        "tests/test_storm_genesis_curriculum_grading.py",
+        "tests/test_storm_genesis_grading.py"
+      ],
+      "non_blocking_limitations": [
+        "The coordinator is non-voting and assembles evidence coverage, domain conflicts, overlap diagnostics, quality gates and the asset-bound mean of explicit 1-10 scores from Lessons 1-19.",
+        "A numeric candidate mean requires explicit candidate_instrument_id and matching per-lesson instrument metadata; missing/mismatched identity is excluded, never inferred from candidate_id.",
+        "Instrument identity is caller/lesson metadata; external instrument authenticity and end-to-end Radar/Manual Analysis UI/API delivery are not proven by this coordinator.",
+        "Cross-lesson overlaps and within-domain stance conflicts exclude all affected lessons from the score mean; valid evidence may therefore leave no eligible score.",
+        "The descriptive 1-10 arithmetic mean is not a calibrated profit probability, trade authorization, or approve/reject verdict."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality. Lesson 25 keeps Lessons 20/25/30 non-voting, validates source/time/identifier metadata, binds any numeric lesson mean to an explicit candidate_instrument_id, excludes mismatched/missing asset identity, cross-lesson overlaps and within-domain stance conflicts, and fails closed on malformed/duplicate identifiers. Full Genesis, Foundation, ZIP audit and supporting historical workflows passed. One point is withheld because end-to-end Radar/Manual Analysis identity delivery and externally authenticated instrument binding are not proven, and the descriptive mean is not calibrated for trading."
     }
   },
   "aggregate_policy": {
@@ -1007,9 +1101,9 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.07,
-    "approved_lesson_count": 15,
-    "excluded_ungraded_lesson_count": 49,
+    "score_0_to_10": 9.06,
+    "approved_lesson_count": 16,
+    "excluded_ungraded_lesson_count": 48,
     "eligible_lessons": [
       "3",
       "4",
@@ -1025,10 +1119,11 @@
       "14",
       "15",
       "23",
-      "24"
+      "24",
+      "25"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9) / 15, 2) = 9.07",
-    "note": "Lessons 3 through 15 plus Lessons 23 and 24 are approved and verified. The remaining 49 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9 + 9) / 16, 2) = 9.06",
+    "note": "Lessons 3 through 15 plus Lessons 23, 24 and 25 are approved and verified. The remaining 48 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }

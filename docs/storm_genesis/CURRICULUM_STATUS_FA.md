@@ -1063,13 +1063,13 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - GitHub Actions run `46513353750`: **615 passed, 24 skipped**.
 - Lesson 26 هنوز rule matching واقعی انجام نمی‌دهد؛ فعلاً فقط داده و rule IDs را اعتبارسنجی می‌کند، پس نمرهٔ بازار یا نمرهٔ رسمی درس ندارد.
 
-## وضعیت تجمیعی جاری پس از تأیید درس ۲۴ — ۱ دسامبر ۲۰۲۶
+## وضعیت تجمیعی جاری پس از تأیید درس ۲۵ — ۱ دسامبر ۲۰۲۶
 
-- درس ۲۳ و درس ۲۴ هر دو با نمرهٔ کیفیت پیاده‌سازی **۹ از ۱۰** در Registry ثبت و approved شدند؛ شواهد و محدودیت‌ها در مستند اختصاصی هر درس درج شده است.
-- درس‌های واجد شرایط: **۱۵ درس** (۳ تا ۱۵، ۲۳ و ۲۴).
-- میانگین کیفیت پیاده‌سازی جاری: **۹٫۰۷ از ۱۰**؛ محاسبه: ۱۳۶ امتیاز تقسیم بر ۱۵ درس.
-- درس‌های بدون نمره: **۴۹ درس**؛ از میانگین حذف می‌شوند و صفر محسوب نمی‌شوند.
-- این میانگین صرفاً کیفیت پیاده‌سازی/ممیزی است. نمرهٔ بازار Genesis همچنان فعال نیست؛ Lesson 23 و Lesson 24 هر دو `score=null` می‌دهند. اعتبارسنجی Walk-Forward نیز به معنای کالیبراسیون احتمال سود یا اثبات سودآوری نیست.
+- درس‌های ۲۳، ۲۴ و ۲۵ با نمرهٔ کیفیت پیاده‌سازی **۹ از ۱۰** در Registry ثبت و approved هستند.
+- درس‌های واجد شرایط: **۱۶ درس** (۳ تا ۱۵، ۲۳، ۲۴ و ۲۵).
+- میانگین کیفیت پیاده‌سازی جاری: **۹٫۰۶ از ۱۰**؛ محاسبه: ۱۴۵ امتیاز تقسیم بر ۱۶ درس.
+- درس‌های بدون نمره: **۴۸ درس**؛ از میانگین حذف می‌شوند و صفر محسوب نمی‌شوند.
+- این میانگین فقط کیفیت پیاده‌سازی/ممیزی است. میانگین امتیاز بازار candidate-bound در Lesson 25 صرفاً توصیفی است و احتمال سود نیست؛ calibration و verdict معاملاتی همچنان غیرفعال‌اند.
 
 
 ## ثبت نهایی درس ۲۴ — برچسب پیامد تاریخی و Walk-Forward — ۱ دسامبر ۲۰۲۶
@@ -1084,3 +1084,17 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - CI نهایی: Foundation run `46663826094` با **362 passed**؛ Genesis run `46663825951` با **669 passed, 24 skipped**؛ Lesson 24 historical/research/consensus run `46663825889` شامل **1 historical replay passed** و **88 regression tests passed**؛ ZIP Audit run `46663826049` موفق. Lesson 15 historical replay در run `46663825960` نیز موفق ماند.
 - **درس ۲۴ approved با نمرهٔ کیفیت پیاده‌سازی ۹/۱۰**. یک امتیاز بابت محدود بودن replay به دو دارایی/یک ماه، publication-time proxy، survivorship اعلام‌شده توسط caller و فرض هزینهٔ ثابت کسر شد.
 - خروجی بازار Lesson 24 برابر `score=null` است؛ این درس خودش رأی جهت‌دار نیست، مدل predictive را fit نمی‌کند و احتمال سود را کالیبره نمی‌کند. حالت `SHADOW_ONLY`، سفارش واقعی خاموش و Radar بدون تغییر باقی می‌مانند.
+
+
+## ثبت نهایی درس ۲۵ — هماهنگ‌کنندهٔ تحلیلی Genesis — ۱ دسامبر ۲۰۲۶
+
+- درس ۲۵ در `backend/learning/storm_genesis_consensus.py` هماهنگ‌کنندهٔ غیررأی‌دهندهٔ شواهد درس‌های ۱ تا ۲۴ و ۲۶ تا ۲۹ است. درس ۲۰ checkpoint، درس ۲۵ coordinator و درس ۳۰ audit باقی می‌مانند؛ هیچ‌کدام رأی مستقل اضافه نمی‌کنند.
+- هویت instrument نامزد از `candidate_id` جدا شده است. برای ورود هر score به میانگین، `candidate_instrument_id` باید صریح باشد و `instrument_id` یا `candidate_instrument_id` درس دقیقاً با آن برابر باشد؛ درس فاقد هویت یا دارای mismatch از میانگین حذف می‌شود.
+- metadata منبع، زمان مشاهده/دسترسی، evidence/event ID و هویت instrument به‌صورت جداگانه اعتبارسنجی می‌شود. duplicate داخلی، نوع نامعتبر ID، source list خراب یا تعارض instrument بین wrapper و nested result fail-closed می‌شود.
+- overlap بین event/evidence در درس‌های مختلف گزارش می‌شود و تمام درس‌های درگیر از میانگین حذف می‌شوند. تضاد stance در یک domain نیز score درس‌های متعارض همان دامنه را از میانگین کنار می‌گذارد؛ abstainها هرگز صفر یا impute نمی‌شوند.
+- میانگین فقط از scoreهای صریح و معتبر ۱ تا ۱۰ در درس‌های ۱ تا ۱۹، پس از asset binding، provenance/time validation، evidence integrity و حذف overlap/conflict ساخته می‌شود. درس‌های ۲۱ تا ۲۴ و ۲۶ تا ۲۹ در این نسخه برای پوشش، context و gate استفاده می‌شوند؛ رأی مستقل/وزن عددی به‌صورت پنهان به آن‌ها اضافه نشده است.
+- تست‌های رگرسیون شامل asset mismatch، نبود candidate instrument، overlap شواهد، تضاد domain، duplicate/malformed evidence ID، source list نامعتبر، instrument conflict و عبور candidate_instrument_id از full runner هستند.
+- CI روی commit `73fb811e4d0c10f256dff9e8320a4752567643c5`: Genesis **681 passed, 24 skipped** (run `46671683101`)، Foundation **362 passed** (run `46671683373`)، ZIP Audit موفق (run `46671683569`).
+- شواهد تاریخی/یکپارچگی پیرامونی روی همان tree: Lesson 24 replay **1 passed + 88 research/consensus regression passed** (run `46671683131`)، Lesson 21 replay موفق (run `46671683345`)، Lesson 22 replay موفق (run `46671683789`)، Lesson 9 archive **2 passed** (run `46671683092`) و Lesson 14 replay **1 passed، 136,169 L2 updates، 61 sample معتبر، صفر sequence gap** (run `46671683508`).
+- **درس ۲۵ با نمرهٔ کیفیت پیاده‌سازی ۹/۱۰ approved شد.** یک امتیاز به‌دلیل نبود اثبات end-to-end برای رساندن هویت instrument از رابط Radar و Manual Analysis، و caller-supplied بودن هویت ابزار/نامزد کسر شد.
+- میانگین عددی درس ۲۵ احتمال سود یا کالیبراسیون نیست؛ اگر candidate_instrument_id یا metadata معتبر نباشد، score باید null بماند. Verdict همچنان `UNKNOWN`، decision readiness مسدود، `SHADOW_ONLY` فعال و سفارش واقعی خاموش است. هیچ تغییری در عضویت، ترتیب یا رتبهٔ Radar ایجاد نمی‌شود.

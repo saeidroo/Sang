@@ -1,6 +1,6 @@
 # درس ۲۵ — هماهنگ‌کنندهٔ تحلیلی Genesis برای درس‌های ۱ تا ۲۴ و ۲۶ تا ۲۹
 
-وضعیت: کد اجرایی در backend/learning/storm_genesis_consensus.py پیاده‌سازی شده است. درس ۲۵ رأی مستقل تولید نمی‌کند.
+وضعیت: **تکمیل و Approved — نمرهٔ کیفیت پیاده‌سازی ۹/۱۰**. کد اجرایی در `backend/learning/storm_genesis_consensus.py` پیاده‌سازی شده است. درس ۲۵ رأی مستقل تولید نمی‌کند و sidecar هماهنگی باقی می‌ماند.
 
 ## ساختار درس‌ها
 - ۱ تا ۱۹: ماژول‌های تحلیلی پایه و توسعه‌یافته؛
@@ -53,3 +53,22 @@ lesson 24 به‌تنهایی مجوز فعال‌سازی score نیست؛ data
 در گزارش دامنه، `excluded_lessons` تمام درس‌های غیرقابل استفاده را نشان می‌دهد؛ `partial_lessons` فقط وضعیت partial را نگه می‌دارد. neutral/unknown در خلاصهٔ دامنه فقط از درس‌های available با source/time معتبر محاسبه می‌شود؛ دادهٔ invalid نباید به‌عنوان neutral نمایش داده شود.
 
 این coordinator در صورت وجود نمره‌های صریح، معتبر و هم‌ساز با instrument نامزد، میانگین توصیفی آن‌ها را در `lesson_score_aggregation.score_1_to_10` و `genesis_score` نگه می‌دارد؛ اما `decision_readiness` تا کالیبراسیون و OOS مستقل BLOCKED می‌ماند و verdict همواره UNKNOWN است. این عدد احتمال سود نیست و مجوز تصمیم/سفارش نیست. اگر هویت نامزد یا پوشش معتبر نبود score=null باقی می‌ماند.
+
+
+## ثبت نهایی و شواهد CI — ۱ دسامبر ۲۰۲۶
+
+- Genesis full regression: run `46671683101`, **681 passed, 24 skipped**.
+- Foundation: run `46671683373`, **362 passed**.
+- ZIP audit: run `46671683569`, success.
+- Supporting historical evidence: Lesson 24 run `46671683131` (1 historical replay + 88 research/consensus tests passed), Lesson 21 run `46671683345`, Lesson 22 run `46671683789`, Lesson 9 run `46671683092` (2 passed), Lesson 14 run `46671683508` (1 passed; 136,169 L2 updates, 61 valid samples, zero sequence gaps).
+- **Implementation grade: 9/10 — approved.** One point is withheld because candidate instrument provenance still depends on the caller/lesson payload and end-to-end delivery from Radar/Manual Analysis UI/API has not been proven.
+
+## محدودیت‌های تأییدشده
+
+1. میانگین فقط از نمره‌های صریح درس‌های ۱ تا ۱۹ محاسبه می‌شود؛ Lessons 21–24 و 26–29 در این نسخه context/gate هستند و رأی عددی مستقل اضافه نمی‌کنند.
+2. candidate_instrument_id باید جدا از candidate_id ارائه شود. تا وقتی هر lesson score یک instrument_id دقیقاً منطبق نداشته باشد، از میانگین حذف می‌شود.
+3. هویت ابزار/منبع بر metadata فراخواننده تکیه دارد؛ این بررسی به‌تنهایی احراز اصالت بیرونی یا اتصال end-to-end رابط برنامه نیست.
+4. score عددی صرفاً میانگین توصیفی شواهد است؛ احتمال سود، سیگنال قطعی یا مجوز معامله نیست. calibration و OOS release جداگانه لازم است.
+5. overlap، conflict و دادهٔ ناقص موجب exclusion/abstention می‌شوند؛ در صورت نبود درس واجد شرایط، score=null می‌ماند.
+
+حالت `SHADOW_ONLY`، verdict=`UNKNOWN`، badge=`neutral`، سفارش واقعی خاموش و Radar read-only حفظ شده‌اند.
