@@ -1257,7 +1257,10 @@ def analyze_leverage_liquidation_cascade(
                         and spread_base > 0 and depth_base > 0):
                     spread_ratio = current_liquidity["spread"] / spread_base
                     depth_ratio = current_liquidity["depth"] / depth_base
-                    if not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio):
+                    if (not math.isfinite(spread_ratio) or not math.isfinite(depth_ratio)
+                            or spread_ratio <= 0 or depth_ratio <= 0):
+                        liq_rejected["invalid"] += 1
+                        liquidity_integrity_ok = False
                         spread_ratio = depth_ratio = None
             elif current_is_fresh:
                 liq_rejected["baseline_insufficient"] += 1
