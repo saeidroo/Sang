@@ -1,5 +1,7 @@
 from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineStatus
 from technical_brain.scenario import TechnicalScenario
+from dataclasses import replace
+
 from technical_brain.scenario_monitor import ScenarioMonitor, ScenarioState
 
 
@@ -101,3 +103,12 @@ def test_monitor_ignores_candles_that_close_after_asof():
     assert result.state == ScenarioState.ACTIVE
     assert result.bars_checked == 1
     assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in result.warnings
+
+
+
+def test_monitor_rejects_scenario_created_after_snapshot_asof():
+    request = make_request([(95.0, 105.0)])
+    future_scenario = replace(make_scenario(), created_at_ms=request.as_of_ms + 1)
+    result = ScenarioMonitor().evaluate(future_scenario, request)
+    assert result.status == EngineStatus.ERROR
+    assert result.reason == "SCENARIO_CREATED_AFTER_MONITOR_AS_OF"
