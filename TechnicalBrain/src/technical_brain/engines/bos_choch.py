@@ -134,8 +134,15 @@ class BOSCHOCHEngine:
             point.confirmed_at_ms, point.confirmed_at_index, point.index, point.kind
         ))
 
-        labels = sorted(
-            structure_result.labels,
+        labels = [
+            label for label in structure_result.labels
+            if 0 <= label.confirmed_at_index < len(request.candles)
+            and label.confirmed_at_ms == request.candles[label.confirmed_at_index].close_time_ms
+            and label.confirmed_at_ms <= request.as_of_ms
+        ]
+        if len(labels) != len(structure_result.labels):
+            warnings.append("INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED")
+        labels.sort(
             key=lambda label: (label.confirmed_at_ms, label.confirmed_at_index),
         )
         events: list[StructureBreak] = []
