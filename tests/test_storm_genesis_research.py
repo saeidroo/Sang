@@ -513,6 +513,7 @@ def _outcome_samples(count=12):
             "exit_time_ms": decision + 5_000,
             "outcome_available_at_ms": decision + 5_001,
             "entry_price": entry, "exit_price": exit_price,
+            "contract_model": "linear", "cost_scope": "all_in_bps",
             "total_cost_bps": 10.0,
         })
     return rows
@@ -683,6 +684,113 @@ def test_lesson24_purges_training_outcomes_not_available_before_oos_cutoff():
     assert out["status"] == "available"
     assert out["chronological_split"]["purged_train_count"] >= 1
     assert out["chronological_split"]["train_count_after_purge"] < out["chronological_split"]["raw_train_count"]
+
+
+def test_lesson24_rejects_unsupported_contracts_and_incomplete_cost_scope():
+    rows = _outcome_samples()
+    rows[0]["contract_model"] = "inverse"
+    rows[1]["cost_scope"] = "price_only"
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 2
+    assert all(row["sample_id"] not in {"sample-0", "sample-1"} for row in out["samples"])
+
+
+def test_lesson24_keeps_all_rows_at_same_decision_timestamp_in_one_partition():
+    rows = _outcome_samples(12)
+    paired = []
+    for row in rows:
+        paired.append(row)
+        paired.append({
+            **row,
+            "sample_id": "paired-" + row["sample_id"],
+            "candidate_id": "paired-" + row["candidate_id"],
+            "instrument_id": "OTHER-USDT",
+            "candidate_side": "short",
+            "exit_price": 99.0 if row["exit_price"] > row["entry_price"] else 101.0,
+        })
+    out = evaluate_walk_forward_outcomes(
+        paired, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    split = out["chronological_split"]
+    assert split["split_unit"] == "unique_decision_timestamp"
+    assert split["same_decision_timestamp_never_split"] is True
+    raw_train = set(split["raw_train_sample_ids"])
+    oos = set(split["oos_sample_ids"])
+    assert raw_train.isdisjoint(oos)
+    assert raw_train | oos == {row["sample_id"] for row in paired}
+    for timestamp in {row["decision_time_ms"] for row in paired}:
+        group = {row["sample_id"] for row in paired if row["decision_time_ms"] == timestamp}
+        assert group <= raw_train or group <= oos
+
+
+def test_lesson24_recomputes_source_provenance_after_conflicting_duplicate_is_removed():
+    rows = _outcome_samples()
+    rows.append({**rows[0], "source_id": "conflicting-provider", "exit_price": 105.0})
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["rejected"]["conflicting_duplicate"] == 1
+    assert out["source_id"] == "historical-outcome-provider"
+    assert out["source_ids"] == ["historical-outcome-provider"]
+    assert "conflicting-provider" not in out["source_ids"]
+
+
+def test_lesson24_labels_oos_ratio_as_outcome_share_not_model_accuracy():
+    out = evaluate_walk_forward_outcomes(
+        _outcome_samples(), observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    metrics = out["oos_metrics"]
+    assert metrics["metric_semantics"] == (
+        "positive_outcome_share_among_non_neutral_candidate_side_oos_rows"
+    )
+    assert metrics["not_model_prediction_accuracy"] is True
+
+
+def test_lesson24_failed_validation_gate_blocks_full_genesis_readiness():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    metadata = _dataset_metadata()
+    metadata["survivorship_controlled"] = False
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "candidate_id": "candidate-24-blocked",
+        "foundation_payload": {},
+        "context_payload": {},
+        "advanced_payload": {},
+        "extended_payload": {},
+        "research_payload": {
+            "lesson_21_payload": {
+                "timeframes": [_frame("1m", 60_000), _frame("5m", 300_000)],
+                "policy": _mtf_policy(),
+            },
+            "lesson_22_payload": {
+                "snapshots": _venues(), "policy": _venue_policy(),
+            },
+            "lesson_23_payload": {
+                "observations": _onchain_observations(),
+                "policy": _onchain_policy(),
+            },
+            "lesson_24_payload": {
+                "samples": _outcome_samples(),
+                "policy": _outcome_policy(),
+                "dataset_metadata": metadata,
+            },
+        },
+    })
+    gate = out["consensus"]["walk_forward_validation_gate"]
+    assert gate["lesson_24_passed"] is False
+    assert gate["validation_gate"] == "blocked"
+    assert "WALK_FORWARD_OUTCOME_VALIDATION_NOT_PASSED" in out["consensus"]["reason_codes"]
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
 
 
 def test_lesson21_neutral_timeframe_does_not_count_as_full_bullish_alignment():
