@@ -115,3 +115,14 @@ def test_non_positive_prices_are_rejected_before_division():
     result = analyze_normalization(make_request(bad_rows), atr_period=1)
     assert result.status == EngineStatus.ERROR
     assert result.errors == ("CANDLE_0_NON_POSITIVE_PRICE",)
+
+
+def test_timeframe_gap_warning_is_preserved_in_normalization_result():
+    candles = (
+        Candle(0, 59999, 10, 12, 9, 11, 100),
+        Candle(120000, 179999, 11, 13, 10, 12, 120),
+        Candle(180000, 239999, 12, 14, 11, 13, 110),
+    )
+    request = AnalysisRequest("TEST", "1m", 240000, candles)
+    result = analyze_normalization(request, atr_period=2)
+    assert "CANDLE_1_GAP_DETECTED:1" in result.warnings
