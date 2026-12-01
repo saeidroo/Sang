@@ -648,6 +648,27 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     if ("expected_interval_ms" not in advanced_input
             and "interval_ms" in foundation_input):
         advanced_input["expected_interval_ms"] = foundation_input["interval_ms"]
+
+    # Lesson 12 is a coordinator over Lessons 5, 6, 10 and 11. In the
+    # full-pipeline path, route those real upstream results automatically;
+    # explicit caller-supplied evidence always takes precedence.
+    foundation_structure = foundation.get("lesson_5_trend_structure")
+    context_lessons_for_regime = context.get("lessons", {})
+    upstream_regime_evidence = {
+        "structure_evidence": foundation_structure,
+        "volatility_evidence": (
+            context_lessons_for_regime.get("6")
+            if isinstance(context_lessons_for_regime, dict) else None
+        ),
+        "breadth_evidence": (
+            context_lessons_for_regime.get("10")
+            if isinstance(context_lessons_for_regime, dict) else None
+        ),
+    }
+    for evidence_key, evidence_value in upstream_regime_evidence.items():
+        if evidence_key not in advanced_input and isinstance(evidence_value, dict):
+            advanced_input[evidence_key] = evidence_value
+
     advanced = run_advanced(advanced_input)
 
     extended_input = payload.get("extended_payload")

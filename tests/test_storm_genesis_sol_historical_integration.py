@@ -143,6 +143,7 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_20():
     statuses.update({str(i): _status(extended_lessons.get(str(i))) for i in range(16, 20)})
 
     lesson13 = advanced_lessons.get("13")
+    lesson12 = advanced_lessons.get("12")
     lesson14 = advanced_lessons.get("14")
     report = {
         "symbol": "SOLUSDT",
@@ -156,6 +157,8 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_20():
         "lesson_statuses_1_to_19": statuses,
         "lesson14_score": lesson14.get("score") if isinstance(lesson14, dict) else None,
         "lesson20_checkpoint_status": checkpoint20.get("status") if isinstance(checkpoint20, dict) else None,
+        "lesson12_status": lesson12.get("status") if isinstance(lesson12, dict) else None,
+        "lesson12_component_coverage": lesson12.get("component_coverage") if isinstance(lesson12, dict) else None,
         "lesson20_is_voting": checkpoint20.get("independent_vote") if isinstance(checkpoint20, dict) else None,
         "score_eligible_lesson_count": (output.get("lesson_score_aggregation") or {}).get("eligible_lesson_count"),
         "genesis_score": output.get("genesis_score"),
@@ -198,6 +201,12 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_20():
     assert statuses["9"] == "insufficient_data"
     assert statuses["10"] == "insufficient_universe"
     assert statuses["11"] == "insufficient_data"
+    # Lesson 12 must reuse real Lesson 5/6/10 outputs, not require a duplicate caller copy.
+    assert isinstance(lesson12, dict)
+    assert lesson12["source_lessons"] == [5, 6, 10, 11]
+    assert lesson12["component_statuses"]["structure"]["timestamp_ms"] == observed_at_ms
+    assert lesson12["component_statuses"]["volatility"]["timestamp_ms"] == observed_at_ms
+    assert lesson12["component_coverage"]["required"] == 3
     assert statuses["2"] in {"available", "ok"}
     assert statuses["3"] in {"available", "ok"}
     assert statuses["4"] in {"available", "ok", "partial"}
