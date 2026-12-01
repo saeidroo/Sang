@@ -59,7 +59,8 @@
 - timeframe نامعتبر، تایم‌فریم هم‌سطح/پایین‌تر، نماد متفاوت، duplicate timeframe و snapshot بدون کندل بسته با warning جداگانه کنار گذاشته می‌شوند؛ خطای یک higher timeframe کل درخواست را مسموم نمی‌کند.
 - رأی نهایی فقط از snapshotهایی می‌آید که هر دو long_score و short_score معتبر دارند؛ حداقل دو timeframe معتبر لازم است و coverage شفاف گزارش می‌شود.
 - خروجی قابلیت تبدیل به EngineResult دارد، اما به‌صورت خودکار به default registry اضافه نشده؛ ورودی چندتایم‌فریمی باید صریحاً به آن داده شود.
-- تست‌های cutoff زمانی، حذف 25 کندل آینده، رد timeframe پایین‌تر/نماد متفاوت، abstention و قرارداد EngineResult اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+- تست‌های cutoff زمانی، حذف 25 کندل آینده، رد timeframe پایین‌تر/نماد متفاوت، abstention و قرارداد EngineResult اضافه شده‌اند.
+- GitHub Actions run #267 روی commit `744d159ec0669dffd94fbe2e5e2fbd748ef936ac`: **success — 170 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46752898059
 
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
