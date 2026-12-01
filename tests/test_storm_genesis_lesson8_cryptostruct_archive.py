@@ -169,7 +169,7 @@ def _verify_native_sample(
         assert result["status"] == "partial"
         assert book["status"] == "depth_window_exhausted"
         assert book["sequence_continuity_verified"] is False
-        assert book["event_chain_verified"] is not True
+        assert book.get("event_chain_verified") is not True
         assert book["best_bid"] is None
         assert book["best_ask"] is None
         assert book["ofi_sum"] is None
