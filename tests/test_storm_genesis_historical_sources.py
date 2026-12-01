@@ -137,6 +137,23 @@ def test_bybit_klines_retry_official_alternate_host_after_primary_403():
     assert "start=1700000000000" in calls[1] and "end=1700000300000" in calls[1]
 
 
+def test_bybit_klines_fail_closed_if_both_official_hosts_are_region_blocked():
+    window = HistoricalWindow(1_700_000_000_000, 1_700_000_300_000, 1_700_000_300_000)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        raise HistoricalSourceError("historical request failed: HTTPError: HTTP Error 403: Forbidden")
+
+    with pytest.raises(HistoricalSourceError, match="403"):
+        fetch_bybit_historical_klines(
+            "ETHUSDT", "1", window, category="spot", transport=transport,
+        )
+    assert len(calls) == 2
+    assert calls[0].startswith("https://api.bybit.com/")
+    assert calls[1].startswith("https://api.bytick.com/")
+
+
 def test_bybit_funding_always_sends_both_bounds_and_allows_negative_rate():
     window = HistoricalWindow(1_700_000_000_000, 1_700_100_000_000, 1_700_100_000_000)
     calls = []

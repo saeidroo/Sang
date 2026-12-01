@@ -6,6 +6,7 @@ import os
 import pytest
 
 from backend.learning.storm_genesis_historical_sources import (
+    HistoricalSourceError,
     HistoricalWindow,
     download_binance_vision_monthly_klines,
     fetch_bybit_historical_klines,
@@ -37,9 +38,17 @@ def test_ethusdt_binance_vision_official_archive_sha256():
 
 
 def test_ethusdt_bybit_historical_api_fixed_window():
-    result = fetch_bybit_historical_klines(
-        "ETHUSDT", "D", WINDOW, category="spot",
-    )
+    try:
+        result = fetch_bybit_historical_klines(
+            "ETHUSDT", "D", WINDOW, category="spot",
+        )
+    except HistoricalSourceError as exc:
+        # Bybit documents regional IP restrictions (HTTP 403). Do not attempt
+        # alternate-region domains or bypass the restriction; other historical
+        # sources (Binance Vision and OKX) remain independently tested.
+        if "HTTPError: HTTP Error 403" in str(exc):
+            pytest.skip("Bybit historical API is region-blocked for this CI runner (403); no geo-restriction bypass")
+        raise
     assert result["provider"] == "bybit_v5_historical"
     assert result["rows"]
     assert all(WINDOW.contains(row["open_time_ms"]) for row in result["rows"])
