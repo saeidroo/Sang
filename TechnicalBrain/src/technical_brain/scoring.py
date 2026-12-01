@@ -6,6 +6,10 @@ from math import isfinite
 from .contracts import BrainResult, Direction, EngineResult, EngineStatus
 
 
+def _finite_number(value) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and isfinite(value)
+
+
 ENGINE_GROUPS = {
     "market_structure": "structure",
     "bos_choch": "structure",
@@ -36,18 +40,18 @@ def aggregate_results(
     direction_margin: float = 0.50,
     group_cap: float = 1.0,
 ) -> BrainResult:
-    if not isfinite(min_coverage) or not 0.0 <= min_coverage <= 1.0:
+    if not _finite_number(min_coverage) or not 0.0 <= min_coverage <= 1.0:
         raise ValueError("min_coverage_must_be_between_0_and_1")
     if isinstance(min_valid_engines, bool) or not isinstance(min_valid_engines, int) or min_valid_engines < 1:
         raise ValueError("min_valid_engines_must_be_positive_integer")
-    if not isfinite(direction_margin) or direction_margin < 0:
+    if not _finite_number(direction_margin) or direction_margin < 0:
         raise ValueError("direction_margin_must_be_finite_non_negative")
-    if not isfinite(group_cap) or group_cap <= 0:
+    if not _finite_number(group_cap) or group_cap <= 0:
         raise ValueError("group_cap_must_be_finite_positive")
 
     group_totals: dict[str, float] = defaultdict(float)
     for item in results:
-        if isfinite(item.weight) and item.weight > 0:
+        if _finite_number(item.weight) and item.weight > 0:
             group_totals[_group_for(item)] += item.weight
 
     total_weight = sum(min(total, group_cap) for total in group_totals.values())
@@ -66,11 +70,11 @@ def aggregate_results(
         scores_ok = (
             item.long_strength is not None
             and item.short_strength is not None
-            and isfinite(item.long_strength)
-            and isfinite(item.short_strength)
+            and _finite_number(item.long_strength)
+            and _finite_number(item.short_strength)
             and 0.0 <= item.long_strength <= 10.0
             and 0.0 <= item.short_strength <= 10.0
-            and isfinite(item.weight)
+            and _finite_number(item.weight)
             and item.weight > 0
         )
         if scores_ok:
