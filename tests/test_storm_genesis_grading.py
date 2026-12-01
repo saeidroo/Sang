@@ -81,8 +81,8 @@ def test_committed_lesson_registry_and_stored_aggregate_match_grade_policy():
     result = aggregate_lesson_grades(registry)
 
     assert result["status"] == "available"
-    assert result["eligible_lesson_ids"] == ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"]
-    assert result["score_0_to_10"] == 9.08
+    assert result["eligible_lesson_ids"] == ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "23"]
+    assert result["score_0_to_10"] == 9.07
     assert registry["current_aggregate"]["score_0_to_10"] == result["score_0_to_10"]
     assert registry["current_aggregate"]["eligible_lessons"] == result["eligible_lesson_ids"]
     assert registry["lessons"]["7"]["grade_0_to_10"] == 9
