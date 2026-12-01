@@ -462,7 +462,7 @@ def test_approved_lesson25_grade_is_included_in_current_curriculum_mean():
         )
     )
     assert lesson25["verification_runs"]["foundation"]["tests_passed"] == 362
-    assert lesson25["verification_runs"]["genesis"]["tests_passed"] == 681
+    assert lesson25["verification_runs"]["genesis"]["tests_passed"] == 682
     assert lesson25["verification_runs"]["genesis"]["tests_skipped"] == 24
 
     result = build_curriculum_grading()

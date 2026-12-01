@@ -57,10 +57,10 @@ lesson 24 به‌تنهایی مجوز فعال‌سازی score نیست؛ data
 
 ## ثبت نهایی و شواهد CI — ۱ دسامبر ۲۰۲۶
 
-- Genesis full regression: run `46671683101`, **681 passed, 24 skipped**.
-- Foundation: run `46671683373`, **362 passed**.
-- ZIP audit: run `46671683569`, success.
-- Supporting historical evidence: Lesson 24 run `46671683131` (1 historical replay + 88 research/consensus tests passed), Lesson 21 run `46671683345`, Lesson 22 run `46671683789`, Lesson 9 run `46671683092` (2 passed), Lesson 14 run `46671683508` (1 passed; 136,169 L2 updates, 61 valid samples, zero sequence gaps).
+- Genesis full regression: run `46673824456`, **682 passed, 24 skipped**.
+- Foundation: run `46673824402`, **362 passed**.
+- ZIP audit: run `46673824290`, success.
+- Supporting historical evidence: Lesson 24 run `46673824265` (1 historical replay + 88 research/consensus tests passed), Lesson 21 run `46673824496`, Lesson 22 run `46673824473`, Lesson 9 run `46673824482` (2 passed), Lesson 14 run `46671683508` (1 passed; 136,169 L2 updates, 61 valid samples, zero sequence gaps).
 - **Implementation grade: 9/10 — approved.** One point is withheld because candidate instrument provenance still depends on the caller/lesson payload and end-to-end delivery from Radar/Manual Analysis UI/API has not been proven.
 
 ## محدودیت‌های تأییدشده
