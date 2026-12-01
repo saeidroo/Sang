@@ -1,7 +1,5 @@
 """Initial transparent score aggregation; thresholds require later calibration."""
 
-from collections import defaultdict
-
 from .contracts import BrainResult, Direction, EngineResult, EngineStatus
 
 
@@ -16,15 +14,23 @@ def aggregate_results(
     direction_margin: float = 0.50,
 ) -> BrainResult:
     total_weight = sum(max(0.0, item.weight) for item in results)
-    valid = [
-        item for item in results
-        if item.status == EngineStatus.VALID
-        and item.long_strength is not None
-        and item.short_strength is not None
-        and 0.0 <= item.long_strength <= 10.0
-        and 0.0 <= item.short_strength <= 10.0
-        and item.weight > 0
-    ]
+    valid: list[EngineResult] = []
+    invalid_outputs: dict[str, str] = {}
+    for item in results:
+        if item.status != EngineStatus.VALID:
+            continue
+        scores_ok = (
+            item.long_strength is not None
+            and item.short_strength is not None
+            and 0.0 <= item.long_strength <= 10.0
+            and 0.0 <= item.short_strength <= 10.0
+            and item.weight > 0
+        )
+        if scores_ok:
+            valid.append(item)
+        else:
+            invalid_outputs[item.engine] = "INVALID_SCORE_OR_WEIGHT"
+
     valid_weight = sum(item.weight for item in valid)
     coverage = valid_weight / total_weight if total_weight > 0 else 0.0
 
@@ -36,6 +42,7 @@ def aggregate_results(
         item.engine: "ENGINE_ERROR"
         for item in results if item.status == EngineStatus.ERROR
     }
+    errors.update(invalid_outputs)
 
     if len(valid) < min_valid_engines or coverage < min_coverage:
         direction = Direction.UNAVAILABLE
