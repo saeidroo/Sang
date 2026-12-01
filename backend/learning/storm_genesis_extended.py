@@ -327,6 +327,13 @@ def analyze_crowd_sentiment(
                 rejected["duplicate_conflict"] += 1
                 rows_by_id.pop(obs_id, None)
                 conflicted_observation_ids.add(obs_id)
+                # A reused observation ID with changed provenance or event links
+                # compromises both the original and conflicting provider/asset
+                # claims. Purge their rows and force asset-level abstention.
+                conflicted_asset_sources.add(
+                    (previous["asset_id"], previous["source_id"])
+                )
+                conflicted_asset_sources.add((asset, source))
             continue
         source_key = (asset, source)
         if source_key in conflicted_asset_sources:
