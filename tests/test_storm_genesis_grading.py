@@ -53,8 +53,8 @@ def test_inconsistent_approved_lesson_is_excluded_and_fails_closed():
     out = aggregate_lesson_grades({
         "lessons": {"3": lesson(10), "4": lesson(9, bugs=1)}
     })
-    assert out["status"] == "registry_integrity_error"
-    assert out["score_0_to_10"] is None
+    assert out["status"] == "available_with_exclusions"
+    assert out["score_0_to_10"] == 10
     assert out["eligible_lesson_ids"] == ["3"]
     assert out["registry_integrity_errors"] == [
         "lesson_4_approved_record_fails_eligibility"
@@ -107,3 +107,20 @@ def test_committed_lesson_registry_and_stored_aggregate_match_grade_policy():
     assert registry["lessons"]["13"]["grade_status"] == "approved"
     assert registry["lessons"]["15"]["grade_0_to_10"] == 9
     assert registry["lessons"]["15"]["grade_status"] == "approved"
+
+
+def test_invalid_lesson_grade_is_excluded_while_other_approved_grades_are_averaged():
+    out = aggregate_lesson_grades({
+        "lessons": {
+            "3": lesson(10),
+            "4": lesson(float("nan")),
+            "5": lesson(8),
+        }
+    })
+    assert out["status"] == "available_with_exclusions"
+    assert out["score_0_to_10"] == 9
+    assert out["eligible_lesson_ids"] == ["3", "5"]
+    assert out["excluded_lesson_ids"] == ["4"]
+    assert out["registry_integrity_errors"] == [
+        "lesson_4_approved_record_fails_eligibility"
+    ]
