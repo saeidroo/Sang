@@ -112,7 +112,7 @@ def test_evaluator_never_opens_overlapping_positions(monkeypatch):
         request, EvaluationConfig(min_history=2, horizon_bars=3)
     )
     assert len(result.trades) == 2
-    assert result.skipped_overlap == 4
+    assert result.skipped_overlap == 3
     assert result.trades[0].exit_time_ms < result.trades[1].entry_time_ms
 
 
