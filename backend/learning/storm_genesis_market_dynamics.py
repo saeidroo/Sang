@@ -243,7 +243,7 @@ def train_previous_day_candle_rules(
         "trained_rule_ids": [rule["rule_id"] for rule in trained_rules],
         "trained_rule_count": len(trained_rules),
         "trained_rule_count_with_minimum_samples": trained_count,
-        "all_in_cost_bps": cost, "min_edge_bps": edge,
+        "all_in_cost_bps": cost, "min_edge_bps": edge, "min_samples": minimum,
         "training_fingerprint_sha256": fingerprint,
         "outcome_definition": "next_daily_session_open_to_close_net_of_all_in_cost",
         "directional_vote_created": False, "score": None,

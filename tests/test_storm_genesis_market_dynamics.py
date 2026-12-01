@@ -208,6 +208,7 @@ def test_lesson26_fits_rule_statistics_from_prior_closed_daily_outcomes():
     assert bullish["expected_direction"] == "bullish"
     assert bullish["mean_net_return_bps"] > 2.0
     assert trained["training_bar_count"] == len(bars)
+    assert trained["min_samples"] == 5
     assert trained["training_cutoff_ms"] == cutoff
     assert trained["directional_vote_created"] is False
 

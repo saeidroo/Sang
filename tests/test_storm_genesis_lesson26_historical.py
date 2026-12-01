@@ -139,6 +139,7 @@ def test_real_btc_eth_training_and_chronological_2024_oos_replay_reach_lesson30(
             f"{symbol} training did not produce enough verified rule samples: {training}"
         )
         assert training["training_bar_count"] == len(training_bars)
+        assert training["min_samples"] == 8
         assert training["training_cutoff_ms"] == cutoff
         assert training["available_at_ms"] <= oos_bars[0]["open_time_ms"]
         assert all(rule["min_samples"] == 8 for rule in training["trained_rules"])
@@ -155,7 +156,7 @@ def test_real_btc_eth_training_and_chronological_2024_oos_replay_reach_lesson30(
             result = evaluate_previous_day_candle_learning(
                 training, daily, observed_at_ms=current["close_time_ms"]
             )
-            assert result["status"] == "available", (symbol, current, result)
+            assert result["status"] == "available", (symbol, current, result.get("reason"), result)
             assert result["instrument_id"] == f"BINANCE:SPOT:{symbol}"
             assert result["training_and_market_evidence_separate"] is True
             assert result["directional_vote_created"] is False
