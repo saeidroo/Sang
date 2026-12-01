@@ -1492,3 +1492,35 @@ def test_lesson13_bookdepth_rejects_overflowed_depth_ratio_and_resets_baseline()
     assert out["rule_result"] == "unknown_insufficient_baseline"
     assert out["score"] is None
     assert out["directional_vote"] is False
+
+
+def test_liquidation_cascade_rejects_underflowed_current_depth_ratio():
+    events, oi, liquidity = _cascade_inputs()
+    for row in liquidity[:-1]:
+        row["depth_quote"] = 1e308
+    liquidity[-1]["depth_quote"] = 1e-308
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW - 6_000,
+            "coverage_end_ms": NOW, "available_at_ms": NOW - 100,
+            "source": "venue-liquidation", "is_sampled": False,
+            "covers_all_market_liquidations": True,
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1_000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+        min_liquidity_baseline_samples=3,
+        min_liquidity_baseline_span_ms=1_000,
+        max_liquidity_snapshot_gap_ms=1_500,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidity"]["rejected"]["invalid"] == 1
+    assert out["liquidity"]["integrity_ok"] is False
+    assert out["liquidity"]["depth_ratio"] is None
+    assert out["rule_supported"] is None
+    assert out["score"] is None
