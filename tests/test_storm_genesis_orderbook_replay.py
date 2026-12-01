@@ -192,6 +192,36 @@ def test_bybit_sequence_gap_discards_previous_quote():
     assert out["replay"]["sequence_gaps"] == 1
 
 
+def test_orderbook_replay_resynchronizes_only_after_a_new_valid_snapshot():
+    t0 = NOW - 3_000
+    rows = [
+        _row(received_ms=t0+2, event_ms=t0, event_type="snapshot",
+             side="bid", price="99.0", quantity="1", final=100, last=100),
+        _row(received_ms=t0+2, event_ms=t0, event_type="snapshot",
+             side="ask", price="101.0", quantity="1", final=100, last=100),
+        _row(received_ms=t0+102, event_ms=t0+100, event_type="update",
+             side="bid", price="100.0", quantity="1", first=105, final=105),
+        _row(received_ms=t0+1_002, event_ms=t0+1_000, event_type="snapshot",
+             side="bid", price="100.0", quantity="1", final=200, last=200),
+        _row(received_ms=t0+1_002, event_ms=t0+1_000, event_type="snapshot",
+             side="ask", price="100.5", quantity="1", final=200, last=200),
+        _row(received_ms=t0+1_102, event_ms=t0+1_100, event_type="update",
+             side="bid", price="100.1", quantity="1", first=201, final=201),
+    ]
+    out = replay_cross_venue_orderbook_file(
+        _file(_archive(rows)), symbol="BTCUSDT",
+        instrument_id="BTCUSDT:SPOT", quote_currency="USDT",
+        observed_at_ms=NOW, max_age_ms=5_000,
+    )
+    assert out["status"] == "available"
+    assert out["quote"] is not None
+    assert out["quote"]["book_sequence"] == 201
+    assert out["sequence_integrity"] is True
+    assert out["recovery_required"] is False
+    assert out["recovered_after_gap"] is True
+    assert out["replay"]["sequence_gaps"] == 1
+
+
 def test_orderbook_replay_rejects_sequence_gap_and_drops_stale_snapshot_quote():
     t0 = NOW - 1_000
     rows = [

@@ -123,6 +123,7 @@ def replay_cross_venue_orderbook_file(
     asks: dict[Decimal, Decimal] = {}
     last_sequence: int | None = None
     book_valid = False
+    recovery_required = True
     pending_key = None
     pending_rows: list[tuple[str, Decimal, Decimal]] = []
     pending_available_ns: int | None = None
@@ -138,16 +139,21 @@ def replay_cross_venue_orderbook_file(
 
     def flush_message() -> None:
         nonlocal bids, asks, last_sequence, book_valid, latest_quote, previous_event_ms
+        nonlocal recovery_required
         if not pending_rows or pending_key is None:
             return
         event_type, event_ms, first_id, final_id, previous_id, snapshot_id, row_symbol = pending_key
         if row_symbol != symbol:
             counters["malformed_rows"] += len(pending_rows)
             book_valid = False
+            recovery_required = True
+            latest_quote = None
             return
         if event_ms is None or pending_available_ns is None:
             counters["malformed_rows"] += len(pending_rows)
             book_valid = False
+            recovery_required = True
+            latest_quote = None
             return
         available_ms = pending_available_ns // 1_000_000
         if event_ms > observed_at_ms or available_ms > observed_at_ms:
@@ -156,10 +162,13 @@ def replay_cross_venue_orderbook_file(
         if available_ms < event_ms:
             counters["malformed_rows"] += len(pending_rows)
             book_valid = False
+            recovery_required = True
+            latest_quote = None
             return
         if previous_event_ms is not None and event_ms < previous_event_ms:
             counters["sequence_gaps"] += 1
             book_valid = False
+            recovery_required = True
             latest_quote = None
             return
 
@@ -171,21 +180,28 @@ def replay_cross_venue_orderbook_file(
             sequence = final_id if final_id is not None else snapshot_id
             if sequence is None or not _apply_levels(bids, asks, pending_rows):
                 book_valid = False
+                recovery_required = True
                 last_sequence = None
+                latest_quote = None
                 counters["malformed_rows"] += 1
                 return
             last_sequence = sequence
             book_valid = bool(bids and asks)
+            if book_valid:
+                recovery_required = False
         elif event_type == "update":
             counters["update_messages"] += 1
             if not book_valid or last_sequence is None:
                 counters["unbootstrapped_updates"] += 1
+                recovery_required = True
+                latest_quote = None
                 return
             if (final_id is None
                     or (sequence_policy in {"binance_spot", "bybit_spot"}
                         and first_id is None)):
                 counters["malformed_rows"] += 1
                 book_valid = False
+                recovery_required = True
                 latest_quote = None
                 return
             if sequence_policy == "binance_spot":
@@ -197,6 +213,7 @@ def replay_cross_venue_orderbook_file(
                 if not first_id <= last_sequence + 1 <= final_id:
                     counters["sequence_gaps"] += 1
                     book_valid = False
+                    recovery_required = True
                     latest_quote = None
                     return
             elif sequence_policy == "bybit_spot":
@@ -207,6 +224,7 @@ def replay_cross_venue_orderbook_file(
                 if final_id != last_sequence + 1:
                     counters["sequence_gaps"] += 1
                     book_valid = False
+                    recovery_required = True
                     latest_quote = None
                     return
             elif sequence_policy == "okx_spot":
@@ -217,6 +235,7 @@ def replay_cross_venue_orderbook_file(
                 if previous_id is None or previous_id != last_sequence:
                     counters["sequence_gaps"] += 1
                     book_valid = False
+                    recovery_required = True
                     latest_quote = None
                     return
             elif sequence_policy == "bitget_spot":
@@ -230,6 +249,8 @@ def replay_cross_venue_orderbook_file(
             if not _apply_levels(bids, asks, pending_rows):
                 counters["malformed_rows"] += 1
                 book_valid = False
+                recovery_required = True
+                latest_quote = None
                 return
             last_sequence = final_id
         else:
@@ -239,17 +260,22 @@ def replay_cross_venue_orderbook_file(
         previous_event_ms = event_ms
         if not book_valid or not bids or not asks:
             counters["crossed_or_empty_books"] += 1
+            recovery_required = True
+            latest_quote = None
             return
         best_bid = max(bids)
         best_ask = min(asks)
         if best_bid <= 0 or best_ask <= best_bid:
             counters["crossed_or_empty_books"] += 1
             book_valid = False
+            recovery_required = True
+            latest_quote = None
             return
         midpoint = best_bid / Decimal(2) + best_ask / Decimal(2)
         if midpoint <= 0 or not midpoint.is_finite():
             counters["malformed_rows"] += 1
             book_valid = False
+            recovery_required = True
             latest_quote = None
             return
         if observed_at_ms - event_ms > max_age_ms:
@@ -282,6 +308,8 @@ def replay_cross_venue_orderbook_file(
                         or (previous_received_ns is not None and received_ns < previous_received_ns)):
                     counters["malformed_rows"] += 1
                     book_valid = False
+                    recovery_required = True
+                    latest_quote = None
                     previous_received_ns = received_ns
                     continue
                 key = (
@@ -305,12 +333,16 @@ def replay_cross_venue_orderbook_file(
                 if side not in {"bid", "ask", "noop"}:
                     counters["malformed_rows"] += 1
                     book_valid = False
+                    recovery_required = True
+                    latest_quote = None
                     continue
                 price = _decimal(row.get("price"))
                 quantity = _decimal(row.get("quantity"))
                 if price is None or quantity is None:
                     counters["malformed_rows"] += 1
                     book_valid = False
+                    recovery_required = True
+                    latest_quote = None
                     continue
                 pending_rows.append((side, price, quantity))
                 previous_received_ns = received_ns
@@ -323,14 +355,13 @@ def replay_cross_venue_orderbook_file(
         }
 
     age_ms = (observed_at_ms - latest_quote["timestamp_ms"]) if latest_quote else None
-    replay_integrity_ok = (
-        counters["sequence_gaps"] == 0
-        and counters["malformed_rows"] == 0
-        and counters["crossed_or_empty_books"] == 0
-    )
+    # A sequence gap invalidates the current book, but a later valid
+    # snapshot is an allowed resynchronization point. Only the suffix after
+    # the most recent snapshot may contribute a current venue quote.
+    replay_integrity_ok = latest_quote is not None and not recovery_required
     status = (
-        "available" if latest_quote and age_ms is not None
-        and age_ms <= max_age_ms and replay_integrity_ok else "partial"
+        "available" if replay_integrity_ok and age_ms is not None
+        and age_ms <= max_age_ms else "partial"
     )
     return {
         "status": status,
@@ -340,11 +371,9 @@ def replay_cross_venue_orderbook_file(
         "sha256": downloaded_file.get("sha256"),
         "byte_length": downloaded_file.get("byte_length"),
         "replay": counters,
-        "sequence_integrity": (
-            counters["sequence_gaps"] == 0
-            and counters["malformed_rows"] == 0
-            and latest_quote is not None
-        ),
+        "sequence_integrity": replay_integrity_ok,
+        "recovery_required": recovery_required,
+        "recovered_after_gap": counters["sequence_gaps"] > 0 and not recovery_required,
         "market_census_complete": False,
         "source_integrity": "local_sha256_recorded_provider_authenticity_not_cryptographically_authenticated",
     }

@@ -7,6 +7,7 @@ its own native sequence rule before a top-of-book quote is admitted.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 
 import pytest
 
@@ -49,6 +50,7 @@ def test_real_btcusdt_spot_l2_replay_reaches_genesis_lesson22_consensus():
         venue_symbol_map={"okx": "BTC-USDT"},
         min_venues=2,
     )
+    print("LESSON22_DOWNLOAD_ATTEMPTS=" + json.dumps(downloaded["provider_attempts"], sort_keys=True))
     assert downloaded["downloaded_venue_count"] >= 2, downloaded["provider_attempts"]
 
     quotes = []
@@ -72,6 +74,7 @@ def test_real_btcusdt_spot_l2_replay_reaches_genesis_lesson22_consensus():
         if replay["status"] == "available" and replay["sequence_integrity"] is True:
             quotes.append(replay["quote"])
 
+    print("LESSON22_REPLAY_REPORTS=" + json.dumps(replay_reports, sort_keys=True))
     assert len(quotes) >= 2, replay_reports
     assert len({row["venue_id"] for row in quotes}) == len(quotes)
     assert all(row["instrument_type"] == "spot" for row in quotes)
