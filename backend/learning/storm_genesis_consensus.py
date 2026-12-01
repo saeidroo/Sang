@@ -639,7 +639,12 @@ def aggregate_genesis_evidence(
         and isinstance(lesson15_quality, dict)
         and lesson15_quality.get("interval_spacing_verified") is True
     )
-    candle_gate = training["usable"] and daily["usable"]
+    candle_instrument_match = (
+        training.get("instrument_id") is not None
+        and daily.get("instrument_id") is not None
+        and training["instrument_id"].casefold() == daily["instrument_id"].casefold()
+    )
+    candle_gate = training["usable"] and daily["usable"] and candle_instrument_match
     lesson24_result = normalized[24].get("result", {})
     validation_gate = (
         normalized[24]["status"] == "available"
@@ -737,6 +742,7 @@ def aggregate_genesis_evidence(
             "training": training, "observations": daily,
             "mandatory": True,
             "both_components_usable": candle_gate,
+            "instrument_binding": "matched" if candle_instrument_match else "missing_or_mismatched",
             "double_count_policy": "training_rules_and_market_observations_are_separate_evidence_types",
         },
         "data_quality_gate": {
