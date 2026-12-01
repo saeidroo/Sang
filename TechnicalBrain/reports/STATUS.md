@@ -100,5 +100,5 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - Supply/Demand: یک ایراد چرخه عمر پیدا شد؛ اسکن پس از اولین mitigation متوقف می‌شد و شکست نهایی بعدی zone ثبت نمی‌شد.
 - اصلاح حداقلی: ثبت mitigation حفظ شد، اما اسکن ادامه می‌یابد تا close-through بعدی نیز در `invalidated_at_index` ثبت شود.
 - آزمون رگرسیون برای توالی «تأیید zone ← لمس/mitigation ← بسته‌شدن بعدی بیرون zone» اضافه شد.
-- تأیید GitHub Actions روی commit آزمون Supply/Demand: **۱۹۷ تست موفق در ۰٫۵۹ ثانیه** (run #360، push).
-- تأیید قبلی recency اصلاح Liquidity Sweep: **۱۹۶ تست موفق در ۰٫۴۵ ثانیه** (run #358، push).
+- تأیید GitHub Actions روی commit آزمون Supply/Demand: **۱۹۷ تست موفق در ۰٫۵۹ ثانیه** (run #363، push).
+- تأیید قبلی recency اصلاح Liquidity Sweep: **۱۹۶ تست موفق در ۰٫۵۱ ثانیه** (run #358، push).
