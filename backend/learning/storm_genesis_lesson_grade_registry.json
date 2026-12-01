@@ -848,8 +848,8 @@
   },
   "current_aggregate": {
     "score_0_to_10": 9.08,
-    "approved_lesson_count": 12,
-    "excluded_ungraded_lesson_count": 52,
+    "approved_lesson_count": 13,
+    "excluded_ungraded_lesson_count": 51,
     "eligible_lessons": [
       "3",
       "4",
@@ -862,10 +862,11 @@
       "11",
       "12",
       "13",
-      "14"
+      "14",
+      "15"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8) / 12, 2) = 9.08",
-    "note": "Lessons 3 through 14 are approved and verified. The remaining 52 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9) / 13, 2) = 9.08",
+    "note": "Lessons 3 through 15 are approved and verified. The remaining 51 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
