@@ -135,3 +135,31 @@ def test_fvg_does_not_form_across_missing_timeframe_candle():
     assert result.status == EngineStatus.ABSTAIN
     assert not result.zones
     assert result.abstain_reason == "NO_ACTIVE_FVG_ZONES"
+
+
+def test_fvg_invalidation_takes_precedence_over_same_candle_full_fill():
+    request = make_request([
+        (100, 101, 99, 100),
+        (100, 102, 99, 101),
+        (103, 105, 103, 104),
+        (98, 102, 97, 98),
+    ])
+    result = FVGEngine(min_gap_fraction=0.001).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.LONG)
+    assert zone.touched_at_index == 3
+    assert zone.invalidated_at_index == 3
+    assert zone.filled_at_index is None
+
+
+def test_bearish_fvg_invalidation_takes_precedence_over_same_candle_full_fill():
+    request = make_request([
+        (100, 101, 99, 100),
+        (99, 100, 97, 98),
+        (96, 97, 95, 96),
+        (98, 100, 96, 100),
+    ])
+    result = FVGEngine(min_gap_fraction=0.001).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.SHORT)
+    assert zone.touched_at_index == 3
+    assert zone.invalidated_at_index == 3
+    assert zone.filled_at_index is None
