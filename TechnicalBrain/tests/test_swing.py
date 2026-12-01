@@ -106,3 +106,20 @@ def test_bad_window_parameters_are_rejected():
         assert "at_least_1" in str(exc)
     else:
         raise AssertionError("zero left_bars must be rejected")
+
+
+def test_timeframe_gap_warning_is_preserved_in_swing_result():
+    highs = [3, 4, 8, 5, 4, 5, 6]
+    lows = [1, 2, 3, 2, 1, 2, 3]
+    request = make_request(highs, lows)
+    shifted = tuple(
+        Candle(
+            open_time_ms=c.open_time_ms + (60_000 if i >= 4 else 0),
+            close_time_ms=c.close_time_ms + (60_000 if i >= 4 else 0),
+            open=c.open, high=c.high, low=c.low, close=c.close, volume=c.volume,
+        )
+        for i, c in enumerate(request.candles)
+    )
+    request = AnalysisRequest("TEST", "1m", shifted[-1].close_time_ms, shifted)
+    result = SwingEngine(2, 2).analyze(request)
+    assert any("GAP_DETECTED" in warning for warning in result.warnings)
