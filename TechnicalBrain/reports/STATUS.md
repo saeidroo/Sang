@@ -44,6 +44,14 @@
 - تست‌های sweep صعودی/نزولی، wick-only بدون reclaim، تأیید زمانی، retest و runner compatibility اضافه شده‌اند.
 - GitHub Actions run #237 روی commit `a5a38a82b8496158a0a613c88f15694e9faaceed`: **success — 161 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46751947854
 
+## یکپارچه‌سازی داخلی مغز و نمره‌دهی گروهی (CI در انتظار)
+- `registry.py` فهرست پیش‌فرض ۱۱ موتور مستقل را می‌سازد؛ هر اجرای تحلیل instance تازه دریافت می‌کند.
+- `run_analysis(request)` اکنون registry پیش‌فرض را اجرا می‌کند؛ ارسال صریح `engines=[]` همچنان راه خاموش‌کردن همه موتور‌ها برای تست است.
+- `scoring.py` موتورهای هم‌بسته را در گروه‌های structure، flow و zones با سقف وزن گروهی تجمیع می‌کند؛ سایر موتورها گروه مستقل دارند.
+- coverage نیز پس از group cap محاسبه می‌شود و abstention در همان گروه سهم coverage را کاهش می‌دهد؛ abstain به صفر امتیاز تبدیل نمی‌شود.
+- وزن، score و پارامترهای threshold از نظر عددی/finite بررسی می‌شوند؛ وزن bool یا غیرعددی معتبر نیست.
+- تست‌های group cap، abstention coverage، وزن نامعتبر و اجرای registry پیش‌فرض اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46751137679
