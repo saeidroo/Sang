@@ -747,6 +747,12 @@ def analyze_binance_bookdepth_depth_stress(
             "baseline_samples": len(prior), "sequence_id": current["sequence_id"],
         })
 
+    # If the newest accepted snapshot belongs to a newer segment that has not
+    # accumulated its own baseline, never present an older segment's evaluation
+    # as the current market state.
+    if evaluations and accepted and evaluations[-1]["timestamp_ms"] != accepted[-1]["timestamp_ms"]:
+        evaluations = []
+
     stress_run = 0
     if evaluations:
         latest_sequence = evaluations[-1]["sequence_id"]
@@ -864,6 +870,11 @@ def analyze_liquidity_stress_and_capital_flow(
             "stress_by_configured_rule": stressed, "baseline_samples": len(prior),
             "sequence_id": current["sequence_id"],
         })
+
+    # A prior segment's last evaluation is not a substitute for the current
+    # snapshot when a new segment has not yet rebuilt its own baseline.
+    if evaluations and liquidity and evaluations[-1]["timestamp_ms"] != liquidity[-1]["timestamp_ms"]:
+        evaluations = []
 
     stress_run = 0
     if evaluations:
