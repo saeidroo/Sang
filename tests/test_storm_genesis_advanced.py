@@ -279,7 +279,7 @@ def test_liquidation_cascade_requires_all_three_independent_components():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -324,7 +324,7 @@ def test_liquidation_event_conflicting_duplicate_id_is_excluded():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -346,7 +346,7 @@ def test_liquidation_cascade_requires_three_prior_liquidity_baseline_samples():
         events, oi, liquidity[-3:], observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -372,7 +372,7 @@ def test_liquidation_duplicate_event_id_with_different_availability_is_conflict(
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -395,7 +395,7 @@ def test_liquidation_cascade_allows_old_baseline_with_fresh_current_snapshot():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
             "is_sampled": False, "covers_all_market_liquidations": True,
         },
@@ -425,7 +425,7 @@ def test_liquidation_cascade_rejects_liquidity_identity_mismatch():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -451,7 +451,7 @@ def test_liquidation_cascade_rejects_non_monotonic_availability_order():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -473,7 +473,7 @@ def test_liquidation_cascade_rejects_liquidity_snapshot_gaps():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -497,7 +497,7 @@ def test_liquidation_cascade_rejects_too_short_liquidity_baseline_span():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -526,7 +526,7 @@ def test_advanced_runner_forwards_lesson14_baseline_policy():
         "open_interest": oi,
         "cascade_liquidity_snapshots": liquidity,
         "liquidation_feed_quality": {
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -556,7 +556,7 @@ def test_liquidation_sampled_feed_cannot_claim_market_wide_burst_even_if_capture
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
             "is_complete": True,
-            "coverage_start_ms": NOW-6000,
+            "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "available_at_ms": NOW-100,
             "source": "venue-liquidation",
             "is_sampled": True,
@@ -790,7 +790,7 @@ def test_liquidation_cascade_requires_event_ids_and_matching_feed_source():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -815,7 +815,7 @@ def test_liquidation_cascade_does_not_compare_oi_outside_declared_lookback():
         events, oi, liquidity, observed_at_ms=NOW,
         instrument_id="BTC-PERP", quote_currency="USD",
         event_feed_quality={
-            "is_complete": True, "coverage_start_ms": NOW-6000,
+            "is_complete": True, "coverage_start_ms": NOW-6000, "coverage_end_ms": NOW,
             "is_sampled": False, "covers_all_market_liquidations": True,
             "available_at_ms": NOW-100, "source": "venue-liquidation",
         },
@@ -1361,3 +1361,28 @@ def test_advanced_runner_routes_lesson13_bookdepth_without_side_effects():
     assert out["read_only"] is True
     assert out["real_orders_enabled"] is False
     assert out["radar_mutation"] is False
+
+
+def test_liquidation_cascade_requires_event_feed_coverage_through_observed_cutoff():
+    events, oi, liquidity = _cascade_inputs()
+    quality = {
+        "is_complete": True, "coverage_start_ms": NOW - 6_000,
+        "available_at_ms": NOW - 100, "source": "venue-liquidation",
+        "is_sampled": False, "covers_all_market_liquidations": True,
+    }
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality=quality,
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1_000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+    )
+    assert out["status"] == "partial"
+    assert out["liquidation_window"]["archive_capture_complete"] is False
+    assert out["liquidation_window"]["feed_capture_complete"] is False
+    assert out["rule_supported"] is None
+
