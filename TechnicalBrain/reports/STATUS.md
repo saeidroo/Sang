@@ -53,6 +53,14 @@
 - تست‌های group cap، abstention coverage، وزن نامعتبر و اجرای registry پیش‌فرض اضافه شده‌اند.
 - GitHub Actions run #253 روی commit `28974b7024471745ceacfb6d1653b229579c7b49`: **success — 165 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46752471214
 
+## تغییر جدید — Multi-Timeframe alignment (پیاده‌سازی اولیه؛ CI در انتظار)
+- `mtf.py` یک base timeframe و چند higher timeframe را جداگانه با registry مستقل تحلیل می‌کند.
+- هر higher timeframe به cutoff برابر کمینه `base.as_of_ms` و snapshot خود منبع محدود می‌شود؛ کندل‌های باز/آینده حذف و تعدادشان warning می‌شود.
+- timeframe نامعتبر، تایم‌فریم هم‌سطح/پایین‌تر، نماد متفاوت، duplicate timeframe و snapshot بدون کندل بسته با warning جداگانه کنار گذاشته می‌شوند؛ خطای یک higher timeframe کل درخواست را مسموم نمی‌کند.
+- رأی نهایی فقط از snapshotهایی می‌آید که هر دو long_score و short_score معتبر دارند؛ حداقل دو timeframe معتبر لازم است و coverage شفاف گزارش می‌شود.
+- خروجی قابلیت تبدیل به EngineResult دارد، اما به‌صورت خودکار به default registry اضافه نشده؛ ورودی چندتایم‌فریمی باید صریحاً به آن داده شود.
+- تست‌های cutoff زمانی، حذف 25 کندل آینده، رد timeframe پایین‌تر/نماد متفاوت، abstention و قرارداد EngineResult اضافه شده‌اند. CI این تغییر هنوز دریافت نشده است.
+
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46751137679
