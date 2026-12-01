@@ -55,7 +55,7 @@
 
 ## مرحله ۶ — تجمیع و نمره‌دهی
 - [x] قرارداد تجمیع اولیه و abstention.
-- [ ] group caps و حذف شواهد هم‌بسته.
+- [x] group caps اولیه برای structure، flow و zones؛ وزن گروهی correlation cap شده است. ماتریس correlation تجربی و calibration هنوز باز است.
 - [ ] تعیین coverage threshold با داده validation.
 - [ ] کنترل تضاد و calibration.
 **قبولی:** تست تضاد، تک‌موتور، صفر موتور معتبر، coverage ناکافی و استقلال LONG/SHORT.
