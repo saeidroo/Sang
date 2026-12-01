@@ -57,10 +57,10 @@ def _base(lesson: int, status: str, now: int | None) -> dict:
 def evaluate_previous_day_candle_learning(
     training: Any, daily_candles: Any, *, observed_at_ms: int,
 ) -> dict:
-    """Lesson 26: validate learned candle rules against closed daily OHLCV.
+    """Lesson 26: apply explicit, point-in-time candle rules to closed daily OHLCV.
 
-    This is a provenance/coverage adapter, not a pattern-profit classifier.
-    Rule IDs and daily candle observations remain separate evidence families.
+    This produces descriptive pattern observations only. It never infers
+    profitability, creates a directional ballot, or assigns a market score.
     """
     now = _int(observed_at_ms)
     if now is None or not isinstance(training, dict) or not isinstance(daily_candles, dict):
@@ -68,35 +68,55 @@ def evaluate_previous_day_candle_learning(
                 "reason": "training_and_daily_candle_objects_required"}
     train_source = _str(training.get("source_id"))
     train_available = _int(training.get("available_at_ms"))
+    train_cutoff = _int(training.get("training_cutoff_ms"))
+    train_instrument = _str(training.get("instrument_id"))
     rules = training.get("trained_rules")
     daily_source = _str(daily_candles.get("source_id"))
     daily_available = _int(daily_candles.get("available_at_ms"))
+    daily_instrument = _str(daily_candles.get("instrument_id"))
     as_of = _int(daily_candles.get("as_of_ms"))
     timezone = _str(daily_candles.get("timezone"))
     interval = _int(daily_candles.get("interval_ms"))
     max_bar_age = _int(daily_candles.get("max_bar_age_ms"))
     bars = daily_candles.get("bars")
     if (training.get("status") != "available" or train_source is None
-            or train_available is None
+            or train_available is None or train_cutoff is None or train_instrument is None
             or not isinstance(rules, (list, tuple)) or not rules
             or daily_candles.get("status") != "available" or daily_source is None
-            or daily_available is None
+            or daily_available is None or daily_instrument is None
             or as_of is None or as_of > now or timezone != "UTC"
             or interval != 86_400_000 or max_bar_age is None
+            or max_bar_age < interval
             or daily_candles.get("fully_closed") is not True
             or not isinstance(bars, (list, tuple)) or not bars):
         return {**_base(26, "partial", now),
-                "reason": "training_and_explicit_utc_daily_candle_policy_with_provenance_required"}
-    if train_available > as_of or daily_available > as_of:
+                "reason": "training_cutoff_asset_and_explicit_utc_daily_policy_required"}
+    if train_instrument.casefold() != daily_instrument.casefold():
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_daily_instrument_mismatch"}
+    if (train_available > as_of or daily_available > as_of
+            or train_cutoff > as_of or train_cutoff > train_available):
         return {**_base(26, "invalid_data", now),
                 "reason": "training_or_daily_feed_available_after_as_of_cutoff"}
     rule_ids = []
+    rule_by_id = {}
     for rule in rules:
         if not isinstance(rule, dict) or _str(rule.get("rule_id")) is None:
             return {**_base(26, "invalid_data", now), "reason": "invalid_trained_rule"}
-        rule_ids.append(rule["rule_id"].strip())
-    if len(set(rule_ids)) != len(rule_ids):
-        return {**_base(26, "invalid_data", now), "reason": "duplicate_trained_rule_id"}
+        rule_id = rule["rule_id"].strip().casefold()
+        if rule_id not in ("doji", "engulfing"):
+            return {**_base(26, "partial", now),
+                    "reason": "unsupported_trained_rule_definition"}
+        if rule_id in rule_by_id:
+            return {**_base(26, "invalid_data", now), "reason": "duplicate_trained_rule_id"}
+        if rule_id == "doji":
+            threshold = _num(rule.get("max_body_to_range", 0.1), minimum=0.0)
+            if threshold is None or threshold <= 0 or threshold > 0.25:
+                return {**_base(26, "invalid_data", now), "reason": "invalid_doji_rule_threshold"}
+            rule_by_id[rule_id] = {"max_body_to_range": threshold}
+        else:
+            rule_by_id[rule_id] = {}
+        rule_ids.append(rule_id)
     normalized = []
     seen = set()
     seen_evidence_ids = set()
@@ -123,6 +143,7 @@ def evaluate_previous_day_candle_learning(
         normalized.append({
             "evidence_id": evidence_id, "open_time_ms": opened,
             "close_time_ms": closed, "available_at_ms": available,
+            "open": op, "high": hi, "low": lo, "close": cl,
             "direction": "bullish" if cl > op
             else "bearish" if cl < op else "doji",
             "body_to_range": abs(cl-op)/span if span > 0 else 0.0,
@@ -136,19 +157,70 @@ def evaluate_previous_day_candle_learning(
     if daily_available < latest_available or as_of - latest_close > max_bar_age:
         return {**_base(26, "partial", now),
                 "reason": "daily_feed_coverage_or_freshness_insufficient"}
+
+    matches = []
+    for rule_id in sorted(rule_by_id):
+        rule_matches = []
+        if rule_id == "doji":
+            threshold = rule_by_id[rule_id]["max_body_to_range"]
+            for row in normalized:
+                if row["body_to_range"] <= threshold:
+                    rule_matches.append({
+                        "pattern": "doji", "direction": "neutral",
+                        "evidence_ids": [row["evidence_id"]],
+                        "open_time_ms": row["open_time_ms"],
+                    })
+        elif rule_id == "engulfing":
+            for previous, current in zip(normalized, normalized[1:]):
+                prev_low = min(previous["open"], previous["close"])
+                prev_high = max(previous["open"], previous["close"])
+                curr_low = min(current["open"], current["close"])
+                curr_high = max(current["open"], current["close"])
+                bullish = (previous["close"] < previous["open"]
+                           and current["close"] > current["open"]
+                           and curr_low <= prev_low and curr_high >= prev_high)
+                bearish = (previous["close"] > previous["open"]
+                           and current["close"] < current["open"]
+                           and curr_low <= prev_low and curr_high >= prev_high)
+                if bullish or bearish:
+                    rule_matches.append({
+                        "pattern": "engulfing",
+                        "direction": "bullish" if bullish else "bearish",
+                        "evidence_ids": [previous["evidence_id"], current["evidence_id"]],
+                        "open_time_ms": current["open_time_ms"],
+                    })
+        matches.append({
+            "rule_id": rule_id, "match_count": len(rule_matches),
+            "matches": rule_matches,
+        })
+    all_matches = [match for item in matches for match in item["matches"]]
     return {
         **_base(26, "available", now), "stance": "neutral",
         "available_at_ms": max(train_available, daily_available),
         "as_of_ms": as_of, "interval_ms": interval,
         "max_bar_age_ms": max_bar_age,
+        "instrument_id": train_instrument,
+        "training_cutoff_ms": train_cutoff,
         "source_ids": sorted({train_source, daily_source}),
         "evidence_ids": sorted({row["evidence_id"] for row in normalized}),
-        "trained_rule_ids": sorted(set(rule_ids)),
-        "trained_rule_count": len(set(rule_ids)),
+        "event_ids": sorted({
+            f"lesson26:{train_instrument.casefold()}:{match['pattern']}:{match['open_time_ms']}"
+            for match in all_matches
+        }),
+        "trained_rule_ids": sorted(rule_ids),
+        "trained_rule_count": len(rule_ids),
         "daily_bar_count": len(normalized),
-        "daily_candle_observations": normalized,
+        "pattern_match_count": len(all_matches),
+        "pattern_matches_by_rule": matches,
+        "daily_candle_observations": [
+            {key: row[key] for key in (
+                "evidence_id", "open_time_ms", "close_time_ms", "available_at_ms",
+                "direction", "body_to_range"
+            )} for row in normalized
+        ],
         "training_and_market_evidence_separate": True,
         "pattern_profitability_inferred": False,
+        "directional_vote_created": False,
     }
 
 

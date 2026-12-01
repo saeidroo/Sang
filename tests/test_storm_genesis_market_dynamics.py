@@ -8,7 +8,8 @@ NOW = 1_800_000_000_000
 
 
 def _training():
-    return {"status":"available","source_id":"training-v2","available_at_ms":NOW-500,
+    return {"status":"available","source_id":"training-v2","instrument_id":"BTCUSDT",
+            "training_cutoff_ms":NOW-1_000,"available_at_ms":NOW-500,
             "trained_rules":[{"rule_id":"doji"},{"rule_id":"engulfing"}]}
 
 
@@ -18,7 +19,7 @@ def _daily():
     first_open = day_open - 2 * day
     second_open = day_open - day
     return {
-        "status": "available", "source_id": "daily-feed",
+        "status": "available", "source_id": "daily-feed", "instrument_id": "BTCUSDT",
         "available_at_ms": NOW - 100, "as_of_ms": NOW - 100,
         "timezone": "UTC", "interval_ms": day,
         "max_bar_age_ms": 2 * day, "fully_closed": True,
@@ -97,6 +98,57 @@ def test_lesson26_requires_daily_interval_and_explicit_freshness():
     assert out["status"] == "partial"
     assert out["reason"] == "daily_feed_coverage_or_freshness_insufficient"
 
+
+
+def test_lesson26_matches_trained_doji_and_engulfing_rules_without_directional_vote():
+    training = _training()
+    training["trained_rules"] = [
+        {"rule_id": "doji", "max_body_to_range": 0.1},
+        {"rule_id": "engulfing"},
+    ]
+    daily = _daily()
+    # Turn the second closed daily candle into a bearish engulfing of day one.
+    daily["bars"][1].update({"open": 104, "high": 105, "low": 98, "close": 99})
+    out = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert out["instrument_id"] == "BTCUSDT"
+    assert out["pattern_match_count"] == 1
+    engulfing = next(item for item in out["pattern_matches_by_rule"]
+                     if item["rule_id"] == "engulfing")
+    assert engulfing["match_count"] == 1
+    assert engulfing["matches"][0]["direction"] == "bearish"
+    assert out["stance"] == "neutral"
+    assert out["directional_vote_created"] is False
+    assert out["score"] is None
+
+
+def test_lesson26_rejects_training_asset_mismatch_and_future_training_cutoff():
+    training = _training()
+    daily = _daily()
+    training["instrument_id"] = "ETHUSDT"
+    mismatch = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
+    assert mismatch["status"] == "invalid_data"
+    assert mismatch["reason"] == "training_daily_instrument_mismatch"
+
+    training = _training()
+    training["training_cutoff_ms"] = daily["as_of_ms"] + 1
+    future = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
+    assert future["status"] == "invalid_data"
+    assert future["reason"] == "training_or_daily_feed_available_after_as_of_cutoff"
+
+
+def test_lesson26_abstains_on_unsupported_or_malformed_pattern_rule():
+    training = _training()
+    training["trained_rules"] = [{"rule_id": "unknown-pattern"}]
+    unsupported = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
+    assert unsupported["status"] == "partial"
+    assert unsupported["score"] is None
+
+    training = _training()
+    training["trained_rules"] = [{"rule_id": "doji", "max_body_to_range": 2.0}]
+    malformed = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
+    assert malformed["status"] == "invalid_data"
+    assert malformed["score"] is None
 
 def test_lesson27_measures_abs_return_persistence_without_forecast():
     rows=[{"close_time_ms":NOW-5_000+i*1_000,"available_at_ms":NOW-5_000+i*1_000,
