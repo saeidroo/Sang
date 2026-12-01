@@ -1,5 +1,3 @@
-import pytest
-
 from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineResult, EngineStatus
 from technical_brain.runner import run_analysis
 
