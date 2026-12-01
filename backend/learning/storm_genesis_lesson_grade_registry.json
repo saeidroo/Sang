@@ -834,44 +834,44 @@
       },
       "verification_runs": {
         "foundation": {
-          "run_id": "46651839649",
+          "run_id": "46652352276",
           "status": "success",
           "tests_passed": 362,
-          "job_id": "142657796353"
+          "job_id": "142659596028"
         },
         "genesis": {
-          "run_id": "46651839721",
+          "run_id": "46652352912",
           "status": "success",
           "tests_passed": 662,
           "tests_skipped": 24,
-          "job_id": "142657796823"
+          "job_id": "142659595366"
         },
         "zip_audit": {
-          "run_id": "46651839679",
+          "run_id": "46652352114",
           "status": "success",
-          "job_id": "142657796362",
+          "job_id": "142659592384",
           "archive_entries": 1499,
           "extracted_files": 1499
         },
         "historical_replay": {
-          "run_id": "46651839864",
+          "run_id": "46652352800",
           "status": "success",
           "tests_passed": 4,
           "tests_skipped": 1,
-          "job_id": "142657798167",
+          "job_id": "142659594027",
           "evidence_scope": "Fixed March 2024 historical replay: BTC Coin Metrics plus Blockchain.com, ETH Coin Metrics; Bybit skipped on HTTP 403 without geographic bypass."
         },
         "offline_adapter_tests": {
-          "run_id": "46651839864",
+          "run_id": "46652352800",
           "status": "success",
           "tests_passed": 26,
-          "job_id": "142657797503"
+          "job_id": "142659594774"
         },
         "full_genesis_lesson23_flow": {
-          "run_id": "46651839721",
+          "run_id": "46652352912",
           "status": "success",
           "tests_passed": 1,
-          "job_id": "142657796823",
+          "job_id": "142659595366",
           "evidence_scope": "Lesson 23 historical evidence routed through run_full_genesis_evidence to final consensus; status and source identity preserved, market score remains null."
         }
       },
