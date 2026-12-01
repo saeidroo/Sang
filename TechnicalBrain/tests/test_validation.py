@@ -1,4 +1,4 @@
-from dataclasses import replace
+import pytest
 
 from technical_brain.contracts import AnalysisRequest, Candle
 from technical_brain.validation import validate_request
@@ -65,10 +65,19 @@ def test_overlapping_candles_are_rejected():
     assert "CANDLE_1_CANDLES_OVERLAP" in report.errors
 
 
-def test_timestamp_boolean_and_float_are_rejected():
-    bad = (Candle(True, 1999, 10, 12, 9, 11, 10),)
+@pytest.mark.parametrize("open_time", [True, 1000.5])
+def test_timestamp_boolean_and_float_are_rejected(open_time):
+    bad = (Candle(open_time, 1999, 10, 12, 9, 11, 10),)
     report = validate_request(AnalysisRequest("SOLUSDT", "1h", 2000, bad))
     assert "CANDLE_0_TIMESTAMP_NON_INTEGER" in report.errors
+
+
+def test_candle_missing_required_fields_is_rejected():
+    class IncompleteCandle:
+        open_time_ms = 1000
+
+    report = validate_request(AnalysisRequest("SOLUSDT", "1h", 2000, (IncompleteCandle(),)))
+    assert "CANDLE_0_INVALID_OBJECT" in report.errors
 
 
 def test_boolean_as_of_is_rejected():
