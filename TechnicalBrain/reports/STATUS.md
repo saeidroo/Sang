@@ -2,18 +2,22 @@
 
 تاریخ: 2026-12-01
 
-## آخرین تغییر — پذیرش منعطف داده و آداپتور استاندارد (تأییدشده)
-- مسیر اجرای مغز از `prepare_request` استفاده می‌کند؛ یک کندل بسته و سالم برای ورود به pipeline کافی است.
-- کندل باز/آینده از batch کنار گذاشته می‌شود؛ تاریخچه بسته و سالم باقی‌مانده به موتورهای تحلیل می‌رسد.
-- داده خارج از ترتیب با open_time مرتب می‌شود و warning ثبت می‌گردد.
-- duplicateهای یکسان ادغام و duplicateهای متعارض حذف می‌شوند؛ کندل هم‌پوشان حذف و gap/interval نامنظم گزارش می‌شود.
-- کندل دارای OHLCV یا timestamp نامعتبر به‌صورت مجزا حذف می‌شود؛ باقی داده سالم مسدود نمی‌شود.
-- آداپتور آفلاین `adapters/standard.py` ردیف‌های استاندارد OHLCV را به AnalysisRequest تبدیل می‌کند.
-- ISO-8601 با timezone و datetime آگاه از timezone پشتیبانی می‌شود؛ timestamp عددی فقط با واحد صریح s/ms مجاز است.
-- numeric stringها تبدیل می‌شوند؛ bool، NaN، Infinity و overflow به‌عنوان ردیف نامعتبر کنار گذاشته می‌شوند.
-- close_time از timeframe حدس زده نمی‌شود؛ منبع باید زمان بسته‌شدن واقعی را ارائه کند.
-- 7 تست آداپتور به مجموعه اضافه شد؛ GitHub Actions run #135 روی commit `32cc241d8e73b5cf20a65e5bb02f0b402320a510`: **success — 94 passed**.
-- لینک CI: https://github.com/saeidroo/Sang/actions/runs/46738669692
+## آخرین تغییر — Market Structure (تأییدشده با CI)
+- موتور مستقل `engines/market_structure.py` بر اساس Swingهای تأییدشده HH/HL/LH/LL/EQH/EQL را استخراج می‌کند.
+- فاصلهٔ قیمت نسبت به ATR نرمال می‌شود؛ اگر ATR در warm-up باشد یا صفر/نامعتبر باشد، مقایسه دقیق با warning انجام می‌شود.
+- زمان تأیید pivot باید با close timestamp کندل تأییدکننده تطابق داشته باشد؛ swing آینده یا ناقص وارد ساختار نمی‌شود.
+- FeatureContext باید از نظر طول و timestamp دقیقاً با AnalysisRequest هم‌تراز باشد.
+- موتور callable است و EngineResult متقارن LONG/SHORT با evidence و abstention می‌دهد.
+- تست integration با Swing واقعی اضافه شد؛ fixtureهای آزمایشی نامعتبر در دو اجرای اولیه شناسایی و اصلاح شدند.
+- GitHub Actions run #157 روی commit `2ba9cdd3d32a61529632aa420862f740cc0a2a0c`: **success — 105 passed**.
+- لینک CI: https://github.com/saeidroo/Sang/actions/runs/46739576747
+
+## زیرساخت داده تأییدشده
+- پذیرش منعطف batch: کندل باز/آینده و ردیف خراب جدا می‌شوند؛ داده نامرتب مرتب می‌شود؛ duplicateهای یکسان ادغام و duplicateهای متعارض/هم‌پوشان حذف می‌شوند؛ gap هشدار می‌گیرد.
+- آداپتور آفلاین استاندارد OHLCV با timezone-aware ISO-8601/datetime و واحد صریح timestamp عددی s/ms.
+- close_time از timeframe حدس زده نمی‌شود؛ هیچ شبکه، صرافی، داده زنده یا اتصال به برنامه اصلی وجود ندارد.
+- UTC timestamp normalizer، True Range/Wilder ATR، Shared Feature Context و Swing causal detector پیاده‌سازی شده‌اند.
+- آداپتور OHLCV و پذیرش منعطف قبلاً در run #135 با **94 passed** تأیید شدند.
 
 ## کارهای باز
 - اتصال source adapterها به timestamp normalizer و تعریف مرز کندل از منبع واقعی.
