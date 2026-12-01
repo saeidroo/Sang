@@ -3,6 +3,10 @@
 تاریخ: 2026-12-01
 
 ## انجام‌شده
+- ابزار مستقل timestamp normalization در `timestamp.py`: ISO-8601 دارای Z/offset و datetime آگاه از timezone را به UTC epoch milliseconds تبدیل می‌کند.
+- timestamp عددی فقط با `numeric_unit=s|ms` پذیرفته می‌شود؛ زمان بدون timezone، عدد مبهم، bool، float و دقت زیر میلی‌ثانیه رد می‌شوند.
+- تست‌های UTC/offset equivalence، datetime aware/naive، واحد ثانیه/میلی‌ثانیه و ورودی‌های نامعتبر اضافه شد.
+- GitHub Actions run شماره 65 روی commit `86defd4243619830f389e52ea0d87e56e9003ea8`: **success — 62 passed**.
 - تشخیص gap بر اساس فاصله open-time در تایم‌فریم‌های ثابت ثانیه/دقیقه/ساعت/روز/هفته؛ gap و interval کوتاه/نامنظم به‌صورت warning گزارش می‌شود.
 - هشدارهای کیفیت داده از validator به Swing، Normalization و BrainResult نهایی منتقل می‌شوند؛ gap پنهان یا بی‌صدا اصلاح نمی‌شود.
 - تایم‌فریم تقویمی ماهانه مثل `1M` عمداً با 30 روز تقریب زده نمی‌شود و هشدار unsupported می‌دهد.
