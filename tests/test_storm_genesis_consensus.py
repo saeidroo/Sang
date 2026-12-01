@@ -212,10 +212,14 @@ def test_full_pipeline_runs_all_24_lessons_and_lesson25_vote_stays_unknown():
     assert checkpoint["independent_vote"] is False
     assert checkpoint["score"] is None
     assert checkpoint["stance"] == "unknown"
-    assert checkpoint["upstream_lesson_statuses"]["16"] == "invalid_request"
-    assert checkpoint["upstream_lesson_statuses"]["17"] == "invalid_request"
-    assert checkpoint["upstream_lesson_statuses"]["18"] == "invalid_request"
-    assert checkpoint["upstream_lesson_statuses"]["19"] == "invalid_request"
+    assert checkpoint["upstream_lesson_statuses"]["16"] == "not_evaluated"
+    assert checkpoint["upstream_lesson_statuses"]["17"] == "not_evaluated"
+    assert checkpoint["upstream_lesson_statuses"]["18"] == "not_evaluated"
+    assert checkpoint["upstream_lesson_statuses"]["19"] == "not_evaluated"
+    for lesson_id in range(16, 20):
+        lesson = out["lesson_16_to_19"]["lessons"][str(lesson_id)]
+        assert lesson["status"] == "not_evaluated"
+        assert lesson["reason"] == "source_payload_not_supplied"
     assert set(out["consensus"]["lesson_statuses"]) == {
         *(str(i) for i in range(1, 25)), *(str(i) for i in range(26, 30))
     }
