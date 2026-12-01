@@ -16,7 +16,8 @@
 - ابر فعلی از Spanهایی خوانده می‌شود که در `t - displacement` محاسبه شده‌اند؛ Span امروز به‌اشتباه به‌عنوان ابر قابل‌مشاهده امروز مصرف نمی‌شود.
 - warm-up سخت‌گیرانه نیست: هر جزء به‌محض داشتن تاریخچه لازم رأی مستقل می‌دهد؛ اجزای ناآماده warning می‌دهند و در مخرج ثابت امتیاز، رأی خیالی ایجاد نمی‌کنند.
 - اگر هیچ جزء قابل‌محاسبه نباشد، موتور ABSTAIN می‌کند؛ در غیر این صورت امتیاز متقارن و evidence جزئی برمی‌گرداند.
-- تست‌های partial warm-up، روند صعودی/نزولی، بازار خنثی، abstention و runner compatibility اضافه شده‌اند. نتیجه CI این تغییر هنوز دریافت نشده است.
+- تست‌های partial warm-up، روند صعودی/نزولی، بازار خنثی، abstention و runner compatibility اضافه شده‌اند.
+- GitHub Actions run #202 روی commit `f2fce39395f491e1920a49f66f7aa19d4a41f2a6`: **success — 135 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46750866790
 
 ## آخرین CI تأییدشده پیش از Trend/Momentum
 - GitHub Actions run #177، commit `358e71a0645116820d7930d38fc2d35372c830cf`: **success — 119 passed**.
