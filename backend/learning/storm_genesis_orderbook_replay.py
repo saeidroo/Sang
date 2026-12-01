@@ -181,9 +181,12 @@ def replay_cross_venue_orderbook_file(
             if not book_valid or last_sequence is None:
                 counters["unbootstrapped_updates"] += 1
                 return
-            if first_id is None or final_id is None:
+            if (final_id is None
+                    or (sequence_policy in {"binance_spot", "bybit_spot"}
+                        and first_id is None)):
                 counters["malformed_rows"] += 1
                 book_valid = False
+                latest_quote = None
                 return
             if sequence_policy == "binance_spot":
                 if final_id <= last_sequence:
