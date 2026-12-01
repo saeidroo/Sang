@@ -211,3 +211,33 @@ def test_only_first_break_of_each_swing_is_reported():
     )
     assert len(result.events) == 1
     assert result.events[0].break_index == 10
+
+
+def test_one_candle_crossing_multiple_high_levels_counts_only_nearest_level():
+    request = make_request(breakout_index=10, breakout_close=108.0, breakout_high=109.0)
+    nearer = make_swing(request, "HIGH", 105.0, pivot=3, confirmed=4)
+    farther = make_swing(request, "HIGH", 103.0, pivot=2, confirmed=4)
+    detection = SwingDetection(
+        status=EngineStatus.VALID,
+        swings=(farther, nearer),
+        required_candles=5,
+        available_candles=15,
+    )
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=detection,
+        structure=make_structure(request), context=make_context(request),
+    )
+    assert len(result.events) == 1
+    assert result.events[0].level_price == 105.0
+
+
+def test_swing_with_confirmation_timestamp_mismatch_is_ignored():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    point = replace(point, confirmed_at_ms=point.confirmed_at_ms - 1)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request), context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
