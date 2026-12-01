@@ -193,7 +193,7 @@ def _verify_native_sample(
         "quote_unit": result["notional_unit"],
         "snapshot_segments_seen": reset_segments,
         "book_updates_replayed": book["events_applied"],
-        "last_event_id": book["last_event_id"],
+        "last_event_id": book.get("last_event_id"),
         "trades": result["trade_count"],
         "trade_messages": trade_messages,
         "buy_notional": result["buy_notional"],
