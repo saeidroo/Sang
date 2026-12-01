@@ -324,6 +324,7 @@ def aggregate_genesis_evidence(
             "available_at_ms": available, "time_valid": time_valid,
             "time_metadata_valid": time_metadata_valid,
             "source_identity_valid": source_identity_valid,
+            "wrapper": wrapper,
             "result": result,
         }
 
