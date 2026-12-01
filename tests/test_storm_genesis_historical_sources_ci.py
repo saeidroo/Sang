@@ -12,6 +12,7 @@ from backend.learning.storm_genesis_historical_sources import (
     fetch_bybit_historical_klines,
     fetch_okx_historical_candles,
     fetch_coinmetrics_community_onchain_metrics,
+    fetch_blockchain_com_charts_onchain_metrics,
 )
 from backend.learning.storm_genesis_research import run_lessons_21_to_24
 
@@ -94,11 +95,19 @@ def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
     assert all(row["source_id"] == "coinmetrics_community"
                for row in result["eligible_observations"])
 
+    blockchain = fetch_blockchain_com_charts_onchain_metrics(
+        "btc", ["unique_addresses_used"], window, publication_lag_ms=86_400_000,
+    )
+    assert len(blockchain["eligible_observations"]) >= 28
+
+    combined_observations = (
+        result["eligible_observations"] + blockchain["eligible_observations"]
+    )
     lesson_payload = {
         "lesson_23_payload": {
-            "observations": result["eligible_observations"],
+            "observations": combined_observations,
             "policy": {
-                "required_metrics": ["AdrActCnt", "TxCnt"],
+                "required_metrics": ["AdrActCnt", "TxCnt", "unique_addresses_used"],
                 "current_period_count": 10,
                 "baseline_period_count": 10,
                 "min_samples_per_window": 10,
@@ -114,7 +123,9 @@ def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
     lesson23 = brain["lessons"]["23"]
     assert lesson23["status"] == "available"
     assert lesson23["metric_period_alignment_valid"] is True
-    assert lesson23["source_ids"] == ["coinmetrics_community"]
+    assert lesson23["source_ids"] == [
+        "blockchain_com_charts", "coinmetrics_community",
+    ]
     assert lesson23["asset_id"] == "btc"
     assert lesson23["chain_id"] == "bitcoin"
     assert lesson23["score"] is None  # no unvalidated market-score mapping
