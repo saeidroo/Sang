@@ -1,4 +1,4 @@
-name: Storm Genesis ICPUSDT Daily Historical Integration (Lessons 1-15)
+name: Storm Genesis ICPUSDT Daily Historical Integration (Lessons 1-20)
 
 on:
   pull_request:
@@ -68,5 +68,5 @@ jobs:
             echo "Source: Binance USD-M monthly 1d kline archives, 2025-11 through 2026-10."
             echo "All 12 monthly ZIPs were checked against Binance-published SHA-256 checksum files."
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Replay ICPUSDT daily candles through Genesis (lessons 1-15)
+      - name: Replay ICPUSDT daily candles through Genesis (lessons 1-20)
         run: python -m pytest -q -s tests/test_storm_genesis_icp_historical_integration.py
