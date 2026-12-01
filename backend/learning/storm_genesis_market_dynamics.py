@@ -209,8 +209,12 @@ def analyze_volatility_clustering(
         "volatility_persistence_state": state,
         "high_volatility_risk_flag": high_persistence,
         "identity_binding": "policy_scoped_series",
-        "row_identity_verified": all(row[3] is not None for row in rows)
-            and all(row[3] is not None for row in rows),
+        "row_identity_verified": all(
+            isinstance(item, dict)
+            and _str(item.get("source_id")) == source
+            and _str(item.get("instrument_id")) == instrument
+            for item in returns
+        ),
         "directional_interpretation": False,
         "risk_context_only": True,
         "forecast_generated": False,
