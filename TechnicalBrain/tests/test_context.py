@@ -99,12 +99,12 @@ def test_price_scaling_preserves_returns_volatility_and_atr_fraction():
         scaled_request, return_volatility_period=2,
         relative_volume_period=2, atr_period=2,
     )
-    assert scaled.simple_return == pytest.approx(base.simple_return, nan_ok=True)
-    assert scaled.log_return == pytest.approx(base.log_return, nan_ok=True)
-    assert scaled.rolling_return_volatility == pytest.approx(
-        base.rolling_return_volatility, nan_ok=True
+    assert scaled.simple_return[1:] == pytest.approx(base.simple_return[1:])
+    assert scaled.log_return[1:] == pytest.approx(base.log_return[1:])
+    assert scaled.rolling_return_volatility[2:] == pytest.approx(
+        base.rolling_return_volatility[2:]
     )
-    assert scaled.atr_fraction == pytest.approx(base.atr_fraction, nan_ok=True)
+    assert scaled.atr_fraction[1:] == pytest.approx(base.atr_fraction[1:])
 
 
 def test_insufficient_history_is_explicitly_abstained():
