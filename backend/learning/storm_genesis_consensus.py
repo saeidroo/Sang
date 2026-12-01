@@ -143,7 +143,11 @@ def _aggregate_available_lesson_scores(normalized: dict[int, dict]) -> dict:
         wrapper = item.get("wrapper") if isinstance(item.get("wrapper"), dict) else {}
         result = item.get("result") if isinstance(item.get("result"), dict) else {}
         outer = wrapper.get("score_1_to_10")
+        if outer is None:
+            outer = wrapper.get("score")
         inner = result.get("score_1_to_10")
+        if inner is None:
+            inner = result.get("score")
         if outer is not None and inner is not None and outer != inner:
             excluded[str(lesson_id)] = "SCORE_METADATA_CONFLICT"
             continue

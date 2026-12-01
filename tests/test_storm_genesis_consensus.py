@@ -741,15 +741,15 @@ def test_consensus_rejects_conflicting_wrapper_and_result_source_ids():
 
 def test_partial_lesson_score_uses_mean_of_other_verified_lesson_scores():
     lessons = _lessons()
-    lessons["1"]["result"]["score_1_to_10"] = 8
-    lessons["2"]["result"]["score_1_to_10"] = 6
-    lessons["3"]["result"]["score_1_to_10"] = 10
+    lessons["1"]["result"]["score"] = 8
+    lessons["2"]["result"]["score"] = 6
+    lessons["3"]["result"]["score"] = 10
     # Lesson 4 has no score; lesson 5 abstains despite carrying a number.
-    lessons["5"]["result"]["score_1_to_10"] = 2
+    lessons["5"]["result"]["score"] = 2
     lessons["5"]["result"]["status"] = "partial"
     # Out-of-range and checkpoint values must never enter the average.
-    lessons["6"]["result"]["score_1_to_10"] = 11
-    lessons["20"]["result"]["score_1_to_10"] = 10
+    lessons["6"]["result"]["score"] = 11
+    lessons["20"]["result"]["score"] = 10
 
     out = _aggregate(lessons=lessons)
     score = out["lesson_score_aggregation"]
@@ -771,9 +771,9 @@ def test_partial_lesson_score_uses_mean_of_other_verified_lesson_scores():
 
 def test_lesson_score_aggregation_rejects_conflicting_or_unverified_scores():
     lessons = _lessons()
-    lessons["1"]["score_1_to_10"] = 9
-    lessons["1"]["result"]["score_1_to_10"] = 8
-    lessons["2"]["result"]["score_1_to_10"] = 7
+    lessons["1"]["score"] = 9
+    lessons["1"]["result"]["score"] = 8
+    lessons["2"]["result"]["score"] = 7
     lessons["2"]["available_at_ms"] = NOW + 1
     out = _aggregate(lessons=lessons)
 
