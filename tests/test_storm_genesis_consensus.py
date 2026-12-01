@@ -32,21 +32,28 @@ def _lessons():
 def _training():
     return {
         "status": "available", "source_id": "daily-candle-training-v1",
+        "instrument_id": "BINANCE:SPOT:BTCUSDT",
+        "training_cutoff_ms": NOW-2000,
         "available_at_ms": NOW-1000,
         "trained_rule_ids": ["doji", "engulfing", "hammer"],
     }
 
 
 def _daily_observations():
+    day = 86_400_000
+    day_open = (NOW // day) * day
+    first_open, second_open = day_open-2*day, day_open-day
     return {
         "status": "available", "source_id": "daily-ohlcv-provider",
+        "instrument_id": "BINANCE:SPOT:BTCUSDT",
         "available_at_ms": NOW-500, "as_of_ms": NOW-500,
-        "timezone": "UTC", "fully_closed": True,
+        "timezone": "UTC", "interval_ms": day, "max_bar_age_ms": 2*day,
+        "fully_closed": True,
         "bars": [
-            {"open_time_ms": NOW-172_800_000, "close_time_ms": NOW-86_400_000,
-             "available_at_ms": NOW-86_400_000},
-            {"open_time_ms": NOW-86_400_000, "close_time_ms": NOW-5000,
-             "available_at_ms": NOW-5000},
+            {"evidence_id": "consensus-daily:1", "open_time_ms": first_open,
+             "close_time_ms": first_open+day-1, "available_at_ms": first_open+day+500},
+            {"evidence_id": "consensus-daily:2", "open_time_ms": second_open,
+             "close_time_ms": second_open+day-1, "available_at_ms": second_open+day+500},
         ],
     }
 
@@ -74,6 +81,26 @@ def test_consensus_covers_all_24_lessons_and_mandatory_previous_day_candles():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["badge"] == "neutral"
+
+
+
+def test_previous_day_training_and_daily_evidence_require_asset_cutoff_and_full_daily_integrity():
+    training = _training()
+    daily = _daily_observations()
+    assert _aggregate(training=training, daily=daily)["previous_day_candle_evidence"]["both_components_usable"]
+
+    wrong_asset = dict(training, instrument_id="BINANCE:SPOT:ETHUSDT")
+    rejected = _aggregate(training=wrong_asset, daily=daily)
+    assert rejected["previous_day_candle_evidence"]["both_components_usable"] is False
+
+    future_cutoff = dict(training, training_cutoff_ms=daily["as_of_ms"] + 1)
+    rejected = _aggregate(training=future_cutoff, daily=daily)
+    assert rejected["previous_day_candle_evidence"]["both_components_usable"] is False
+
+    gap = _daily_observations()
+    gap["bars"][1]["open_time_ms"] += 86_400_000
+    rejected = _aggregate(training=training, daily=gap)
+    assert rejected["previous_day_candle_evidence"]["both_components_usable"] is False
 
 
 def test_consensus_never_activates_score_from_caller_supplied_calibration_flag():

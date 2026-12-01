@@ -313,20 +313,44 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
     available = _positive_int(value.get("available_at_ms"))
     available_ok = available is not None and available <= observed_at_ms
     if training:
-        rules = _list_strings(value.get("trained_rule_ids"))
-        usable = status == "available" and source is not None and bool(rules) and available_ok
+        raw_rules = value.get("trained_rule_ids")
+        if raw_rules is None:
+            raw_rules = value.get("trained_rules")
+        if isinstance(raw_rules, (list, tuple)) and raw_rules and all(
+            isinstance(item, dict) and isinstance(item.get("rule_id"), str)
+            for item in raw_rules
+        ):
+            rules = [item["rule_id"].strip() for item in raw_rules]
+        else:
+            rules = _list_strings(raw_rules)
+        cutoff = _positive_int(value.get("training_cutoff_ms"))
+        instrument = _string(value.get("instrument_id"))
+        usable = (
+            status == "available" and source is not None and bool(rules)
+            and len(set(rules)) == len(rules) and available_ok
+            and cutoff is not None and cutoff <= available
+            and cutoff <= observed_at_ms and instrument is not None
+        )
         return {
             "status": status if isinstance(status, str) else "invalid",
             "usable": usable, "source_id": source,
+            "instrument_id": instrument,
+            "training_cutoff_ms": cutoff,
             "trained_rule_count": len(set(rules)),
-            "reason": None if usable else "training_rules_or_provenance_not_verified",
+            "reason": None if usable else "training_rules_asset_cutoff_or_provenance_not_verified",
         }
 
     as_of = _positive_int(value.get("as_of_ms"))
     timezone = _string(value.get("timezone"))
+    instrument = _string(value.get("instrument_id"))
+    interval = _positive_int(value.get("interval_ms"))
+    max_age = _positive_int(value.get("max_bar_age_ms"))
+    feed_available = _positive_int(value.get("available_at_ms"))
     bars = value.get("bars")
     valid_bars = []
     invalid = 0
+    seen_open = set()
+    seen_evidence = set()
     if isinstance(bars, (list, tuple)):
         for row in bars:
             if not isinstance(row, dict):
@@ -335,21 +359,42 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
             close_time = _positive_int(row.get("close_time_ms"))
             open_time = _positive_int(row.get("open_time_ms"))
             row_available = _positive_int(row.get("available_at_ms"))
+            evidence_id = _string(row.get("evidence_id"))
             if (close_time is None or open_time is None or close_time <= open_time
-                    or close_time > observed_at_ms or row_available is None
-                    or row_available < close_time or row_available > observed_at_ms):
+                    or close_time > (as_of or 0) or row_available is None
+                    or row_available < close_time or row_available > (as_of or 0)
+                    or evidence_id is None or evidence_id in seen_evidence
+                    or open_time in seen_open or interval is None
+                    or close_time-open_time not in (interval-1, interval)
+                    or open_time % interval != 0):
                 invalid += 1
                 continue
+            seen_open.add(open_time)
+            seen_evidence.add(evidence_id)
             valid_bars.append(row)
+    valid_bars.sort(key=lambda row: row["open_time_ms"])
+    continuous = bool(valid_bars) and all(
+        right["open_time_ms"]-left["open_time_ms"] == (interval or 0)
+        for left, right in zip(valid_bars, valid_bars[1:])
+    )
+    freshness_ok = (
+        as_of is not None and max_age is not None and bool(valid_bars)
+        and as_of-valid_bars[-1]["close_time_ms"] <= max_age
+        and feed_available is not None
+        and feed_available >= max(row["available_at_ms"] for row in valid_bars)
+    )
     usable = (
         status == "available" and source is not None and available_ok
-        and as_of is not None and as_of <= observed_at_ms
-        and timezone is not None and value.get("fully_closed") is True
-        and bool(valid_bars) and invalid == 0
+        and feed_available is not None and as_of is not None
+        and as_of <= observed_at_ms and feed_available <= as_of
+        and timezone == "UTC" and instrument is not None
+        and interval == 86_400_000 and max_age is not None
+        and value.get("fully_closed") is True
+        and bool(valid_bars) and invalid == 0 and continuous and freshness_ok
     )
     return {
         "status": status if isinstance(status, str) else "invalid",
-        "usable": usable, "source_id": source,
+        "usable": usable, "source_id": source, "instrument_id": instrument,
         "bar_count": len(valid_bars), "invalid_bar_count": invalid,
         "timezone": timezone, "as_of_ms": as_of,
         "reason": None if usable else "closed_daily_candle_evidence_or_provenance_incomplete",
