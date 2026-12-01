@@ -57,7 +57,7 @@ def test_duplicate_timestamp_group_is_excluded_without_losing_other_candles():
 
     result = run_analysis(request, [engine])
     assert seen["times"] == (0, 2000)
-    assert "DUPLICATE_TIMESTAMP_GROUPS_EXCLUDED:1" in result.warnings
+    assert "CONFLICTING_DUPLICATE_GROUPS_EXCLUDED:1" in result.warnings
     assert result.direction == Direction.LONG
 
 
