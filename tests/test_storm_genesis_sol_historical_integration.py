@@ -43,7 +43,7 @@ def _read_um_klines(paths: list[Path]) -> list[dict]:
                         "quote_volume": row[7], "trade_count": row[8],
                         "taker_buy_base_volume": row[9],
                     })
-    bars.sort(key=lambda item: item["open_time_ms"])
+    # Preserve archive/provider order: sorting here would hide chronology defects.
     return bars
 
 
