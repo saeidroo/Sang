@@ -38,7 +38,7 @@ jobs:
 
   fixed-historical-eth-replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,7 +46,7 @@ jobs:
           python-version: "3.11"
       - name: Install test runner
         run: python -m pip install --upgrade pytest
-      - name: Replay fixed March 2024 ETH history from Binance, Bybit and OKX
+      - name: Replay fixed March 2024 ETH history plus BTC on-chain metrics from Coin Metrics and Blockchain.com
         env:
           STORM_GENESIS_RUN_HISTORICAL_NETWORK_TESTS: "1"
         run: python -m pytest -q -s tests/test_storm_genesis_historical_sources_ci.py
