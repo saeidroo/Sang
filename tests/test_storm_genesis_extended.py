@@ -492,6 +492,7 @@ def test_lesson16_rejects_same_source_relabelled_as_independent_group():
     assert out["events"] == []
     assert out["event_count"] == 0
     assert out["corroborated_event_ids"] == []
+    assert out["source_ids"] == ["aggregator-feed-v1"]
 
 
 def test_lesson17_rejects_same_provider_counted_as_two_independent_groups():
@@ -518,6 +519,8 @@ def test_lesson17_rejects_same_provider_counted_as_two_independent_groups():
     assert summary["source_provenance_conflict"] is True
     assert summary["status"] == "partial"
     assert summary["stance"] == "unknown"
+    assert "social-a-provider" not in out["source_ids"]
+    assert {"aggregator-feed-v1", "social-b-provider", "social-c-provider"} <= set(out["source_ids"])
 
 
 def test_lesson17_does_not_sum_overlapping_authors_across_independent_sources():
