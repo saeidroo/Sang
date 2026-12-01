@@ -48,10 +48,11 @@ class ScenarioMonitor:
                 reason="INVALID_MONITOR_REQUEST",
                 warnings=report.warnings + report.errors,
             )
-        if prepared.symbol != request.symbol or not request.symbol.strip():
+        if prepared.symbol != scenario.symbol or prepared.timeframe != scenario.timeframe:
             return ScenarioMonitorResult(
                 EngineStatus.ERROR, ScenarioState.ACTIVE, 0,
-                reason="MONITOR_SYMBOL_INVALID",
+                reason="SCENARIO_MARKET_IDENTITY_MISMATCH",
+                warnings=report.warnings,
             )
         if (
             isinstance(scenario.created_at_ms, bool)
