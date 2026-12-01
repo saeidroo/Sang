@@ -1267,8 +1267,10 @@ def test_lesson13_rejects_overflowed_bid_ask_total_depth():
         quote_currency="USD", depth_levels=10,
         stress_policy={"spread_ratio_min": 2, "depth_ratio_max": 0.5},
     )
-    assert out["liquidity_stress"]["status"] == "insufficient_baseline"
+    assert out["status"] == "partial"
+    assert out["liquidity_stress"]["status"] == "partial"
     assert out["liquidity_stress"]["rejected"]["invalid"] == 1
+    assert "latest" not in out["liquidity_stress"]
 
 
 def _bookdepth_rows(n=5, *, start_ms=None):
