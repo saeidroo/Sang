@@ -213,3 +213,18 @@ def test_market_structure_integrates_with_real_swing_detector():
     assert result.status == EngineStatus.VALID
     assert any(label.label == "HH" for label in result.labels)
     assert any(label.label == "HL" for label in result.labels)
+
+
+def test_zero_atr_falls_back_to_exact_comparison_with_warning():
+    request = make_request()
+    points = (
+        make_point(request, 4, 110.0, "HIGH"),
+        make_point(request, 10, 111.0, "HIGH"),
+    )
+    context = make_context(request)
+    context = replace(context, atr_fraction=(0.0,) * len(request.candles))
+    result = MarketStructureEngine(atr_period=3).analyze(
+        request, swings=make_detection(points), context=context,
+    )
+    assert result.labels[0].label == "HH"
+    assert "ATR_UNAVAILABLE_EXACT_STRUCTURE_COMPARISON" in result.warnings
