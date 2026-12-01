@@ -26,7 +26,7 @@ PR: #11 — Draft و باز، ادغام‌نشده
 
 ## آخرین آزمون نرم‌افزاری
 
-<PRIVATE_DATE>
+GitHub Actions run #318 در 2026-12-01 UTC
 
 - GitHub Actions run #318: **موفق — ۱۹۲ تست عبور کرده‌اند**.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46756618749
