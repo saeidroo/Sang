@@ -1,0 +1,281 @@
+"""Causal BOS/CHOCH detection from confirmed swing levels."""
+
+from dataclasses import dataclass
+from math import isfinite
+
+from ..contracts import (
+    AnalysisRequest, Direction, EngineResult, EngineStatus, Evidence,
+)
+from ..validation import validate_request
+from .context import FeatureContext, build_feature_context
+from .market_structure import MarketStructureAnalysis, MarketStructureEngine
+from .swing import SwingDetection, SwingEngine, SwingPoint
+
+
+@dataclass(frozen=True)
+class StructureBreak:
+    event_type: str
+    direction: Direction
+    level_kind: str
+    level_price: float
+    break_close: float
+    swing_index: int
+    swing_confirmed_at_ms: int
+    break_index: int
+    break_at_ms: int
+    prior_bias: Direction
+    buffer_atr: float | None
+
+
+@dataclass(frozen=True)
+class BreakAnalysis:
+    status: EngineStatus
+    events: tuple[StructureBreak, ...]
+    direction: Direction
+    long_strength: float | None
+    short_strength: float | None
+    evidence: tuple[Evidence, ...] = ()
+    abstain_reason: str | None = None
+    errors: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+
+class BOSCHOCHEngine:
+    """Detect first close-confirmed break after a swing's confirmation.
+
+    A break aligned with the latest non-neutral structure label is BOS;
+    a break against it is CHOCH. Without a prior directional structure label,
+    the event is reported as BREAKOUT rather than guessing BOS/CHOCH.
+    """
+
+    VERSION = "0.1.0"
+
+    def __init__(
+        self,
+        *,
+        left_bars: int = 3,
+        right_bars: int = 3,
+        atr_period: int = 14,
+        breakout_buffer_atr: float = 0.05,
+    ):
+        if isinstance(atr_period, bool) or not isinstance(atr_period, int):
+            raise TypeError("atr_period_must_be_integer")
+        if atr_period < 1 or atr_period > 10000:
+            raise ValueError("atr_period_out_of_range")
+        if (
+            isinstance(breakout_buffer_atr, bool)
+            or not isinstance(breakout_buffer_atr, (int, float))
+            or not isfinite(breakout_buffer_atr)
+            or breakout_buffer_atr < 0
+        ):
+            raise ValueError("breakout_buffer_atr_must_be_non_negative")
+        self.swing_engine = SwingEngine(left_bars, right_bars)
+        self.market_structure_engine = MarketStructureEngine(
+            left_bars=left_bars,
+            right_bars=right_bars,
+            atr_period=atr_period,
+        )
+        self.atr_period = atr_period
+        self.breakout_buffer_atr = float(breakout_buffer_atr)
+
+    def analyze(
+        self,
+        request: AnalysisRequest,
+        *,
+        swings: SwingDetection | None = None,
+        structure: MarketStructureAnalysis | None = None,
+        context: FeatureContext | None = None,
+    ) -> BreakAnalysis:
+        validation = validate_request(request, min_candles=1)
+        if not validation.valid:
+            return self._error(validation.errors, validation.warnings)
+
+        detection = swings or self.swing_engine.analyze(request)
+        if detection.status == EngineStatus.ERROR:
+            return self._error(detection.errors, detection.warnings)
+        if detection.status == EngineStatus.ABSTAIN:
+            return self._abstain(
+                detection.abstain_reason or "SWING_ENGINE_ABSTAINED",
+                detection.warnings,
+            )
+
+        features = context or build_feature_context(
+            request,
+            atr_period=self.atr_period,
+        )
+        if features.status == EngineStatus.ERROR:
+            return self._error(features.errors, features.warnings)
+        expected_timestamps = tuple(candle.close_time_ms for candle in request.candles)
+        if len(features.atr_fraction) != len(request.candles):
+            return self._error(("FEATURE_CONTEXT_LENGTH_MISMATCH",), features.warnings)
+        if features.timestamps_ms != expected_timestamps:
+            return self._error(("FEATURE_CONTEXT_TIMESTAMP_MISMATCH",), features.warnings)
+
+        structure_result = structure or self.market_structure_engine.analyze(
+            request, swings=detection, context=features,
+        )
+        if structure_result.status == EngineStatus.ERROR:
+            return self._error(structure_result.errors, structure_result.warnings)
+
+        warnings = list(validation.warnings)
+        warnings.extend(detection.warnings)
+        warnings.extend(features.warnings)
+        warnings.extend(structure_result.warnings)
+
+        confirmed = [
+            point for point in detection.swings
+            if point.kind in ("HIGH", "LOW")
+            and 0 <= point.index < len(request.candles)
+            and point.index <= point.confirmed_at_index < len(request.candles)
+            and point.confirmed_at_ms == request.candles[point.confirmed_at_index].close_time_ms
+            and point.confirmed_at_ms <= request.as_of_ms
+        ]
+        confirmed.sort(key=lambda point: (
+            point.confirmed_at_ms, point.confirmed_at_index, point.index, point.kind
+        ))
+
+        labels = sorted(
+            structure_result.labels,
+            key=lambda label: (label.confirmed_at_ms, label.confirmed_at_index),
+        )
+        events: list[StructureBreak] = []
+        for swing in confirmed:
+            found = None
+            for index in range(swing.confirmed_at_index + 1, len(request.candles)):
+                candle = request.candles[index]
+                atr_fraction = features.atr_fraction[index]
+                atr_value = (
+                    atr_fraction * candle.close
+                    if atr_fraction is not None else None
+                )
+                if atr_value is None or not isfinite(atr_value) or atr_value <= 0:
+                    buffer = 0.0
+                    buffer_atr = None
+                    warnings.append("ATR_UNAVAILABLE_EXACT_BREAK_COMPARISON")
+                else:
+                    buffer = atr_value * self.breakout_buffer_atr
+                    buffer_atr = self.breakout_buffer_atr
+
+                broken_up = swing.kind == "HIGH" and candle.close > swing.price + buffer
+                broken_down = swing.kind == "LOW" and candle.close < swing.price - buffer
+                if not (broken_up or broken_down):
+                    continue
+
+                direction = Direction.LONG if broken_up else Direction.SHORT
+                prior_bias = Direction.NEUTRAL
+                for label in labels:
+                    if label.confirmed_at_ms >= candle.close_time_ms:
+                        break
+                    if label.label in ("HH", "HL"):
+                        prior_bias = Direction.LONG
+                    elif label.label in ("LH", "LL"):
+                        prior_bias = Direction.SHORT
+
+                if prior_bias == Direction.NEUTRAL:
+                    event_type = "BREAKOUT"
+                elif prior_bias == direction:
+                    event_type = "BOS"
+                else:
+                    event_type = "CHOCH"
+
+                found = StructureBreak(
+                    event_type=event_type,
+                    direction=direction,
+                    level_kind=swing.kind,
+                    level_price=swing.price,
+                    break_close=candle.close,
+                    swing_index=swing.index,
+                    swing_confirmed_at_ms=swing.confirmed_at_ms,
+                    break_index=index,
+                    break_at_ms=candle.close_time_ms,
+                    prior_bias=prior_bias,
+                    buffer_atr=buffer_atr,
+                )
+                break
+
+            if found is not None:
+                events.append(found)
+
+        if not events:
+            return self._abstain(
+                "NO_CONFIRMED_STRUCTURE_BREAK",
+                tuple(dict.fromkeys(warnings)),
+            )
+
+        bullish = sum(1 for event in events if event.direction == Direction.LONG)
+        bearish = sum(1 for event in events if event.direction == Direction.SHORT)
+        balance = bullish - bearish
+        long_strength = float(max(0, min(10, 5 + balance)))
+        short_strength = float(max(0, min(10, 5 - balance)))
+        direction = (
+            Direction.LONG if balance > 0
+            else Direction.SHORT if balance < 0
+            else Direction.NEUTRAL
+        )
+
+        evidence = tuple(
+            Evidence(
+                code=event.event_type,
+                description=f"{event.direction.value} {event.event_type} of confirmed {event.level_kind.lower()}",
+                direction=event.direction.value,
+                strength=1.0,
+                group="structure_break",
+                metadata={
+                    "level_price": event.level_price,
+                    "break_close": event.break_close,
+                    "swing_index": event.swing_index,
+                    "swing_confirmed_at_ms": event.swing_confirmed_at_ms,
+                    "break_index": event.break_index,
+                    "break_at_ms": event.break_at_ms,
+                    "prior_bias": event.prior_bias.value,
+                    "buffer_atr": event.buffer_atr,
+                },
+            )
+            for event in events
+        )
+        return BreakAnalysis(
+            status=EngineStatus.VALID,
+            events=tuple(events),
+            direction=direction,
+            long_strength=long_strength,
+            short_strength=short_strength,
+            evidence=evidence,
+            warnings=tuple(dict.fromkeys(warnings)),
+        )
+
+    def __call__(self, request: AnalysisRequest) -> EngineResult:
+        result = self.analyze(request)
+        return EngineResult(
+            engine="bos_choch",
+            version=self.VERSION,
+            status=result.status,
+            long_strength=result.long_strength,
+            short_strength=result.short_strength,
+            evidence=result.evidence,
+            abstain_reason=result.abstain_reason,
+            warnings=result.warnings,
+        )
+
+    @staticmethod
+    def _error(errors: tuple[str, ...], warnings: tuple[str, ...] = ()) -> BreakAnalysis:
+        return BreakAnalysis(
+            status=EngineStatus.ERROR,
+            events=(),
+            direction=Direction.UNAVAILABLE,
+            long_strength=None,
+            short_strength=None,
+            errors=errors,
+            warnings=warnings,
+        )
+
+    @staticmethod
+    def _abstain(reason: str, warnings: tuple[str, ...] = ()) -> BreakAnalysis:
+        return BreakAnalysis(
+            status=EngineStatus.ABSTAIN,
+            events=(),
+            direction=Direction.UNAVAILABLE,
+            long_strength=None,
+            short_strength=None,
+            abstain_reason=reason,
+            warnings=warnings,
+        )
