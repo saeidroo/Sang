@@ -144,7 +144,20 @@ def test_previous_day_training_and_daily_evidence_require_asset_cutoff_and_full_
 
     overlapping = _daily_observations()
     reused = dict(training)
-    reused["training_evidence_ids"] = ["consensus-daily:1", "consensus-training:2"]
+    reused["training_evidence_ids"] = ["consensus-daily:1", *training["training_evidence_ids"][1:]]
+    manifest = {
+        "instrument_id": reused["instrument_id"],
+        "source_id": reused["source_id"],
+        "training_cutoff_ms": reused["training_cutoff_ms"],
+        "training_evidence_ids": reused["training_evidence_ids"],
+        "trained_rules": reused["trained_rules"],
+        "all_in_cost_bps": reused["all_in_cost_bps"],
+        "min_edge_bps": reused["min_edge_bps"],
+        "min_samples": reused["min_samples"],
+    }
+    reused["training_fingerprint_sha256"] = hashlib.sha256(
+        json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     rejected = _aggregate(training=reused, daily=overlapping)
     assert rejected["previous_day_candle_evidence"]["both_components_usable"] is False
     assert rejected["previous_day_candle_evidence"]["training_daily_evidence_separated"] is False

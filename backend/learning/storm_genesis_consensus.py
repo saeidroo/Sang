@@ -697,9 +697,11 @@ def aggregate_genesis_evidence(
         and _positive_int(daily.get("first_open_time_ms")) is not None
         and training["training_last_close_time_ms"] <= daily["first_open_time_ms"]
     )
-    training_daily_ids_separated = not (
-        set(training.get("training_evidence_ids", []))
-        & set(daily.get("evidence_ids", []))
+    training_daily_ids_separated = (
+        training["usable"] and not (
+            set(training.get("training_evidence_ids", []))
+            & set(daily.get("evidence_ids", []))
+        )
     )
     candle_gate = (
         training["usable"] and daily["usable"] and candle_instrument_match

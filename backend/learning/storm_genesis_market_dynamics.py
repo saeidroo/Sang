@@ -311,9 +311,6 @@ def evaluate_previous_day_candle_learning(
             or train_cutoff > as_of or train_cutoff > train_available):
         return {**_base(26, "invalid_data", now),
                 "reason": "training_or_daily_feed_available_after_as_of_cutoff"}
-    if (train_instrument.casefold() != daily_instrument.casefold()):
-        return {**_base(26, "invalid_data", now),
-                "reason": "training_daily_instrument_mismatch"}
     rule_ids_from_rules = [
         rule.get("rule_id", "").strip().casefold()
         for rule in rules if isinstance(rule, dict)

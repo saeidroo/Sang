@@ -3,6 +3,7 @@ import json
 
 from backend.learning.storm_genesis_market_dynamics import (
     evaluate_previous_day_candle_learning, train_previous_day_candle_rules,
+    _lesson26_training_fingerprint,
     analyze_volatility_clustering, analyze_cross_sectional_strength,
     analyze_candidate_exposure_risk, coordinate_lessons_1_to_29, run_lessons_26_to_30,
 )
@@ -246,6 +247,14 @@ def test_lesson26_rejects_training_evidence_overlap_with_market_candles():
     training = _training()
     daily = _daily()
     training["training_evidence_ids"][0] = daily["bars"][0]["evidence_id"]
+    training["training_fingerprint_sha256"] = _lesson26_training_fingerprint(
+        instrument_id=training["instrument_id"], source_id=training["source_id"],
+        training_cutoff_ms=training["training_cutoff_ms"],
+        training_evidence_ids=training["training_evidence_ids"],
+        trained_rules=training["trained_rules"],
+        all_in_cost_bps=training["all_in_cost_bps"],
+        min_edge_bps=training["min_edge_bps"], min_samples=training["min_samples"],
+    )
     out = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "training_and_market_evidence_overlap"
