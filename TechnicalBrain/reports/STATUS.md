@@ -3,6 +3,8 @@
 تاریخ: 2026-12-01
 
 ## انجام‌شده
+- Swing hardening: خطای candle collection نامعتبر دیگر باعث crash در محاسبه available_candles نمی‌شود.
+- تست outside-bar که هم‌زمان swing high و low می‌سازد، پنجره نامتقارن تأیید، پایداری pivotهای تأییدشده پس از افزودن آینده و مجموعه کندل None اضافه شد.
 - Shared Feature Context در `engines/context.py`: simple return، log return، rolling standard deviation از log return، relative volume و ATR fraction.
 - Relative Volume از میانگین N کندل قبلی محاسبه می‌شود و حجم کندل جاری وارد baseline خودش نمی‌شود؛ baseline صفر به‌جای عدد جعلی None و warning می‌دهد.
 - تمام feature arrayها با close timestamp کندل هم‌ترازند؛ warm-up با None است و هیچ feature در t از کندل آینده استفاده نمی‌کند.
@@ -53,7 +55,7 @@
 
 ## محدودیت‌های فعلی
 - Swing فقط استخراج‌کننده pivot است و هنوز به رأی‌دهنده جهت‌دار تبدیل نشده؛ این تصمیم عمدی است.
-- سخت‌سازی Swing و integration با Structure باقی است.
+- property-based گسترده و integration contract Swing با Market Structure هنوز باقی است.
 - Context مشترک ساخته شده، اما هنوز به‌صورت dependency injection به Swing و موتورهای directional آینده متصل نشده است.
 - timestamp normalizer آماده است؛ source adapter واقعی هنوز آن را فراخوانی نمی‌کند.
 - هیچ موتور directional production هنوز کامل نشده است؛ Context فقط feature استخراج می‌کند و LONG/SHORT رأی نمی‌دهد.
