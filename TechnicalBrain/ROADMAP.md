@@ -42,8 +42,8 @@
 **قبولی:** هر موتور LONG/SHORT متقارن، evidence، abstention و تست ضد نشت داشته باشد. Swing detector به‌تنهایی رأی جهت‌دار نمی‌دهد.
 
 ## مرحله ۴ — موتورهای نقدینگی و نواحی
-- [ ] FVG
-- [ ] Order Block
+- [x] FVG اولیه: سه‌کندلی، زمان تأیید و چرخه touch/fill/invalidation فقط بعد از تشکیل؛ CI در انتظار
+- [x] Order Block اولیه: آخرین کندل مخالف پیش از displacement تأییدشده، ATR/fallback و چرخه touch/mitigation/invalidation؛ CI در انتظار
 - [ ] Liquidity Sweep
 - [ ] Supply / Demand
 **قبولی:** تشخیص تشکیل، تأیید، mitigation و retest فقط با اطلاعات در دسترس همان زمان.
