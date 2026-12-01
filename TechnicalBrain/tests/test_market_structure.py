@@ -193,7 +193,7 @@ def test_non_finite_atr_tolerance_is_rejected():
 
 def test_market_structure_integrates_with_real_swing_detector():
     highs = [3, 4, 8, 5, 4, 5, 9, 6, 5, 6, 10, 7, 6, 7, 8, 7, 6]
-    lows = [1, 2, 3, 2, 1, 2, 3, 2, 1, 2, 3, 2, 1, 2, 3, 2, 1]
+    lows = [5, 4, 3, 4, 5, 5, 4, 5, 6, 6, 5, 6, 7, 7, 6, 7, 8]
     candles = tuple(
         Candle(
             open_time_ms=index * 60_000,
