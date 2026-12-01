@@ -149,46 +149,70 @@ def analyze_volatility_clustering(
     threshold = _num(policy.get("high_persistence_threshold"), minimum=0.0)
     if None in (source, instrument, interval, min_count, max_age, threshold) or threshold > 1:
         return {**_base(27, "invalid_request", now), "reason": "explicit_volatility_policy_required"}
-    rows, seen = [], set()
+    if min_count < 3:
+        return {**_base(27, "invalid_request", now),
+                "reason": "min_samples_must_be_at_least_three"}
+    rows, seen, evidence_seen = [], set(), set()
     for row in returns:
         if not isinstance(row, dict):
             return {**_base(27, "invalid_data", now), "reason": "return_row_must_be_object"}
         stamp = _int(row.get("close_time_ms"))
         available = _int(row.get("available_at_ms"))
         value = _num(row.get("return_pct"))
+        row_source = _str(row.get("source_id"))
+        row_instrument = _str(row.get("instrument_id"))
+        evidence_id = _str(row.get("evidence_id"))
         if (stamp is None or available is None or value is None
                 or available < stamp or available > now or stamp > now
-                or stamp in seen):
-            return {**_base(27, "invalid_data", now), "reason": "invalid_or_duplicate_return_observation"}
+                or stamp in seen
+                or (row_source is not None and row_source != source)
+                or (row_instrument is not None and row_instrument != instrument)
+                or (evidence_id is not None and evidence_id in evidence_seen)):
+            return {**_base(27, "invalid_data", now),
+                    "reason": "invalid_duplicate_or_cross_identity_return_observation"}
         seen.add(stamp)
-        rows.append((stamp, available, value))
-    rows.sort()
+        if evidence_id is not None:
+            evidence_seen.add(evidence_id)
+        rows.append((stamp, available, value, evidence_id))
+    rows.sort(key=lambda item: item[0])
     if len(rows) < min_count or now - rows[-1][0] > max_age:
-        return {**_base(27, "insufficient_data", now), "reason": "insufficient_or_stale_return_history"}
+        return {**_base(27, "insufficient_data", now),
+                "reason": "insufficient_or_stale_return_history"}
     if any(b[0]-a[0] != interval for a, b in zip(rows, rows[1:])):
-        return {**_base(27, "partial", now), "reason": "return_series_gap_or_interval_mismatch"}
+        return {**_base(27, "partial", now),
+                "reason": "return_series_gap_or_interval_mismatch"}
     magnitudes = [abs(row[2]) for row in rows]
     left, right = magnitudes[:-1], magnitudes[1:]
-    mean_left, mean_right = sum(left)/len(left), sum(right)/len(right)
-    numerator = sum((a-mean_left)*(b-mean_right) for a, b in zip(left, right))
-    denominator = math.sqrt(sum((a-mean_left)**2 for a in left)
-                            * sum((b-mean_right)**2 for b in right))
+    mean_left, mean_right = math.fsum(left)/len(left), math.fsum(right)/len(right)
+    numerator = math.fsum((a-mean_left)*(b-mean_right) for a, b in zip(left, right))
+    denominator = math.sqrt(
+        math.fsum((a-mean_left)**2 for a in left)
+        * math.fsum((b-mean_right)**2 for b in right)
+    )
     persistence = numerator/denominator if denominator > 0 else None
     if persistence is not None and not math.isfinite(persistence):
         return {**_base(27, "invalid_data", now), "reason": "non_finite_persistence"}
-    stance = "neutral"
-    state = "not_measurable" if persistence is None else "low_or_mixed_persistence"
-    if persistence is not None and persistence >= threshold:
-        state = "high_volatility_clustering"
-        stance = "contradicts"
+    high_persistence = persistence is not None and persistence >= threshold
+    state = ("not_measurable" if persistence is None else
+             "high_volatility_clustering" if high_persistence else
+             "low_or_mixed_persistence")
+    # Volatility persistence is risk context, never a directional market vote.
     return {
-        **_base(27, "available", now), "stance": stance,
+        **_base(27, "available", now), "stance": "neutral",
         "source_id": source, "source_ids": [source],
         "available_at_ms": max(row[1] for row in rows),
-        "evidence_ids": [f"vol-cluster:{instrument}:{row[0]}" for row in rows],
+        "evidence_ids": [
+            row[3] or f"vol-cluster:{instrument}:{row[0]}" for row in rows
+        ],
         "instrument_id": instrument, "sample_count": len(rows),
         "lag1_abs_return_correlation": persistence,
         "volatility_persistence_state": state,
+        "high_volatility_risk_flag": high_persistence,
+        "identity_binding": "policy_scoped_series",
+        "row_identity_verified": all(row[3] is not None for row in rows)
+            and all(row[3] is not None for row in rows),
+        "directional_interpretation": False,
+        "risk_context_only": True,
         "forecast_generated": False,
     }
 
