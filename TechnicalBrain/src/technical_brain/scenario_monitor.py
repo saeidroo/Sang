@@ -90,6 +90,13 @@ class ScenarioMonitor:
                 warnings=report.warnings,
             )
 
+        if scenario.created_at_ms > prepared.as_of_ms:
+            return ScenarioMonitorResult(
+                EngineStatus.ERROR, ScenarioState.ACTIVE, 0,
+                reason="SCENARIO_CREATED_AFTER_MONITOR_AS_OF",
+                warnings=report.warnings,
+            )
+
         post_creation = tuple(
             candle for candle in prepared.candles
             if candle.close_time_ms > scenario.created_at_ms
