@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from .contracts import AnalysisRequest, BrainResult, Direction, EngineResult, EngineStatus
 from .scoring import aggregate_results
-from .validation import validate_request
+from .validation import prepare_request
 
 Engine = Callable[[AnalysisRequest], EngineResult]
 
@@ -14,11 +14,10 @@ def run_analysis(
     request: AnalysisRequest,
     engines: list[Engine] | None = None,
 ) -> BrainResult:
-    # Admission is deliberately permissive: one well-formed candle is enough
-    # to enter the pipeline. Individual engines own their own warm-up needs and
-    # must abstain when their indicator history is insufficient.
-    report = validate_request(request, min_candles=1)
-    if not report.valid:
+    # Keep usable closed candles flowing. Per-engine warm-up remains local to
+    # each engine; malformed/open records are excluded with explicit warnings.
+    prepared, report = prepare_request(request)
+    if prepared is None or not report.valid:
         return BrainResult(
             symbol=request.symbol,
             timeframe=request.timeframe,
@@ -38,18 +37,20 @@ def run_analysis(
     results: list[EngineResult] = []
     for engine in engines or []:
         try:
-            result = engine(request)
+            result = engine(prepared)
             if not isinstance(result, EngineResult):
                 raise TypeError("ENGINE_MUST_RETURN_EngineResult")
             results.append(result)
-        except Exception as exc:  # errors are recorded, never converted into scores
+        except Exception as exc:
             results.append(EngineResult(
                 engine=getattr(engine, "__name__", engine.__class__.__name__),
                 version="unknown",
                 status=EngineStatus.ERROR,
                 warnings=(f"ENGINE_EXCEPTION:{type(exc).__name__}",),
             ))
-    aggregated = aggregate_results(request.symbol, request.timeframe, request.as_of_ms, results)
+    aggregated = aggregate_results(
+        prepared.symbol, prepared.timeframe, prepared.as_of_ms, results
+    )
     return replace(
         aggregated,
         warnings=tuple(dict.fromkeys((*report.warnings, *aggregated.warnings))),
