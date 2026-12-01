@@ -26,8 +26,8 @@ Implementation: `src/technical_brain/engines/bos_choch.py`
 
 ## Safety and output
 
-- Swing formed/confirmation timestamps must match the corresponding request candles.
-- Future, unconfirmed or malformed swing points are ignored.
+- Swing formed/confirmation timestamps and StructureLabel confirmation timestamps must match the corresponding request candles.
+- Future, unconfirmed or malformed swing points/labels are ignored.
 - FeatureContext timestamp alignment is mandatory.
 - Callable output follows the shared EngineResult contract; no event yields ABSTAIN rather than a fabricated score.
 
