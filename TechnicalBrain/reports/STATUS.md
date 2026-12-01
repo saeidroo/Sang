@@ -3,6 +3,11 @@
 تاریخ: 2026-12-01
 
 ## انجام‌شده
+- Shared Feature Context در `engines/context.py`: simple return، log return، rolling standard deviation از log return، relative volume و ATR fraction.
+- Relative Volume از میانگین N کندل قبلی محاسبه می‌شود و حجم کندل جاری وارد baseline خودش نمی‌شود؛ baseline صفر به‌جای عدد جعلی None و warning می‌دهد.
+- تمام feature arrayها با close timestamp کندل هم‌ترازند؛ warm-up با None است و هیچ feature در t از کندل آینده استفاده نمی‌کند.
+- آزمون‌های عدم look-ahead، scale invariance، warm-up، zero-volume baseline و gap-warning propagation اضافه شد.
+- GitHub Actions run شماره 75 روی commit `f976f917f7ad3f060f99b711ab16e95d489c6d47`: **success — 76 passed**.
 - ابزار مستقل timestamp normalization در `timestamp.py`: ISO-8601 دارای Z/offset و datetime آگاه از timezone را به UTC epoch milliseconds تبدیل می‌کند.
 - timestamp عددی فقط با `numeric_unit=s|ms` پذیرفته می‌شود؛ زمان بدون timezone، عدد مبهم، bool، float و دقت زیر میلی‌ثانیه رد می‌شوند.
 - تست‌های UTC/offset equivalence، datetime aware/naive، واحد ثانیه/میلی‌ثانیه و ورودی‌های نامعتبر اضافه شد.
@@ -49,8 +54,9 @@
 ## محدودیت‌های فعلی
 - Swing فقط استخراج‌کننده pivot است و هنوز به رأی‌دهنده جهت‌دار تبدیل نشده؛ این تصمیم عمدی است.
 - سخت‌سازی Swing و integration با Structure باقی است.
-- ATR هنوز به‌عنوان context مشترک به Swing و موتورهای بعدی تزریق نشده است.
-- هیچ موتور directional production هنوز کامل نشده است.
+- Context مشترک ساخته شده، اما هنوز به‌صورت dependency injection به Swing و موتورهای directional آینده متصل نشده است.
+- timestamp normalizer آماده است؛ source adapter واقعی هنوز آن را فراخوانی نمی‌کند.
+- هیچ موتور directional production هنوز کامل نشده است؛ Context فقط feature استخراج می‌کند و LONG/SHORT رأی نمی‌دهد.
 - تست SOL/ICP تاریخی واقعی، walk-forward و OOS انجام نشده است.
 - هیچ داده زنده، سفارش یا اتصال به برنامه اصلی وجود ندارد.
 
