@@ -51,7 +51,7 @@ def prepare_request(request: AnalysisRequest) -> tuple[AnalysisRequest | None, V
 
     Policy:
     - Sort out-of-order candles by open time.
-    - Exclude all records sharing a duplicated open timestamp (ambiguous source data).
+    - Collapse byte-for-byte equivalent records sharing an open timestamp; exclude conflicting duplicates.
     - Exclude open/future, malformed OHLCV, invalid timestamp and overlapping candles.
     - Keep gaps and irregular interval spacing with explicit warnings.
     """
@@ -119,10 +119,36 @@ def prepare_request(request: AnalysisRequest) -> tuple[AnalysisRequest | None, V
     by_timestamp: dict[int, list] = defaultdict(list)
     for candle in candidates:
         by_timestamp[candle.open_time_ms].append(candle)
-    duplicate_times = {stamp for stamp, group in by_timestamp.items() if len(group) > 1}
-    if duplicate_times:
-        candidates = [c for c in candidates if c.open_time_ms not in duplicate_times]
-        warnings.append(f"DUPLICATE_TIMESTAMP_GROUPS_EXCLUDED:{len(duplicate_times)}")
+
+    deduplicated = []
+    conflicting_duplicate_groups = 0
+    collapsed_duplicate_groups = 0
+    for stamp, group in by_timestamp.items():
+        if len(group) == 1:
+            deduplicated.append(group[0])
+            continue
+        first = group[0]
+        same_payload = all(
+            (
+                item.close_time_ms, item.open, item.high, item.low,
+                item.close, item.volume,
+            ) == (
+                first.close_time_ms, first.open, first.high, first.low,
+                first.close, first.volume,
+            )
+            for item in group[1:]
+        )
+        if same_payload:
+            deduplicated.append(first)
+            collapsed_duplicate_groups += 1
+        else:
+            conflicting_duplicate_groups += 1
+
+    if collapsed_duplicate_groups:
+        warnings.append(f"IDENTICAL_DUPLICATE_GROUPS_COLLAPSED:{collapsed_duplicate_groups}")
+    if conflicting_duplicate_groups:
+        warnings.append(f"CONFLICTING_DUPLICATE_GROUPS_EXCLUDED:{conflicting_duplicate_groups}")
+    candidates = sorted(deduplicated, key=lambda candle: candle.open_time_ms)
 
     non_overlapping = []
     previous_close = None
