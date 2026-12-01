@@ -1068,6 +1068,71 @@
         "The descriptive 1-10 arithmetic mean is not a calibrated profit probability, trade authorization, or approve/reject verdict."
       ],
       "grading_note": "Approved at 9/10 for implementation and audit quality. Lesson 25 keeps Lessons 20/25/30 non-voting, validates source/time/identifier metadata, binds any numeric lesson mean to an explicit candidate_instrument_id, excludes mismatched/missing asset identity, cross-lesson overlaps and within-domain stance conflicts, and fails closed on malformed/duplicate identifiers. Full Genesis (682 passed), Foundation (362 passed), ZIP audit and supporting historical workflows passed. One point is withheld because end-to-end Radar/Manual Analysis identity delivery and externally authenticated instrument binding are not proven, and the descriptive mean is not calibrated for trading."
+    },
+    "26": {
+      "lesson_id": 26,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "scope_pattern_definitions_and_training_output": 2,
+        "point_in_time_asset_provenance_and_manifest_integrity": 2,
+        "regression_edge_cases_and_genesis_gate_integration": 2,
+        "checksum_verified_btc_eth_training_and_oos_replay": 2,
+        "explicit_abstention_no_score_and_no_order_side_effects": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46703281700",
+          "job_id": "142842393089",
+          "status": "success",
+          "tests_passed": 363,
+          "evidence_scope": "Python 3.11 Foundation suite including dedicated Lesson 26 checksum-verified historical BTCUSDT/ETHUSDT training and 2024 OOS replay."
+        },
+        "genesis": {
+          "run_id": "46703281459",
+          "job_id": "142842392623",
+          "status": "success",
+          "tests_passed": 690,
+          "tests_skipped": 24,
+          "evidence_scope": "Full Genesis suite covering Lesson 26 rule fitting/matching, invalid manifests, fingerprint mismatch, lookahead, asset mismatch, evidence overlap, abstention and coordinator gates."
+        },
+        "zip_audit": {
+          "run_id": "46703281842",
+          "job_id": "142842418448",
+          "status": "success",
+          "evidence_scope": "Exact PR source-tree ZIP successfully packaged, extracted and audited."
+        },
+        "historical_replay": {
+          "run_id": "46703281700",
+          "job_id": "142842393089",
+          "status": "success",
+          "tests_passed": 1,
+          "evidence_scope": "Official Binance Spot BTCUSDT and ETHUSDT monthly daily archives for 2022-2024; SHA-256 matched official checksum sidecars; 730 training bars and 366 OOS bars per asset; chronological 2024 OOS replay with 364 daily decisions per asset; Lesson 26 routed through the 26-30 SHADOW_ONLY runner and Lesson 30 audit."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_market_dynamics.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_market_dynamics.py",
+        "tests/test_storm_genesis_consensus.py",
+        "tests/test_storm_genesis_lesson26_historical.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        "docs/storm_genesis/LESSON_26_PREVIOUS_DAY_CANDLE_LEARNING_FA.md"
+      ],
+      "non_blocking_limitations": [
+        "Only doji, bullish engulfing and bearish engulfing rules are implemented; this is not an exhaustive candlestick-pattern catalogue.",
+        "Historical validation is limited to Binance Spot BTCUSDT and ETHUSDT, training in 2022-2023 and one held-out calendar year (2024); the OOS study is not broad-market probability calibration.",
+        "The Binance archive does not expose exact first-publication timestamps; candle close is used as a conservative availability proxy.",
+        "The fixed 10 bps all-in transaction cost is a declared test scenario, not an account-specific fee schedule or verified borrow/funding cost.",
+        "The SHA-256 training fingerprint detects payload modification but is not a provider signature; external source authenticity still depends on verified archive checksums and source controls.",
+        "Production Radar and Manual Analysis UI/API end-to-end delivery of Lesson 26 training/observation payloads is not proven by this repository test."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality. The lesson fits per-asset daily candle-rule statistics only from prior closed sessions, applies explicit costs and minimum sample gates, binds training and market data to the same instrument, enforces a strict chronological cutoff and non-overlapping evidence IDs, verifies a canonical SHA-256 manifest, matches only the latest closed daily candle and abstains instead of creating an uncalibrated directional ballot. Official checksum-verified BTC/ETH Spot archives, 2022-2023 training, 2024 held-out replay, Genesis (690 passed, 24 skipped), Foundation (363 passed) and ZIP audit succeeded. One point is withheld for the limited three-rule/two-asset/one-year scope, close-time availability proxy, fixed scenario cost, caller-supplied metadata and unproven production UI wiring. Lesson 26 score remains null and does not cast a Genesis vote."
     }
   },
   "aggregate_policy": {
@@ -1101,8 +1166,8 @@
   },
   "current_aggregate": {
     "score_0_to_10": 9.06,
-    "approved_lesson_count": 16,
-    "excluded_ungraded_lesson_count": 48,
+    "approved_lesson_count": 17,
+    "excluded_ungraded_lesson_count": 47,
     "eligible_lessons": [
       "3",
       "4",
@@ -1119,10 +1184,11 @@
       "15",
       "23",
       "24",
-      "25"
+      "25",
+      "26"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9 + 9) / 16, 2) = 9.06",
-    "note": "Lessons 3 through 15 plus Lessons 23, 24 and 25 are approved and verified. The remaining 48 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9 + 9 + 9) / 17, 2) = 9.06",
+    "note": "Lessons 3 through 15 plus Lessons 23, 24, 25 and 26 are approved and verified. The remaining 47 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }

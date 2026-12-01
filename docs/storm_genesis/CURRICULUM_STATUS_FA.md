@@ -65,7 +65,8 @@
 | ۲۰ | checkpoint هماهنگی | `storm_genesis_consensus.py` | غیررأی‌دهنده |
 | ۲۱–۲۴ | ساختار چندتایم‌فریمی، سلامت venue، فعالیت شبکه، walk-forward | `storm_genesis_research.py` | Lesson 24 تکمیل و approved با نمرهٔ کیفیت ۹/۱۰؛ replay واقعی BTC/ETH و اتصال gate اجماع تأیید شد؛ نمرهٔ بازار همچنان null |
 | ۲۵ | تجمیع شواهد | `aggregate_genesis_evidence` | هماهنگ‌کننده، غیررأی‌دهنده |
-| ۲۶–۲۹ | یادگیری کندل روز قبل، خوشه‌بندی نوسان، قدرت نسبی، تمرکز ریسک | `storm_genesis_market_dynamics.py` | کد و تست مستقل؛ نیازمند دادهٔ معتبر واقعی |
+| ۲۶ | یادگیری الگوهای کندل روز قبل | `train_previous_day_candle_rules`, `evaluate_previous_day_candle_learning` در `storm_genesis_market_dynamics.py` | **Approved — نمرهٔ کیفیت پیاده‌سازی ۹/۱۰**؛ BTC/ETH آرشیو رسمی checksum-verified، آموزش ۲۰۲۲–۲۰۲۳ و OOS سال ۲۰۲۴؛ abstain تا calibration مستقل |
+| ۲۷–۲۹ | خوشه‌بندی نوسان، قدرت نسبی، تمرکز ریسک | `storm_genesis_market_dynamics.py` | کد و تست مستقل؛ هنوز نمرهٔ رسمی ندارند |
 | ۳۰ | ممیزی یکپارچگی درس‌های ۱ تا ۲۹ | `coordinate_lessons_1_to_29` | غیررأی‌دهنده؛ SHADOW_ONLY |
 | ۳۱ | ارزش حراج و VWAP حجمی | `analyze_auction_value` | کد و تست؛ توصیفی و point-in-time |
 | ۳۲ | ریسک دنبالهٔ نزولی VaR/ES | `analyze_downside_tail_risk` | کد و تست؛ تاریخی، بدون پیش‌بینی |
@@ -1098,3 +1099,16 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - شواهد تاریخی/یکپارچگی پیرامونی روی همان tree: Lesson 24 replay **1 passed + 88 research/consensus regression passed** (run `46673824265`)، Lesson 21 replay موفق (run `46673824496`)، Lesson 22 replay موفق (run `46673824473`)، Lesson 9 archive **2 passed** (run `46673824482`) و Lesson 14 replay **1 passed، 136,169 L2 updates، 61 sample معتبر، صفر sequence gap** (run `46671683508`).
 - **درس ۲۵ با نمرهٔ کیفیت پیاده‌سازی ۹/۱۰ approved شد.** یک امتیاز به‌دلیل نبود اثبات end-to-end برای رساندن هویت instrument از رابط Radar و Manual Analysis، و caller-supplied بودن هویت ابزار/نامزد کسر شد.
 - میانگین عددی درس ۲۵ احتمال سود یا کالیبراسیون نیست؛ اگر candidate_instrument_id یا metadata معتبر نباشد، score باید null بماند. Verdict همچنان `UNKNOWN`، decision readiness مسدود، `SHADOW_ONLY` فعال و سفارش واقعی خاموش است. هیچ تغییری در عضویت، ترتیب یا رتبهٔ Radar ایجاد نمی‌شود.
+
+
+## ثبت نهایی درس ۲۶ — یادگیری کندل‌های روز قبل — ۱ دسامبر ۲۰۲۶
+
+- تابع آموزش `train_previous_day_candle_rules` از کندل‌های روزانهٔ UTC بسته‌شده، برای سه قاعدهٔ doji، bullish engulfing و bearish engulfing آمار نمونه، میانگین/میانهٔ بازده خالص، نرخ مثبت و جهت تجربی را استخراج می‌کند. outcome هر نمونه، بازده Open تا Close جلسهٔ روزانهٔ بعد از رخداد، پس از کسر هزینهٔ all-in صریح است.
+- تابع `evaluate_previous_day_candle_learning` فقط آخرین کندل بسته‌شده را با قواعد ازقبل‌آموزش‌دیده تطبیق می‌دهد. هویت دارایی، منبع، cutoff زمانی، تعداد/شناسهٔ کندل‌های آموزش، حداقل نمونه، هزینه، edge، شناسهٔ قوانین و fingerprint canonical دوباره بررسی می‌شوند.
+- تاریخچهٔ آموزش از مشاهدهٔ بازار جداست؛ آخرین close آموزش نمی‌تواند بعد از open اولین کندل مورد ارزیابی باشد و evidence IDهای دو مجموعه نباید overlap داشته باشند. دادهٔ آینده، gap، کندل تکراری، OHLC نامعتبر، اطلاعات stale و fingerprint دستکاری‌شده رد می‌شوند.
+- replay تاریخی واقعی از آرشیو رسمی Binance Spot روزانه برای BTCUSDT و ETHUSDT انجام شد: ۷۳۰ کندل آموزش برای هر دارایی در سال‌های ۲۰۲۲–۲۰۲۳ و ۳۶۶ کندل OOS در ۲۰۲۴؛ ۳۶۴ تصمیم روزانهٔ OOS برای هر دارایی، با SHA-256 sidecarهای رسمی و کنترل پیوستگی.
+- Foundation run `46703281700`: **363 passed**؛ شامل تست historical Lesson 26. Genesis run `46703281459`: **690 passed, 24 skipped**. ZIP Audit run `46703281842`: موفق.
+- **درس ۲۶ Approved با نمرهٔ کیفیت پیاده‌سازی ۹/۱۰**. یک امتیاز بابت محدودیت سه الگو/دو دارایی/یک سال OOS، proxy بودن close timestamp به‌جای first-seen واقعی، فرض هزینهٔ ثابت ۱۰ bps و نبود اثبات end-to-end اتصال UI/API کسر شد.
+- تا پیش از calibration مستقل، هر pattern match نیز صریحاً abstain می‌کند: `stance=unknown`، `abstained=true`، `score=null`، `directional_vote_created=false`. خروجی Lesson 26 رأی مستقل Genesis نیست و نباید احتمال سود تلقی شود.
+- میانگین رسمی کیفیت درس‌های تأییدشده اکنون **۹٫۰۶ از ۱۰** است: **۱۷ درس approved** و **۴۷ درس ungraded** که از میانگین حذف می‌شوند و صفر محسوب نمی‌شوند. این عدد، کیفیت پیاده‌سازی/ممیزی است، نه نمرهٔ بازار.
+- حالت `SHADOW_ONLY`، `verdict=UNKNOWN`، سفارش واقعی خاموش و Radar read-only حفظ شده‌اند.
