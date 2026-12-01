@@ -1,0 +1,32 @@
+from technical_brain.contracts import EngineResult, EngineStatus, Direction
+from technical_brain.scoring import aggregate_results
+
+
+def test_abstention_is_not_counted_as_zero():
+    results = [
+        EngineResult("trend", "0.1", EngineStatus.VALID, 8.0, 3.0, weight=1.0),
+        EngineResult("ichimoku", "0.1", EngineStatus.ABSTAIN, weight=1.0, abstain_reason="warmup"),
+    ]
+    result = aggregate_results("SOLUSDT", "1h", 10000, results, min_coverage=0.4)
+    assert result.direction == Direction.LONG
+    assert result.long_score == 8.0
+    assert result.coverage == 0.5
+
+
+def test_low_coverage_returns_unavailable_not_zero():
+    results = [
+        EngineResult("trend", "0.1", EngineStatus.VALID, 8.0, 3.0, weight=1.0),
+        EngineResult("structure", "0.1", EngineStatus.ABSTAIN, weight=4.0),
+    ]
+    result = aggregate_results("SOLUSDT", "1h", 10000, results, min_coverage=0.5)
+    assert result.direction == Direction.UNAVAILABLE
+    assert result.score is None
+
+
+def test_short_direction_is_symmetric():
+    result = aggregate_results(
+        "ICPUSDT", "1d", 10000,
+        [EngineResult("test", "0.1", EngineStatus.VALID, 2.0, 8.0)],
+    )
+    assert result.direction == Direction.SHORT
+    assert result.score == 8.0
