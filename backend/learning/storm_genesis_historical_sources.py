@@ -768,7 +768,14 @@ def fetch_historical_ohlcv_with_fallback(
                         transport=transport, timeout=timeout,
                     )
                     monthly_sha[month] = result["archive_sha256"]
-                    monthly_rows.extend(row for row in result["rows"] if window.contains(row["open_time_ms"]))
+                    # Binance archive close_time_ms is inclusive. Require its
+                    # exclusive successor to be <= as-of so a candle that has
+                    # started but is not yet closed cannot enter historical replay.
+                    monthly_rows.extend(
+                        row for row in result["rows"]
+                        if window.contains(row["open_time_ms"])
+                        and row["close_time_ms"] + 1 <= window.observed_at_ms
+                    )
                 rows = sorted(monthly_rows, key=lambda row: row["open_time_ms"])
                 close_semantics = "inclusive"
                 source_id = f"binance_vision:{binance_market}:{symbol.upper()}:{binance_interval}"

@@ -72,6 +72,43 @@ def test_binance_archive_sha_and_spot_microseconds_are_verified():
     assert len(calls) == 2 and calls[1].endswith(".CHECKSUM")
 
 
+def test_binance_fallback_excludes_candle_not_closed_at_historical_asof():
+    # Three consecutive 1m rows; the final one has started but is still open
+    # at observed_at_ms. Binance close_time_ms is inclusive.
+    base = 1_700_000_000_000
+    rows = [
+        [base, "10", "11", "9", "10.5", "2", base + 59_999,
+         "21", "10", "1", "10.5", "0"],
+        [base + 60_000, "10.5", "11", "10", "10.8", "3", base + 119_999,
+         "32", "15", "2", "16", "0"],
+        [base + 120_000, "10.8", "12", "10.5", "11.5", "4", base + 179_999,
+         "45", "20", "2", "23", "0"],
+    ]
+    raw = _archive(rows)
+    checksum = hashlib.sha256(raw).hexdigest().encode("ascii") + b" archive.zip\n"
+    responses = [raw, checksum]
+
+    def transport(url, headers, timeout):
+        return responses.pop(0)
+
+    # As-of occurs halfway through the third bar. Only the two completed bars
+    # may be returned from the Binance source.
+    observed = base + 150_000
+    window = HistoricalWindow(base, observed, observed)
+    result = fetch_historical_ohlcv_with_fallback(
+        "ETHUSDT", 60_000, window,
+        source_order=("binance_vision",),
+        binance_interval="1m", binance_market="spot",
+        transport=transport,
+    )
+
+    assert result["provider"] == "binance_vision"
+    assert len(result["rows"]) == 2
+    assert [row["open_time_ms"] for row in result["rows"]] == [base, base + 60_000]
+    assert all(row["close_time_ms"] + 1 <= observed for row in result["rows"])
+    assert result["completeness"] == "gap_free_in_supplied_rows"
+
+
 def test_binance_archive_rejects_checksum_mismatch():
     raw = _archive([[1_709_251_200_000, "3000", "3100", "2900", "3050", "10",
                      1_709_337_599_999, "30000", "100", "5", "15000", "0"]])
