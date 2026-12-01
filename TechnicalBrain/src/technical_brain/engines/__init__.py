@@ -1,1 +1,6 @@
-"""Technical analysis engines. No production engine is registered yet."""
+"""Independent, causal technical-analysis engines."""
+
+from .momentum import MomentumEngine
+from .trend import TrendEngine
+
+__all__ = ["MomentumEngine", "TrendEngine"]
