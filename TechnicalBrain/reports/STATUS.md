@@ -68,7 +68,8 @@
 - invalidation از آخرین swing مخالفِ تأییدشده می‌آید؛ buffer اختیاری ATR است. اگر ATR آماده نباشد مقایسه دقیق با warning انجام می‌شود.
 - target فقط از swing تأییدشده واقعی در سمت هدف انتخاب می‌شود؛ اگر سطحی موجود نباشد target و R/R خالی می‌مانند و سطح ساختگی تولید نمی‌شود.
 - snapshot پایه باید با ورودی سناریو از نظر symbol/timeframe/as_of/candles یکسان باشد؛ snapshotهای آینده یا ناسازگار در حمایت زمانی حساب نمی‌شوند.
-- تست LONG/SHORT، neutral abstention، snapshot mismatch، future timeframe، نبود swing و پذیرش candle batch معیوب با حفظ داده سالم اضافه شده است. CI این تغییر هنوز دریافت نشده است.
+- تست LONG/SHORT، neutral abstention، snapshot mismatch، future timeframe، نبود swing و پذیرش candle batch معیوب با حفظ داده سالم اضافه شده است.
+- GitHub Actions run #282 روی commit `e338488e425b679349dab213573cac9bc176fa01`: **success — 177 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46755599895
 
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
