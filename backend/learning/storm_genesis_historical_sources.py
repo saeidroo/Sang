@@ -1162,7 +1162,7 @@ def fetch_blockchain_com_charts_onchain_metrics(
     chain = chain_id.strip() if isinstance(chain_id, str) else ""
     endpoint_by_metric = {
         "unique_addresses_used": ("n-unique-addresses", "addresses"),
-        "confirmed_transactions_per_day": ("n-transactions-per-day", "transactions"),
+        "confirmed_transactions_per_day": ("n-transactions", "transactions"),
     }
     requested = tuple(item.strip() for item in metrics if isinstance(item, str) and item.strip())
     if (asset_id != "btc" or chain != "bitcoin" or not requested
