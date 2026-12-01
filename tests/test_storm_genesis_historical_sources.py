@@ -24,6 +24,7 @@ from backend.learning.storm_genesis_historical_sources import (
     fetch_historical_multi_timeframe_structure,
     fetch_historical_cross_venue_orderbooks,
     fetch_coinmetrics_community_onchain_metrics,
+    fetch_blockchain_com_charts_onchain_metrics,
 )
 
 
@@ -542,3 +543,48 @@ def test_coinmetrics_community_onchain_adapter_excludes_data_not_yet_published_a
     assert len(out["observations"]) == 2
     assert len(out["eligible_observations"]) == 1
     assert out["excluded_not_yet_available"] == 1
+
+
+def test_blockchain_com_onchain_adapter_parses_daily_btc_points_and_applies_availability_lag():
+    start = 1_704_067_200_000
+    end = start + 3 * 86_400_000
+    window = HistoricalWindow(start, end, end + 2 * 86_400_000)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        return _json_bytes({
+            "status": "ok", "name": "Unique Addresses Used", "period": "day",
+            "values": [
+                {"x": start // 1000, "y": 1000},
+                {"x": (start + 86_400_000) // 1000, "y": 1100},
+                {"x": (start + 2 * 86_400_000) // 1000, "y": 1200},
+            ],
+        })
+
+    out = fetch_blockchain_com_charts_onchain_metrics(
+        "BTC", ["unique_addresses_used"], window, transport=transport,
+    )
+    assert out["provider"] == "blockchain_com_charts"
+    assert len(out["observations"]) == 3
+    assert len(out["eligible_observations"]) == 3
+    assert all(row["metric"] == "unique_addresses_used" for row in out["observations"])
+    assert all(row["source_id"] == "blockchain_com_charts" for row in out["observations"])
+    assert "n-unique-addresses" in calls[0]
+    assert "sampled=false" in calls[0]
+
+
+def test_blockchain_com_onchain_adapter_rejects_non_btc_and_unsupported_metrics():
+    start = 1_704_067_200_000
+    window = HistoricalWindow(start, start + 2 * 86_400_000, start + 4 * 86_400_000)
+
+    with pytest.raises(ValueError, match="supports BTC"):
+        fetch_blockchain_com_charts_onchain_metrics(
+            "eth", ["unique_addresses_used"], window,
+            transport=lambda *_: _json_bytes({"values": []}),
+        )
+    with pytest.raises(ValueError, match="supports BTC"):
+        fetch_blockchain_com_charts_onchain_metrics(
+            "btc", ["active_addresses"], window,
+            transport=lambda *_: _json_bytes({"values": []}),
+        )
