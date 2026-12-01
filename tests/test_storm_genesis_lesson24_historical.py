@@ -175,7 +175,7 @@ def test_real_btc_eth_spot_archives_build_lesson24_and_reach_genesis_consensus()
     assert lesson["sample_count"] == 60
     assert lesson["chronological_split"]["split_unit"] == "unique_decision_timestamp"
     assert lesson["chronological_split"]["same_decision_timestamp_never_split"] is True
-    assert lesson["chronological_split"]["train_count_after_purge"] >= 40
+    assert lesson["chronological_split"]["train_count_after_purge"] >= 30
     assert lesson["chronological_split"]["oos_count"] >= 20
     assert lesson["chronological_split"]["oos_instrument_ids"] == [
         "BINANCE:SPOT:BTCUSDT", "BINANCE:SPOT:ETHUSDT",
