@@ -699,6 +699,19 @@ def test_lesson24_rejects_unsupported_contracts_and_incomplete_cost_scope():
     assert all(row["sample_id"] not in {"sample-0", "sample-1"} for row in out["samples"])
 
 
+def test_lesson24_rejects_spot_short_without_supported_margin_contract():
+    rows = _outcome_samples()
+    rows[0]["contract_model"] = "spot"
+    rows[0]["candidate_side"] = "short"
+    out = evaluate_walk_forward_outcomes(
+        rows, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert all(row["sample_id"] != "sample-0" for row in out["samples"])
+
+
 def test_lesson24_keeps_all_rows_at_same_decision_timestamp_in_one_partition():
     rows = _outcome_samples(12)
     paired = []

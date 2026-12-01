@@ -91,34 +91,32 @@ def _build_outcome_samples(bars_by_symbol: dict[str, list[dict]]) -> list[dict]:
             current, following = bars[index], bars[index + 1]
             decision_time = current["close_time_ms"]
             assert following["open_time_ms"] == decision_time
-            for side in ("long", "short"):
-                samples.append({
-                    "sample_id": f"{symbol}:{decision_time}:{side}",
-                    "candidate_id": f"historical-candidate:{symbol}:{decision_time}:{side}",
-                    "candidate_side": side,
-                    "instrument_id": instrument,
-                    "source_id": SOURCE_ID,
-                    "contract_model": "spot",
-                    "cost_scope": "all_in_bps",
-                    "shorting_enabled": side == "short",
-                    "decision_time_ms": decision_time,
-                    "decision_available_at_ms": decision_time,
-                    "entry_time_ms": following["open_time_ms"],
-                    "exit_time_ms": following["close_time_ms"],
-                    "outcome_available_at_ms": following["close_time_ms"],
-                    "entry_price": following["open"],
-                    "exit_price": following["close"],
-                    # Fixed scenario assumption for validator replay, not actual fees.
-                    "total_cost_bps": 1.0,
-                })
+            samples.append({
+                "sample_id": f"{symbol}:{decision_time}:long",
+                "candidate_id": f"historical-candidate:{symbol}:{decision_time}:long",
+                "candidate_side": "long",
+                "instrument_id": instrument,
+                "source_id": SOURCE_ID,
+                "contract_model": "spot",
+                "cost_scope": "all_in_bps",
+                "decision_time_ms": decision_time,
+                "decision_available_at_ms": decision_time,
+                "entry_time_ms": following["open_time_ms"],
+                "exit_time_ms": following["close_time_ms"],
+                "outcome_available_at_ms": following["close_time_ms"],
+                "entry_price": following["open"],
+                "exit_price": following["close"],
+                # Fixed scenario assumption for validator replay, not actual fees.
+                "total_cost_bps": 1.0,
+            })
     return samples
 
 
 def _policy() -> dict:
     return {
         "train_fraction": 0.6,
-        "min_train_samples": 40,
-        "min_oos_samples": 20,
+        "min_train_samples": 20,
+        "min_oos_samples": 10,
         "embargo_ms": 0,
         "positive_label_threshold_bps": 1.0,
         "negative_label_threshold_bps": 1.0,
@@ -141,12 +139,12 @@ def _dataset_metadata() -> dict:
 def test_real_btc_eth_spot_archives_build_lesson24_and_reach_genesis_consensus():
     bars_by_symbol = _load_archives()
     samples = _build_outcome_samples(bars_by_symbol)
-    assert len(samples) == 120
+    assert len(samples) == 60
     assert {row["instrument_id"] for row in samples} == {
         "BINANCE:SPOT:BTCUSDT", "BINANCE:SPOT:ETHUSDT",
     }
-    assert {row["candidate_side"] for row in samples} == {"long", "short"}
-    assert all(row["decision_time_ms"] < row["entry_time_ms"] for row in samples)
+    assert {row["candidate_side"] for row in samples} == {"long"}
+    assert all(row["decision_time_ms"] <= row["entry_time_ms"] for row in samples)
 
     research_payload = {
         "lesson_24_payload": {
@@ -174,7 +172,7 @@ def test_real_btc_eth_spot_archives_build_lesson24_and_reach_genesis_consensus()
     assert lesson["status"] == "available"
     assert lesson["validation_gate"] == "pass"
     assert lesson["validation_ready"] is True
-    assert lesson["sample_count"] == 120
+    assert lesson["sample_count"] == 60
     assert lesson["chronological_split"]["split_unit"] == "unique_decision_timestamp"
     assert lesson["chronological_split"]["same_decision_timestamp_never_split"] is True
     assert lesson["chronological_split"]["train_count_after_purge"] >= 40

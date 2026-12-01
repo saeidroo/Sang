@@ -846,6 +846,7 @@ def evaluate_walk_forward_outcomes(
                      entry_time, exit_time, outcome_available, entry, exit_price, cost)
                 or candidate_side not in ("long", "short")
                 or contract_model not in ("spot", "linear")
+                or (contract_model == "spot" and candidate_side == "short")
                 or cost_scope != "all_in_bps"
                 or entry <= 0 or exit_price <= 0):
             rejected["malformed"] += 1
