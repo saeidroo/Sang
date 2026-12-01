@@ -163,7 +163,10 @@ def test_derivatives_preserve_units_and_no_oi_direction():
         [{"timestamp_ms": NOW-1000, "value": 1200, "unit": "contracts"}],
         [], observed_at_ms=NOW,
     )
-    assert out["status"] == "available"
+    assert out["status"] == "partial"
+    assert out["instrument_identity_checked"] is False
+    assert out["instrument_identity_unverified"] is True
+    assert out["market_context_status"] == "unverified"
     assert out["funding"]["unit"] == "fraction_per_8h"
     assert out["open_interest"]["unit"] == "contracts"
     assert out["open_interest_direction"] == "not_inferable_from_oi_alone"
@@ -2504,3 +2507,16 @@ def test_run_context_passes_binance_btc_pair_symbol_to_lesson10():
     assert out["read_only"] is True
     assert out["radar_mutation"] is False
     assert out["real_orders_enabled"] is False
+
+
+def test_derivatives_without_instrument_identity_cannot_be_fully_available():
+    out = analyze_derivatives_context(
+        [{"timestamp_ms": NOW - 1_000, "rate": 0.0001, "unit": "fraction_per_8h"}],
+        [{"timestamp_ms": NOW - 1_000, "value": 1_200, "unit": "contracts"}],
+        [], observed_at_ms=NOW,
+    )
+    assert out["status"] == "partial"
+    assert out["funding"] is not None
+    assert out["open_interest"] is not None
+    assert out["instrument_identity_checked"] is False
+    assert out["instrument_identity_unverified"] is True
