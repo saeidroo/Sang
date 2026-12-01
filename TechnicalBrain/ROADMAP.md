@@ -27,7 +27,8 @@
 
 ## مرحله ۳ — موتورهای پایه
 - [x] Swing pivot detection اولیه با زمان تشکیل و زمان تأیید جداگانه؛ هنوز در فاز سخت‌سازی است.
-- [ ] Swing: آزمون property-based، مرزهای زمانی، کندل‌های هم‌سطح و integration contract.
+- [x] Swing: مرز confirmation نامتقارن، outside-bar دوگانه، عدم بازنویسی pivotهای تأییدشده با داده آینده و ورودی خراب.
+- [ ] Swing: property-based گسترده و integration contract با Market Structure.
 - [ ] Market Structure
 - [ ] BOS / CHOCH
 - [ ] Trend و Momentum
