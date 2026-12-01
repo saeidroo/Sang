@@ -815,6 +815,87 @@
         "The lesson emits no directional market score; missing or unsupported market evidence must abstain."
       ],
       "grading_note": "Approved at 9/10 after the latest Foundation, Genesis, ZIP audit and dedicated historical replay workflows all passed. The canonical OHLCV normalizer/resampler, closed-candle point-in-time checks, duplicate/gap handling, historical source fallback and regression coverage are verified. One point is withheld because upstream provider identity and complete provenance are not independently established for every possible source."
+    },
+    "23": {
+      "lesson_id": 23,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "scope_and_evidence_contract": 1.8,
+        "point_in_time_provenance_and_validation": 1.8,
+        "regression_and_full_genesis_integration_tests": 2,
+        "fixed_historical_multi_asset_replay": 1.8,
+        "fail_closed_scoring_and_downstream_safety": 1.6
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46651839649",
+          "status": "success",
+          "tests_passed": 362,
+          "job_id": "142657796353"
+        },
+        "genesis": {
+          "run_id": "46651839721",
+          "status": "success",
+          "tests_passed": 662,
+          "tests_skipped": 24,
+          "job_id": "142657796823"
+        },
+        "zip_audit": {
+          "run_id": "46651839679",
+          "status": "success",
+          "job_id": "142657796362",
+          "archive_entries": 1499,
+          "extracted_files": 1499
+        },
+        "historical_replay": {
+          "run_id": "46651839864",
+          "status": "success",
+          "tests_passed": 4,
+          "tests_skipped": 1,
+          "job_id": "142657798167",
+          "evidence_scope": "Fixed March 2024 historical replay: BTC Coin Metrics plus Blockchain.com, ETH Coin Metrics; Bybit skipped on HTTP 403 without geographic bypass."
+        },
+        "offline_adapter_tests": {
+          "run_id": "46651839864",
+          "status": "success",
+          "tests_passed": 26,
+          "job_id": "142657797503"
+        },
+        "full_genesis_lesson23_flow": {
+          "run_id": "46651839721",
+          "status": "success",
+          "tests_passed": 1,
+          "job_id": "142657796823",
+          "evidence_scope": "Lesson 23 historical evidence routed through run_full_genesis_evidence to final consensus; status and source identity preserved, market score remains null."
+        }
+      },
+      "evidence_refs": [
+        "backend/learning/storm_genesis_historical_sources.py",
+        "backend/learning/storm_genesis_research.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_historical_sources.py",
+        "tests/test_storm_genesis_historical_sources_ci.py",
+        "tests/test_storm_genesis_research.py",
+        "tests/test_storm_genesis_consensus.py",
+        "docs/storm_genesis/LESSON_23_ONCHAIN_NETWORK_ACTIVITY_FA.md",
+        ".github/workflows/storm-genesis-historical-sources.yml",
+        ".github/workflows/storm-genesis-zip-audit.yml"
+      ],
+      "non_blocking_limitations": [
+        "Bybit historical API returned HTTP 403 from the CI region and was skipped; no alternate-region host or geo-restriction bypass was attempted.",
+        "Blockchain.com Charts coverage in this adapter is Bitcoin-only; ETH was validated through Coin Metrics Community only.",
+        "Coin Metrics publication availability uses a conservative one-day lag proxy, not an exact provider first-publication timestamp.",
+        "The lesson measures network-activity expansion/contraction and does not claim wallet identity, exchange netflow, whale intent, or causality.",
+        "No calibrated out-of-sample mapping from on-chain activity to forward market returns is activated; the lesson correctly emits score=null while preserving validated stance and provenance.",
+        "This lesson's full Genesis coordinator path is tested; production Radar UI and manual-analysis end-to-end wiring remain outside this lesson's verification scope."
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality, not market direction or profitability. The historical adapters, strict point-in-time/provenance checks, independent BTC multi-provider and ETH Coin Metrics replays, offline regressions, full Genesis route and ZIP integrity audit passed. One point is withheld for the region-blocked Bybit feed, conservative publication-time proxy, limited non-BTC provider coverage and lack of out-of-sample market-score calibration. Lesson 23 retains score=null rather than manufacturing a directional market score."
     }
   },
   "aggregate_policy": {
