@@ -25,7 +25,9 @@ from backend.learning.storm_genesis_historical_sources import (
     fetch_historical_cross_venue_orderbooks,
     fetch_coinmetrics_community_onchain_metrics,
     fetch_blockchain_com_charts_onchain_metrics,
+    build_lesson23_historical_payload,
 )
+from backend.learning.storm_genesis_research import run_lessons_21_to_24
 
 
 def _json_bytes(value):
@@ -588,3 +590,56 @@ def test_blockchain_com_onchain_adapter_rejects_non_btc_and_unsupported_metrics(
             "btc", ["active_addresses"], window,
             transport=lambda *_: _json_bytes({"values": []}),
         )
+
+
+def test_lesson23_historical_payload_builder_connects_two_sources_to_genesis_runner():
+    start = 1_704_067_200_000
+    end = start + 3 * 86_400_000
+    observed = end + 2 * 86_400_000
+    window = HistoricalWindow(start, end, observed)
+
+    def transport(url, headers, timeout):
+        if "community-api.coinmetrics.io" in url:
+            return _json_bytes({"data": [
+                {"asset": "btc", "time": "2024-01-01", "AdrActCnt": "100", "TxCnt": "200"},
+                {"asset": "btc", "time": "2024-01-02", "AdrActCnt": "120", "TxCnt": "240"},
+                {"asset": "btc", "time": "2024-01-03", "AdrActCnt": "140", "TxCnt": "280"},
+            ]})
+        if "api.blockchain.info" in url:
+            return _json_bytes({"status": "ok", "period": "day", "values": [
+                {"x": start // 1000, "y": 1000},
+                {"x": (start + 86_400_000) // 1000, "y": 1200},
+                {"x": (start + 2 * 86_400_000) // 1000, "y": 1400},
+            ]})
+        raise AssertionError(f"unexpected provider URL: {url}")
+
+    policy = {
+        "required_metrics": ["AdrActCnt", "TxCnt", "unique_addresses_used"],
+        "current_period_count": 1, "baseline_period_count": 1,
+        "min_samples_per_window": 1, "max_age_ms": 10 * 86_400_000,
+        "positive_change_pct": 10.0, "negative_change_pct": 10.0,
+    }
+    payload = build_lesson23_historical_payload(
+        "btc", "bitcoin", window,
+        coinmetrics_metrics=["AdrActCnt", "TxCnt"],
+        coinmetrics_units={
+            "AdrActCnt": "addresses_per_day", "TxCnt": "transactions_per_day",
+        },
+        blockchain_metrics=["unique_addresses_used"], policy=policy,
+        transport=transport,
+    )
+    brain = run_lessons_21_to_24(
+        {"lesson_23_payload": payload}, observed_at_ms=observed,
+    )
+    lesson = brain["lessons"]["23"]
+    assert payload["historical_only"] is True
+    assert payload["live_stream_used"] is False
+    assert payload["source_errors"] == {}
+    assert set(payload["source_reports"]) == {
+        "coinmetrics_community", "blockchain_com_charts",
+    }
+    assert lesson["status"] == "available"
+    assert lesson["source_ids"] == [
+        "blockchain_com_charts", "coinmetrics_community",
+    ]
+    assert lesson["metric_period_alignment_valid"] is True
