@@ -105,7 +105,7 @@ def evaluate_history(
     ) / 10000.0
 
     while i < len(candles) - config.horizon_bars:
-        if i <= last_exit_index:
+        if i < last_exit_index:
             skipped_overlap += 1
             i += 1
             continue
