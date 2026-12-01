@@ -128,11 +128,13 @@ def analyze_news_event_risk(
                 "reason": feed["reason"]}
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
-                "stale": 0, "conflicting_event_id": 0}
+                "stale": 0, "conflicting_event_id": 0,
+                "conflicting_source_group": 0}
     events_by_id: dict[str, dict] = {}
     conflicted_event_ids: set[str] = set()
     source_ids = {feed["source_id"]}
     source_groups_by_event: dict[str, set[str]] = {}
+    source_group_by_event_source: dict[tuple[str, str], str] = {}
     for raw in events:
         if not isinstance(raw, dict):
             rejected["malformed"] += 1
@@ -170,10 +172,17 @@ def analyze_news_event_risk(
                 source_groups_by_event.pop(event_id, None)
                 conflicted_event_ids.add(event_id)
                 continue
+            source_key = (event_id, source_id)
+            previous_group = source_group_by_event_source.get(source_key)
+            if previous_group is not None and previous_group != source_group:
+                rejected["conflicting_source_group"] += 1
+                continue
+            source_group_by_event_source[source_key] = source_group
             if event_id in source_groups_by_event:
                 source_groups_by_event[event_id].add(source_group)
                 previous["source_ids"].add(source_id)
             continue
+        source_group_by_event_source[(event_id, source_id)] = source_group
         events_by_id[event_id] = {
             "event_id": event_id, "asset_ids": asset_ids, "category": category,
             "impact_direction": direction, "severity": severity,
