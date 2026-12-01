@@ -28,7 +28,8 @@ def test_ichimoku_produces_partial_evidence_before_cloud_warmup():
     assert "tenkan_kijun" in result.available_components
     assert result.visible_span_b is None
     assert "ICHIMOKU_CLOUD_WARMUP_INCOMPLETE" in result.warnings
-    assert "ICHIMOKU_PARTIAL_COMPONENTS:1/4" in result.warnings
+    assert "chikou" in result.available_components
+    assert "ICHIMOKU_PARTIAL_COMPONENTS:2/4" in result.warnings
 
 
 def test_ichimoku_full_bullish_structure_votes_long():
