@@ -458,7 +458,7 @@ def test_approved_lesson23_grade_is_included_in_current_curriculum_mean():
         for key in ("foundation", "genesis", "zip_audit")
     )
     assert lesson23["verification_runs"]["foundation"]["tests_passed"] == 362
-    assert lesson23["verification_runs"]["genesis"]["tests_passed"] == 662
+    assert lesson23["verification_runs"]["genesis"]["tests_passed"] == 663
 
     result = build_curriculum_grading()
     assert result["consensus_grade_0_to_10"] == 9.07

@@ -395,6 +395,7 @@ def aggregate_genesis_evidence(
         )
         if not source_metadata_valid or not evidence_metadata_valid:
             invalid_statuses.append(lesson_id)
+            status = "invalid_data"
         if status not in VALID_STATUSES:
             status = "invalid_status"
             invalid_statuses.append(lesson_id)
@@ -498,7 +499,7 @@ def aggregate_genesis_evidence(
 
     event_owners = {}
     for lesson_id, item in normalized.items():
-        if lesson_id == 20 or item.get("time_valid") is not True:
+        if lesson_id == 20 or item.get("identifier_metadata_valid") is not True:
             continue
         for event_id in item["event_ids"]:
             event_owners.setdefault(event_id, []).append(lesson_id)
@@ -509,7 +510,7 @@ def aggregate_genesis_evidence(
     ]
     evidence_owners = {}
     for lesson_id, item in normalized.items():
-        if lesson_id == 20 or item.get("time_valid") is not True:
+        if lesson_id == 20 or item.get("identifier_metadata_valid") is not True:
             continue
         for evidence_id in item["evidence_ids"]:
             evidence_owners.setdefault(evidence_id, []).append(lesson_id)
