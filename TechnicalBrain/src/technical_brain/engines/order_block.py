@@ -145,18 +145,18 @@ class OrderBlockEngine:
                     intersects = candle.low <= zone.upper and candle.high >= zone.lower
                     if intersects and touched is None:
                         touched = index
-                    if candle.low <= zone.lower and mitigated is None:
-                        mitigated = index
                     if candle.close < zone.lower and invalidated is None:
                         invalidated = index
+                    elif candle.low <= zone.lower and mitigated is None:
+                        mitigated = index
                 else:
                     intersects = candle.high >= zone.lower and candle.low <= zone.upper
                     if intersects and touched is None:
                         touched = index
-                    if candle.high >= zone.upper and mitigated is None:
-                        mitigated = index
                     if candle.close > zone.upper and invalidated is None:
                         invalidated = index
+                    elif candle.high >= zone.upper and mitigated is None:
+                        mitigated = index
                 if mitigated is not None and invalidated is not None:
                     break
             tracked.append(OrderBlockZone(
