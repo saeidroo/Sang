@@ -1,8 +1,8 @@
 """Cross-lesson evidence coordination for Storm Genesis.
 
-This module defines the final decision contract but intentionally does not score,
-approve, or reject candidates until a separately versioned calibration has been
-validated out-of-sample. It is read-only and sidecar-only.
+This module averages explicit, verified lesson scores without imputing abstentions.
+The resulting mean is informational only: it cannot approve/reject candidates or
+activate trading until separately calibrated out-of-sample. It is read-only.
 """
 from __future__ import annotations
 
@@ -241,7 +241,7 @@ def aggregate_genesis_evidence(
         "engine": "storm_genesis",
         "version": VERSION,
         "mode": "SHADOW_ONLY",
-        "score_semantics": "evidence_quality_not_profit_probability",
+        "score_semantics": "mean_of_explicit_verified_lesson_scores_not_profit_probability",
         "genesis_score": None,
         "verdict": "UNKNOWN",
         "badge": "neutral",
@@ -1083,6 +1083,8 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "lesson_20_final_coordination": consensus,
         "legacy_final_coordination_alias": "lesson_20_final_coordination",
         "consensus": consensus,
+        "lesson_score_aggregation": consensus.get("lesson_score_aggregation", {}),
         "lesson_30_integration_gate": lesson30["integration_gate"],
-        "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
+        "genesis_score": consensus.get("genesis_score"),
+        "verdict": "UNKNOWN", "badge": "neutral",
     }
