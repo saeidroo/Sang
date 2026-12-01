@@ -1028,9 +1028,10 @@ def fetch_coinmetrics_community_onchain_metrics(
     and applies a conservative publication lag before making observations
     eligible for point-in-time analysis. It never calls stream/live endpoints.
     """
-    asset_id = asset.strip().lower() if isinstance(asset, str) else ""
-    chain = chain_id.strip() if isinstance(chain_id, str) else ""
-    requested = tuple(item.strip() for item in metrics if isinstance(item, str) and item.strip())
+    clean_text = lambda value: value.strip() if isinstance(value, str) and value.strip() else None
+    asset_id = (clean_text(asset) or "").lower()
+    chain = clean_text(chain_id) or ""
+    requested = tuple(clean_text(item) for item in metrics if clean_text(item))
     if (not re.fullmatch(r"[a-z0-9]{2,20}", asset_id)
             or not chain or not requested or len(set(requested)) != len(requested)
             or not isinstance(metric_units, dict)
@@ -1068,9 +1069,9 @@ def fetch_coinmetrics_community_onchain_metrics(
         if not isinstance(data, list):
             raise HistoricalSourceError("Coin Metrics response is missing its data array")
         for raw in data:
-            if not isinstance(raw, dict) or _text(raw.get("asset")) != asset_id:
+            if not isinstance(raw, dict) or clean_text(raw.get("asset")) != asset_id:
                 raise HistoricalSourceError("Coin Metrics returned malformed or unexpected asset row")
-            date_text = _text(raw.get("time"))
+            date_text = clean_text(raw.get("time"))
             try:
                 day = date.fromisoformat(date_text) if date_text else None
             except ValueError as exc:
