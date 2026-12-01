@@ -534,3 +534,16 @@ def test_lesson17_does_not_sum_overlapping_authors_across_independent_sources():
     assert summary["conservative_unique_author_count_lower_bound"] == 30
     assert summary["status"] == "partial"
     assert summary["stance"] == "unknown"
+
+
+def test_lesson19_requires_expected_instrument_and_quote_identity():
+    for missing_key in ("expected_instrument_id", "expected_quote_currency"):
+        policy = _execution_policy()
+        policy.pop(missing_key)
+        out = estimate_execution_cost(
+            _book(), observed_at_ms=NOW, policy=policy,
+        )
+        assert out["status"] == "invalid_request"
+        assert out["reason"] == "explicit_notional_cost_and_market_identity_policy_required"
+        assert out["score"] is None
+        assert out["stance"] == "unknown"
