@@ -23,6 +23,7 @@ from backend.learning.storm_genesis_historical_sources import (
     fetch_historical_ohlcv_with_fallback,
     fetch_historical_multi_timeframe_structure,
     fetch_historical_cross_venue_orderbooks,
+    fetch_coinmetrics_community_onchain_metrics,
 )
 
 
@@ -442,3 +443,102 @@ def test_ohlcv_fallback_uses_next_venue_without_merging_sources():
     assert out["attempts"][0]["provider"] == "binance_vision"
     assert out["attempts"][0]["status"] == "unavailable"
     assert len(calls) == 2
+
+
+def test_coinmetrics_community_onchain_adapter_bounds_history_and_applies_publication_lag():
+    start = 1_704_067_200_000  # 2024-01-01 UTC
+    end = start + 4 * 86_400_000
+    observed = end + 3 * 86_400_000
+    window = HistoricalWindow(start, end, observed)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        return _json_bytes({"data": [
+            {"asset": "btc", "time": "2024-01-01", "AdrActCnt": "100", "TxCnt": "200"},
+            {"asset": "btc", "time": "2024-01-02", "AdrActCnt": "110", "TxCnt": "220"},
+            {"asset": "btc", "time": "2024-01-03", "AdrActCnt": "120", "TxCnt": "240"},
+            {"asset": "btc", "time": "2024-01-04", "AdrActCnt": "130", "TxCnt": "260"},
+        ]})
+
+    out = fetch_coinmetrics_community_onchain_metrics(
+        "BTC", ["AdrActCnt", "TxCnt"], window, chain_id="bitcoin",
+        metric_units={"AdrActCnt": "addresses_per_day", "TxCnt": "transactions_per_day"},
+        transport=transport,
+    )
+    assert out["provider"] == "coinmetrics_community"
+    assert out["historical_only"] is True and out["live_stream_used"] is False
+    assert len(out["observations"]) == 8
+    assert len(out["eligible_observations"]) == 8
+    assert out["excluded_not_yet_available"] == 0
+    assert all(row["available_at_ms"] >= row["period_end_ms"] for row in out["observations"])
+    assert "assets=btc" in calls[0] and "frequency=1d" in calls[0]
+    assert "metrics=AdrActCnt%2CTxCnt" in calls[0]
+
+
+def test_coinmetrics_community_onchain_adapter_uses_bounded_pagination():
+    start = 1_704_067_200_000
+    window = HistoricalWindow(start, start + 3 * 86_400_000, start + 5 * 86_400_000)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        if len(calls) == 1:
+            return _json_bytes({"data": [
+                {"asset": "btc", "time": "2024-01-01", "AdrActCnt": "100"},
+            ], "next_page_token": "next-1"})
+        return _json_bytes({"data": [
+            {"asset": "btc", "time": "2024-01-02", "AdrActCnt": "110"},
+        ]})
+
+    out = fetch_coinmetrics_community_onchain_metrics(
+        "btc", ["AdrActCnt"], window, chain_id="bitcoin",
+        metric_units={"AdrActCnt": "addresses_per_day"},
+        transport=transport,
+    )
+    assert len(calls) == 2
+    assert "next_page_token=next-1" in calls[1]
+    assert len(out["observations"]) == 2
+    assert out["page_count"] == 2
+
+
+def test_coinmetrics_community_onchain_adapter_rejects_unexpected_asset_and_bad_metric_policy():
+    start = 1_704_067_200_000
+    window = HistoricalWindow(start, start + 2 * 86_400_000, start + 5 * 86_400_000)
+
+    def wrong_asset(url, headers, timeout):
+        return _json_bytes({"data": [
+            {"asset": "eth", "time": "2024-01-01", "AdrActCnt": "100"},
+        ]})
+
+    with pytest.raises(HistoricalSourceError, match="unexpected asset"):
+        fetch_coinmetrics_community_onchain_metrics(
+            "btc", ["AdrActCnt"], window, chain_id="bitcoin",
+            metric_units={"AdrActCnt": "addresses_per_day"}, transport=wrong_asset,
+        )
+
+    with pytest.raises(ValueError, match="invalid Coin Metrics"):
+        fetch_coinmetrics_community_onchain_metrics(
+            "btc", ["AdrActCnt"], window, chain_id="bitcoin",
+            metric_units={}, transport=wrong_asset,
+        )
+
+
+def test_coinmetrics_community_onchain_adapter_excludes_data_not_yet_published_asof():
+    start = 1_704_067_200_000
+    window = HistoricalWindow(start, start + 2 * 86_400_000, start + 2 * 86_400_000)
+
+    def transport(url, headers, timeout):
+        return _json_bytes({"data": [
+            {"asset": "btc", "time": "2024-01-01", "AdrActCnt": "100"},
+            {"asset": "btc", "time": "2024-01-02", "AdrActCnt": "110"},
+        ]})
+
+    out = fetch_coinmetrics_community_onchain_metrics(
+        "btc", ["AdrActCnt"], window, chain_id="bitcoin",
+        metric_units={"AdrActCnt": "addresses_per_day"},
+        publication_lag_ms=86_400_000, transport=transport,
+    )
+    assert len(out["observations"]) == 2
+    assert len(out["eligible_observations"]) == 1
+    assert out["excluded_not_yet_available"] == 1
