@@ -731,7 +731,14 @@ def analyze_binance_bookdepth_depth_stress(
             continue
         baseline = _median([item["total_depth_quote"] for item in prior])
         ratio = current["total_depth_quote"] / baseline if baseline is not None and baseline > 0 else None
-        if ratio is None or not math.isfinite(ratio):
+        if ratio is None:
+            continue
+        if not math.isfinite(ratio) or ratio <= 0:
+            # This snapshot cannot be represented as a safe relative depth
+            # measurement. Exclude it and reset the prior-only baseline so a
+            # numeric extreme cannot contaminate subsequent evaluations.
+            rejected["invalid"] += 1
+            segment_start = index + 1
             continue
         evaluations.append({
             "timestamp_ms": current["timestamp_ms"], "available_at_ms": current["available_at_ms"],
@@ -760,7 +767,8 @@ def analyze_binance_bookdepth_depth_stress(
         )
     else:
         stress_status, latest, rule_result = (
-            "insufficient_baseline" if accepted else "insufficient_data",
+            "partial" if quality_problem else
+            ("insufficient_baseline" if accepted else "insufficient_data"),
             None, "unknown_insufficient_baseline"
         )
     return {
