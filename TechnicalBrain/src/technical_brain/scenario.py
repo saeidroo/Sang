@@ -12,6 +12,8 @@ from .validation import prepare_request
 
 @dataclass(frozen=True)
 class TechnicalScenario:
+    symbol: str
+    timeframe: str
     direction: Direction
     created_at_ms: int
     entry_reference: float
@@ -167,6 +169,8 @@ class ScenarioEngine:
             warnings.append("NO_CONFIRMED_TARGET_LEVEL_AVAILABLE")
 
         scenario = TechnicalScenario(
+            symbol=prepared.symbol,
+            timeframe=prepared.timeframe,
             direction=mtf.direction,
             created_at_ms=prepared.candles[-1].close_time_ms,
             entry_reference=entry,
