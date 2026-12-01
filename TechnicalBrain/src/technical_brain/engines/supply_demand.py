@@ -91,8 +91,7 @@ class SupplyDemandEngine:
                         mitigated = index
                     if current.close > upper and invalidated is None:
                         invalidated = index
-                if mitigated is not None:
-                    break
+                # Keep tracking after first touch so a later close-through is recorded.
             zones.append(SupplyDemandZone(
                 direction, lower, upper, swing.index, swing.formed_at_ms,
                 swing.confirmed_at_index, swing.confirmed_at_ms,
