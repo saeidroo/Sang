@@ -238,7 +238,7 @@ def test_lesson26_rejects_training_asset_mismatch_and_future_training_cutoff():
     training["training_cutoff_ms"] = daily["as_of_ms"] + 1
     training["training_last_close_time_ms"] = daily["as_of_ms"] + 1
     training["training_last_open_time_ms"] = daily["as_of_ms"] + 1 - 86_400_000 + 1
-    training["training_first_open_time_ms"] = training["training_last_open_time_ms"] - 86_400_000
+    training["training_first_open_time_ms"] = training["training_last_open_time_ms"] - 9 * 86_400_000
     future = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
     assert future["status"] == "invalid_data"
     assert future["reason"] == "training_or_daily_feed_available_after_as_of_cutoff"
