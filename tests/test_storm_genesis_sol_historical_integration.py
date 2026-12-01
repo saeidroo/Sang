@@ -106,7 +106,8 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     context = output["lesson_6_to_10"]
     advanced = output["lesson_11_to_15"]
     statuses = {
-        str(i): ("not_supplied" if i == 1 and foundation.get(key) is None\n                 else _status(foundation.get(key)))
+        str(i): ("not_supplied" if i == 1 and foundation.get(key) is None
+                 else _status(foundation.get(key)))
         for i, key in {
             1: "lesson_1_market_structure",
             2: "lesson_2_candles",
