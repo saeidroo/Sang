@@ -88,3 +88,41 @@ def test_boolean_as_of_is_rejected():
 def test_bad_minimum_candle_contract_is_rejected():
     report = validate_request(AnalysisRequest("SOLUSDT", "1h", 3000, sample_candles()), min_candles=0)
     assert "MIN_CANDLES_INVALID" in report.errors
+
+
+def test_exact_timeframe_spacing_has_no_gap_warning():
+    candles = (
+        Candle(0, 59999, 10, 12, 9, 11, 100),
+        Candle(60000, 119999, 11, 13, 10, 12, 120),
+    )
+    report = validate_request(AnalysisRequest("SOLUSDT", "1m", 120000, candles))
+    assert report.valid
+    assert report.warnings == ()
+
+
+def test_missing_candle_is_reported_as_warning_not_silently_hidden():
+    candles = (
+        Candle(0, 59999, 10, 12, 9, 11, 100),
+        Candle(120000, 179999, 11, 13, 10, 12, 120),
+    )
+    report = validate_request(AnalysisRequest("SOLUSDT", "1m", 180000, candles))
+    assert report.valid
+    assert "CANDLE_1_GAP_DETECTED:1" in report.warnings
+
+
+def test_irregular_timeframe_spacing_is_reported():
+    candles = (
+        Candle(0, 9999, 10, 12, 9, 11, 100),
+        Candle(30000, 39999, 11, 13, 10, 12, 120),
+    )
+    report = validate_request(AnalysisRequest("SOLUSDT", "1m", 40000, candles))
+    assert "CANDLE_1_INTERVAL_SHORTER_THAN_TIMEFRAME" in report.warnings
+
+
+def test_calendar_month_timeframe_is_explicitly_unsupported_for_gap_check():
+    candles = (
+        Candle(0, 1000, 10, 12, 9, 11, 100),
+        Candle(2000, 3000, 11, 13, 10, 12, 120),
+    )
+    report = validate_request(AnalysisRequest("SOLUSDT", "1M", 4000, candles))
+    assert "TIMEFRAME_GAP_CHECK_UNSUPPORTED" in report.warnings
