@@ -1428,3 +1428,41 @@ def test_liquidation_cascade_excludes_current_window_snapshots_from_liquidity_ba
     assert out["liquidity"]["spread_ratio"] == 3.0
     assert out["liquidity"]["depth_ratio"] == 0.3
     assert out["rule_supported"] is True
+
+
+def test_lesson13_rejects_overflowed_and_underflowed_liquidity_ratios():
+    for metric in ("spread", "depth"):
+        rows = []
+        for index in range(4):
+            current = index == 3
+            if metric == "spread":
+                spread = 1e308 if current else 1e-308
+                depth = 100.0
+            else:
+                spread = 1.0
+                depth = 1e308 if current else 1e-308
+            stamp = NOW - (4 - index) * 1_000
+            rows.append({
+                "timestamp_ms": stamp, "available_at_ms": stamp,
+                "instrument_id": "BTC-PERP", "quote_currency": "USD",
+                "depth_levels": 10, "spread_bps": spread,
+                "bid_depth_quote": depth / 2, "ask_depth_quote": depth / 2,
+            })
+        out = analyze_liquidity_stress_and_capital_flow(
+            rows, [], observed_at_ms=NOW, instrument_id="BTC-PERP",
+            quote_currency="USD", depth_levels=10,
+            stress_policy={"spread_ratio_min": 2.0, "depth_ratio_max": 0.6},
+            baseline_window=3, min_baseline_samples=3, persistence_count=1,
+            max_age_ms=10_000,
+        )
+        latest = out["liquidity_stress"]["latest"]
+        assert out["status"] == "partial"
+        assert out["liquidity_stress"]["status"] == "partial"
+        assert out["liquidity_stress"]["rejected"]["invalid"] >= 1
+        if metric == "spread":
+            assert latest["spread_ratio"] is None
+            assert latest["spread_stress_by_configured_rule"] is False
+        else:
+            assert latest["depth_ratio"] is None
+            assert latest["depth_stress_by_configured_rule"] is False
+        assert out["score"] is None
