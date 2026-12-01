@@ -2,9 +2,19 @@
 
 from dataclasses import dataclass
 from math import isfinite
+import re
 
 from ..contracts import AnalysisRequest, Direction, EngineResult, EngineStatus, Evidence
 from ..validation import validate_request
+
+
+def _timeframe_interval_ms(timeframe: str) -> int | None:
+    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", timeframe)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit_ms = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
+    return amount * unit_ms[match.group(2)]
 
 
 @dataclass(frozen=True)
@@ -55,8 +65,18 @@ class FVGEngine:
             return self._abstain("LATEST_CANDLE_AFTER_AS_OF", validation.warnings)
 
         zones: list[FVGZone] = []
+        interval_ms = _timeframe_interval_ms(request.timeframe)
+        if interval_ms is None:
+            gap_warning = ("FVG_TIMEFRAME_CONTINUITY_UNVERIFIED",)
+        else:
+            gap_warning = ()
         for index in range(2, len(candles)):
             first, confirming = candles[index - 2], candles[index]
+            if interval_ms is not None and any(
+                candles[position].open_time_ms - candles[position - 1].open_time_ms != interval_ms
+                for position in (index - 1, index)
+            ):
+                continue
             bullish_gap = confirming.low - first.high
             bearish_gap = first.low - confirming.high
             if bullish_gap > 0:
@@ -109,7 +129,7 @@ class FVGEngine:
         if not active:
             return self._abstain(
                 "NO_ACTIVE_FVG_ZONES",
-                tuple(dict.fromkeys((*validation.warnings, "FVG_HISTORY_HAS_NO_UNFILLED_ZONE"))),
+                tuple(dict.fromkeys((*validation.warnings, *gap_warning, "FVG_HISTORY_HAS_NO_UNFILLED_ZONE"))),
                 zones=tuple(tracked),
             )
 
@@ -147,7 +167,7 @@ class FVGEngine:
         direction = Direction.LONG if directional > 0.05 else Direction.SHORT if directional < -0.05 else Direction.NEUTRAL
         return FVGAnalysis(
             EngineStatus.VALID, direction, round(long_score, 4), round(short_score, 4),
-            tuple(tracked), tuple(active), tuple(evidence), warnings=validation.warnings,
+            tuple(tracked), tuple(active), tuple(evidence), warnings=tuple(dict.fromkeys((*validation.warnings, *gap_warning))),
         )
 
     def __call__(self, request: AnalysisRequest) -> EngineResult:
