@@ -121,7 +121,8 @@ def test_real_solusdt_daily_archive_through_genesis_lessons_1_to_15():
     statuses.update({str(i): _status(context_lessons.get(str(i))) for i in range(6, 11)})
     statuses.update({str(i): _status(advanced_lessons.get(str(i))) for i in range(11, 16)})
 
-    lesson13 = advanced_lessons.get("13")\n    lesson14 = advanced_lessons.get("14")
+    lesson13 = advanced_lessons.get("13")
+    lesson14 = advanced_lessons.get("14")
     report = {
         "symbol": "SOLUSDT",
         "venue": "Binance USD-M",
