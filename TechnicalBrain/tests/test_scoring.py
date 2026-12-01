@@ -18,7 +18,7 @@ def test_low_coverage_returns_unavailable_not_zero():
         EngineResult("trend", "0.1", EngineStatus.VALID, 8.0, 3.0, weight=1.0),
         EngineResult("structure", "0.1", EngineStatus.ABSTAIN, weight=4.0),
     ]
-    result = aggregate_results("SOLUSDT", "1h", 10000, results, min_coverage=0.5)
+    result = aggregate_results("SOLUSDT", "1h", 10000, results, min_coverage=0.6)
     assert result.direction == Direction.UNAVAILABLE
     assert result.score is None
 
@@ -30,3 +30,26 @@ def test_short_direction_is_symmetric():
     )
     assert result.direction == Direction.SHORT
     assert result.score == 8.0
+
+
+def test_correlated_structure_engines_are_capped_as_one_group():
+    results = [
+        EngineResult("market_structure", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("bos_choch", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("trend", "0.1", EngineStatus.VALID, 0.0, 10.0),
+    ]
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+    assert result.direction == Direction.SHORT
+    assert result.long_score < result.short_score
+    assert result.coverage == 1.0
+
+
+def test_one_valid_engine_in_a_correlated_group_does_not_hide_abstentions():
+    results = [
+        EngineResult("market_structure", "0.1", EngineStatus.VALID, 8.0, 2.0),
+        EngineResult("bos_choch", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_break"),
+        EngineResult("trend", "0.1", EngineStatus.VALID, 7.0, 3.0),
+    ]
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+    assert result.coverage == 0.75
+    assert result.direction == Direction.LONG
