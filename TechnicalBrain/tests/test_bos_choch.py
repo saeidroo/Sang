@@ -241,3 +241,27 @@ def test_swing_with_confirmation_timestamp_mismatch_is_ignored():
     )
     assert result.status == EngineStatus.ABSTAIN
     assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
+
+
+def test_bos_choch_runs_end_to_end_with_real_swing_and_market_structure():
+    highs = [8, 9, 12, 9, 8, 9, 13, 10, 9, 10, 14, 11, 10, 11, 12, 11, 10, 11, 12, 13, 16, 17]
+    lows = [5, 4, 3, 4, 5, 5, 4, 5, 6, 6, 5, 6, 7, 7, 6, 7, 8, 8, 7, 7, 13, 14]
+    candles = tuple(
+        Candle(
+            open_time_ms=index * 60_000,
+            close_time_ms=(index + 1) * 60_000 - 1,
+            open=(high + low) / 2,
+            high=high,
+            low=low,
+            close=(high + low) / 2,
+            volume=100.0,
+        )
+        for index, (high, low) in enumerate(zip(highs, lows))
+    )
+    request = AnalysisRequest("WAVEUSDT", "1m", candles[-1].close_time_ms, candles)
+    result = BOSCHOCHEngine(
+        left_bars=2, right_bars=2, atr_period=3,
+    ).analyze(request)
+    assert result.status == EngineStatus.VALID, (result.errors, result.warnings)
+    assert any(event.direction == Direction.LONG for event in result.events)
+    assert any(event.event_type in ("BOS", "CHOCH", "BREAKOUT") for event in result.events)
