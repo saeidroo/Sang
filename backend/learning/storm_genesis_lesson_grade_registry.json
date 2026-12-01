@@ -755,6 +755,66 @@
         "The historical replay covers one BTCUSDT USD-M UTC hour and one venue/provider sample; further multi-regime and multi-instrument OOS validation is future work.",
         "Manual Analysis UI/API and production Radar end-to-end wiring are not certified by this lesson's sidecar tests."
       ]
+    },
+    "15": {
+      "lesson_id": 15,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-01",
+      "rubric": {
+        "scope_and_output_contract": 2,
+        "canonical_normalizer_and_safe_resampling_review": 2,
+        "edge_case_and_point_in_time_regression_tests": 2,
+        "checksum_verified_historical_archive_replay": 2,
+        "cross_source_provenance_and_downstream_limits": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46603715636",
+          "status": "success",
+          "tests_passed": 362,
+          "job_id": "142491058128"
+        },
+        "genesis": {
+          "run_id": "46603715634",
+          "status": "success",
+          "tests_passed": 650,
+          "tests_skipped": 24,
+          "job_id": "142491057860"
+        },
+        "zip_audit": {
+          "run_id": "46603715647",
+          "status": "success",
+          "job_id": "142491058499"
+        },
+        "historical_replay": {
+          "run_id": "46603715658",
+          "status": "success",
+          "tests_passed": 1,
+          "job_id": "142491057945"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_15_DATA_INTEGRITY_FA.md",
+        "docs/storm_genesis/LESSON_15_MARKET_DATA_INTEGRITY_OHLCV_NORMALIZATION_AND_SAFE_RESAMPLING_FA.md",
+        "backend/learning/storm_genesis_advanced.py",
+        "backend/learning/storm_genesis_foundation.py",
+        "backend/learning/storm_genesis_historical_sources.py",
+        "tests/test_storm_genesis_advanced.py",
+        "tests/test_storm_genesis_foundation.py",
+        "tests/test_storm_genesis_historical_sources.py",
+        "tests/test_storm_genesis_lesson15_historical_archive.py"
+      ],
+      "non_blocking_limitations": [
+        "The lesson grade measures implementation and audit quality, not market direction or profitability.",
+        "Provider authenticity beyond the documented archive checksum and source metadata remains dependent on upstream provenance.",
+        "The lesson emits no directional market score; missing or unsupported market evidence must abstain."
+      ],
+      "grading_note": "Approved at 9/10 after the latest Foundation, Genesis, ZIP audit and dedicated historical replay workflows all passed. The canonical OHLCV normalizer/resampler, closed-candle point-in-time checks, duplicate/gap handling, historical source fallback and regression coverage are verified. One point is withheld because upstream provider identity and complete provenance are not independently established for every possible source."
     }
   },
   "aggregate_policy": {
