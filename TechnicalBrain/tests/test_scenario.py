@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from technical_brain.contracts import (
     AnalysisRequest, BrainResult, Candle, Direction, EngineStatus,
 )
@@ -120,3 +122,35 @@ def test_scenario_abstains_when_no_confirmed_swing_context_exists():
     )
     assert result.status == EngineStatus.ABSTAIN
     assert result.scenario is None
+
+
+def test_future_timeframe_snapshot_cannot_support_scenario():
+    base = make_base("down")
+    mtf = make_mtf(base, Direction.LONG)
+    future_snapshot = mtf.snapshots[1]
+    future_request = replace(future_snapshot.request, as_of_ms=base.as_of_ms + 1)
+    future_result = replace(future_snapshot.result, as_of_ms=base.as_of_ms + 1)
+    altered_mtf = replace(
+        mtf,
+        snapshots=(mtf.snapshots[0], replace(
+            future_snapshot, request=future_request, result=future_result
+        )),
+    )
+    result = ScenarioEngine(left_bars=1, right_bars=1).analyze(base, altered_mtf)
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "INSUFFICIENT_VALID_TIMEFRAME_SUPPORT"
+
+
+def test_one_malformed_candle_does_not_discard_other_usable_history():
+    base = make_base("down")
+    broken = Candle(
+        open_time_ms=base.candles[10].open_time_ms,
+        close_time_ms=base.candles[10].close_time_ms,
+        open=-1.0, high=1.0, low=0.0, close=1.0, volume=100.0,
+    )
+    raw = replace(base, candles=base.candles + (broken,))
+    result = ScenarioEngine(left_bars=1, right_bars=1).analyze(
+        raw, make_mtf(raw, Direction.LONG)
+    )
+    assert result.status == EngineStatus.VALID
+    assert "INVALID_CANDLES_EXCLUDED:1" in result.warnings
