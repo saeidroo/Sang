@@ -1833,8 +1833,12 @@ def analyze_derivatives_context(
         })
 
     available = any((funding_out is not None, oi_out is not None, liquidation_rows))
+    # A timestamp-valid but anonymous derivatives payload cannot be certified as
+    # evidence for a particular Radar instrument. Keep descriptive metrics for
+    # audit, but prevent the lesson from presenting itself as fully available.
+    identity_unverified = effective_instrument_id is None
     status = ("insufficient_data" if not available else
-              ("partial" if any(rejected.values()) else "available"))
+              ("partial" if any(rejected.values()) or identity_unverified else "available"))
     market_context_status = (
         "verified" if context is not None else
         ("instrument_id_checked" if effective_instrument_id is not None else "unverified")
@@ -1846,6 +1850,7 @@ def analyze_derivatives_context(
         "rejected": rejected,
         "conflicting_liquidation_ids_excluded": len(conflicting_ids),
         "instrument_identity_checked": effective_instrument_id is not None,
+        "instrument_identity_unverified": identity_unverified,
         "market_context_status": market_context_status,
         "market_context": context,
         "coverage": {
