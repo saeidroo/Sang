@@ -2,6 +2,49 @@
 
 تاریخ: 2026-12-01
 
+## آخرین تغییر — پذیرش منعطف داده (هنوز منتظر CI)
+- مسیر اجرای مغز اکنون از `prepare_request` استفاده می‌کند؛ ورودی با یک کندل بسته و سالم هم وارد pipeline می‌شود.
+- کندل باز/آینده از batch کنار گذاشته می‌شود؛ تاریخچه بسته و سالم باقی‌مانده همچنان به موتورهای تحلیل می‌رسد.
+- داده‌های خارج از ترتیب زمانی با open_time مرتب می‌شوند و هشدار ثبت می‌شود.
+- همه کندل‌های دارای timestamp تکراری حذف می‌شوند تا بین رکوردهای مبهم یکی را تصادفی انتخاب نکنیم.
+- کندل با OHLCV نامعتبر یا timestamp خراب جداگانه حذف می‌شود؛ اگر بقیه داده سالم باشد کل تحلیل متوقف نمی‌شود.
+- کندل هم‌پوشان حذف و gap/interval نامنظم با هشدار گزارش می‌شود؛ داده گمشده جعل یا پر نمی‌شود.
+- اگر هیچ کندل بسته و سالمی باقی نماند، نتیجه UNAVAILABLE می‌شود؛ امتیاز ساختگی تولید نمی‌شود.
+- 5 تست جدید برای کندل باز، مرتب‌سازی، duplicate، کندل خراب و batch کاملاً باز اضافه شده است.
+- commit فعلی این تغییرات: `20353a6aa395ab39033bad7c6a93d7b0908989fd`.
+- وضعیت CI این commit از طریق نتایج در دسترس تأیید نشده؛ بنابراین این تغییر هنوز «تست سبز» اعلام نمی‌شود.
+
+## CI قبلیِ تأییدشده
+- GitHub Actions run شماره 86 روی commit `aabd4ee2e6ef1275cdebf0987ac55e1d853be897`: **success — 80 passed**.
+- این اجرا قبل از پیاده‌سازی پذیرش منعطف batch بوده و تست‌های جدید را پوشش نمی‌دهد.
+
+## انجام‌شده در مراحل قبلی
+- Swing detector causal و سخت‌سازی outside-bar، پنجره نامتقارن، پایداری pivotهای تأییدشده و ورودی نامعتبر.
+- Shared Feature Context: simple/log returns، rolling volatility، relative volume و ATR fraction با هم‌ترازی زمانی و warm-up صریح.
+- UTC timestamp normalizer با timezone و واحد عددی صریح.
+- True Range و Wilder ATR با warm-up و هم‌ترازی زمانی.
+- گزارش gap و هشدارهای کیفیت داده.
+- ممیزی منبع ۱۵‌بخشی در `reports/SOURCE_AUDIT_15_MODULES.md`.
+
+## کارهای باز
+- تأیید CI روی commit جدید و اصلاح هر شکست.
+- اتصال source adapterها به timestamp normalizer و تعریف مرز کندل از منبع واقعی.
+- lineage/cache و تزریق Feature Context به موتورهای مصرف‌کننده.
+- Market Structure و BOS/CHOCH؛ سپس Trend/Momentum و سایر موتورها.
+- SOL/ICP تاریخی، walk-forward و out-of-sample.
+- هیچ موتور directional production هنوز کامل نیست؛ امتیاز نهایی LONG/SHORT هنوز آماده استفاده معاملاتی نیست.
+
+## محدودیت‌های ثابت
+- TechnicalBrain مستقل است و به TradingSignalAIPro، Radar یا Genesis در زمان اجرا متصل نیست.
+- فعلاً فقط داده تاریخی/آفلاین؛ بدون داده زنده و بدون سفارش.
+- PR #11 Draft می‌ماند و بدون اجازه صریح merge نمی‌شود.
+
+---
+
+# گزارش وضعیت توسعه مستقل TechnicalBrain
+
+تاریخ: 2026-12-01
+
 ## انجام‌شده
 - Swing edge tests پس از اصلاح fixture نامعتبر خارج‌برگشتی؛ outside-bar دارای OHLC معتبر، پنجره نامتقارن، پایداری causal و مجموعه کندل None تست شدند.
 - اجرای GitHub Actions run شماره 86 روی commit `aabd4ee2e6ef1275cdebf0987ac55e1d853be897`: **success — 80 passed**.
