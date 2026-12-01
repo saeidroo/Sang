@@ -14,7 +14,10 @@ def run_analysis(
     request: AnalysisRequest,
     engines: list[Engine] | None = None,
 ) -> BrainResult:
-    report = validate_request(request)
+    # Admission is deliberately permissive: one well-formed candle is enough
+    # to enter the pipeline. Individual engines own their own warm-up needs and
+    # must abstain when their indicator history is insufficient.
+    report = validate_request(request, min_candles=1)
     if not report.valid:
         return BrainResult(
             symbol=request.symbol,
