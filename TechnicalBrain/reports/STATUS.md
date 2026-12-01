@@ -80,6 +80,14 @@
 - قبل از پایش، symbol/timeframe، قیمت‌ها، جهت target/invalidation و فاصله ریسک اعتبارسنجی می‌شوند.
 - تست‌های LONG/SHORT، target، invalidation، ambiguity، expiry، active، market mismatch و حذف کندل آینده اضافه شده‌اند. CI این مرحله هنوز دریافت نشده است.
 
+## تغییر جدید — Historical Evaluation Framework (CI در انتظار)
+- `historical_eval.py` روی داده تاریخی پاک‌سازی‌شده، در هر نقطه فقط prefix تا آخرین کندل بسته را به `run_analysis` می‌دهد؛ بنابراین کندل‌های بعدی هنگام تولید سیگنال قابل مشاهده نیستند.
+- ورود در open کندل بعدی و خروج در close افق ثابت انجام می‌شود؛ معاملات هم‌پوشان مجاز نیستند تا نمونه‌ها مستقل‌تر باشند.
+- هزینه fee و slippage برای هر دو سمت ورود/خروج کسر می‌شود.
+- LONG/SHORT، تعداد candidateها، abstention/neutral/unavailable، coverage، win rate، average net return/expectancy، profit factor و max drawdown توالی معاملات گزارش می‌شوند.
+- SHA-256 سری کندل‌های پاک‌سازی‌شده برای شناسایی دقیق ورودی گزارش می‌شود؛ هیچ نتیجه‌ای بدون دیتاست واقعی و provenance معتبر به SOL/ICP نسبت داده نمی‌شود.
+- تست‌های جلوگیری از look-ahead، ورود/خروج، هزینه، abstention، عدم هم‌پوشانی، hash تکرارپذیر و اعتبارسنجی config اضافه شده‌اند. CI این مرحله هنوز دریافت نشده است.
+
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46751137679
