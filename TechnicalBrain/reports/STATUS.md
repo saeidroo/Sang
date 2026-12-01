@@ -3,13 +3,15 @@
 تاریخ: 2026-12-01
 
 ## انجام‌شده
+- Swing edge tests پس از اصلاح fixture نامعتبر خارج‌برگشتی؛ outside-bar دارای OHLC معتبر، پنجره نامتقارن، پایداری causal و مجموعه کندل None تست شدند.
+- اجرای GitHub Actions run شماره 86 روی commit `aabd4ee2e6ef1275cdebf0987ac55e1d853be897`: **success — 80 passed**.
 - Swing hardening: خطای candle collection نامعتبر دیگر باعث crash در محاسبه available_candles نمی‌شود.
 - تست outside-bar که هم‌زمان swing high و low می‌سازد، پنجره نامتقارن تأیید، پایداری pivotهای تأییدشده پس از افزودن آینده و مجموعه کندل None اضافه شد.
 - Shared Feature Context در `engines/context.py`: simple return، log return، rolling standard deviation از log return، relative volume و ATR fraction.
 - Relative Volume از میانگین N کندل قبلی محاسبه می‌شود و حجم کندل جاری وارد baseline خودش نمی‌شود؛ baseline صفر به‌جای عدد جعلی None و warning می‌دهد.
 - تمام feature arrayها با close timestamp کندل هم‌ترازند؛ warm-up با None است و هیچ feature در t از کندل آینده استفاده نمی‌کند.
 - آزمون‌های عدم look-ahead، scale invariance، warm-up، zero-volume baseline و gap-warning propagation اضافه شد.
-- GitHub Actions run شماره 75 روی commit `f976f917f7ad3f060f99b711ab16e95d489c6d47`: **success — 76 passed**.
+- GitHub Actions run شماره 75 روی commit `f976f917f7ad3f060f99b711ab16e95d489c6d47`: **success — 76 passed** (نسخه پیش از hardening نهایی Swing).
 - ابزار مستقل timestamp normalization در `timestamp.py`: ISO-8601 دارای Z/offset و datetime آگاه از timezone را به UTC epoch milliseconds تبدیل می‌کند.
 - timestamp عددی فقط با `numeric_unit=s|ms` پذیرفته می‌شود؛ زمان بدون timezone، عدد مبهم، bool، float و دقت زیر میلی‌ثانیه رد می‌شوند.
 - تست‌های UTC/offset equivalence، datetime aware/naive، واحد ثانیه/میلی‌ثانیه و ورودی‌های نامعتبر اضافه شد.
@@ -38,7 +40,7 @@
 ## CI
 - GitHub Actions run شماره 28 برای commit `396ef06763b4d83241161d082de41f121cb3a6cc` با نتیجه **success**؛ اجرای واقعی `pytest`: **30 passed** (نسخه ATR پیش از سخت‌سازی نهایی validation).
 - پس از سخت‌سازی validation، اجرای ایزوله بازسازی‌شده از فایل‌های شاخه: **39 passed**.
-- در حال حاضر CI آخرین commit شاخه سبز و تأییدشده است.
+- GitHub Actions run شماره 86 روی commit `aabd4ee2e6ef1275cdebf0987ac55e1d853be897`: **success — 80 passed**؛ آخرین کد اجرایی و تست‌ها سبز هستند.
 
 ## یافته‌های ممیزی منبع ۱۵‌بخشی
 گزارش تفصیلی در `reports/SOURCE_AUDIT_15_MODULES.md` ثبت شده است.
