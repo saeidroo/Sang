@@ -25,6 +25,10 @@ from typing import Any, Callable
 
 Transport = Callable[[str, dict[str, str], int], bytes]
 
+# Both are documented Bybit mainnet API hosts. Some regions/IP ranges are
+# denied by api.bybit.com; the official api.bytick.com host is the fallback.
+BYBIT_MAINNET_BASE_URLS = ("https://api.bybit.com", "https://api.bytick.com")
+
 
 class HistoricalSourceError(RuntimeError):
     """A historical provider response could not be safely accepted."""
@@ -123,6 +127,27 @@ def _get_json(url: str, transport: Transport, timeout: int = 20) -> dict[str, An
     if not isinstance(data, dict):
         raise HistoricalSourceError("provider JSON root must be an object")
     return data
+
+def _bybit_get_json(
+    path: str,
+    params: dict[str, Any],
+    transport: Transport,
+    timeout: int = 20,
+) -> dict[str, Any]:
+    """Call only official Bybit mainnet hosts, retrying a blocked primary host.
+
+    This remains a caller-bounded historical request: callers must supply the
+    explicit start/end/as-of fields in params. API-level retCode failures are
+    returned to the caller and are not hidden by host fallback.
+    """
+    query = urllib.parse.urlencode(params)
+    last_error: HistoricalSourceError | None = None
+    for base_url in BYBIT_MAINNET_BASE_URLS:
+        try:
+            return _get_json(f"{base_url}{path}?{query}", transport, timeout)
+        except HistoricalSourceError as exc:
+            last_error = exc
+    raise last_error or HistoricalSourceError("no Bybit historical API host is configured")
 
 
 def _number(value: Any, name: str, *, allow_zero: bool = True) -> float:
@@ -282,11 +307,10 @@ def fetch_bybit_historical_klines(
     pages = 0
     for _ in range(max_pages):
         pages += 1
-        params = urllib.parse.urlencode({
+        payload = _bybit_get_json("/v5/market/kline", {
             "category": category, "symbol": symbol, "interval": interval,
             "start": window.start_ms, "end": cursor_end, "limit": 1000,
-        })
-        payload = _get_json(f"https://api.bybit.com/v5/market/kline?{params}", transport, timeout)
+        }, transport, timeout)
         if payload.get("retCode") != 0:
             raise HistoricalSourceError(f"Bybit kline error: {payload.get('retCode')} {payload.get('retMsg')}")
         result = payload.get("result") or {}
@@ -353,11 +377,10 @@ def fetch_bybit_funding_history(
     pages = 0
     for _ in range(max_pages):
         pages += 1
-        params = urllib.parse.urlencode({
+        payload = _bybit_get_json("/v5/market/funding/history", {
             "category": category, "symbol": symbol,
             "startTime": window.start_ms, "endTime": cursor_end, "limit": 200,
-        })
-        payload = _get_json(f"https://api.bybit.com/v5/market/funding/history?{params}", transport, timeout)
+        }, transport, timeout)
         if payload.get("retCode") != 0:
             raise HistoricalSourceError(f"Bybit funding error: {payload.get('retCode')} {payload.get('retMsg')}")
         rows = (payload.get("result") or {}).get("list") or []
@@ -413,8 +436,7 @@ def fetch_bybit_open_interest_history(
         }
         if cursor:
             query["cursor"] = cursor
-        params = urllib.parse.urlencode(query)
-        payload = _get_json(f"https://api.bybit.com/v5/market/open-interest?{params}", transport, timeout)
+        payload = _bybit_get_json("/v5/market/open-interest", query, transport, timeout)
         if payload.get("retCode") != 0:
             raise HistoricalSourceError(f"Bybit open-interest error: {payload.get('retCode')} {payload.get('retMsg')}")
         result = payload.get("result") or {}

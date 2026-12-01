@@ -109,6 +109,34 @@ def test_bybit_klines_are_sorted_and_only_closed_bars_are_kept():
     assert q["limit"] == ["1000"]
 
 
+def test_bybit_klines_retry_official_alternate_host_after_primary_403():
+    window = HistoricalWindow(1_700_000_000_000, 1_700_000_300_000, 1_700_000_300_000)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        if url.startswith("https://api.bybit.com/"):
+            raise HistoricalSourceError("historical request failed: HTTPError: HTTP Error 403: Forbidden")
+        assert url.startswith("https://api.bytick.com/")
+        return _json_bytes({"retCode": 0, "result": {
+            "category": "spot", "symbol": "ETHUSDT", "list": [
+                ["1700000000000", "10", "11", "9", "10.5", "2", "21"],
+            ],
+        }})
+
+    result = fetch_bybit_historical_klines(
+        "ETHUSDT", "1", window, category="spot", transport=transport,
+    )
+    assert result["provider"] == "bybit_v5_historical"
+    assert len(result["rows"]) == 1
+    assert len(calls) == 2
+    assert calls[0].startswith("https://api.bybit.com/")
+    assert calls[1].startswith("https://api.bytick.com/")
+    # Both requests retain exactly the same historical bounds; no live endpoint.
+    assert "start=1700000000000" in calls[0] and "end=1700000300000" in calls[0]
+    assert "start=1700000000000" in calls[1] and "end=1700000300000" in calls[1]
+
+
 def test_bybit_funding_always_sends_both_bounds_and_allows_negative_rate():
     window = HistoricalWindow(1_700_000_000_000, 1_700_100_000_000, 1_700_100_000_000)
     calls = []
