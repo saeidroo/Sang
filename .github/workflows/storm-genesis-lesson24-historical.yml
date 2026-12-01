@@ -1,0 +1,85 @@
+name: Storm Genesis Lesson 24 BTC ETH Historical Walk-Forward Replay
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_research.py"
+      - "backend/learning/storm_genesis_consensus.py"
+      - "backend/learning/storm_genesis_historical_sources.py"
+      - "tests/test_storm_genesis_research.py"
+      - "tests/test_storm_genesis_lesson24_historical.py"
+      - "docs/storm_genesis/LESSON_24_HISTORICAL_OUTCOME_WALK_FORWARD_VALIDATION_FA.md"
+      - ".github/workflows/storm-genesis-lesson24-historical.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_research.py"
+      - "backend/learning/storm_genesis_consensus.py"
+      - "backend/learning/storm_genesis_historical_sources.py"
+      - "tests/test_storm_genesis_research.py"
+      - "tests/test_storm_genesis_lesson24_historical.py"
+      - "docs/storm_genesis/LESSON_24_HISTORICAL_OUTCOME_WALK_FORWARD_VALIDATION_FA.md"
+      - ".github/workflows/storm-genesis-lesson24-historical.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lesson24-historical-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact lesson source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+      - name: Download and SHA-256 verify official Binance Spot daily archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive_dir="${RUNNER_TEMP}/storm-genesis-l24"
+          mkdir -p "$archive_dir"
+          for symbol in BTCUSDT ETHUSDT; do
+            file="${symbol}-1d-2024-03.zip"
+            base="https://data.binance.vision/data/spot/monthly/klines/${symbol}/1d"
+            curl --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 180 \
+              "${base}/${file}" --output "${archive_dir}/${file}"
+            curl --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 60 \
+              "${base}/${file}.CHECKSUM" --output "${archive_dir}/${file}.CHECKSUM"
+            (cd "$archive_dir" && sha256sum -c "${file}.CHECKSUM")
+            sha256sum "${archive_dir}/${file}"
+          done
+          {
+            echo "STORM_GENESIS_L24_BTCUSDT_1D_ZIP=${archive_dir}/BTCUSDT-1d-2024-03.zip"
+            echo "STORM_GENESIS_L24_ETHUSDT_1D_ZIP=${archive_dir}/ETHUSDT-1d-2024-03.zip"
+          } >> "$GITHUB_ENV"
+          {
+            echo "### Lesson 24 historical replay"
+            echo "Sources: official Binance Spot daily archives for BTCUSDT and ETHUSDT, March 2024."
+            echo "Both ZIP files were validated against Binance SHA-256 sidecars before use."
+            echo "Candle close is an availability proxy; fixed 1 bps transaction-cost scenario is not an account-specific fee claim."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Replay real BTC and ETH outcomes through Lesson 24 and Genesis
+        run: python -m pytest -q -s tests/test_storm_genesis_lesson24_historical.py
+      - name: Run Lesson 24 research, consensus, and regression tests
+        run: python -m pytest -q tests/test_storm_genesis_research.py tests/test_storm_genesis_consensus.py
+      - name: Audit exact tested source package
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip_path="${RUNNER_TEMP}/storm-genesis-lesson24-source.zip"
+          audit_dir="${RUNNER_TEMP}/storm-genesis-lesson24-audit"
+          git archive --format=zip --output "$zip_path" HEAD
+          unzip -t "$zip_path"
+          mkdir -p "$audit_dir"
+          unzip -q "$zip_path" -d "$audit_dir"
+          test -f "$audit_dir/backend/learning/storm_genesis_research.py"
+          test -f "$audit_dir/tests/test_storm_genesis_lesson24_historical.py"
+          test -f "$audit_dir/docs/storm_genesis/LESSON_24_HISTORICAL_OUTCOME_WALK_FORWARD_VALIDATION_FA.md"
+          python -m compileall -q "$audit_dir/backend/learning"

@@ -63,7 +63,7 @@
 | ۱۵ | سلامت داده‌های بازار، نرمال‌سازی OHLCV و بازسازی امن تایم‌فریم | `storm_genesis_advanced.py` / `analyze_data_integrity` به‌علاوهٔ `normalize_ohlcv` و `resample_ohlcv` در `storm_genesis_foundation.py` | پیاده‌سازی موجود در ممیزی تکمیلی است؛ gate نرمال‌سازی از gate بازنمونه‌سازی جدا شد؛ خطای target نامعتبر دیگر پشت pass نرمال‌سازی پنهان نمی‌ماند؛ تست رگرسیون و replay رسمی Binance USD-M در حال افزودن است؛ هنوز نمره ندارد و وارد میانگین نمی‌شود |
 | ۱۶–۱۹ | ماژول توسعه‌یافتهٔ رویداد، احساسات، عرضه و هزینهٔ اجرا | `storm_genesis_extended.py` | کد موجود؛ اتصال دادهٔ واقعی و ممیزی کامل جداگانه لازم است |
 | ۲۰ | checkpoint هماهنگی | `storm_genesis_consensus.py` | غیررأی‌دهنده |
-| ۲۱–۲۴ | ساختار چندتایم‌فریمی، سلامت venue، فعالیت شبکه، walk-forward | `storm_genesis_research.py` | کد و تست موجود؛ بدون فعال‌سازی امتیاز |
+| ۲۱–۲۴ | ساختار چندتایم‌فریمی، سلامت venue، فعالیت شبکه، walk-forward | `storm_genesis_research.py` | Lesson 24 تکمیل و approved با نمرهٔ کیفیت ۹/۱۰؛ replay واقعی BTC/ETH و اتصال gate اجماع تأیید شد؛ نمرهٔ بازار همچنان null |
 | ۲۵ | تجمیع شواهد | `aggregate_genesis_evidence` | هماهنگ‌کننده، غیررأی‌دهنده |
 | ۲۶–۲۹ | یادگیری کندل روز قبل، خوشه‌بندی نوسان، قدرت نسبی، تمرکز ریسک | `storm_genesis_market_dynamics.py` | کد و تست مستقل؛ نیازمند دادهٔ معتبر واقعی |
 | ۳۰ | ممیزی یکپارچگی درس‌های ۱ تا ۲۹ | `coordinate_lessons_1_to_29` | غیررأی‌دهنده؛ SHADOW_ONLY |
@@ -1039,9 +1039,9 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 
 - Lesson 22: کنترل overflow mark/index و mid، dedup شناسهٔ venue به‌صورت case-insensitive و حذف sourceهای snapshotهای ردشده اضافه شد.
 - Lesson 23: feed دارای هرگونه rejection دیگر رأی نمی‌دهد؛ پنجره‌های زمانی metricها باید یکسان، source هر metric ثابت و observation ID در محدودهٔ metric/source یکتا باشد. metricهای خارج از required list از evidence حذف شدند.
-- Lesson 24: side-aware outcome برای long/short، الزام حداقل instrumentهای OOS با policy صریح و محدودیت spot/linear ثبت شد؛ inverse/funding/leverage هنوز پشتیبانی نمی‌شود.
+- Lesson 24: side-aware outcome، قرارداد صریح spot/linear و all-in cost، split گروهی بر timestamp تصمیم، purge بر اساس outcome availability، رد spot-short و gate اجماع اضافه/تست شدند؛ محدودیت inverse/quanto و leverage/funding همچنان برقرار است.
 - GitHub Actions run `46511409583`: **610 passed, 24 skipped**.
-- برای Lessons 21–24 هنوز replay تاریخی مستقل و چندنمادی وجود ندارد؛ این درس‌ها فعلاً unit/fixture verified هستند و نمرهٔ رسمی نگرفته‌اند.
+- در آن زمان برای Lessons 21–24 replay مستقل ثبت نشده بود؛ وضعیت بعدی Lesson 24 در بخش «ثبت نهایی درس ۲۴» آمده است.
 
 
 **به‌روزرسانی CI:** آخرین suite واحد Genesis، run `46512296029`، با **611 passed, 24 skipped** موفق است. دو workflow جداگانهٔ Foundation و Lesson 14 archive در زمان ثبت هنوز در حال اجرا بودند و تا دریافت نتیجه، تأیید نمی‌شوند.
@@ -1063,10 +1063,24 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - GitHub Actions run `46513353750`: **615 passed, 24 skipped**.
 - Lesson 26 هنوز rule matching واقعی انجام نمی‌دهد؛ فعلاً فقط داده و rule IDs را اعتبارسنجی می‌کند، پس نمرهٔ بازار یا نمرهٔ رسمی درس ندارد.
 
-## وضعیت تجمیعی جاری پس از تأیید درس ۲۳ — ۱ دسامبر ۲۰۲۶
+## وضعیت تجمیعی جاری پس از تأیید درس ۲۴ — ۱ دسامبر ۲۰۲۶
 
-- درس ۲۳ با نمرهٔ کیفیت پیاده‌سازی **۹ از ۱۰** در Registry ثبت شد؛ شواهد CI و محدودیت‌ها در `LESSON_23_ONCHAIN_NETWORK_ACTIVITY_FA.md` آمده است.
-- درس‌های واجد شرایط: **۱۴ درس** (۳ تا ۱۵ و ۲۳).
-- میانگین کیفیت پیاده‌سازی جاری: **۹٫۰۷ از ۱۰**.
-- درس‌های بدون نمره: **۵۰ درس**؛ از میانگین حذف می‌شوند و صفر محسوب نمی‌شوند.
-- این میانگین صرفاً کیفیت پیاده‌سازی/ممیزی است. نمرهٔ بازار Genesis هنوز فعال نیست و برای Lesson 23 نیز `score=null` باقی مانده است تا اعتبارسنجی آماری خارج از نمونه انجام شود.
+- درس ۲۳ و درس ۲۴ هر دو با نمرهٔ کیفیت پیاده‌سازی **۹ از ۱۰** در Registry ثبت و approved شدند؛ شواهد و محدودیت‌ها در مستند اختصاصی هر درس درج شده است.
+- درس‌های واجد شرایط: **۱۵ درس** (۳ تا ۱۵، ۲۳ و ۲۴).
+- میانگین کیفیت پیاده‌سازی جاری: **۹٫۰۷ از ۱۰**؛ محاسبه: ۱۳۶ امتیاز تقسیم بر ۱۵ درس.
+- درس‌های بدون نمره: **۴۹ درس**؛ از میانگین حذف می‌شوند و صفر محسوب نمی‌شوند.
+- این میانگین صرفاً کیفیت پیاده‌سازی/ممیزی است. نمرهٔ بازار Genesis همچنان فعال نیست؛ Lesson 23 و Lesson 24 هر دو `score=null` می‌دهند. اعتبارسنجی Walk-Forward نیز به معنای کالیبراسیون احتمال سود یا اثبات سودآوری نیست.
+
+
+## ثبت نهایی درس ۲۴ — برچسب پیامد تاریخی و Walk-Forward — ۱ دسامبر ۲۰۲۶
+
+- درس ۲۴ در `backend/learning/storm_genesis_research.py` اجرا می‌شود و از `run_lessons_21_to_24` به coordinator و gate نهایی Genesis می‌رسد.
+- قرارداد هر sample اکنون side، نوع قرارداد spot/linear و `cost_scope=all_in_bps` را صریح می‌خواهد؛ spot-short رد می‌شود و short فقط در قرارداد linear مجاز است. inverse/quanto، leverage و هزینه‌های borrow/funding بدون adapter معتبر وارد این محاسبه نمی‌شوند.
+- split بر اساس timestampهای تصمیم یکتا انجام می‌شود؛ تمام نمادهایی که در یک timestamp تصمیم گرفته شده‌اند در یک طرف split می‌مانند. دادهٔ train زمانی حفظ می‌شود که `outcome_available_at_ms < first_oos_decision - embargo` باشد؛ sampleهای دیررس با شناسه گزارش و purge می‌شوند.
+- duplicate ID متعارض حذف می‌شود و provenance منبع از ردیف‌های معتبر باقی‌مانده دوباره محاسبه می‌شود. نسبت مثبت OOS صراحتاً «دقت پیش‌بینی مدل» نامیده نمی‌شود.
+- تست تاریخی رسمی Binance Spot برای BTCUSDT و ETHUSDT، بازهٔ روزانهٔ مارس ۲۰۲۴: هر دو آرشیو و checksum رسمی موفق؛ ۳۱ کندل پیوسته برای هر دارایی و ۶۰ نمونهٔ long-only از نشست‌های بعدی. OOS از هر دو instrument پوشش داشت، هر دو کلاس مثبت/منفی را طبق policy پوشش داد و پس از purge تعداد train معتبر ۳۴ شد.
+- در replay، مرز close کندل قبلی و open کندل بعدی timestamp یکسان دارد؛ این مرز طبیعی دو جلسه است، نه ورود پیش از تصمیم. close timestamp فقط proxy دسترس‌پذیری است، نه first-seen زمان واقعی provider.
+- هزینهٔ ۱ bps صرفاً فرض ثابت سناریوی آزمون است؛ universe از پیش تعیین‌شدهٔ BTC/ETH در یک ماه، کنترل survivorship بیرونی یا عملکرد کل بازار را اثبات نمی‌کند.
+- CI نهایی: Foundation run `46663826094` با **362 passed**؛ Genesis run `46663825951` با **669 passed, 24 skipped**؛ Lesson 24 historical/research/consensus run `46663825889` شامل **1 historical replay passed** و **88 regression tests passed**؛ ZIP Audit run `46663826049` موفق. Lesson 15 historical replay در run `46663825960` نیز موفق ماند.
+- **درس ۲۴ approved با نمرهٔ کیفیت پیاده‌سازی ۹/۱۰**. یک امتیاز بابت محدود بودن replay به دو دارایی/یک ماه، publication-time proxy، survivorship اعلام‌شده توسط caller و فرض هزینهٔ ثابت کسر شد.
+- خروجی بازار Lesson 24 برابر `score=null` است؛ این درس خودش رأی جهت‌دار نیست، مدل predictive را fit نمی‌کند و احتمال سود را کالیبره نمی‌کند. حالت `SHADOW_ONLY`، سفارش واقعی خاموش و Radar بدون تغییر باقی می‌مانند.
