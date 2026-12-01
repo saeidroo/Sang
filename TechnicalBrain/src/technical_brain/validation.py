@@ -1,5 +1,6 @@
-"""Strict input validation. Invalid market data is rejected, never silently repaired."""
+"""Strict input validation with candle chronology and timeframe-gap diagnostics."""
 
+import re
 from dataclasses import dataclass
 
 from .contracts import AnalysisRequest
@@ -11,6 +12,16 @@ class ValidationReport:
     errors: tuple[str, ...]
     warnings: tuple[str, ...]
     candle_count: int
+
+
+def _timeframe_duration_ms(timeframe: str) -> int | None:
+    """Parse fixed-duration crypto intervals; calendar months are intentionally unsupported."""
+    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", timeframe)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit_ms = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
+    return amount * unit_ms[match.group(2)]
 
 
 def validate_request(request: AnalysisRequest, min_candles: int = 2) -> ValidationReport:
@@ -42,6 +53,10 @@ def validate_request(request: AnalysisRequest, min_candles: int = 2) -> Validati
 
     if len(candles) < min_candles:
         errors.append("INSUFFICIENT_CANDLES")
+
+    interval_ms = _timeframe_duration_ms(request.timeframe) if isinstance(request.timeframe, str) else None
+    if len(candles) > 1 and interval_ms is None:
+        warnings.append("TIMEFRAME_GAP_CHECK_UNSUPPORTED")
 
     previous_open: int | None = None
     previous_close: int | None = None
@@ -76,6 +91,18 @@ def validate_request(request: AnalysisRequest, min_candles: int = 2) -> Validati
                 errors.append(f"{prefix}_CLOSE_TIME_OUT_OF_ORDER")
             if previous_close is not None and open_time <= previous_close:
                 errors.append(f"{prefix}_CANDLES_OVERLAP")
+
+            if previous_open is not None and interval_ms is not None:
+                delta = open_time - previous_open
+                if delta > interval_ms:
+                    if delta % interval_ms == 0:
+                        missing = delta // interval_ms - 1
+                        warnings.append(f"{prefix}_GAP_DETECTED:{missing}")
+                    else:
+                        warnings.append(f"{prefix}_GAP_DETECTED:IRREGULAR")
+                        warnings.append(f"{prefix}_INTERVAL_MISMATCH")
+                elif delta < interval_ms:
+                    warnings.append(f"{prefix}_INTERVAL_SHORTER_THAN_TIMEFRAME")
 
             previous_open = open_time
             previous_close = close_time
