@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from .contracts import AnalysisRequest, BrainResult, EngineResult, EngineStatus
+from .contracts import AnalysisRequest, BrainResult, Direction, EngineResult, EngineStatus
 from .scoring import aggregate_results
 from .validation import validate_request
 
@@ -15,25 +15,30 @@ def run_analysis(
 ) -> BrainResult:
     report = validate_request(request)
     if not report.valid:
-        return aggregate_results(
-            request.symbol, request.timeframe, request.as_of_ms, [],
-            min_coverage=1.0, min_valid_engines=1,
-        ).__class__(
+        return BrainResult(
             symbol=request.symbol,
             timeframe=request.timeframe,
             as_of_ms=request.as_of_ms,
-            direction=__import__("technical_brain.contracts", fromlist=["Direction"]).Direction.UNAVAILABLE,
-            score=None, long_score=None, short_score=None, coverage=0.0,
-            valid_engines=(), abstentions={},
+            direction=Direction.UNAVAILABLE,
+            score=None,
+            long_score=None,
+            short_score=None,
+            coverage=0.0,
+            valid_engines=(),
+            abstentions={},
             errors={"input_validation": ",".join(report.errors)},
-            evidence=(), warnings=report.warnings,
+            evidence=(),
+            warnings=report.warnings,
         )
 
     results: list[EngineResult] = []
     for engine in engines or []:
         try:
-            results.append(engine(request))
-        except Exception as exc:  # surfaced as an engine error, not a fabricated score
+            result = engine(request)
+            if not isinstance(result, EngineResult):
+                raise TypeError("ENGINE_MUST_RETURN_EngineResult")
+            results.append(result)
+        except Exception as exc:  # errors are recorded, never converted into scores
             results.append(EngineResult(
                 engine=getattr(engine, "__name__", engine.__class__.__name__),
                 version="unknown",
