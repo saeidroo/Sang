@@ -47,8 +47,11 @@ def test_evaluator_uses_only_prefix_and_enters_next_open(monkeypatch):
         request, EvaluationConfig(min_history=3, horizon_bars=1)
     )
     assert result.status == EngineStatus.VALID
-    assert len(result.trades) == 3
-    assert observed[0] == (3, request.candles[2].close_time_ms)
+    assert len(result.trades) == 2
+    assert observed == [
+        (3, request.candles[2].close_time_ms),
+        (5, request.candles[4].close_time_ms),
+    ]
     assert all(
         item[0] <= len(request.candles) - 1 for item in observed
     )
