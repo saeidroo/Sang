@@ -17,7 +17,7 @@
 
 ## ۲. قرارداد ورودی واقعی تابع
 
-مسیر ورودی نرمال‌شده، سه جریان را به‌صورت list/tuple از رکوردهای dict می‌پذیرد؛ رکورد malformed شمرده و دادهٔ نامعتبر به‌عنوان evidence پذیرفته نمی‌شود. timestamp از `timestamp_ms` یا `close_time_ms` خوانده می‌شود. رکورد آینده، stale، instrument mismatch و در صورت ارائهٔ context، market-context mismatch کنار گذاشته می‌شود. مسیر آرشیو native جداگانه پیام‌های واقعی CryptoStruct را از event array استخراج می‌کند و سپس برای نرمال‌سازی از همان هسته استفاده می‌کند.
+مسیر ورودی نرمال‌شده، سه جریان را به‌صورت list/tuple از رکوردهای dict می‌پذیرد؛ رکورد malformed شمرده و دادهٔ نامعتبر به‌عنوان evidence پذیرفته نمی‌شود. timestamp از `timestamp_ms` یا `close_time_ms` خوانده می‌شود. رکورد آینده، stale، instrument mismatch و market-context mismatch کنار گذاشته می‌شود. برای اینکه خروجی این مسیر `available` شود، ارائهٔ `expected_market_context` کامل الزامی است: `venue`، `instrument_id`، `contract_type`، `quote_currency` و `contract_multiplier`. فقط `expected_instrument_id` هویت نماد را محدود می‌کند و جایگزین تأیید قرارداد/venue نیست؛ در این حالت متریک‌های قابل محاسبه ممکن است برای ممیزی حفظ شوند، اما status حداکثر partial می‌ماند. مسیر آرشیو native جداگانه پیام‌های واقعی CryptoStruct را از event array استخراج می‌کند و metadata کامل قرارداد را از header می‌گیرد.
 
 سن پیش‌فرض داده‌ها ۳۰۰٬۰۰۰ میلی‌ثانیه (۵ دقیقه) است. رکوردهای funding و OI باید timestamp معتبر، سن مجاز، مقدار عددی موردنیاز و `unit` غیرخالی داشته باشند. تابع برای هر کدام جدیدترین رکورد واجد شرایط را انتخاب می‌کند.
 
@@ -103,13 +103,13 @@ Liquidation زمانی رخ می‌دهد که موقعیت طبق قواعد م
 - `funding_is_policy_rate=False`
 - `score=None`
 - `coverage`: وجود جداگانهٔ funding، OI و liquidation و نیز پرچم `all_three_streams_available`.
-- `status`: دادهٔ ناقص/ردشده یا coverage ناقص `partial` است؛ مسیر native فقط وقتی `available` می‌شود که هر سه جریان حاضر باشند و خطا، gap یا state error ثبت نشده باشد؛ نبود هر سه منبع `insufficient_data` است.
+- `status`: در مسیر normalized، دادهٔ قابل محاسبه فقط وقتی `available` است که market context کامل و معتبر ارائه شده باشد و هیچ رکورد ردشده یا تعارضی وجود نداشته باشد؛ نبود این context یا وجود رد/تعارض status را partial می‌کند. نبود هر سه جریان `insufficient_data` است. در مسیر native نیز سازگاری header، زنجیرهٔ رویداد و کیفیت streamها بررسی می‌شود.
 
-بنابراین `available` به معنی کامل بودن هر سه منبع نیست؛ ممکن است فقط Funding موجود باشد و OI و liquidation در دسترس نباشند. مصرف‌کننده باید coverage هر فیلد را جداگانه بررسی کند.
+بنابراین `available` به معنی کامل بودن هر سه جریان Funding/OI/Liquidation نیست؛ ممکن است فقط یکی از جریان‌ها موجود باشد. مصرف‌کننده باید `coverage` هر فیلد را جداگانه بررسی کند، اما نبود market context کامل در مسیر normalized اجازهٔ `available` نمی‌دهد.
 
 ## ۷. محدودیت‌ها و ریسک‌های کیفیت داده
 
-1. `expected_market_context` در مسیر normalized اختیاری است؛ برای اعتبارسنجی کامل باید venue، instrument_id، contract_type، quote_currency و contract_multiplier به‌طور صریح داده شوند. در صورت نبود context، چند instrument متعارض با هم ترکیب نمی‌شوند، اما provenance بازار کامل محسوب نمی‌شود.
+1. در مسیر normalized، `expected_market_context` برای اجرای محاسبات توصیفی اختیاری است، اما برای status=`available` اجباری است و باید venue، instrument_id، contract_type، quote_currency و contract_multiplier را شامل شود. `expected_instrument_id` به‌تنهایی فقط فیلتر نماد است؛ نبود context کامل status را partial نگه می‌دارد.
 2. داده‌های native بر اساس adapter timestamp و برش زمانی ارزیابی می‌شوند؛ timestampهای exchange و receive نباید با هم مخلوط شوند.
 3. نمونهٔ تاریخی این مرحله فقط Bybit BTCUSDT perpetual در یک روز (2026-11-23) است؛ تعمیم آماری به دیگر venueها/روزها ادعا نمی‌شود.
 4. مقدار OI در منبع native بر حسب contracts است؛ base-unit تبدیل‌شده صرفاً حاصل multiplier اعلام‌شده در header است، نه اثبات مستقل مشخصات قرارداد.
@@ -138,6 +138,8 @@ Liquidation زمانی رخ می‌دهد که موقعیت طبق قواعد م
 - `test_derivatives_preserve_units_and_no_oi_direction`
 - `test_derivatives_exclude_future_observations`
 - `test_derivatives_do_not_assume_funding_is_policy_rate`
+- `test_derivatives_without_instrument_identity_cannot_be_fully_available`
+- `test_derivatives_instrument_id_alone_is_not_full_contract_verification`
 
 علاوه بر تست‌های واحد، تست native آرشیو واقعی به‌صورت مستقل در `tests/test_storm_genesis_lesson9_cryptostruct_archive.py` اجرا می‌شود؛ نتیجهٔ واقعی آن در بخش ممیزی نهایی آمده است.
 
