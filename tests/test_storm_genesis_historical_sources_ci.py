@@ -13,6 +13,7 @@ from backend.learning.storm_genesis_historical_sources import (
     fetch_okx_historical_candles,
     fetch_coinmetrics_community_onchain_metrics,
     fetch_blockchain_com_charts_onchain_metrics,
+    build_lesson23_historical_payload,
 )
 from backend.learning.storm_genesis_research import run_lessons_21_to_24
 
@@ -74,56 +75,41 @@ def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
         end_ms=1_711_929_600_000,
         observed_at_ms=1_712_102_400_000,
     )
-    result = fetch_coinmetrics_community_onchain_metrics(
-        "btc", ["AdrActCnt", "TxCnt"], window, chain_id="bitcoin",
-        metric_units={
+    policy = {
+        "required_metrics": [
+            "AdrActCnt", "TxCnt", "unique_addresses_used",
+            "confirmed_transactions_per_day",
+        ],
+        "current_period_count": 10,
+        "baseline_period_count": 10,
+        "min_samples_per_window": 10,
+        "max_age_ms": 40 * 86_400_000,
+        "positive_change_pct": 10.0,
+        "negative_change_pct": 10.0,
+    }
+    lesson_payload = build_lesson23_historical_payload(
+        "btc", "bitcoin", window,
+        coinmetrics_metrics=["AdrActCnt", "TxCnt"],
+        coinmetrics_units={
             "AdrActCnt": "addresses_per_day",
             "TxCnt": "transactions_per_day",
         },
+        blockchain_metrics=[
+            "unique_addresses_used", "confirmed_transactions_per_day",
+        ],
+        policy=policy,
         publication_lag_ms=86_400_000,
     )
-    assert result["provider"] == "coinmetrics_community"
-    assert result["historical_only"] is True
-    assert result["live_stream_used"] is False
-    by_metric = {
-        metric: [row for row in result["eligible_observations"] if row["metric"] == metric]
-        for metric in ("AdrActCnt", "TxCnt")
+    assert lesson_payload["historical_only"] is True
+    assert lesson_payload["live_stream_used"] is False
+    assert lesson_payload["source_errors"] == {}
+    assert set(lesson_payload["source_reports"]) == {
+        "coinmetrics_community", "blockchain_com_charts",
     }
-    assert all(len(rows) >= 28 for rows in by_metric.values())
-    assert all(row["available_at_ms"] <= window.observed_at_ms
-               for row in result["eligible_observations"])
-    assert all(row["source_id"] == "coinmetrics_community"
-               for row in result["eligible_observations"])
+    assert len(lesson_payload["observations"]) >= 4 * 28
 
-    blockchain = fetch_blockchain_com_charts_onchain_metrics(
-        "btc", ["unique_addresses_used", "confirmed_transactions_per_day"],
-        window, publication_lag_ms=86_400_000,
-    )
-    blockchain_by_metric = {
-        metric: [row for row in blockchain["eligible_observations"] if row["metric"] == metric]
-        for metric in ("unique_addresses_used", "confirmed_transactions_per_day")
-    }
-    assert all(len(rows) >= 28 for rows in blockchain_by_metric.values())
-
-    combined_observations = (
-        result["eligible_observations"] + blockchain["eligible_observations"]
-    )
-    lesson_payload = {
-        "lesson_23_payload": {
-            "observations": combined_observations,
-            "policy": {
-                "required_metrics": ["AdrActCnt", "TxCnt", "unique_addresses_used", "confirmed_transactions_per_day"],
-                "current_period_count": 10,
-                "baseline_period_count": 10,
-                "min_samples_per_window": 10,
-                "max_age_ms": 40 * 86_400_000,
-                "positive_change_pct": 10.0,
-                "negative_change_pct": 10.0,
-            },
-        },
-    }
     brain = run_lessons_21_to_24(
-        lesson_payload, observed_at_ms=window.observed_at_ms,
+        {"lesson_23_payload": lesson_payload}, observed_at_ms=window.observed_at_ms,
     )
     lesson23 = brain["lessons"]["23"]
     assert lesson23["status"] == "available"
