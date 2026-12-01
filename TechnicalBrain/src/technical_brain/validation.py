@@ -163,15 +163,18 @@ def prepare_request(request: AnalysisRequest) -> tuple[AnalysisRequest | None, V
     if len(non_overlapping) > 1 and interval_ms is None:
         warnings.append("TIMEFRAME_GAP_CHECK_UNSUPPORTED")
     elif interval_ms is not None:
-        for previous, current in zip(non_overlapping, non_overlapping[1:]):
+        for index, (previous, current) in enumerate(zip(non_overlapping, non_overlapping[1:]), start=1):
             delta = current.open_time_ms - previous.open_time_ms
             if delta > interval_ms:
                 if delta % interval_ms == 0:
-                    warnings.append(f"GAP_DETECTED:{delta // interval_ms - 1}")
+                    warnings.append(f"CANDLE_{index}_GAP_DETECTED:{delta // interval_ms - 1}")
                 else:
-                    warnings.extend(("GAP_DETECTED:IRREGULAR", "INTERVAL_MISMATCH"))
+                    warnings.extend((
+                        f"CANDLE_{index}_GAP_DETECTED:IRREGULAR",
+                        f"CANDLE_{index}_INTERVAL_MISMATCH",
+                    ))
             elif delta < interval_ms:
-                warnings.append("INTERVAL_SHORTER_THAN_TIMEFRAME")
+                warnings.append(f"CANDLE_{index}_INTERVAL_SHORTER_THAN_TIMEFRAME")
 
     if not non_overlapping:
         return None, ValidationReport(
