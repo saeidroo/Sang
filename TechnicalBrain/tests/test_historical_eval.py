@@ -142,3 +142,16 @@ def test_evaluator_validates_configuration():
             pass
         else:
             raise AssertionError(f"invalid config accepted: {kwargs}")
+
+
+def test_profit_factor_is_not_infinite_when_there_are_no_losses(monkeypatch):
+    request = make_request(5)
+    monkeypatch.setattr(
+        historical_eval, "run_analysis",
+        lambda prefix: brain_result(prefix, Direction.LONG),
+    )
+    result = evaluate_history(
+        request, EvaluationConfig(min_history=2, horizon_bars=1)
+    )
+    assert result.profit_factor is None
+    assert "PROFIT_FACTOR_UNDEFINED_NO_LOSSES" in result.warnings
