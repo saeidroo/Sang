@@ -31,8 +31,9 @@
 ## مرحله ۳ — موتورهای پایه
 - [x] Swing pivot detection اولیه با زمان تشکیل و زمان تأیید جداگانه؛ هنوز در فاز سخت‌سازی است.
 - [x] Swing: مرز confirmation نامتقارن، outside-bar دوگانه، عدم بازنویسی pivotهای تأییدشده با داده آینده و ورودی خراب.
-- [ ] Swing: property-based گسترده و integration contract با Market Structure.
-- [ ] Market Structure
+- [ ] Swing: property-based گسترده؛ integration contract اولیه با Market Structure برقرار و CI شده است.
+- [x] Market Structure اولیه: HH/HL/LH/LL/EQH/EQL، ATR tolerance، temporal/context alignment و EngineResult؛ run #157 با 105 تست موفق.
+- [ ] Market Structure: کالیبراسیون و آزمون تاریخی SOL/ICP هنوز باقی است.
 - [ ] BOS / CHOCH
 - [ ] Trend و Momentum
 - [ ] Ichimoku
