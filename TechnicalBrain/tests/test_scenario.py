@@ -144,8 +144,8 @@ def test_future_timeframe_snapshot_cannot_support_scenario():
 def test_one_malformed_candle_does_not_discard_other_usable_history():
     base = make_base("down")
     broken = Candle(
-        open_time_ms=base.candles[10].open_time_ms,
-        close_time_ms=base.candles[10].close_time_ms,
+        open_time_ms=base.candles[10].open_time_ms + 1000,
+        close_time_ms=base.candles[10].open_time_ms + 2000,
         open=-1.0, high=1.0, low=0.0, close=1.0, volume=100.0,
     )
     raw = replace(base, candles=base.candles + (broken,))
