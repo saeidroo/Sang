@@ -169,11 +169,14 @@ def test_evaluator_skips_trade_horizons_crossing_missing_candle_intervals(monkey
     request = make_request(6)
     candles = list(request.candles)
     # Simulate one missing 1m candle before index 3 while keeping OHLCV valid.
-    candles[3] = replace(
-        candles[3],
-        open_time_ms=candles[3].open_time_ms + 60_000,
-        close_time_ms=candles[3].close_time_ms + 60_000,
-    )
+    candles = [
+        replace(
+            candle,
+            open_time_ms=candle.open_time_ms + 60_000,
+            close_time_ms=candle.close_time_ms + 60_000,
+        ) if index >= 3 else candle
+        for index, candle in enumerate(candles)
+    ]
     request = replace(
         request,
         as_of_ms=candles[-1].close_time_ms,
