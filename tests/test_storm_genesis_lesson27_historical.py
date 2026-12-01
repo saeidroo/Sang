@@ -95,6 +95,14 @@ def test_lesson27_real_three_year_binance_daily_returns_are_point_in_time(symbol
     )
 
     assert result["status"] == "available", result
+    print("LESSON27_REAL_ARCHIVE_RESULT", {
+        "symbol": symbol,
+        "sample_count": result["sample_count"],
+        "lag1_abs_return_correlation": result["lag1_abs_return_correlation"],
+        "volatility_persistence_state": result["volatility_persistence_state"],
+        "high_volatility_risk_flag": result["high_volatility_risk_flag"],
+        "row_identity_verified": result["row_identity_verified"],
+    }, flush=True)
     assert result["lesson"] == 27
     assert result["sample_count"] == 1_095
     assert result["source_id"] == policy["source_id"]
