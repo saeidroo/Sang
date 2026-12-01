@@ -36,16 +36,16 @@
 - [ ] Market Structure: کالیبراسیون و آزمون تاریخی SOL/ICP هنوز باقی است.
 - [x] BOS / CHOCH اولیه: close-confirmation پس از Swing confirmation، طبقه‌بندی با bias قبلی، ATR buffer/fallback، جلوگیری از double-count و temporal alignment؛ run #177 با 119 تست موفق.
 - [ ] BOS / CHOCH: کالیبراسیون و آزمون تاریخی SOL/ICP هنوز باقی است.
-- [x] Trend و Momentum: EMA fast/slow و شیب‌ها، RSI Wilder + ROC؛ خروجی متقارن، abstention در warm-up و EngineResult مستقل (نیازمند CI و کالیبراسیون تاریخی)
-- [x] Ichimoku اولیه: Tenkan/Kijun، ابر قابل‌مشاهده با جابه‌جایی زمانی صحیح، Chikou، شواهد جزئی در warm-up؛ نیازمند CI و کالیبراسیون تاریخی
-- [x] Volatility و Volume اولیه: ATR regime با baseline قبلی و جهت‌گیری فقط با return همسو؛ signed-volume flow با relative-volume اختیاری؛ نیازمند CI و کالیبراسیون تاریخی
+- [x] Trend و Momentum: EMA fast/slow و شیب‌ها، RSI Wilder + ROC؛ خروجی متقارن، abstention در warm-up و EngineResult مستقل؛ CI کل مجموعه تا ۱۹۲ تست موفق است، کالیبراسیون تاریخی باز است
+- [x] Ichimoku اولیه: Tenkan/Kijun، ابر قابل‌مشاهده با جابه‌جایی زمانی صحیح، Chikou، شواهد جزئی در warm-up؛ CI کل مجموعه موفق است، کالیبراسیون تاریخی باز است
+- [x] Volatility و Volume اولیه: ATR regime با baseline قبلی و جهت‌گیری فقط با return همسو؛ signed-volume flow با relative-volume اختیاری؛ CI کل مجموعه موفق است، کالیبراسیون تاریخی باز است
 **قبولی:** هر موتور LONG/SHORT متقارن، evidence، abstention و تست ضد نشت داشته باشد. Swing detector به‌تنهایی رأی جهت‌دار نمی‌دهد.
 
 ## مرحله ۴ — موتورهای نقدینگی و نواحی
-- [x] FVG اولیه: سه‌کندلی، زمان تأیید و چرخه touch/fill/invalidation فقط بعد از تشکیل؛ CI در انتظار
-- [x] Order Block اولیه: آخرین کندل مخالف پیش از displacement تأییدشده، ATR/fallback و چرخه touch/mitigation/invalidation؛ CI در انتظار
-- [x] Liquidity Sweep اولیه: sweep wick فراتر از Swing تأییدشده + close برگشتی؛ ATR buffer/fallback و جلوگیری از double-count؛ CI در انتظار
-- [x] Supply / Demand اولیه: ناحیه از کندل Swing تأییدشده و retest/mitigation فقط پس از confirmation؛ CI در انتظار
+- [x] FVG اولیه: سه‌کندلی، زمان تأیید و چرخه touch/fill/invalidation فقط بعد از تشکیل؛ CI کل مجموعه تا ۱۹۲ تست موفق است
+- [x] Order Block اولیه: آخرین کندل مخالف پیش از displacement تأییدشده، ATR/fallback و چرخه touch/mitigation/invalidation؛ CI کل مجموعه تا ۱۹۲ تست موفق است
+- [x] Liquidity Sweep اولیه: sweep wick فراتر از Swing تأییدشده + close برگشتی؛ ATR buffer/fallback و جلوگیری از double-count؛ CI کل مجموعه تا ۱۹۲ تست موفق است
+- [x] Supply / Demand اولیه: ناحیه از کندل Swing تأییدشده و retest/mitigation فقط پس از confirmation؛ CI کل مجموعه تا ۱۹۲ تست موفق است
 **قبولی:** تشخیص تشکیل، تأیید، mitigation و retest فقط با اطلاعات در دسترس همان زمان.
 
 ## مرحله ۵ — چندتایم‌فریمی و سناریو
