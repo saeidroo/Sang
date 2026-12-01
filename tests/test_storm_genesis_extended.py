@@ -547,3 +547,45 @@ def test_lesson19_requires_expected_instrument_and_quote_identity():
         assert out["reason"] == "explicit_notional_cost_and_market_identity_policy_required"
         assert out["score"] is None
         assert out["stance"] == "unknown"
+
+
+
+def test_lesson16_canonicalizes_asset_ids_before_event_corroboration():
+    base = {
+        "event_id": "same-market-event", "asset_ids": ["BTC", "ETH"],
+        "category": "macro_rate_decision", "impact_direction": "unknown",
+        "severity": 5, "published_at_ms": NOW - 1_000,
+        "available_at_ms": NOW - 900, "event_time_ms": NOW + 3_600_000,
+    }
+    events = [
+        {**base, "source_id": "wire-a", "source_group": "group-a"},
+        {**base, "source_id": "wire-b", "source_group": "group-b",
+         "asset_ids": ["ETH", "BTC", "BTC"]},
+    ]
+    out = analyze_news_event_risk(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, max_age_ms=5_000,
+    )
+    assert out["status"] == "available"
+    assert out["event_count"] == 1
+    assert out["corroborated_event_ids"] == ["same-market-event"]
+    assert out["assets"] == {
+        "BTC": ["same-market-event"], "ETH": ["same-market-event"],
+    }
+
+
+def test_lesson17_canonicalizes_event_links_before_duplicate_id_check():
+    rows = _sentiment_observations()
+    rows[0]["event_ids"] = ["headline-1", "headline-2"]
+    duplicate = {
+        **rows[0], "event_ids": ["headline-2", "headline-1", "headline-1"],
+    }
+    rows.append(duplicate)
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=_sentiment_policy(),
+    )
+    assert out["status"] == "available"
+    assert out["rejected"]["duplicate_conflict"] == 0
+    assert out["asset_summaries"]["BTC"]["observation_ids"].count("social-a") == 1
+    assert out["event_ids"] == ["headline-1", "headline-2"]
