@@ -848,6 +848,13 @@ def test_consensus_rejects_conflicting_wrapper_and_result_source_ids():
     assert out["verdict"] == "UNKNOWN"
 
 
+def test_missing_lessons_are_not_misreported_as_malformed_identifiers():
+    out = _aggregate(lessons={})
+    assert out["coverage"]["missing_lessons"]
+    assert out["coverage"]["identifier_invalid_lessons"] == []
+    assert out["coverage"]["all_lessons_present"] is False
+
+
 def test_lesson25_requires_exact_candidate_instrument_binding_for_each_score():
     lessons = _lessons()
     lessons["1"]["result"]["score"] = 8

@@ -681,7 +681,8 @@ def aggregate_genesis_evidence(
             "source_unverified_lessons": source_invalid,
             "identifier_invalid_lessons": [
                 lesson_id for lesson_id, item in normalized.items()
-                if item.get("identifier_metadata_valid") is not True
+                if item.get("status") != "missing"
+                and item.get("identifier_metadata_valid") is not True
             ],
             "all_lessons_present": all_lessons_present,
             "all_domains_covered": all_domains_covered,
@@ -732,16 +733,11 @@ def aggregate_genesis_evidence(
             "event_overlaps": overlaps,
             "evidence_overlaps": evidence_overlaps,
             "deduplication_required": bool(overlaps or evidence_overlaps),
+            "excluded_from_score_lesson_ids": overlap_lesson_ids,
         },
         "conflicts": {
             "domains_with_internal_conflict": domain_conflicts,
             "stance_is_caller_asserted_not_inferred_from_raw_numbers": True,
-        },
-        "cross_lesson_overlap": {
-            "event_overlaps": overlaps,
-            "evidence_overlaps": evidence_overlaps,
-            "deduplication_required": bool(overlaps or evidence_overlaps),
-            "excluded_from_score_lesson_ids": overlap_lesson_ids,
         },
         "score_exclusion_audit": {
             "cross_lesson_overlap_excluded_lesson_ids": overlap_lesson_ids,
