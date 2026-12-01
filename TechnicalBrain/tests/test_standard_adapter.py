@@ -93,3 +93,18 @@ def test_numeric_strings_for_ohlcv_are_supported_but_booleans_are_not():
     assert result.accepted_rows == 1
     assert result.request.candles[0].open == 10.0
     assert "ROW_1_NON_NUMERIC:volume" in result.warnings
+
+
+def test_unrepresentably_large_numeric_field_is_skipped_without_crashing():
+    good = _row("2024-01-01T00:00:00Z", "2024-01-01T00:00:59.999Z")
+    bad = _row(
+        "2024-01-01T00:01:00Z", "2024-01-01T00:01:59.999Z",
+        volume=10 ** 10000,
+    )
+    result = adapt_standard_rows(
+        symbol="BTCUSDT", timeframe="1m",
+        as_of="2024-01-01T00:02:00Z", rows=(good, bad),
+    )
+    assert result.request is not None
+    assert result.accepted_rows == 1
+    assert "ROW_1_NON_NUMERIC:volume" in result.warnings
