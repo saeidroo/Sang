@@ -78,3 +78,25 @@ def test_order_block_callable_is_runner_compatible():
         (101, 102, 99, 100), (103, 105, 102, 104), (104, 106, 103, 105),
     ])
     assert OrderBlockEngine(2, 2, 0.2)(request).engine == "order_block"
+
+
+def test_order_block_does_not_confirm_across_missing_timeframe_candle():
+    request = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+    ])
+    shifted = tuple(
+        Candle(
+            open_time_ms=c.open_time_ms + (60_000 if index >= 1 else 0),
+            close_time_ms=c.close_time_ms + (60_000 if index >= 1 else 0),
+            open=c.open, high=c.high, low=c.low, close=c.close, volume=c.volume,
+        )
+        for index, c in enumerate(request.candles)
+    )
+    request = AnalysisRequest("TESTUSDT", "1m", shifted[-1].close_time_ms, shifted)
+    result = OrderBlockEngine(
+        confirmation_window=2, atr_period=2, displacement_atr=0.2,
+    ).analyze(request)
+    assert result.status == EngineStatus.ABSTAIN
+    assert not result.zones
+    assert result.abstain_reason == "NO_ACTIVE_ORDER_BLOCK"
