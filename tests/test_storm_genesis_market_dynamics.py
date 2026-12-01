@@ -1,16 +1,48 @@
 from backend.learning.storm_genesis_market_dynamics import (
-    evaluate_previous_day_candle_learning, analyze_volatility_clustering,
-    analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
-    coordinate_lessons_1_to_29, run_lessons_26_to_30,
+    evaluate_previous_day_candle_learning, train_previous_day_candle_rules,
+    analyze_volatility_clustering, analyze_cross_sectional_strength,
+    analyze_candidate_exposure_risk, coordinate_lessons_1_to_29, run_lessons_26_to_30,
 )
 
 NOW = 1_800_000_000_000
 
 
+def _trained_rule(rule_id, expected="neutral", mean=0.0):
+    return {
+        "rule_id": rule_id, "rule_status": "trained",
+        "training_sample_count": 5, "min_samples": 2,
+        "mean_net_return_bps": mean, "median_net_return_bps": mean,
+        "positive_rate": 0.6, "expected_direction": expected,
+        **({"max_body_to_range": 0.1} if rule_id == "doji" else {}),
+    }
+
+
 def _training():
-    return {"status":"available","source_id":"training-v2","instrument_id":"BTCUSDT",
-            "training_cutoff_ms":NOW-1_000,"available_at_ms":NOW-500,
-            "trained_rules":[{"rule_id":"doji"},{"rule_id":"engulfing"}]}
+    day = 86_400_000
+    day_open = (NOW // day) * day
+    first_daily_open = day_open - 2 * day
+    training_first = first_daily_open - 2 * day
+    training_last_open = first_daily_open - day
+    training_last_close = first_daily_open - 1
+    rules = [
+        _trained_rule("doji", "neutral"),
+        _trained_rule("bullish_engulfing", "bullish", 12.0),
+        _trained_rule("bearish_engulfing", "bearish", -8.0),
+    ]
+    return {
+        "status": "available", "source_id": "training-v2",
+        "instrument_id": "BTCUSDT",
+        "training_cutoff_ms": training_last_close,
+        "available_at_ms": training_last_close,
+        "training_first_open_time_ms": training_first,
+        "training_last_open_time_ms": training_last_open,
+        "training_last_close_time_ms": training_last_close,
+        "training_bar_count": 2,
+        "training_evidence_ids": ["training:1", "training:2"],
+        "trained_rules": rules,
+        "trained_rule_ids": [rule["rule_id"] for rule in rules],
+        "training_fingerprint_sha256": "fixture-only",
+    }
 
 
 def _daily():
@@ -38,8 +70,9 @@ def _daily():
 
 def test_lesson26_requires_training_and_closed_daily_bars():
     out=evaluate_previous_day_candle_learning(_training(),_daily(),observed_at_ms=NOW)
-    assert out["status"]=="available" and out["trained_rule_count"]==2
+    assert out["status"]=="available" and out["trained_rule_count"]==3
     assert out["pattern_profitability_inferred"] is False
+    assert out["pattern_match_count"] >= 0
     bad=_daily(); bad["bars"][0]["close_time_ms"]=NOW+1
     assert evaluate_previous_day_candle_learning(_training(),bad,observed_at_ms=NOW)["status"]=="invalid_data"
 
@@ -72,7 +105,7 @@ def test_lesson26_rejects_daily_gap_and_duplicate_evidence_ids():
         _training(), daily, observed_at_ms=NOW
     )
     assert gap["status"] == "invalid_data"
-    assert gap["reason"] == "daily_bar_gap_detected"
+    assert gap["reason"] == "daily_ohlc_time_or_identity_invalid_or_gap"
 
     duplicate = _daily()
     duplicate["bars"][1]["evidence_id"] = duplicate["bars"][0]["evidence_id"]
@@ -100,27 +133,98 @@ def test_lesson26_requires_daily_interval_and_explicit_freshness():
 
 
 
-def test_lesson26_matches_trained_doji_and_engulfing_rules_without_directional_vote():
+def test_lesson26_matches_latest_trained_engulfing_rule_without_directional_vote():
     training = _training()
-    training["trained_rules"] = [
-        {"rule_id": "doji", "max_body_to_range": 0.1},
-        {"rule_id": "engulfing"},
-    ]
     daily = _daily()
-    # Turn the second closed daily candle into a bearish engulfing of day one.
+    # Turn the latest closed candle into a bearish engulfing candle.
     daily["bars"][1].update({"open": 104, "high": 105, "low": 98, "close": 99})
     out = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
     assert out["status"] == "available"
     assert out["instrument_id"] == "BTCUSDT"
     assert out["pattern_match_count"] == 1
-    engulfing = next(item for item in out["pattern_matches_by_rule"]
-                     if item["rule_id"] == "engulfing")
-    assert engulfing["match_count"] == 1
-    assert engulfing["matches"][0]["direction"] == "bearish"
+    assert out["pattern_matches"][0]["rule_id"] == "bearish_engulfing"
+    assert out["pattern_matches"][0]["observed_pattern_direction"] == "bearish"
+    assert out["pattern_matches"][0]["learned_expected_direction"] == "bearish"
     assert out["stance"] == "neutral"
     assert out["directional_vote_created"] is False
     assert out["score"] is None
 
+
+def _synthetic_training_bars(count=72):
+    day = 86_400_000
+    first_open = (NOW // day) * day - (count + 10) * day
+    rows = []
+    for index in range(count):
+        opened = first_open + index * day
+        if index % 3 == 0:
+            op, hi, lo, cl = 102.0, 103.0, 98.0, 99.0
+        elif index % 3 == 1:
+            op, hi, lo, cl = 98.0, 104.0, 97.0, 103.0
+        else:
+            op, hi, lo, cl = 103.0, 105.0, 102.0, 104.0
+        rows.append({
+            "evidence_id": f"synthetic:{index}",
+            "open_time_ms": opened, "close_time_ms": opened + day,
+            "available_at_ms": opened + day,
+            "open": op, "high": hi, "low": lo, "close": cl,
+        })
+    return rows
+
+
+def test_lesson26_fits_rule_statistics_from_prior_closed_daily_outcomes():
+    bars = _synthetic_training_bars()
+    cutoff = bars[-1]["close_time_ms"]
+    trained = train_previous_day_candle_rules(
+        bars, instrument_id="BTCUSDT", source_id="synthetic-archive",
+        as_of_ms=cutoff, available_at_ms=cutoff,
+        min_samples=5, all_in_cost_bps=1.0, min_edge_bps=2.0,
+    )
+    assert trained["status"] == "available"
+    bullish = next(rule for rule in trained["trained_rules"]
+                   if rule["rule_id"] == "bullish_engulfing")
+    assert bullish["training_sample_count"] >= 5
+    assert bullish["expected_direction"] == "bullish"
+    assert bullish["mean_net_return_bps"] > 2.0
+    assert trained["training_bar_count"] == len(bars)
+    assert trained["training_cutoff_ms"] == cutoff
+    assert trained["directional_vote_created"] is False
+
+
+def test_lesson26_training_rejects_lookahead_gap_and_weak_sample_population():
+    bars = _synthetic_training_bars()
+    cutoff = bars[-1]["close_time_ms"]
+    future = [dict(row) for row in bars]
+    future[-1]["available_at_ms"] = cutoff + 1
+    rejected = train_previous_day_candle_rules(
+        future, instrument_id="BTCUSDT", source_id="archive",
+        as_of_ms=cutoff, available_at_ms=cutoff, min_samples=5,
+    )
+    assert rejected["status"] == "invalid_data"
+
+    gap = [dict(row) for row in bars]
+    gap[10]["open_time_ms"] += 86_400_000
+    rejected = train_previous_day_candle_rules(
+        gap, instrument_id="BTCUSDT", source_id="archive",
+        as_of_ms=cutoff, available_at_ms=cutoff, min_samples=5,
+    )
+    assert rejected["status"] == "invalid_data"
+
+    weak = train_previous_day_candle_rules(
+        bars[:5], instrument_id="BTCUSDT", source_id="archive",
+        as_of_ms=bars[4]["close_time_ms"],
+        available_at_ms=bars[4]["close_time_ms"], min_samples=20,
+    )
+    assert weak["status"] == "insufficient_data"
+    assert weak["score"] is None
+
+
+def test_lesson26_rejects_training_evidence_overlap_with_market_candles():
+    training = _training()
+    daily = _daily()
+    training["training_evidence_ids"][0] = daily["bars"][0]["evidence_id"]
+    out = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "training_and_market_evidence_overlap"
 
 def test_lesson26_rejects_training_asset_mismatch_and_future_training_cutoff():
     training = _training()
@@ -132,6 +236,9 @@ def test_lesson26_rejects_training_asset_mismatch_and_future_training_cutoff():
 
     training = _training()
     training["training_cutoff_ms"] = daily["as_of_ms"] + 1
+    training["training_last_close_time_ms"] = daily["as_of_ms"] + 1
+    training["training_last_open_time_ms"] = daily["as_of_ms"] + 1 - 86_400_000 + 1
+    training["training_first_open_time_ms"] = training["training_last_open_time_ms"] - 86_400_000
     future = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
     assert future["status"] == "invalid_data"
     assert future["reason"] == "training_or_daily_feed_available_after_as_of_cutoff"
@@ -141,7 +248,7 @@ def test_lesson26_abstains_on_unsupported_or_malformed_pattern_rule():
     training = _training()
     training["trained_rules"] = [{"rule_id": "unknown-pattern"}]
     unsupported = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
-    assert unsupported["status"] == "partial"
+    assert unsupported["status"] == "invalid_data"
     assert unsupported["score"] is None
 
     training = _training()

@@ -30,12 +30,23 @@ def _lessons():
 
 
 def _training():
+    day = 86_400_000
+    day_open = (NOW // day) * day
+    first_daily_open = day_open - 2 * day
+    last_open = first_daily_open - day
+    last_close = first_daily_open - 1
+    first_open = first_daily_open - 2 * day
     return {
         "status": "available", "source_id": "daily-candle-training-v1",
         "instrument_id": "BINANCE:SPOT:BTCUSDT",
-        "training_cutoff_ms": NOW-2000,
-        "available_at_ms": NOW-1000,
-        "trained_rule_ids": ["doji", "engulfing", "hammer"],
+        "training_cutoff_ms": last_close,
+        "available_at_ms": last_close,
+        "training_first_open_time_ms": first_open,
+        "training_last_open_time_ms": last_open,
+        "training_last_close_time_ms": last_close,
+        "training_bar_count": 2,
+        "training_evidence_ids": ["consensus-training:1", "consensus-training:2"],
+        "trained_rule_ids": ["doji", "bullish_engulfing", "bearish_engulfing"],
     }
 
 
@@ -101,6 +112,13 @@ def test_previous_day_training_and_daily_evidence_require_asset_cutoff_and_full_
     gap["bars"][1]["open_time_ms"] += 86_400_000
     rejected = _aggregate(training=training, daily=gap)
     assert rejected["previous_day_candle_evidence"]["both_components_usable"] is False
+
+    overlapping = _daily_observations()
+    reused = dict(training)
+    reused["training_evidence_ids"] = ["consensus-daily:1", "consensus-training:2"]
+    rejected = _aggregate(training=reused, daily=overlapping)
+    assert rejected["previous_day_candle_evidence"]["both_components_usable"] is False
+    assert rejected["previous_day_candle_evidence"]["training_daily_evidence_separated"] is False
 
 
 def test_consensus_never_activates_score_from_caller_supplied_calibration_flag():

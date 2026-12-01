@@ -6,6 +6,8 @@ No function creates a trade instruction, score, or live-order side effect.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from typing import Any
 
@@ -54,13 +56,193 @@ def _base(lesson: int, status: str, now: int | None) -> dict:
     }
 
 
+def _normalize_lesson26_bars(rows: Any, *, as_of_ms: int, min_rows: int = 2) -> list[dict] | None:
+    if not isinstance(rows, (list, tuple)) or len(rows) < min_rows:
+        return None
+    normalized = []
+    seen_open, seen_evidence = set(), set()
+    for row in rows:
+        if not isinstance(row, dict):
+            return None
+        op, hi, lo, cl = (_num(row.get(key), minimum=0.0)
+                          for key in ("open", "high", "low", "close"))
+        opened, closed, available = (_int(row.get(key))
+                                     for key in ("open_time_ms", "close_time_ms", "available_at_ms"))
+        evidence_id = _str(row.get("evidence_id"))
+        if (None in (op, hi, lo, cl, opened, closed, available, evidence_id)
+                or min(op, hi, lo, cl) <= 0
+                or hi < max(op, cl, lo) or lo > min(op, cl, hi)
+                or closed <= opened or closed > as_of_ms
+                or available < closed or available > as_of_ms
+                or closed-opened not in (86_400_000-1, 86_400_000)
+                or opened % 86_400_000 != 0
+                or opened in seen_open or evidence_id in seen_evidence):
+            return None
+        seen_open.add(opened)
+        seen_evidence.add(evidence_id)
+        span = hi-lo
+        normalized.append({
+            "evidence_id": evidence_id, "open_time_ms": opened,
+            "close_time_ms": closed, "available_at_ms": available,
+            "open": op, "high": hi, "low": lo, "close": cl,
+            "direction": "bullish" if cl > op else "bearish" if cl < op else "doji",
+            "body_to_range": abs(cl-op)/span if span > 0 else 0.0,
+            "range": span,
+        })
+    normalized.sort(key=lambda item: item["open_time_ms"])
+    if any(right["open_time_ms"]-left["open_time_ms"] != 86_400_000
+           for left, right in zip(normalized, normalized[1:])):
+        return None
+    return normalized
+
+
+def _lesson26_pattern_indices(bars: list[dict], *, doji_max_body_to_range: float) -> dict[str, list[int]]:
+    found = {"doji": [], "bullish_engulfing": [], "bearish_engulfing": []}
+    for index, current in enumerate(bars):
+        if current["range"] > 0 and current["body_to_range"] <= doji_max_body_to_range:
+            found["doji"].append(index)
+        if index == 0:
+            continue
+        previous = bars[index-1]
+        previous_low = min(previous["open"], previous["close"])
+        previous_high = max(previous["open"], previous["close"])
+        current_low = min(current["open"], current["close"])
+        current_high = max(current["open"], current["close"])
+        engulfing = current_low <= previous_low and current_high >= previous_high
+        if engulfing and previous["direction"] == "bearish" and current["direction"] == "bullish":
+            found["bullish_engulfing"].append(index)
+        elif engulfing and previous["direction"] == "bullish" and current["direction"] == "bearish":
+            found["bearish_engulfing"].append(index)
+    return found
+
+
+def train_previous_day_candle_rules(
+    training_bars: Any, *, instrument_id: str, source_id: str,
+    as_of_ms: int, available_at_ms: int, min_samples: int = 20,
+    all_in_cost_bps: float = 10.0, min_edge_bps: float = 2.0,
+    doji_max_body_to_range: float = 0.1,
+) -> dict:
+    """Fit daily candle-rule statistics using only completed, prior-day outcomes.
+
+    Every pattern is labelled by the following daily session's open-to-close
+    return net of an explicit cost assumption. This is research, not a calibrated
+    probability, candidate score, trade instruction or directional ballot.
+    """
+    now, available = _int(as_of_ms), _int(available_at_ms)
+    instrument, source = _str(instrument_id), _str(source_id)
+    minimum = _int(min_samples)
+    cost = _num(all_in_cost_bps, minimum=0.0)
+    edge = _num(min_edge_bps, minimum=0.0)
+    doji_limit = _num(doji_max_body_to_range, minimum=0.0)
+    if (now is None or available is None or instrument is None or source is None
+            or minimum is None or minimum < 2 or cost is None or edge is None
+            or doji_limit is None or doji_limit <= 0 or doji_limit > 0.25
+            or available > now):
+        return {**_base(26, "invalid_request", now),
+                "reason": "explicit_asset_source_time_cost_and_pattern_policy_required"}
+    if not isinstance(training_bars, (list, tuple)) or len(training_bars) < minimum+2:
+        return {**_base(26, "insufficient_data", now),
+                "reason": "training_history_below_minimum_sample_window"}
+    bars = _normalize_lesson26_bars(training_bars, as_of_ms=now, min_rows=minimum+2)
+    if bars is None:
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_daily_ohlc_or_continuity_invalid"}
+    latest_close = bars[-1]["close_time_ms"]
+    latest_available = max(row["available_at_ms"] for row in bars)
+    if available < max(latest_close, latest_available):
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_model_available_before_training_data"}
+    pattern_indices = _lesson26_pattern_indices(
+        bars, doji_max_body_to_range=doji_limit)
+    trained_rules = []
+    for rule_id in ("doji", "bullish_engulfing", "bearish_engulfing"):
+        returns = []
+        for index in pattern_indices[rule_id]:
+            if index+1 >= len(bars):
+                continue
+            outcome = bars[index+1]
+            gross_bps = (outcome["close"]/outcome["open"]-1.0)*10_000.0
+            net_bps = gross_bps-cost
+            if not math.isfinite(net_bps):
+                return {**_base(26, "invalid_data", now),
+                        "reason": "non_finite_training_outcome"}
+            returns.append(net_bps)
+        count = len(returns)
+        mean_net = math.fsum(returns)/count if count else None
+        ordered = sorted(returns)
+        if not ordered:
+            median_net, positive_rate = None, None
+        else:
+            median_net = (ordered[count//2] if count % 2 else
+                          (ordered[count//2-1]+ordered[count//2])/2.0)
+            positive_rate = sum(value > 0 for value in returns)/count
+        if count < minimum:
+            expected_direction, rule_status = "unknown", "insufficient_samples"
+        elif mean_net > edge:
+            expected_direction, rule_status = "bullish", "trained"
+        elif mean_net < -edge:
+            expected_direction, rule_status = "bearish", "trained"
+        else:
+            expected_direction, rule_status = "neutral", "trained_no_material_edge"
+        item = {
+            "rule_id": rule_id, "rule_status": rule_status,
+            "training_sample_count": count, "min_samples": minimum,
+            "mean_net_return_bps": mean_net,
+            "median_net_return_bps": median_net,
+            "positive_rate": positive_rate,
+            "expected_direction": expected_direction,
+            "all_in_cost_bps": cost, "min_edge_bps": edge,
+        }
+        if rule_id == "doji":
+            item["max_body_to_range"] = doji_limit
+        trained_rules.append(item)
+    trained_count = sum(rule["rule_status"] != "insufficient_samples"
+                        for rule in trained_rules)
+    if trained_count == 0:
+        return {**_base(26, "insufficient_data", now),
+                "reason": "no_candlestick_rule_met_minimum_training_sample_count",
+                "training_sample_counts": {
+                    rule["rule_id"]: rule["training_sample_count"] for rule in trained_rules
+                }}
+    ids = [row["evidence_id"] for row in bars]
+    manifest = {
+        "instrument_id": instrument, "source_id": source,
+        "training_cutoff_ms": latest_close, "training_evidence_ids": ids,
+        "trained_rules": trained_rules, "all_in_cost_bps": cost,
+        "min_edge_bps": edge, "min_samples": minimum,
+    }
+    fingerprint = hashlib.sha256(
+        json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {
+        **_base(26, "available", now), "stance": "neutral",
+        "source_id": source, "source_ids": [source],
+        "available_at_ms": available, "instrument_id": instrument,
+        "training_cutoff_ms": latest_close,
+        "training_first_open_time_ms": bars[0]["open_time_ms"],
+        "training_last_open_time_ms": bars[-1]["open_time_ms"],
+        "training_last_close_time_ms": latest_close,
+        "training_bar_count": len(bars),
+        "training_evidence_ids": ids,
+        "trained_rules": trained_rules,
+        "trained_rule_ids": [rule["rule_id"] for rule in trained_rules],
+        "trained_rule_count": len(trained_rules),
+        "trained_rule_count_with_minimum_samples": trained_count,
+        "all_in_cost_bps": cost, "min_edge_bps": edge,
+        "training_fingerprint_sha256": fingerprint,
+        "outcome_definition": "next_daily_session_open_to_close_net_of_all_in_cost",
+        "directional_vote_created": False, "score": None,
+        "read_only": True, "real_orders_enabled": False,
+    }
+
+
 def evaluate_previous_day_candle_learning(
     training: Any, daily_candles: Any, *, observed_at_ms: int,
 ) -> dict:
-    """Lesson 26: apply explicit, point-in-time candle rules to closed daily OHLCV.
+    """Match the latest closed daily candle to rules fitted on disjoint prior history.
 
-    This produces descriptive pattern observations only. It never infers
-    profitability, creates a directional ballot, or assigns a market score.
+    Learned return statistics are research context only. This lesson does not
+    create a candidate score or a Genesis directional ballot.
     """
     now = _int(observed_at_ms)
     if now is None or not isinstance(training, dict) or not isinstance(daily_candles, dict):
@@ -70,6 +252,11 @@ def evaluate_previous_day_candle_learning(
     train_available = _int(training.get("available_at_ms"))
     train_cutoff = _int(training.get("training_cutoff_ms"))
     train_instrument = _str(training.get("instrument_id"))
+    train_ids = training.get("training_evidence_ids")
+    train_count = _int(training.get("training_bar_count"))
+    train_first = _int(training.get("training_first_open_time_ms"))
+    train_last_open = _int(training.get("training_last_open_time_ms"))
+    train_last_close = _int(training.get("training_last_close_time_ms"))
     rules = training.get("trained_rules")
     daily_source = _str(daily_candles.get("source_id"))
     daily_available = _int(daily_candles.get("available_at_ms"))
@@ -78,18 +265,25 @@ def evaluate_previous_day_candle_learning(
     timezone = _str(daily_candles.get("timezone"))
     interval = _int(daily_candles.get("interval_ms"))
     max_bar_age = _int(daily_candles.get("max_bar_age_ms"))
-    bars = daily_candles.get("bars")
     if (training.get("status") != "available" or train_source is None
             or train_available is None or train_cutoff is None or train_instrument is None
+            or not isinstance(train_ids, (list, tuple)) or not train_ids
+            or train_count is None or train_count != len(train_ids)
+            or train_first is None or train_last_open is None or train_last_close is None
+            or train_cutoff != train_last_close
+            or train_last_close-train_last_open not in (86_400_000-1, 86_400_000)
+            or train_last_open-train_first != (train_count-1)*86_400_000
+            or any(not isinstance(value, str) or not value.strip() or value != value.strip()
+                   for value in train_ids)
+            or len(set(train_ids)) != len(train_ids)
             or not isinstance(rules, (list, tuple)) or not rules
             or daily_candles.get("status") != "available" or daily_source is None
             or daily_available is None or daily_instrument is None
             or as_of is None or as_of > now or timezone != "UTC"
             or interval != 86_400_000 or max_bar_age is None
-            or daily_candles.get("fully_closed") is not True
-            or not isinstance(bars, (list, tuple)) or not bars):
+            or daily_candles.get("fully_closed") is not True):
         return {**_base(26, "partial", now),
-                "reason": "training_cutoff_asset_and_explicit_utc_daily_policy_required"}
+                "reason": "training_manifest_asset_and_explicit_utc_daily_policy_required"}
     if train_instrument.casefold() != daily_instrument.casefold():
         return {**_base(26, "invalid_data", now),
                 "reason": "training_daily_instrument_mismatch"}
@@ -97,102 +291,101 @@ def evaluate_previous_day_candle_learning(
             or train_cutoff > as_of or train_cutoff > train_available):
         return {**_base(26, "invalid_data", now),
                 "reason": "training_or_daily_feed_available_after_as_of_cutoff"}
-    rule_ids = []
+    bars = _normalize_lesson26_bars(
+        daily_candles.get("bars"), as_of_ms=as_of, min_rows=2)
+    if bars is None:
+        return {**_base(26, "invalid_data", now),
+                "reason": "daily_ohlc_time_or_identity_invalid_or_gap"}
+    daily_ids = {row["evidence_id"] for row in bars}
+    if set(train_ids) & daily_ids:
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_and_market_evidence_overlap"}
+    if train_last_close > bars[0]["open_time_ms"]:
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_history_overlaps_or_follows_market_observations"}
+    latest_close = bars[-1]["close_time_ms"]
+    latest_available = max(row["available_at_ms"] for row in bars)
+    if (daily_available < latest_available or as_of-latest_close > max_bar_age):
+        return {**_base(26, "partial", now),
+                "reason": "daily_feed_coverage_or_freshness_insufficient"}
+
     rule_by_id = {}
+    allowed = {"doji", "bullish_engulfing", "bearish_engulfing"}
     for rule in rules:
         if not isinstance(rule, dict) or _str(rule.get("rule_id")) is None:
             return {**_base(26, "invalid_data", now), "reason": "invalid_trained_rule"}
         rule_id = rule["rule_id"].strip().casefold()
-        if rule_id not in ("doji", "engulfing"):
-            return {**_base(26, "partial", now),
-                    "reason": "unsupported_trained_rule_definition"}
-        if rule_id in rule_by_id:
-            return {**_base(26, "invalid_data", now), "reason": "duplicate_trained_rule_id"}
-        if rule_id == "doji":
-            threshold = _num(rule.get("max_body_to_range", 0.1), minimum=0.0)
-            if threshold is None or threshold <= 0 or threshold > 0.25:
-                return {**_base(26, "invalid_data", now), "reason": "invalid_doji_rule_threshold"}
-            rule_by_id[rule_id] = {"max_body_to_range": threshold}
-        else:
-            rule_by_id[rule_id] = {}
-        rule_ids.append(rule_id)
-    normalized = []
-    seen = set()
-    seen_evidence_ids = set()
-    for row in bars:
-        if not isinstance(row, dict):
-            return {**_base(26, "invalid_data", now), "reason": "daily_bar_must_be_object"}
-        op, hi, lo, cl = (_num(row.get(k), minimum=0.0)
-                          for k in ("open", "high", "low", "close"))
-        opened, closed, available = (_int(row.get(k))
-                                     for k in ("open_time_ms", "close_time_ms", "available_at_ms"))
-        evidence_id = _str(row.get("evidence_id"))
-        if (None in (op, hi, lo, cl, opened, closed, available, evidence_id)
-                or min(op, hi, lo, cl) <= 0 or hi < max(op, cl, lo)
-                or lo > min(op, cl, hi) or closed <= opened
-                or closed > as_of or available < closed or available > as_of
-                or closed - opened not in (86_400_000 - 1, 86_400_000)
-                or opened % 86_400_000 != 0
-                or opened in seen or evidence_id in seen_evidence_ids):
+        if rule_id not in allowed or rule_id in rule_by_id:
             return {**_base(26, "invalid_data", now),
-                    "reason": "daily_ohlc_time_or_identity_invalid"}
-        seen.add(opened)
-        seen_evidence_ids.add(evidence_id)
-        span = hi - lo
-        normalized.append({
-            "evidence_id": evidence_id, "open_time_ms": opened,
-            "close_time_ms": closed, "available_at_ms": available,
-            "open": op, "high": hi, "low": lo, "close": cl,
-            "direction": "bullish" if cl > op
-            else "bearish" if cl < op else "doji",
-            "body_to_range": abs(cl-op)/span if span > 0 else 0.0,
-        })
-    normalized.sort(key=lambda item: item["open_time_ms"])
-    if any(b["open_time_ms"] - a["open_time_ms"] != 86_400_000
-           for a, b in zip(normalized, normalized[1:])):
-        return {**_base(26, "invalid_data", now), "reason": "daily_bar_gap_detected"}
-    latest_close = max(row["close_time_ms"] for row in normalized)
-    latest_available = max(row["available_at_ms"] for row in normalized)
-    if daily_available < latest_available or as_of - latest_close > max_bar_age:
-        return {**_base(26, "partial", now),
-                "reason": "daily_feed_coverage_or_freshness_insufficient"}
+                    "reason": "unsupported_or_duplicate_trained_rule"}
+        raw_count = rule.get("training_sample_count")
+        count = (raw_count if isinstance(raw_count, int) and not isinstance(raw_count, bool)
+                 and raw_count >= 0 else -1)
+        minimum = _int(rule.get("min_samples"))
+        mean_net = _num(rule.get("mean_net_return_bps"))
+        median_net = _num(rule.get("median_net_return_bps"))
+        positive_rate = _num(rule.get("positive_rate"), minimum=0.0)
+        expected = _str(rule.get("expected_direction"))
+        rule_status = _str(rule.get("rule_status"))
+        metrics_valid = (
+            (count == 0 and mean_net is None and median_net is None and positive_rate is None)
+            or (count > 0 and mean_net is not None and median_net is not None
+                and positive_rate is not None and positive_rate <= 1)
+        )
+        if (count < 0 or count > train_count or minimum is None or minimum < 2 or not metrics_valid
+                or expected not in {"bullish", "bearish", "neutral", "unknown"}
+                or rule_status not in {"trained", "trained_no_material_edge", "insufficient_samples"}
+                or (count < minimum and (expected != "unknown" or rule_status != "insufficient_samples"))
+                or (count >= minimum and (expected == "unknown" or rule_status == "insufficient_samples"))):
+            return {**_base(26, "invalid_data", now),
+                    "reason": "trained_rule_statistics_or_sample_gate_invalid"}
+        normalized_rule = {
+            "rule_id": rule_id, "rule_status": rule_status,
+            "training_sample_count": count, "min_samples": minimum,
+            "mean_net_return_bps": mean_net, "median_net_return_bps": median_net,
+            "positive_rate": positive_rate, "expected_direction": expected,
+        }
+        if rule_id == "doji":
+            threshold = _num(rule.get("max_body_to_range"), minimum=0.0)
+            if threshold is None or threshold <= 0 or threshold > 0.25:
+                return {**_base(26, "invalid_data", now),
+                        "reason": "invalid_doji_rule_threshold"}
+            normalized_rule["max_body_to_range"] = threshold
+        rule_by_id[rule_id] = normalized_rule
 
+    patterns = _lesson26_pattern_indices(
+        bars, doji_max_body_to_range=(
+            rule_by_id.get("doji", {}).get("max_body_to_range", 0.1)))
+    latest_index = len(bars)-1
     matches = []
     for rule_id in sorted(rule_by_id):
-        rule_matches = []
-        if rule_id == "doji":
-            threshold = rule_by_id[rule_id]["max_body_to_range"]
-            for row in normalized:
-                if row["body_to_range"] <= threshold:
-                    rule_matches.append({
-                        "pattern": "doji", "direction": "neutral",
-                        "evidence_ids": [row["evidence_id"]],
-                        "open_time_ms": row["open_time_ms"],
-                    })
-        elif rule_id == "engulfing":
-            for previous, current in zip(normalized, normalized[1:]):
-                prev_low = min(previous["open"], previous["close"])
-                prev_high = max(previous["open"], previous["close"])
-                curr_low = min(current["open"], current["close"])
-                curr_high = max(current["open"], current["close"])
-                bullish = (previous["close"] < previous["open"]
-                           and current["close"] > current["open"]
-                           and curr_low <= prev_low and curr_high >= prev_high)
-                bearish = (previous["close"] > previous["open"]
-                           and current["close"] < current["open"]
-                           and curr_low <= prev_low and curr_high >= prev_high)
-                if bullish or bearish:
-                    rule_matches.append({
-                        "pattern": "engulfing",
-                        "direction": "bullish" if bullish else "bearish",
-                        "evidence_ids": [previous["evidence_id"], current["evidence_id"]],
-                        "open_time_ms": current["open_time_ms"],
-                    })
+        if latest_index not in patterns[rule_id]:
+            continue
+        rule = rule_by_id[rule_id]
+        current = bars[latest_index]
+        match_ids = ([bars[latest_index-1]["evidence_id"], current["evidence_id"]]
+                     if rule_id.endswith("engulfing") else [current["evidence_id"]])
+        abstain_reason = None
+        if rule["expected_direction"] == "unknown":
+            abstain_reason = "insufficient_training_samples"
+        elif rule["expected_direction"] == "neutral":
+            abstain_reason = "no_material_net_edge_in_training"
         matches.append({
-            "rule_id": rule_id, "match_count": len(rule_matches),
-            "matches": rule_matches,
+            "rule_id": rule_id,
+            "observed_pattern_direction": (
+                "neutral" if rule_id == "doji"
+                else "bullish" if rule_id == "bullish_engulfing" else "bearish"
+            ),
+            "learned_expected_direction": rule["expected_direction"],
+            "training_rule_status": rule["rule_status"],
+            "training_sample_count": rule["training_sample_count"],
+            "training_mean_net_return_bps": rule["mean_net_return_bps"],
+            "training_median_net_return_bps": rule["median_net_return_bps"],
+            "training_positive_rate": rule["positive_rate"],
+            "evidence_ids": match_ids,
+            "open_time_ms": current["open_time_ms"],
+            "abstain_reason": abstain_reason,
         })
-    all_matches = [match for item in matches for match in item["matches"]]
     return {
         **_base(26, "available", now), "stance": "neutral",
         "available_at_ms": max(train_available, daily_available),
@@ -200,27 +393,29 @@ def evaluate_previous_day_candle_learning(
         "max_bar_age_ms": max_bar_age,
         "instrument_id": train_instrument,
         "training_cutoff_ms": train_cutoff,
+        "training_fingerprint_sha256": _str(training.get("training_fingerprint_sha256")),
+        "training_bar_count": train_count,
+        "training_evidence_count": len(train_ids),
         "source_ids": sorted({train_source, daily_source}),
-        "evidence_ids": sorted({row["evidence_id"] for row in normalized}),
+        "evidence_ids": sorted(daily_ids),
         "event_ids": sorted({
-            f"lesson26:{train_instrument.casefold()}:{match['pattern']}:{match['open_time_ms']}"
-            for match in all_matches
+            f"lesson26:{train_instrument.casefold()}:{match['rule_id']}:{match['open_time_ms']}"
+            for match in matches
         }),
-        "trained_rule_ids": sorted(rule_ids),
-        "trained_rule_count": len(rule_ids),
-        "daily_bar_count": len(normalized),
-        "pattern_match_count": len(all_matches),
-        "pattern_matches_by_rule": matches,
-        "daily_candle_observations": [
-            {key: row[key] for key in (
-                "evidence_id", "open_time_ms", "close_time_ms", "available_at_ms",
-                "direction", "body_to_range"
-            )} for row in normalized
-        ],
+        "trained_rule_ids": sorted(rule_by_id),
+        "trained_rule_count": len(rule_by_id),
+        "daily_bar_count": len(bars),
+        "pattern_match_count": len(matches),
+        "pattern_matches": matches,
+        "latest_candle_open_time_ms": bars[-1]["open_time_ms"],
+        "latest_candle_direction": bars[-1]["direction"],
         "training_and_market_evidence_separate": True,
         "pattern_profitability_inferred": False,
         "directional_vote_created": False,
+        "score": None,
     }
+
+
 
 
 def analyze_volatility_clustering(

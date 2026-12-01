@@ -325,19 +325,38 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
             rules = _list_strings(raw_rules)
         cutoff = _positive_int(value.get("training_cutoff_ms"))
         instrument = _string(value.get("instrument_id"))
+        evidence_ids = value.get("training_evidence_ids")
+        bar_count = _positive_int(value.get("training_bar_count"))
+        first_open = _positive_int(value.get("training_first_open_time_ms"))
+        last_open = _positive_int(value.get("training_last_open_time_ms"))
+        last_close = _positive_int(value.get("training_last_close_time_ms"))
+        manifest_valid = (
+            isinstance(evidence_ids, (list, tuple)) and bool(evidence_ids)
+            and all(_string(item) is not None for item in evidence_ids)
+            and len(set(evidence_ids)) == len(evidence_ids)
+            and bar_count == len(evidence_ids)
+            and first_open is not None and last_open is not None
+            and last_close is not None and last_close == cutoff
+            and last_close-last_open in (86_400_000-1, 86_400_000)
+            and last_open-first_open == (bar_count-1)*86_400_000
+        )
         usable = (
             status == "available" and source is not None and bool(rules)
             and len(set(rules)) == len(rules) and available_ok
             and cutoff is not None and cutoff <= available
             and cutoff <= observed_at_ms and instrument is not None
+            and manifest_valid
         )
         return {
             "status": status if isinstance(status, str) else "invalid",
             "usable": usable, "source_id": source,
             "instrument_id": instrument,
             "training_cutoff_ms": cutoff,
+            "training_last_close_time_ms": last_close,
+            "training_evidence_ids": list(evidence_ids) if manifest_valid else [],
+            "training_bar_count": bar_count,
             "trained_rule_count": len(set(rules)),
-            "reason": None if usable else "training_rules_asset_cutoff_or_provenance_not_verified",
+            "reason": None if usable else "training_rules_asset_manifest_cutoff_or_provenance_not_verified",
         }
 
     as_of = _positive_int(value.get("as_of_ms"))
@@ -397,6 +416,8 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
         "usable": usable, "source_id": source, "instrument_id": instrument,
         "bar_count": len(valid_bars), "invalid_bar_count": invalid,
         "timezone": timezone, "as_of_ms": as_of,
+        "first_open_time_ms": valid_bars[0]["open_time_ms"] if valid_bars else None,
+        "evidence_ids": [row["evidence_id"] for row in valid_bars],
         "reason": None if usable else "closed_daily_candle_evidence_or_provenance_incomplete",
     }
 
@@ -644,7 +665,19 @@ def aggregate_genesis_evidence(
         and daily.get("instrument_id") is not None
         and training["instrument_id"].casefold() == daily["instrument_id"].casefold()
     )
-    candle_gate = training["usable"] and daily["usable"] and candle_instrument_match
+    training_daily_time_separated = (
+        _positive_int(training.get("training_last_close_time_ms")) is not None
+        and _positive_int(daily.get("first_open_time_ms")) is not None
+        and training["training_last_close_time_ms"] <= daily["first_open_time_ms"]
+    )
+    training_daily_ids_separated = not (
+        set(training.get("training_evidence_ids", []))
+        & set(daily.get("evidence_ids", []))
+    )
+    candle_gate = (
+        training["usable"] and daily["usable"] and candle_instrument_match
+        and training_daily_time_separated and training_daily_ids_separated
+    )
     lesson24_result = normalized[24].get("result", {})
     validation_gate = (
         normalized[24]["status"] == "available"
@@ -743,6 +776,8 @@ def aggregate_genesis_evidence(
             "mandatory": True,
             "both_components_usable": candle_gate,
             "instrument_binding": "matched" if candle_instrument_match else "missing_or_mismatched",
+            "training_daily_time_separated": training_daily_time_separated,
+            "training_daily_evidence_separated": training_daily_ids_separated,
             "double_count_policy": "training_rules_and_market_observations_are_separate_evidence_types",
         },
         "data_quality_gate": {
