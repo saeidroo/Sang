@@ -267,9 +267,11 @@ def analyze_crowd_sentiment(
         return {**_base(17, "invalid_data", now), "reason": feed["reason"]}
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
-                "stale": 0, "duplicate_conflict": 0}
+                "stale": 0, "duplicate_conflict": 0,
+                "conflicting_source_group": 0}
     rows_by_id: dict[str, dict] = {}
     conflicted_observation_ids: set[str] = set()
+    source_group_by_asset_source: dict[tuple[str, str], str] = {}
     source_ids = {feed["source_id"]}
     for raw in observations:
         if not isinstance(raw, dict):
@@ -311,6 +313,12 @@ def analyze_crowd_sentiment(
                 rows_by_id.pop(obs_id, None)
                 conflicted_observation_ids.add(obs_id)
             continue
+        source_key = (asset, source)
+        previous_group = source_group_by_asset_source.get(source_key)
+        if previous_group is not None and previous_group != group:
+            rejected["conflicting_source_group"] += 1
+            continue
+        source_group_by_asset_source[source_key] = group
         rows_by_id[obs_id] = {
             "observation_id": obs_id, "asset_id": asset, "source_id": source,
             "source_group": group, "observed_at_ms": stamp,
