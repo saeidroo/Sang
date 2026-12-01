@@ -16,8 +16,9 @@
 **قبولی:** ورودی خراب رد شود و داده آینده وارد تحلیل نشود.
 
 ## مرحله ۲ — نرمال‌سازی و context مشترک
-- [ ] returns، TR/ATR، relative volume و volatility.
-- [ ] warm-up، lineage و cache مشترک.
+- [ ] returns، relative volume و volatility.
+- [x] True Range و Wilder ATR با هم‌ترازی timestamp و warm-up صریح.
+- [ ] lineage و cache مشترک.
 **قبولی:** scale invariance و فرمول‌های نسخه‌دار.
 
 ## مرحله ۳ — موتورهای پایه
