@@ -71,12 +71,12 @@ def test_open_latest_source_candle_is_filtered_but_closed_history_remains():
 def test_naive_datetime_string_is_not_assumed_to_be_utc():
     result = adapt_standard_rows(
         symbol="BTCUSDT", timeframe="1m",
-        as_of="2024-01-01T00:02:00", rows=(
+        as_of="2024-01-01T00:02:00Z", rows=(
             _row("2024-01-01T00:00:00", "2024-01-01T00:00:59.999"),
         ),
     )
     assert result.request is None
-    assert any("TIMEZONE_OFFSET_REQUIRED" in warning for warning in result.warnings)
+    assert "ROW_0_TIMESTAMP_INVALID:TIMEZONE_OFFSET_REQUIRED" in result.warnings
 
 
 def test_numeric_strings_for_ohlcv_are_supported_but_booleans_are_not():
