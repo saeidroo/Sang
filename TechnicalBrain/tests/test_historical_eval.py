@@ -47,10 +47,12 @@ def test_evaluator_uses_only_prefix_and_enters_next_open(monkeypatch):
         request, EvaluationConfig(min_history=3, horizon_bars=1)
     )
     assert result.status == EngineStatus.VALID
-    assert len(result.trades) == 2
+    assert len(result.trades) == 4
     assert observed == [
         (3, request.candles[2].close_time_ms),
+        (4, request.candles[3].close_time_ms),
         (5, request.candles[4].close_time_ms),
+        (6, request.candles[5].close_time_ms),
     ]
     assert all(
         item[0] <= len(request.candles) - 1 for item in observed
@@ -116,6 +118,8 @@ def test_evaluator_never_opens_overlapping_positions(monkeypatch):
     )
     assert len(result.trades) == 2
     assert result.skipped_overlap == 3
+    assert result.trades[1].signal_time_ms == request.candles[4].close_time_ms
+    assert result.trades[1].entry_time_ms == request.candles[5].open_time_ms
     assert result.trades[0].exit_time_ms < result.trades[1].entry_time_ms
 
 
