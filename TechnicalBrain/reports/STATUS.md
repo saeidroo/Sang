@@ -11,6 +11,13 @@
 - این نمره‌ها فعلاً heuristic و کالیبره‌نشده‌اند؛ هنوز برای تصمیم معاملاتی یا ادعای دقت/سودآوری آماده نیستند.
 - GitHub Actions run #191 روی commit `d9c1b0a10bf7f7b99949dd0c8c9de99ff369b8a1`: **success — 129 passed** (کل مجموعه تست). لینک: https://github.com/saeidroo/Sang/actions/runs/46750554716
 
+## تغییر جدید — Ichimoku (پیاده‌سازی اولیه؛ CI در انتظار)
+- موتور `engines/ichimoku.py` شامل Tenkan، Kijun، ابر قابل‌مشاهده و Chikou است.
+- ابر فعلی از Spanهایی خوانده می‌شود که در `t - displacement` محاسبه شده‌اند؛ Span امروز به‌اشتباه به‌عنوان ابر قابل‌مشاهده امروز مصرف نمی‌شود.
+- warm-up سخت‌گیرانه نیست: هر جزء به‌محض داشتن تاریخچه لازم رأی مستقل می‌دهد؛ اجزای ناآماده warning می‌دهند و در مخرج ثابت امتیاز، رأی خیالی ایجاد نمی‌کنند.
+- اگر هیچ جزء قابل‌محاسبه نباشد، موتور ABSTAIN می‌کند؛ در غیر این صورت امتیاز متقارن و evidence جزئی برمی‌گرداند.
+- تست‌های partial warm-up، روند صعودی/نزولی، بازار خنثی، abstention و runner compatibility اضافه شده‌اند. نتیجه CI این تغییر هنوز دریافت نشده است.
+
 ## آخرین CI تأییدشده پیش از Trend/Momentum
 - GitHub Actions run #177، commit `358e71a0645116820d7930d38fc2d35372c830cf`: **success — 119 passed**.
 - لینک: https://github.com/saeidroo/Sang/actions/runs/46740313211
