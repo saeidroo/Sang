@@ -1837,8 +1837,9 @@ def analyze_derivatives_context(
     # evidence for a particular Radar instrument. Keep descriptive metrics for
     # audit, but prevent the lesson from presenting itself as fully available.
     identity_unverified = effective_instrument_id is None
+    market_context_unverified = context is None
     status = ("insufficient_data" if not available else
-              ("partial" if any(rejected.values()) or identity_unverified else "available"))
+              ("partial" if any(rejected.values()) or market_context_unverified else "available"))
     market_context_status = (
         "verified" if context is not None else
         ("instrument_id_checked" if effective_instrument_id is not None else "unverified")
@@ -1851,6 +1852,7 @@ def analyze_derivatives_context(
         "conflicting_liquidation_ids_excluded": len(conflicting_ids),
         "instrument_identity_checked": effective_instrument_id is not None,
         "instrument_identity_unverified": identity_unverified,
+        "market_context_unverified": market_context_unverified,
         "market_context_status": market_context_status,
         "market_context": context,
         "coverage": {
