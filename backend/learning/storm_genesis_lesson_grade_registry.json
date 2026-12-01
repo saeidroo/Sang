@@ -1097,7 +1097,7 @@
           "run_id": "46703281459",
           "job_id": "142842392623",
           "status": "success",
-          "tests_passed": 690,
+          "tests_passed": 691,
           "tests_skipped": 24,
           "evidence_scope": "Full Genesis suite covering Lesson 26 rule fitting/matching, invalid manifests, fingerprint mismatch, lookahead, asset mismatch, evidence overlap, abstention and coordinator gates."
         },
@@ -1132,7 +1132,7 @@
         "The SHA-256 training fingerprint detects payload modification but is not a provider signature; external source authenticity still depends on verified archive checksums and source controls.",
         "Production Radar and Manual Analysis UI/API end-to-end delivery of Lesson 26 training/observation payloads is not proven by this repository test."
       ],
-      "grading_note": "Approved at 9/10 for implementation and audit quality. The lesson fits per-asset daily candle-rule statistics only from prior closed sessions, applies explicit costs and minimum sample gates, binds training and market data to the same instrument, enforces a strict chronological cutoff and non-overlapping evidence IDs, verifies a canonical SHA-256 manifest, matches only the latest closed daily candle and abstains instead of creating an uncalibrated directional ballot. Official checksum-verified BTC/ETH Spot archives, 2022-2023 training, 2024 held-out replay, Genesis (690 passed, 24 skipped), Foundation (363 passed) and ZIP audit succeeded. One point is withheld for the limited three-rule/two-asset/one-year scope, close-time availability proxy, fixed scenario cost, caller-supplied metadata and unproven production UI wiring. Lesson 26 score remains null and does not cast a Genesis vote."
+      "grading_note": "Approved at 9/10 for implementation and audit quality. The lesson fits per-asset daily candle-rule statistics only from prior closed sessions, applies explicit costs and minimum sample gates, binds training and market data to the same instrument, enforces a strict chronological cutoff and non-overlapping evidence IDs, verifies a canonical SHA-256 manifest, matches only the latest closed daily candle and abstains instead of creating an uncalibrated directional ballot. Official checksum-verified BTC/ETH Spot archives, 2022-2023 training, 2024 held-out replay, Genesis (691 passed, 24 skipped), Foundation (363 passed) and ZIP audit succeeded. One point is withheld for the limited three-rule/two-asset/one-year scope, close-time availability proxy, fixed scenario cost, caller-supplied metadata and unproven production UI wiring. Lesson 26 score remains null and does not cast a Genesis vote."
     }
   },
   "aggregate_policy": {
