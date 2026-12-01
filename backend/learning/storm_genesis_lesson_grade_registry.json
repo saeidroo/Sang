@@ -928,9 +928,9 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.08,
-    "approved_lesson_count": 13,
-    "excluded_ungraded_lesson_count": 51,
+    "score_0_to_10": 9.07,
+    "approved_lesson_count": 14,
+    "excluded_ungraded_lesson_count": 50,
     "eligible_lessons": [
       "3",
       "4",
@@ -944,10 +944,11 @@
       "12",
       "13",
       "14",
-      "15"
+      "15",
+      "23"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9) / 13, 2) = 9.08",
-    "note": "Lessons 3 through 15 are approved and verified. The remaining 51 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9) / 14, 2) = 9.07",
+    "note": "Lessons 3 through 15 plus Lesson 23 are approved and verified. The remaining 50 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
