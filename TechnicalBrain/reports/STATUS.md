@@ -7,6 +7,8 @@
 - هشدارهای کیفیت داده از validator به Swing، Normalization و BrainResult نهایی منتقل می‌شوند؛ gap پنهان یا بی‌صدا اصلاح نمی‌شود.
 - تایم‌فریم تقویمی ماهانه مثل `1M` عمداً با 30 روز تقریب زده نمی‌شود و هشدار unsupported می‌دهد.
 - اجرای ایزوله آخرین مجموعه تست بازسازی‌شده: **46 passed**.
+- GitHub Actions run شماره 58 روی commit `b8ea7e71b9df4a11a6bf6a90d5ec968b1db3ba01`: **success — 46 passed**.
+- CI آخرین commit شاخه اکنون تأیید شده است؛ لینک اجرا: https://github.com/saeidroo/Sang/actions/runs/46734409864.
 - سخت‌سازی validate_request: timestamp باید integer واقعی باشد؛ open/close time باید مرتب باشد؛ کندل‌های هم‌پوشان، OHLCV بولی، قیمت غیرمثبت و رکورد ناقص رد می‌شوند.
 - 39 تست در بازسازی ایزوله فعلی (شامل Swing، scoring، runner، normalization و validation سخت‌گیرانه) موفق شدند.
 - موتور مستقل نرمال‌سازی True Range / Wilder ATR در `engines/normalization.py`.
@@ -25,7 +27,7 @@
 ## CI
 - GitHub Actions run شماره 28 برای commit `396ef06763b4d83241161d082de41f121cb3a6cc` با نتیجه **success**؛ اجرای واقعی `pytest`: **30 passed** (نسخه ATR پیش از سخت‌سازی نهایی validation).
 - پس از سخت‌سازی validation، اجرای ایزوله بازسازی‌شده از فایل‌های شاخه: **39 passed**.
-- برای commitهای validation نهایی، اجرای تازه GitHub Actions از طریق داده قابل‌دسترسی تأیید نشد؛ بنابراین CI سبز برای آخرین commit ادعا نمی‌شود.
+- در حال حاضر CI آخرین commit شاخه سبز و تأییدشده است.
 
 ## یافته‌های ممیزی منبع ۱۵‌بخشی
 گزارش تفصیلی در `reports/SOURCE_AUDIT_15_MODULES.md` ثبت شده است.
