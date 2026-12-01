@@ -1,7 +1,7 @@
 """Shared causal feature context for downstream technical engines."""
 
 from dataclasses import dataclass
-from math import isfinite, log, sqrt
+from math import log, sqrt
 
 from ..contracts import AnalysisRequest, EngineStatus
 from ..validation import validate_request
