@@ -641,3 +641,48 @@ def test_partial_lesson_4_volume_quality_is_excluded_and_blocks_genesis_consensu
     assert output["genesis_score"] is None
     assert output["verdict"] == "UNKNOWN"
     assert output["real_orders_enabled"] is False
+
+
+
+def test_lesson27_flows_through_full_genesis_runner_as_neutral_risk_context():
+    minute_ms = 60_000
+    returns = [
+        {
+            "close_time_ms": NOW - (5-index) * minute_ms,
+            "available_at_ms": NOW - (5-index) * minute_ms,
+            "return_pct": value,
+            "source_id": "integration-returns-feed",
+            "instrument_id": "BTC-USDT",
+            "evidence_id": f"integration-btc-return-{index}",
+        }
+        for index, value in enumerate((1, -1, 2, -2, 3, -3))
+    ]
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "market_dynamics_payload": {
+            "returns": returns,
+            "volatility_policy": {
+                "source_id": "integration-returns-feed",
+                "instrument_id": "BTC-USDT",
+                "interval_ms": minute_ms,
+                "min_samples": 5,
+                "max_age_ms": 10 * minute_ms,
+                "high_persistence_threshold": 0.1,
+            },
+        },
+    })
+
+    lesson = out["lesson_26_to_29"]["lessons"]["27"]
+    assert lesson["status"] == "available"
+    assert lesson["volatility_persistence_state"] == "high_volatility_clustering"
+    assert lesson["stance"] == "neutral"
+    assert lesson["risk_context_only"] is True
+    assert out["consensus"]["lesson_statuses"]["27"]["status"] == "available"
+    volatility_domain = out["consensus"]["domains"]["volatility_persistence"]
+    assert volatility_domain["available_lessons"] == [27]
+    assert volatility_domain["stance_summary"]["neutral"] == [27]
+    assert volatility_domain["stance_summary"]["contradicts"] == []
+    assert out["lesson_30_final_integration_audit"]["lesson_statuses"]["27"] == "available"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
