@@ -62,6 +62,7 @@ class SwingEngine:
                 required_candles=self.required_candles,
                 available_candles=len(request.candles),
                 errors=validation.errors,
+                warnings=validation.warnings,
             )
 
         candles = request.candles
@@ -72,6 +73,7 @@ class SwingEngine:
                 required_candles=self.required_candles,
                 available_candles=len(candles),
                 abstain_reason="INSUFFICIENT_RIGHT_AND_LEFT_CONTEXT",
+                warnings=validation.warnings,
             )
 
         detected: list[SwingPoint] = []
@@ -132,4 +134,5 @@ class SwingEngine:
             swings=tuple(detected),
             required_candles=self.required_candles,
             available_candles=len(candles),
+            warnings=validation.warnings,
         )
