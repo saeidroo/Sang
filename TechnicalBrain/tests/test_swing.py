@@ -123,3 +123,47 @@ def test_timeframe_gap_warning_is_preserved_in_swing_result():
     request = AnalysisRequest("TEST", "1m", shifted[-1].close_time_ms, shifted)
     result = SwingEngine(2, 2).analyze(request)
     assert any("GAP_DETECTED" in warning for warning in result.warnings)
+
+
+def test_outside_bar_can_be_both_confirmed_high_and_low():
+    highs = [3, 4, 8, 5, 4, 5, 6]
+    lows = [5, 4, 1, 4, 5, 4, 3]
+    result = SwingEngine(2, 2).analyze(make_request(highs, lows))
+    at_pivot = [point.kind for point in result.swings if point.index == 2]
+    assert at_pivot == ["HIGH", "LOW"]
+
+
+def test_asymmetric_confirmation_window_uses_exact_right_edge():
+    highs = [3, 8, 5, 4, 3, 5]
+    lows = [1, 2, 3, 2, 1, 2]
+    result = SwingEngine(left_bars=1, right_bars=3).analyze(
+        make_request(highs, lows)
+    )
+    high = next(point for point in result.swings if point.kind == "HIGH")
+    assert high.index == 1
+    assert high.confirmed_at_index == 4
+
+
+def test_appending_future_candles_does_not_rewrite_confirmed_swings():
+    highs = [3, 4, 8, 5, 4, 5, 6]
+    lows = [1, 2, 3, 2, 1, 2, 3]
+    prefix = SwingEngine(2, 2).analyze(
+        make_request(highs[:5], lows[:5])
+    )
+    full = SwingEngine(2, 2).analyze(make_request(highs, lows))
+    prefix_points = [
+        (p.index, p.price, p.kind, p.confirmed_at_index, p.confirmed_at_ms)
+        for p in prefix.swings
+    ]
+    full_prefix_points = [
+        (p.index, p.price, p.kind, p.confirmed_at_index, p.confirmed_at_ms)
+        for p in full.swings if p.confirmed_at_index < 5
+    ]
+    assert full_prefix_points == prefix_points
+
+
+def test_malformed_none_candle_collection_returns_error_without_crashing():
+    request = AnalysisRequest("TEST", "1m", 1, None)
+    result = SwingEngine(2, 2).analyze(request)
+    assert result.status == EngineStatus.ERROR
+    assert "CANDLES_INVALID" in result.errors
