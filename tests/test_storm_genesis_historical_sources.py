@@ -1,0 +1,274 @@
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import zipfile
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from backend.learning.storm_genesis_historical_sources import (
+    HistoricalSourceError,
+    HistoricalWindow,
+    download_binance_vision_monthly_klines,
+    download_cryptohftdata_hour,
+    fetch_bybit_funding_history,
+    fetch_bybit_historical_klines,
+    fetch_bybit_open_interest_history,
+    fetch_fred_alfred_vintage,
+    fetch_okx_historical_candles,
+    build_genesis_historical_payload,
+    fetch_historical_ohlcv_with_fallback,
+)
+
+
+def _json_bytes(value):
+    return json.dumps(value).encode("utf-8")
+
+
+def _archive(rows):
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as zf:
+        text = io.StringIO()
+        writer = csv.writer(text)
+        for row in rows:
+            writer.writerow(row)
+        zf.writestr("ETHUSDT-1d-2024-03.csv", text.getvalue())
+    return output.getvalue()
+
+
+def test_historical_window_rejects_open_ended_and_future_ranges():
+    with pytest.raises(ValueError):
+        HistoricalWindow(100, 200, 199)
+    with pytest.raises(ValueError):
+        HistoricalWindow(0, 200, 200)
+    assert HistoricalWindow(100, 200, 200).contains(199)
+    assert not HistoricalWindow(100, 200, 200).contains(200)
+
+
+def test_binance_archive_sha_and_spot_microseconds_are_verified():
+    # Spot archive timestamps after 2025 are microseconds; this fixed test row
+    # uses 2025-01-01 UTC in microseconds.
+    open_us = 1_735_689_600_000_000
+    close_us = open_us + 86_399_999_000
+    raw = _archive([[open_us, "3000", "3100", "2900", "3050", "10", close_us,
+                     "30000", "100", "5", "15000", "0"]])
+    digest = hashlib.sha256(raw).hexdigest().encode("ascii") + b"  ETHUSDT-1d-2025-01.zip\n"
+    responses = [raw, digest]
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        return responses.pop(0)
+
+    result = download_binance_vision_monthly_klines(
+        "ETHUSDT", "1d", "2025-01", market="spot", transport=transport,
+    )
+    assert result["archive_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert result["rows"][0]["open_time_ms"] == open_us // 1000
+    assert result["rows"][0]["close_time_ms"] == close_us // 1000
+    assert len(calls) == 2 and calls[1].endswith(".CHECKSUM")
+
+
+def test_binance_archive_rejects_checksum_mismatch():
+    raw = _archive([[1_709_251_200_000, "3000", "3100", "2900", "3050", "10",
+                     1_709_337_599_999, "30000", "100", "5", "15000", "0"]])
+    responses = [raw, b"0" * 64]
+
+    def transport(url, headers, timeout):
+        return responses.pop(0)
+
+    with pytest.raises(HistoricalSourceError, match="SHA-256 mismatch"):
+        download_binance_vision_monthly_klines("ETHUSDT", "1d", "2024-03", transport=transport)
+
+
+def test_bybit_klines_are_sorted_and_only_closed_bars_are_kept():
+    window = HistoricalWindow(1_700_000_000_000, 1_700_000_300_000, 1_700_000_300_000)
+    # API returns newest first. One unclosed candle must be rejected by as-of.
+    response = {
+        "retCode": 0,
+        "result": {"category": "linear", "symbol": "ETHUSDT", "list": [
+            ["1700002800000", "10", "12", "9", "11", "100", "1100"],
+            ["1700000180000", "10", "11", "9", "10", "90", "900"],
+        ]},
+    }
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        return _json_bytes(response)
+
+    out = fetch_bybit_historical_klines("ETHUSDT", "1", window, transport=transport)
+    assert out["source_id"] == "bybit:linear:ETHUSDT:1"
+    assert [x["open_time_ms"] for x in out["rows"]] == [1_700_000_180_000]
+    q = parse_qs(urlparse(calls[0]).query)
+    assert q["start"] == [str(window.start_ms)]
+    assert q["end"] == [str(window.end_ms)]
+    assert q["limit"] == ["1000"]
+
+
+def test_bybit_funding_always_sends_both_bounds_and_allows_negative_rate():
+    window = HistoricalWindow(1_700_000_000_000, 1_700_100_000_000, 1_700_100_000_000)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        return _json_bytes({"retCode": 0, "result": {"list": [
+            {"fundingRateTimestamp": "1700050000000", "fundingRate": "-0.0001"}
+        ]}})
+
+    out = fetch_bybit_funding_history("ETHUSDT", window, transport=transport)
+    q = parse_qs(urlparse(calls[0]).query)
+    assert q["startTime"] == [str(window.start_ms)]
+    assert q["endTime"] == [str(window.end_ms)]
+    assert out["rows"][0]["rate"] == -0.0001
+
+
+def test_bybit_oi_uses_cursor_and_documented_linear_base_unit():
+    window = HistoricalWindow(1_700_000_000_000, 1_700_100_000_000, 1_700_100_000_000)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        return _json_bytes({"retCode": 0, "result": {
+            "symbol": "ETHUSDT", "nextPageCursor": "cursor-2" if len(calls) == 1 else "",
+            "list": [{"timestamp": "1700050000000", "openInterest": "1000"}],
+        }})
+
+    out = fetch_bybit_open_interest_history("ETHUSDT", window, transport=transport)
+    assert len(calls) == 2
+    assert "cursor=cursor-2" in calls[1]
+    assert out["rows"][0]["unit"] == "base_coin"
+    assert out["rows"][0]["unit_basis"] == "linear_base_coin"
+
+
+def test_okx_historical_candles_reject_unconfirmed_bar():
+    window = HistoricalWindow(1_700_000_000_000, 1_700_000_300_000, 1_700_000_300_000)
+
+    def transport(url, headers, timeout):
+        return _json_bytes({"code": "0", "msg": "", "data": [
+            ["1700000180000", "10", "12", "9", "11", "2", "2", "22", "1"],
+            ["1700000120000", "10", "11", "9", "10", "1", "1", "10", "0"],
+        ]})
+
+    out = fetch_okx_historical_candles("ETH-USDT", "1m", window, transport=transport)
+    assert len(out["rows"]) == 1
+    assert out["rows"][0]["confirm"] == "1"
+    assert out["rows"][0]["volume_unit"] == "field_specific_do_not_merge"
+
+
+def test_cryptohftdata_uses_exact_historical_file_and_hashes_bytes():
+    payload = b"PAR1historical-parquet-test"
+    urls = []
+
+    def transport(url, headers, timeout):
+        urls.append(url)
+        return payload
+
+    out = download_cryptohftdata_hour(
+        "binance_futures", "ETHUSDT", "liquidations", "2025-08-01", 20,
+        transport=transport,
+    )
+    assert out["file_path"] == "binance_futures/2025-08-01/20/ETHUSDT_liquidations.parquet"
+    assert out["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert "file=" in urls[0]
+    assert "latest" not in urls[0].lower()
+
+
+def test_fred_vintage_request_is_explicit_and_keeps_asof_vintage():
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        return _json_bytes({"observations": [
+            {"date": "2022-12-01", "value": "4.0", "realtime_start": "2022-12-01"},
+            {"date": "2022-12-02", "value": ".", "realtime_start": "2022-12-02"},
+        ]})
+
+    out = fetch_fred_alfred_vintage(
+        "FEDFUNDS", "2022-12-01", "2022-12-31", "2023-01-15",
+        api_key="a" * 32, transport=transport,
+    )
+    query = parse_qs(urlparse(calls[0]).query)
+    assert query["vintage_dates"] == ["2023-01-15"]
+    assert query["observation_end"] == ["2022-12-31"]
+    assert query["output_type"] == ["2"]
+    assert out["revision_safe"] is True
+    assert len(out["rows"]) == 1
+
+
+def test_fred_requires_api_key_and_no_unbounded_range():
+    with pytest.raises(ValueError):
+        fetch_fred_alfred_vintage("FEDFUNDS", "2022-01-01", "2022-12-31", "2023-01-01", api_key="")
+
+
+
+def test_payload_builder_preserves_missing_lesson_inputs_and_canonical_asof():
+    bars = [
+        {"open_time_ms": 1_700_000_000_000, "close_time_ms": 1_700_000_060_000,
+         "open": 10, "high": 11, "low": 9, "close": 10.5, "volume": 1},
+        {"open_time_ms": 1_700_000_060_000, "close_time_ms": 1_700_000_120_000,
+         "open": 10.5, "high": 12, "low": 10, "close": 11.5, "volume": 2},
+    ]
+    payload = build_genesis_historical_payload(
+        symbol="ETHUSDT", instrument_id="ETHUSDT", interval_ms=60_000,
+        observed_at_ms=1_700_000_120_000, bars=bars,
+        source_id="binance_vision:um:ETHUSDT:1m", close_time_semantics="exclusive",
+    )
+    assert payload["foundation_payload"]["bars"] is bars
+    assert payload["context_payload"]["bars"] is bars
+    assert payload["advanced_payload"]["bars"] is bars
+    assert "funding" not in payload["context_payload"]
+    assert "liquidation_events" not in payload["advanced_payload"]
+    assert "news_payload" not in payload["extended_payload"]
+
+
+def test_payload_builder_rejects_future_or_duplicate_bars():
+    rows = [
+        {"open_time_ms": 1_700_000_000_000, "close_time_ms": 1_700_000_060_000},
+        {"open_time_ms": 1_700_000_000_000, "close_time_ms": 1_700_000_060_000},
+    ]
+    with pytest.raises(ValueError, match="strictly chronological"):
+        build_genesis_historical_payload(
+            symbol="ETHUSDT", instrument_id="ETHUSDT", interval_ms=60_000,
+            observed_at_ms=1_700_000_120_000, bars=rows, source_id="test",
+            close_time_semantics="exclusive",
+        )
+    with pytest.raises(ValueError, match="not closed"):
+        build_genesis_historical_payload(
+            symbol="ETHUSDT", instrument_id="ETHUSDT", interval_ms=60_000,
+            observed_at_ms=1_700_000_060_000,
+            bars=[{"open_time_ms": 1_700_000_000_000, "close_time_ms": 1_700_000_120_000}],
+            source_id="test", close_time_semantics="exclusive",
+        )
+
+
+def test_ohlcv_fallback_uses_next_venue_without_merging_sources():
+    window = HistoricalWindow(1_700_000_000_000, 1_700_000_120_000, 1_700_000_120_000)
+    calls = []
+
+    def transport(url, headers, timeout):
+        calls.append(url)
+        if "data.binance.vision" in url:
+            raise HistoricalSourceError("archive unavailable")
+        return _json_bytes({"retCode": 0, "result": {
+            "category": "spot", "symbol": "ETHUSDT", "list": [
+                ["1700000060000", "10", "11", "9", "10.5", "2", "21"],
+                ["1700000000000", "9", "10", "8", "10", "1", "10"],
+            ]
+        }})
+
+    out = fetch_historical_ohlcv_with_fallback(
+        "ETHUSDT", 60_000, window,
+        source_order=("binance_vision", "bybit_v5_historical"),
+        bybit_interval="1", bybit_category="spot", transport=transport,
+    )
+    assert out["provider"] == "bybit_v5_historical"
+    assert out["close_time_semantics"] == "exclusive"
+    assert out["interior_gap_count"] == 0
+    assert len(out["rows"]) == 2
+    assert out["attempts"][0]["provider"] == "binance_vision"
+    assert out["attempts"][0]["status"] == "unavailable"
+    assert len(calls) == 2

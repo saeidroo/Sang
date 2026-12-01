@@ -1,0 +1,809 @@
+"""Bounded, historical-only data acquisition helpers for Storm Genesis.
+
+This module does not calculate lesson scores, infer missing evidence, connect to
+live market streams, or place orders. Every network request requires an explicit
+closed time window bounded by an as-of timestamp. Provider payloads remain
+separated by venue and native unit until a lesson-specific adapter validates them.
+
+Only Python's standard library is required. Parquet decoding is deliberately
+left to the caller (pyarrow + zstandard); downloaded bytes are returned intact.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import re
+import urllib.parse
+import urllib.request
+import zipfile
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from typing import Any, Callable
+
+
+Transport = Callable[[str, dict[str, str], int], bytes]
+
+
+class HistoricalSourceError(RuntimeError):
+    """A historical provider response could not be safely accepted."""
+
+
+@dataclass(frozen=True)
+class HistoricalWindow:
+    """An explicit, point-in-time bounded UTC millisecond interval."""
+
+    start_ms: int
+    end_ms: int
+    observed_at_ms: int
+
+    def __post_init__(self) -> None:
+        values = (self.start_ms, self.end_ms, self.observed_at_ms)
+        if any(not isinstance(v, int) or isinstance(v, bool) or v <= 0 for v in values):
+            raise ValueError("historical window timestamps must be positive integer milliseconds")
+        if self.start_ms >= self.end_ms:
+            raise ValueError("historical window start_ms must be earlier than end_ms")
+        if self.end_ms > self.observed_at_ms:
+            raise ValueError("historical window cannot extend beyond observed_at_ms")
+
+    def contains(self, timestamp_ms: int) -> bool:
+        return self.start_ms <= timestamp_ms < self.end_ms and timestamp_ms <= self.observed_at_ms
+
+
+# A data-source registry is descriptive: a provider is not considered complete
+# or authoritative for a lesson merely because the provider exposes a dataset.
+HISTORICAL_SOURCE_CATALOG: dict[str, dict[str, Any]] = {
+    "binance_vision": {
+        "datasets": ("klines", "aggTrades", "bookDepth", "fundingRate", "metrics", "liquidationSnapshot"),
+        "history": "daily/monthly archives; availability depends on market/dataset",
+        "integrity": "official .CHECKSUM sidecar; SHA-256",
+        "limits": ("bookDepth is aggregated depth, not full raw L2", "liquidationSnapshot must not be assumed continuous or complete", "Spot timestamps from 2025-01-01 may be microseconds"),
+    },
+    "bybit_v5_historical": {
+        "datasets": ("kline", "funding_history", "open_interest_history"),
+        "history": "bounded historical endpoints; explicit start/end required by this adapter",
+        "integrity": "response schema, symbol, category, timestamp and as-of validation",
+        "limits": ("volume units depend on category", "OI unit is contract-specific", "funding endpoint errors if only startTime is sent"),
+    },
+    "okx_v5_historical": {
+        "datasets": ("history_candles", "funding_rate_history"),
+        "history": "historical candles and funding history; endpoint retention limits apply",
+        "integrity": "instrument ID, UTC timestamps, confirm flag, response status",
+        "limits": ("bar volume fields have distinct units", "current open-interest endpoint is a snapshot, not historical evidence"),
+    },
+    "cryptohftdata_hourly": {
+        "datasets": ("orderbook", "trades", "mark_price", "open_interest", "liquidations"),
+        "history": "hourly UTC Parquet files; documented coverage begins 2025-06-28 for initial venues",
+        "integrity": "fixed hour/path, non-empty file, SHA-256 recorded on download",
+        "limits": ("anonymous API rate limit 60 requests/minute", "known gaps and per-venue unit/semantics must be checked", "liquidations are sampled for some venues, not a full market census"),
+    },
+    "gdelt_historical": {
+        "datasets": ("events", "gkg", "daily_archives"),
+        "history": "bulk historical archives; coverage and schema differ by GDELT generation",
+        "integrity": "archive filename/date, source publication time, ingest availability time",
+        "limits": ("CAMEO/GKG data is not a direct crypto trade signal", "event severity and asset impact need verified structured classification"),
+    },
+    "fred_alfred": {
+        "datasets": ("macro_series_observations", "vintage_dates", "initial_release"),
+        "history": "historical observations with explicit vintage/as-of dates",
+        "integrity": "series ID, observation date, real-time/vintage date, API response metadata",
+        "limits": ("requires user-supplied free FRED API key", "revised values must not replace the value known at the historical decision time"),
+    },
+    "social_sentiment": {
+        "datasets": (),
+        "history": "not enabled by this adapter",
+        "integrity": "requires independent source groups, author/bot metadata and point-in-time capture",
+        "limits": ("no source is auto-selected or assumed complete; lesson must abstain without auditable data"),
+    },
+    "token_supply_unlocks": {
+        "datasets": (),
+        "history": "not enabled by this adapter",
+        "integrity": "requires dated unlock events, circulating supply, source timestamps and reconciliation",
+        "limits": ("no schedule is guessed from a headline; lesson must abstain without auditable data"),
+    },
+}
+
+
+def _default_transport(url: str, headers: dict[str, str], timeout: int) -> bytes:
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.read()
+    except Exception as exc:  # pragma: no cover - exact network failures vary
+        raise HistoricalSourceError(f"historical request failed: {type(exc).__name__}: {exc}") from exc
+
+
+def _get_json(url: str, transport: Transport, timeout: int = 20) -> dict[str, Any]:
+    raw = transport(url, {"User-Agent": "StormGenesis-Historical-Audit/1.0"}, timeout)
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HistoricalSourceError("provider returned non-JSON or invalid UTF-8") from exc
+    if not isinstance(data, dict):
+        raise HistoricalSourceError("provider JSON root must be an object")
+    return data
+
+
+def _number(value: Any, name: str, *, allow_zero: bool = True) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HistoricalSourceError(f"invalid numeric field: {name}") from exc
+    if number != number or number in (float("inf"), float("-inf")):
+        raise HistoricalSourceError(f"non-finite numeric field: {name}")
+    if number < 0 or (not allow_zero and number <= 0):
+        raise HistoricalSourceError(f"out-of-range numeric field: {name}")
+    return number
+
+
+def _signed_number(value: Any, name: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HistoricalSourceError(f"invalid numeric field: {name}") from exc
+    if number != number or number in (float("inf"), float("-inf")):
+        raise HistoricalSourceError(f"non-finite numeric field: {name}")
+    return number
+
+
+def _interval_ms(interval: str) -> int:
+    mapping = {
+        "1": 60_000, "1m": 60_000, "3": 180_000, "3m": 180_000,
+        "5": 300_000, "5m": 300_000, "15": 900_000, "15m": 900_000,
+        "30": 1_800_000, "30m": 1_800_000, "60": 3_600_000, "1H": 3_600_000,
+        "120": 7_200_000, "2H": 7_200_000, "240": 14_400_000, "4H": 14_400_000,
+        "360": 21_600_000, "6H": 21_600_000, "720": 43_200_000, "12H": 43_200_000,
+        "D": 86_400_000, "1D": 86_400_000, "1Dutc": 86_400_000,
+        "W": 604_800_000, "1W": 604_800_000,
+    }
+    if interval not in mapping:
+        raise ValueError(f"unsupported interval for bounded parser: {interval}")
+    return mapping[interval]
+
+
+def _to_ms(timestamp: int | str) -> int:
+    value = int(timestamp)
+    # Binance Spot archives changed to microseconds from 2025-01-01.
+    return value // 1000 if value >= 100_000_000_000_000 else value
+
+
+def _month_ok(value: str) -> bool:
+    return bool(re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", value))
+
+
+def _parse_checksum(payload: bytes) -> str:
+    text = payload.decode("ascii", errors="strict").strip()
+    match = re.search(r"\b([0-9a-fA-F]{64})\b", text)
+    if not match:
+        raise HistoricalSourceError("Binance checksum sidecar has no SHA-256 digest")
+    return match.group(1).lower()
+
+
+def download_binance_vision_monthly_klines(
+    symbol: str,
+    interval: str,
+    month: str,
+    *,
+    market: str = "spot",
+    transport: Transport = _default_transport,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Download and verify one official Binance Vision monthly kline archive."""
+    symbol = symbol.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{2,30}", symbol):
+        raise ValueError("invalid symbol")
+    if not _month_ok(month):
+        raise ValueError("month must be YYYY-MM")
+    if market not in {"spot", "um", "cm"}:
+        raise ValueError("market must be spot, um, or cm")
+    if not re.fullmatch(r"[0-9]+[mhdwM]", interval):
+        raise ValueError("invalid Binance kline interval")
+    if market == "spot":
+        prefix = "spot"
+    elif market == "um":
+        prefix = "futures/um"
+    else:
+        prefix = "futures/cm"
+    filename = f"{symbol}-{interval}-{month}.zip"
+    base = f"https://data.binance.vision/data/{prefix}/monthly/klines/{symbol}/{interval}/{filename}"
+    archive_bytes = transport(base, {"User-Agent": "StormGenesis-Historical-Audit/1.0"}, timeout)
+    checksum_bytes = transport(base + ".CHECKSUM", {"User-Agent": "StormGenesis-Historical-Audit/1.0"}, timeout)
+    expected = _parse_checksum(checksum_bytes)
+    actual = hashlib.sha256(archive_bytes).hexdigest()
+    if actual != expected:
+        raise HistoricalSourceError("Binance Vision archive SHA-256 mismatch")
+
+    rows: list[dict[str, Any]] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            csv_names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
+            if len(csv_names) != 1:
+                raise HistoricalSourceError("expected exactly one CSV in Binance archive")
+            with archive.open(csv_names[0]) as stream:
+                reader = csv.reader(io.TextIOWrapper(stream, encoding="utf-8", newline=""))
+                for raw in reader:
+                    if len(raw) < 11:
+                        continue
+                    try:
+                        open_ms = _to_ms(raw[0])
+                        close_ms = _to_ms(raw[6])
+                    except (ValueError, TypeError):
+                        # Some archive types have a header row.
+                        continue
+                    row = {
+                        "open_time_ms": open_ms,
+                        "close_time_ms": close_ms,
+                        "open": _number(raw[1], "open", allow_zero=False),
+                        "high": _number(raw[2], "high", allow_zero=False),
+                        "low": _number(raw[3], "low", allow_zero=False),
+                        "close": _number(raw[4], "close", allow_zero=False),
+                        "volume": _number(raw[5], "volume"),
+                        "quote_volume": _number(raw[7], "quote_volume"),
+                        "trade_count": int(raw[8]),
+                        "taker_buy_base_volume": _number(raw[9], "taker_buy_base_volume"),
+                        "taker_buy_quote_volume": _number(raw[10], "taker_buy_quote_volume"),
+                    }
+                    if row["trade_count"] < 0:
+                        raise HistoricalSourceError("negative trade_count in Binance archive")
+                    rows.append(row)
+    except zipfile.BadZipFile as exc:
+        raise HistoricalSourceError("Binance Vision returned an invalid ZIP archive") from exc
+
+    if not rows:
+        raise HistoricalSourceError("Binance archive contained no readable kline rows")
+    if any(rows[i]["open_time_ms"] >= rows[i + 1]["open_time_ms"] for i in range(len(rows) - 1)):
+        raise HistoricalSourceError("Binance archive rows are duplicated or out of order")
+    return {
+        "provider": "binance_vision", "market": market, "symbol": symbol,
+        "interval": interval, "month": month, "source_id": f"binance_vision:{market}:{symbol}:{interval}",
+        "archive_sha256": actual, "archive_url": base, "rows": rows,
+        "completeness": "not_asserted_by_archive_parser",
+    }
+
+
+def fetch_bybit_historical_klines(
+    symbol: str,
+    interval: str,
+    window: HistoricalWindow,
+    *,
+    category: str = "linear",
+    transport: Transport = _default_transport,
+    timeout: int = 20,
+    max_pages: int = 100,
+) -> dict[str, Any]:
+    """Fetch Bybit historical klines using only the caller's explicit window."""
+    symbol = symbol.strip().upper()
+    if category not in {"spot", "linear", "inverse"}:
+        raise ValueError("unsupported Bybit category")
+    bar_ms = _interval_ms(interval)
+    cursor_end = window.end_ms
+    found: dict[int, dict[str, Any]] = {}
+    pages = 0
+    for _ in range(max_pages):
+        pages += 1
+        params = urllib.parse.urlencode({
+            "category": category, "symbol": symbol, "interval": interval,
+            "start": window.start_ms, "end": cursor_end, "limit": 1000,
+        })
+        payload = _get_json(f"https://api.bybit.com/v5/market/kline?{params}", transport, timeout)
+        if payload.get("retCode") != 0:
+            raise HistoricalSourceError(f"Bybit kline error: {payload.get('retCode')} {payload.get('retMsg')}")
+        result = payload.get("result") or {}
+        if result.get("symbol", symbol) != symbol or result.get("category", category) != category:
+            raise HistoricalSourceError("Bybit response instrument metadata mismatch")
+        page_rows = result.get("list") or []
+        if not page_rows:
+            break
+        oldest: int | None = None
+        for item in page_rows:
+            if not isinstance(item, list) or len(item) < 7:
+                raise HistoricalSourceError("malformed Bybit kline row")
+            stamp = int(item[0])
+            oldest = stamp if oldest is None else min(oldest, stamp)
+            close_ms = stamp + bar_ms
+            if stamp < window.start_ms or stamp >= window.end_ms or close_ms > window.observed_at_ms:
+                continue
+            found[stamp] = {
+                "open_time_ms": stamp, "close_time_ms": close_ms,
+                "open": _number(item[1], "open", allow_zero=False),
+                "high": _number(item[2], "high", allow_zero=False),
+                "low": _number(item[3], "low", allow_zero=False),
+                "close": _number(item[4], "close", allow_zero=False),
+                "volume": _number(item[5], "volume"),
+                "turnover": _number(item[6], "turnover"),
+                "volume_unit": "quote_coin" if category == "inverse" else "base_coin",
+                "turnover_unit": "base_coin" if category == "inverse" else "quote_coin",
+            }
+        if len(page_rows) < 1000 or oldest is None or oldest <= window.start_ms:
+            break
+        next_end = oldest - 1
+        if next_end >= cursor_end:
+            raise HistoricalSourceError("Bybit kline pagination did not move backwards")
+        cursor_end = next_end
+    else:
+        raise HistoricalSourceError("Bybit kline exceeded max_pages; narrow the historical window")
+
+    bars = [found[key] for key in sorted(found)]
+    if any(bars[i]["open_time_ms"] >= bars[i + 1]["open_time_ms"] for i in range(len(bars) - 1)):
+        raise HistoricalSourceError("Bybit kline contains duplicate timestamps")
+    return {
+        "provider": "bybit_v5_historical", "category": category, "symbol": symbol,
+        "interval": interval, "window": window.__dict__,
+        "source_id": f"bybit:{category}:{symbol}:{interval}", "pages": pages,
+        "rows": bars, "completeness": "not_asserted_by_provider_response",
+    }
+
+
+def fetch_bybit_funding_history(
+    symbol: str,
+    window: HistoricalWindow,
+    *,
+    category: str = "linear",
+    transport: Transport = _default_transport,
+    timeout: int = 20,
+    max_pages: int = 100,
+) -> dict[str, Any]:
+    """Fetch funding history; both startTime and endTime are always supplied."""
+    symbol = symbol.strip().upper()
+    if category not in {"linear", "inverse"}:
+        raise ValueError("Bybit funding history supports linear or inverse")
+    cursor_end = window.end_ms
+    found: dict[int, dict[str, Any]] = {}
+    pages = 0
+    for _ in range(max_pages):
+        pages += 1
+        params = urllib.parse.urlencode({
+            "category": category, "symbol": symbol,
+            "startTime": window.start_ms, "endTime": cursor_end, "limit": 200,
+        })
+        payload = _get_json(f"https://api.bybit.com/v5/market/funding/history?{params}", transport, timeout)
+        if payload.get("retCode") != 0:
+            raise HistoricalSourceError(f"Bybit funding error: {payload.get('retCode')} {payload.get('retMsg')}")
+        rows = (payload.get("result") or {}).get("list") or []
+        if not rows:
+            break
+        oldest: int | None = None
+        for row in rows:
+            stamp = int(row["fundingRateTimestamp"])
+            oldest = stamp if oldest is None else min(oldest, stamp)
+            if window.contains(stamp):
+                found[stamp] = {
+                    "timestamp_ms": stamp,
+                    "rate": _signed_number(row.get("fundingRate"), "fundingRate"),
+                    "unit": "fraction_per_provider_funding_interval",
+                    "symbol": symbol, "category": category,
+                }
+        if len(rows) < 200 or oldest is None or oldest <= window.start_ms:
+            break
+        cursor_end = oldest - 1
+    else:
+        raise HistoricalSourceError("Bybit funding history exceeded max_pages")
+    return {
+        "provider": "bybit_v5_historical", "dataset": "funding_history",
+        "symbol": symbol, "category": category, "window": window.__dict__,
+        "source_id": f"bybit:{category}:{symbol}:funding", "pages": pages,
+        "rows": [found[key] for key in sorted(found)],
+        "completeness": "not_asserted_by_provider_response",
+    }
+
+
+def fetch_bybit_open_interest_history(
+    symbol: str,
+    window: HistoricalWindow,
+    *,
+    interval_time: str = "1d",
+    category: str = "linear",
+    transport: Transport = _default_transport,
+    timeout: int = 20,
+    max_pages: int = 100,
+) -> dict[str, Any]:
+    """Fetch Bybit historical OI via cursor pagination, never ticker snapshots."""
+    symbol = symbol.strip().upper()
+    if category not in {"linear", "inverse"}:
+        raise ValueError("Bybit OI history supports linear or inverse")
+    cursor: str | None = None
+    found: dict[int, dict[str, Any]] = {}
+    pages = 0
+    for _ in range(max_pages):
+        pages += 1
+        query = {
+            "category": category, "symbol": symbol, "intervalTime": interval_time,
+            "startTime": window.start_ms, "endTime": window.end_ms, "limit": 200,
+        }
+        if cursor:
+            query["cursor"] = cursor
+        params = urllib.parse.urlencode(query)
+        payload = _get_json(f"https://api.bybit.com/v5/market/open-interest?{params}", transport, timeout)
+        if payload.get("retCode") != 0:
+            raise HistoricalSourceError(f"Bybit open-interest error: {payload.get('retCode')} {payload.get('retMsg')}")
+        result = payload.get("result") or {}
+        if result.get("symbol", symbol) != symbol:
+            raise HistoricalSourceError("Bybit OI response symbol mismatch")
+        for row in result.get("list") or []:
+            stamp = int(row["timestamp"])
+            if window.contains(stamp):
+                found[stamp] = {
+                    "timestamp_ms": stamp,
+                    "value": _number(row.get("openInterest"), "openInterest", allow_zero=False),
+                    "unit": "quote_coin" if category == "inverse" else "base_coin",
+                    "unit_basis": "inverse_quote_coin" if category == "inverse" else "linear_base_coin",
+                    "symbol": symbol, "category": category,
+                    "interval_time": interval_time,
+                }
+        next_cursor = result.get("nextPageCursor") or None
+        if not next_cursor or next_cursor == cursor:
+            break
+        cursor = next_cursor
+    else:
+        raise HistoricalSourceError("Bybit OI history exceeded max_pages")
+    return {
+        "provider": "bybit_v5_historical", "dataset": "open_interest_history",
+        "symbol": symbol, "category": category, "window": window.__dict__,
+        "source_id": f"bybit:{category}:{symbol}:open_interest:{interval_time}",
+        "pages": pages, "rows": [found[key] for key in sorted(found)],
+        "completeness": "not_asserted_by_provider_response",
+    }
+
+
+def fetch_okx_historical_candles(
+    instrument_id: str,
+    bar: str,
+    window: HistoricalWindow,
+    *,
+    transport: Transport = _default_transport,
+    timeout: int = 20,
+    max_pages: int = 100,
+) -> dict[str, Any]:
+    """Fetch OKX history-candles with explicit historical cursor and closed bars."""
+    bar_ms = _interval_ms(bar)
+    cursor = window.end_ms
+    found: dict[int, dict[str, Any]] = {}
+    pages = 0
+    for _ in range(max_pages):
+        pages += 1
+        params = urllib.parse.urlencode({"instId": instrument_id, "bar": bar, "after": cursor, "limit": 300})
+        payload = _get_json(f"https://www.okx.com/api/v5/market/history-candles?{params}", transport, timeout)
+        if payload.get("code") != "0":
+            raise HistoricalSourceError(f"OKX candles error: {payload.get('code')} {payload.get('msg')}")
+        rows = payload.get("data") or []
+        if not rows:
+            break
+        oldest: int | None = None
+        for row in rows:
+            if not isinstance(row, list) or len(row) < 9:
+                raise HistoricalSourceError("malformed OKX history candle")
+            stamp = int(row[0])
+            oldest = stamp if oldest is None else min(oldest, stamp)
+            close_ms = stamp + bar_ms
+            # OKX confirmation flag: 1 means the candle is complete.
+            if not window.contains(stamp) or close_ms > window.observed_at_ms or str(row[8]) != "1":
+                continue
+            found[stamp] = {
+                "open_time_ms": stamp, "close_time_ms": close_ms,
+                "open": _number(row[1], "open", allow_zero=False),
+                "high": _number(row[2], "high", allow_zero=False),
+                "low": _number(row[3], "low", allow_zero=False),
+                "close": _number(row[4], "close", allow_zero=False),
+                "volume_contracts_or_base": _number(row[5], "vol"),
+                "volume_currency": _number(row[6], "volCcy"),
+                "volume_quote": _number(row[7], "volCcyQuote"),
+                "confirm": "1", "volume_unit": "field_specific_do_not_merge",
+            }
+        if len(rows) < 300 or oldest is None or oldest <= window.start_ms:
+            break
+        next_cursor = oldest - 1
+        if next_cursor >= cursor:
+            raise HistoricalSourceError("OKX history pagination did not move backwards")
+        cursor = next_cursor
+    else:
+        raise HistoricalSourceError("OKX history candles exceeded max_pages")
+    return {
+        "provider": "okx_v5_historical", "instrument_id": instrument_id,
+        "bar": bar, "window": window.__dict__,
+        "source_id": f"okx:{instrument_id}:{bar}", "pages": pages,
+        "rows": [found[key] for key in sorted(found)],
+        "completeness": "not_asserted_by_provider_response",
+    }
+
+
+def download_cryptohftdata_hour(
+    exchange: str,
+    symbol: str,
+    dataset: str,
+    utc_date: str,
+    utc_hour: int,
+    *,
+    jwt_token: str | None = None,
+    transport: Transport = _default_transport,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Download one explicitly named historical hourly Parquet file.
+
+    No date/hour inference is performed. This function returns the opaque bytes;
+    the caller must decode Parquet and validate provider timestamp/sequence fields.
+    """
+    try:
+        date.fromisoformat(utc_date)
+    except ValueError as exc:
+        raise ValueError("utc_date must be YYYY-MM-DD") from exc
+    if not 0 <= utc_hour <= 23:
+        raise ValueError("utc_hour must be in 0..23")
+    if not re.fullmatch(r"[a-z0-9_]+", exchange):
+        raise ValueError("invalid exchange code")
+    if not re.fullmatch(r"[A-Z0-9_-]{2,30}", symbol.upper()):
+        raise ValueError("invalid symbol")
+    allowed = {"orderbook", "trades", "ticker", "mark_price", "open_interest", "liquidations"}
+    if dataset not in allowed:
+        raise ValueError("unsupported CryptoHFTData dataset")
+    file_path = f"{exchange}/{utc_date}/{utc_hour:02d}/{symbol.upper()}_{dataset}.parquet"
+    query: dict[str, str] = {"file": file_path}
+    url = "https://api.cryptohftdata.com/v1/download?" + urllib.parse.urlencode(query)
+    headers = {"User-Agent": "StormGenesis-Historical-Audit/1.0"}
+    if jwt_token:
+        # Use the provider's recommended bearer JWT flow; never place raw API keys in URLs.
+        headers["Authorization"] = f"Bearer {jwt_token}"
+    content = transport(url, headers, timeout)
+    if not content or content.lstrip().startswith(b"{"):
+        raise HistoricalSourceError("CryptoHFTData returned empty content or a JSON error instead of Parquet")
+    return {
+        "provider": "cryptohftdata_hourly", "exchange": exchange,
+        "symbol": symbol.upper(), "dataset": dataset, "utc_date": utc_date,
+        "utc_hour": utc_hour, "file_path": file_path,
+        "sha256": hashlib.sha256(content).hexdigest(), "byte_length": len(content),
+        "content": content, "timestamps_validated": False,
+        "completeness": "not_asserted_by_download; inspect known gaps and stream sequences",
+    }
+
+
+def fetch_fred_alfred_vintage(
+    series_id: str,
+    start_date: str,
+    end_date: str,
+    vintage_date: str,
+    *,
+    api_key: str,
+    transport: Transport = _default_transport,
+    timeout: int = 20,
+) -> dict[str, Any]:
+    """Fetch FRED observations as known on a fixed historical ALFRED vintage."""
+    if not api_key or not re.fullmatch(r"[A-Za-z0-9]{32}", api_key):
+        raise ValueError("a user-supplied 32-character FRED API key is required")
+    for label, value in (("start_date", start_date), ("end_date", end_date), ("vintage_date", vintage_date)):
+        date.fromisoformat(value)
+    if start_date > end_date:
+        raise ValueError("observation_start must not be after observation_end")
+    params = urllib.parse.urlencode({
+        "series_id": series_id, "api_key": api_key, "file_type": "json",
+        "observation_start": start_date, "observation_end": end_date,
+        "vintage_dates": vintage_date, "output_type": 2,
+    })
+    payload = _get_json(f"https://api.stlouisfed.org/fred/series/observations?{params}", transport, timeout)
+    observations = payload.get("observations")
+    if not isinstance(observations, list):
+        raise HistoricalSourceError("FRED returned no observations list")
+    normalized = []
+    for row in observations:
+        if row.get("date", "") > vintage_date:
+            raise HistoricalSourceError("FRED observation is after requested ALFRED vintage")
+        value = row.get("value")
+        if value not in (None, "."):
+            normalized.append({"date": row["date"], "value": value, "realtime_start": row.get("realtime_start"), "realtime_end": row.get("realtime_end")})
+    return {
+        "provider": "fred_alfred", "series_id": series_id,
+        "observation_start": start_date, "observation_end": end_date,
+        "vintage_date": vintage_date, "source_id": f"fred_alfred:{series_id}",
+        "rows": normalized, "revision_safe": True,
+    }
+
+
+def build_genesis_historical_payload(
+    *,
+    symbol: str,
+    instrument_id: str,
+    interval_ms: int,
+    observed_at_ms: int,
+    bars: list[dict[str, Any]],
+    source_id: str,
+    close_time_semantics: str,
+    context_evidence: dict[str, Any] | None = None,
+    advanced_evidence: dict[str, Any] | None = None,
+    extended_evidence: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the existing Genesis runner payload without inventing missing feeds.
+
+    The caller must pass one venue/instrument at a time. Cross-venue inputs are
+    intentionally not merged here; each lesson still validates its own source,
+    units, provenance and timestamps. Missing L2/derivatives/news/supply data
+    remains absent so the existing lesson code can abstain.
+    """
+    if not isinstance(symbol, str) or not symbol.strip():
+        raise ValueError("symbol is required")
+    if not isinstance(instrument_id, str) or not instrument_id.strip():
+        raise ValueError("instrument_id is required")
+    if not isinstance(source_id, str) or not source_id.strip():
+        raise ValueError("source_id is required")
+    if isinstance(interval_ms, bool) or not isinstance(interval_ms, int) or interval_ms <= 0:
+        raise ValueError("interval_ms must be a positive integer")
+    if isinstance(observed_at_ms, bool) or not isinstance(observed_at_ms, int) or observed_at_ms <= 0:
+        raise ValueError("observed_at_ms must be a positive integer")
+    if close_time_semantics not in {"inclusive", "exclusive"}:
+        raise ValueError("close_time_semantics must be inclusive or exclusive")
+    if not isinstance(bars, list) or not bars:
+        raise ValueError("at least one historical bar is required")
+    previous = None
+    for row in bars:
+        if not isinstance(row, dict):
+            raise ValueError("each historical bar must be an object")
+        stamp = row.get("open_time_ms")
+        close_stamp = row.get("close_time_ms")
+        if (isinstance(stamp, bool) or not isinstance(stamp, int)
+                or isinstance(close_stamp, bool) or not isinstance(close_stamp, int)):
+            raise ValueError("historical bars require integer open_time_ms/close_time_ms")
+        if stamp >= observed_at_ms or close_stamp > observed_at_ms:
+            raise ValueError("historical bar is not closed by observed_at_ms")
+        if previous is not None and stamp <= previous:
+            raise ValueError("historical bars must be strictly chronological and deduplicated")
+        previous = stamp
+
+    context = dict(context_evidence or {})
+    advanced = dict(advanced_evidence or {})
+    extended = dict(extended_evidence or {})
+    if not all(isinstance(item, dict) for item in (context, advanced, extended)):
+        raise ValueError("evidence containers must be objects")
+    reserved = {"observed_at_ms", "bars", "instrument_id", "expected_interval_ms"}
+    if reserved.intersection(context) or reserved.intersection(advanced):
+        raise ValueError("evidence overrides cannot replace canonical time/instrument/bar fields")
+
+    foundation_payload = {
+        "bars": bars, "interval_ms": interval_ms,
+        "observed_at_ms": observed_at_ms,
+        "close_time_semantics": close_time_semantics,
+        "source_id": source_id,
+    }
+    context_payload = {
+        **context, "bars": bars, "expected_interval_ms": interval_ms,
+        "instrument_id": instrument_id, "observed_at_ms": observed_at_ms,
+    }
+    advanced_payload = {
+        **advanced, "bars": bars, "expected_interval_ms": interval_ms,
+        "instrument_id": instrument_id, "source_id": source_id,
+        "observed_at_ms": observed_at_ms, "close_time_semantics": close_time_semantics,
+    }
+    return {
+        "observed_at_ms": observed_at_ms,
+        "symbol": symbol, "instrument_id": instrument_id,
+        "foundation_payload": foundation_payload,
+        "context_payload": context_payload,
+        "advanced_payload": advanced_payload,
+        "extended_payload": extended,
+    }
+
+
+def replay_genesis_historical_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Call the existing read-only Genesis runner with a prepared historical payload.
+
+    This is only an acquisition-to-existing-runner bridge. It does not modify
+    the runner's aggregation, calibration, lesson registry or scoring rules.
+    """
+    if not isinstance(payload, dict):
+        raise ValueError("payload must be an object")
+    from .storm_genesis_consensus import run_full_genesis_evidence
+    return run_full_genesis_evidence(payload)
+
+
+def _month_sequence(start_ms: int, end_ms: int) -> list[str]:
+    start = datetime.fromtimestamp(start_ms / 1000, tz=timezone.utc)
+    end = datetime.fromtimestamp((end_ms - 1) / 1000, tz=timezone.utc)
+    year, month = start.year, start.month
+    months = []
+    while (year, month) <= (end.year, end.month):
+        months.append(f"{year:04d}-{month:02d}")
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+    return months
+
+
+def fetch_historical_ohlcv_with_fallback(
+    symbol: str,
+    interval_ms: int,
+    window: HistoricalWindow,
+    *,
+    source_order: tuple[str, ...] = ("binance_vision", "bybit_v5_historical", "okx_v5_historical"),
+    binance_interval: str = "1d",
+    binance_market: str = "spot",
+    bybit_interval: str = "D",
+    bybit_category: str = "spot",
+    okx_instrument_id: str | None = None,
+    okx_bar: str = "1Dutc",
+    transport: Transport = _default_transport,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Use ordered historical providers as fallback without cross-venue merging.
+
+    The first source with bars and zero interior interval gaps is selected. If
+    no provider is gap-free, the best single-venue result (fewest gaps, then most
+    rows, then source order) is returned with explicit partial-quality metadata.
+    """
+    if isinstance(interval_ms, bool) or not isinstance(interval_ms, int) or interval_ms <= 0:
+        raise ValueError("interval_ms must be a positive integer")
+    allowed = {"binance_vision", "bybit_v5_historical", "okx_v5_historical"}
+    if not source_order or len(set(source_order)) != len(source_order) or any(x not in allowed for x in source_order):
+        raise ValueError("source_order must contain unique supported historical providers")
+
+    attempts: list[dict[str, str]] = []
+    candidates: list[tuple[int, int, int, dict[str, Any]]] = []
+    for source_index, source in enumerate(source_order):
+        try:
+            if source == "binance_vision":
+                monthly_rows = []
+                monthly_sha = {}
+                for month in _month_sequence(window.start_ms, window.end_ms):
+                    result = download_binance_vision_monthly_klines(
+                        symbol, binance_interval, month, market=binance_market,
+                        transport=transport, timeout=timeout,
+                    )
+                    monthly_sha[month] = result["archive_sha256"]
+                    monthly_rows.extend(row for row in result["rows"] if window.contains(row["open_time_ms"]))
+                rows = sorted(monthly_rows, key=lambda row: row["open_time_ms"])
+                close_semantics = "inclusive"
+                source_id = f"binance_vision:{binance_market}:{symbol.upper()}:{binance_interval}"
+                metadata = {"archive_sha256_by_month": monthly_sha}
+            elif source == "bybit_v5_historical":
+                result = fetch_bybit_historical_klines(
+                    symbol, bybit_interval, window, category=bybit_category,
+                    transport=transport, timeout=min(timeout, 30),
+                )
+                rows = result["rows"]
+                close_semantics = "exclusive"
+                source_id = result["source_id"]
+                metadata = {"pages": result["pages"], "category": bybit_category}
+            else:
+                if not okx_instrument_id:
+                    raise ValueError("okx_instrument_id is required when OKX is in source_order")
+                result = fetch_okx_historical_candles(
+                    okx_instrument_id, okx_bar, window,
+                    transport=transport, timeout=min(timeout, 30),
+                )
+                rows = result["rows"]
+                close_semantics = "exclusive"
+                source_id = result["source_id"]
+                metadata = {"pages": result["pages"], "instrument_id": okx_instrument_id}
+
+            rows = sorted(rows, key=lambda row: row["open_time_ms"])
+            if not rows:
+                raise HistoricalSourceError("provider returned no bars in the requested window")
+            timestamps = [row["open_time_ms"] for row in rows]
+            if len(timestamps) != len(set(timestamps)):
+                raise HistoricalSourceError("provider returned duplicate bar timestamps")
+            gap_count = sum(1 for left, right in zip(timestamps, timestamps[1:])
+                            if right - left != interval_ms)
+            result = {
+                "provider": source, "symbol": symbol.upper(),
+                "window": window.__dict__, "interval_ms": interval_ms,
+                "source_id": source_id, "close_time_semantics": close_semantics,
+                "rows": rows, "row_count": len(rows), "interior_gap_count": gap_count,
+                "completeness": "gap_free_in_supplied_rows" if gap_count == 0 else "partial_interior_gaps",
+                "provider_metadata": metadata, "attempts": list(attempts),
+            }
+            candidates.append((gap_count, -len(rows), source_index, result))
+            if gap_count == 0:
+                result["attempts"].append({"provider": source, "status": "selected_gap_free"})
+                return result
+            attempts.append({"provider": source, "status": "partial", "reason": f"interior_gap_count={gap_count}"})
+        except Exception as exc:
+            attempts.append({"provider": source, "status": "unavailable",
+                             "reason": f"{type(exc).__name__}: {str(exc)[:240]}"})
+
+    if not candidates:
+        return {
+            "status": "unavailable", "symbol": symbol.upper(),
+            "window": window.__dict__, "interval_ms": interval_ms,
+            "rows": [], "row_count": 0, "interior_gap_count": None,
+            "attempts": attempts, "completeness": "unavailable_all_sources_failed",
+        }
+    _, _, _, best = min(candidates, key=lambda item: item[:3])
+    best["attempts"] = attempts + [{"provider": best["provider"], "status": "selected_partial_best_available"}]
+    return best
