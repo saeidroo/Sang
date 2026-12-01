@@ -3,11 +3,21 @@
 from dataclasses import dataclass
 from hashlib import sha256
 import json
+import re
 from math import isfinite
 
 from .contracts import AnalysisRequest, Direction, EngineStatus
 from .runner import run_analysis
 from .validation import prepare_request
+
+
+def _timeframe_interval_ms(timeframe: str) -> int | None:
+    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", timeframe)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit_ms = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
+    return amount * unit_ms[match.group(2)]
 
 
 @dataclass(frozen=True)
@@ -103,6 +113,7 @@ def evaluate_history(
     cost_return = 2.0 * (
         config.fee_bps_per_side + config.slippage_bps_per_side
     ) / 10000.0
+    gap_warnings: list[str] = []
 
     while i < len(candles) - config.horizon_bars:
         if i < last_exit_index:
@@ -141,6 +152,21 @@ def evaluate_history(
 
         entry_index = i + 1
         exit_index = i + config.horizon_bars
+
+        # Do not silently compress missing/irregular market time into adjacent bars.
+        interval_ms = _timeframe_interval_ms(prepared.timeframe)
+        if interval_ms is not None and any(
+            candles[index].open_time_ms - candles[index - 1].open_time_ms != interval_ms
+            for index in range(i + 1, exit_index + 1)
+        ):
+            unavailable += 1
+            abstained += 1
+            metric_gap_warning = "HISTORICAL_GAP_CROSSED_TRADE_SKIPPED"
+            if metric_gap_warning not in gap_warnings:
+                gap_warnings.append(metric_gap_warning)
+            i += 1
+            continue
+
         entry = candles[entry_index].open
         exit_price = candles[exit_index].close
         if not all(
@@ -180,6 +206,7 @@ def evaluate_history(
     average = sum(returns) / len(returns) if returns else None
     profit_factor = positive / negative if negative > 0 else None
     metric_warnings = list(report.warnings)
+    metric_warnings.extend(gap_warnings)
     if positive > 0 and negative == 0:
         metric_warnings.append("PROFIT_FACTOR_UNDEFINED_NO_LOSSES")
 
