@@ -1,0 +1,213 @@
+from dataclasses import replace
+
+from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineStatus
+from technical_brain.engines.bos_choch import BOSCHOCHEngine
+from technical_brain.engines.context import build_feature_context
+from technical_brain.engines.market_structure import MarketStructureAnalysis, StructureLabel
+from technical_brain.engines.swing import SwingDetection, SwingPoint
+
+
+def make_request(*, breakout_index=None, breakout_close=None, breakout_high=None):
+    candles = []
+    for index in range(15):
+        open_price = 100.0
+        close_price = 100.0
+        high = 101.0
+        low = 99.0
+        if index == breakout_index:
+            close_price = breakout_close
+            high = max(101.0, breakout_high if breakout_high is not None else breakout_close)
+            low = min(99.0, breakout_close)
+        candles.append(Candle(
+            open_time_ms=index * 60_000,
+            close_time_ms=(index + 1) * 60_000 - 1,
+            open=open_price,
+            high=high,
+            low=low,
+            close=close_price,
+            volume=100.0,
+        ))
+    return AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, tuple(candles))
+
+
+def make_swing(request, kind, price, *, pivot=3, confirmed=4):
+    return SwingPoint(
+        index=pivot,
+        price=price,
+        kind=kind,
+        formed_at_ms=request.candles[pivot].close_time_ms,
+        confirmed_at_index=confirmed,
+        confirmed_at_ms=request.candles[confirmed].close_time_ms,
+    )
+
+
+def make_detection(point):
+    return SwingDetection(
+        status=EngineStatus.VALID,
+        swings=(point,),
+        required_candles=5,
+        available_candles=15,
+    )
+
+
+def make_structure(request, label="HH", confirmed_index=7):
+    structure_label = StructureLabel(
+        kind="HIGH",
+        label=label,
+        price=110.0,
+        previous_price=109.0,
+        pivot_index=6,
+        confirmed_at_index=confirmed_index,
+        confirmed_at_ms=request.candles[confirmed_index].close_time_ms,
+        normalized_delta_atr=0.5,
+    )
+    return MarketStructureAnalysis(
+        status=EngineStatus.VALID,
+        labels=(structure_label,),
+        direction=Direction.LONG if label in ("HH", "HL") else Direction.SHORT,
+        long_strength=6.0 if label in ("HH", "HL") else 4.0,
+        short_strength=4.0 if label in ("HH", "HL") else 6.0,
+    )
+
+
+def make_context(request, *, zero_atr=False):
+    context = build_feature_context(
+        request, return_volatility_period=2,
+        relative_volume_period=2, atr_period=3,
+    )
+    if zero_atr:
+        context = replace(context, atr_fraction=(0.0,) * len(request.candles))
+    return context
+
+
+def test_close_break_aligned_with_prior_bias_is_bos():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request,
+        swings=make_detection(point),
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+    assert result.status == EngineStatus.VALID
+    assert result.events[0].event_type == "BOS"
+    assert result.events[0].direction == Direction.LONG
+    assert result.events[0].break_index == 10
+
+
+def test_break_against_prior_bias_is_choch():
+    request = make_request(breakout_index=10, breakout_close=94.0)
+    point = make_swing(request, "LOW", 95.0)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request,
+        swings=make_detection(point),
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+    assert result.events[0].event_type == "CHOCH"
+    assert result.events[0].direction == Direction.SHORT
+
+
+def test_break_without_prior_direction_is_reported_as_breakout_not_guessed():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    no_structure = MarketStructureAnalysis(
+        status=EngineStatus.ABSTAIN,
+        labels=(),
+        direction=Direction.UNAVAILABLE,
+        long_strength=None,
+        short_strength=None,
+        abstain_reason="NO_STRUCTURE_LABELS",
+    )
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=no_structure, context=make_context(request),
+    )
+    assert result.events[0].event_type == "BREAKOUT"
+    assert result.events[0].prior_bias == Direction.NEUTRAL
+
+
+def test_wick_through_level_without_close_confirmation_is_ignored():
+    request = make_request(breakout_index=10, breakout_close=100.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request), context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
+
+
+def test_break_before_swing_confirmation_is_ignored():
+    request = make_request(breakout_index=4, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0, confirmed=5)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request), context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+
+
+def test_atr_buffer_filters_tiny_close_break():
+    request = make_request(breakout_index=10, breakout_close=105.05, breakout_high=106.0)
+    point = make_swing(request, "HIGH", 105.0)
+    result = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.10).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request), context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+
+
+def test_missing_atr_falls_back_to_exact_close_break_with_warning():
+    request = make_request(breakout_index=10, breakout_close=105.01, breakout_high=106.0)
+    point = make_swing(request, "HIGH", 105.0)
+    result = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.10).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request), context=make_context(request, zero_atr=True),
+    )
+    assert result.status == EngineStatus.VALID
+    assert result.events[0].buffer_atr is None
+    assert "ATR_UNAVAILABLE_EXACT_BREAK_COMPARISON" in result.warnings
+
+
+def test_feature_context_timestamp_mismatch_is_an_error():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    context = make_context(request)
+    context = replace(context, timestamps_ms=tuple(t + 1 for t in context.timestamps_ms))
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request), context=context,
+    )
+    assert result.status == EngineStatus.ERROR
+    assert "FEATURE_CONTEXT_TIMESTAMP_MISMATCH" in result.errors
+
+
+def test_callable_returns_runner_compatible_engine_result():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    engine = BOSCHOCHEngine(atr_period=3)
+    engine.swing_engine.analyze = lambda _request: make_detection(point)
+    engine.market_structure_engine.analyze = lambda *_args, **_kwargs: make_structure(request)
+    result = engine(request)
+    assert result.engine == "bos_choch"
+    assert result.status == EngineStatus.VALID
+    assert result.long_strength == 6.0
+
+
+def test_only_first_break_of_each_swing_is_reported():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    candles = list(request.candles)
+    candles[11] = Candle(
+        open_time_ms=candles[11].open_time_ms,
+        close_time_ms=candles[11].close_time_ms,
+        open=100.0, high=108.0, low=99.0, close=107.0, volume=100.0,
+    )
+    request = AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, tuple(candles))
+    point = make_swing(request, "HIGH", 105.0)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request), context=make_context(request),
+    )
+    assert len(result.events) == 1
+    assert result.events[0].break_index == 10
