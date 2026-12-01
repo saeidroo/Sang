@@ -42,7 +42,7 @@
 **قبولی:** هر موتور LONG/SHORT متقارن، evidence، abstention و تست ضد نشت داشته باشد. Swing detector به‌تنهایی رأی جهت‌دار نمی‌دهد.
 
 ## مرحله ۴ — موتورهای نقدینگی و نواحی
-- [x] FVG اولیه: سه‌کندلی، زمان تأیید و چرخه touch/fill/invalidation فقط بعد از تشکیل؛ CI کل مجموعه تا ۱۹۲ تست موفق است
+- [x] FVG اولیه: سه‌کندلی، زمان تأیید و چرخه touch/fill/invalidation فقط بعد از تشکیل؛ تماس دقیق با مرز ناحیه نیز touch شمرده می‌شود؛ تست‌های مرزی اضافه و CI run #344 با ۱۹۵ تست موفق است
 - [x] Order Block اولیه: آخرین کندل مخالف پیش از displacement تأییدشده، ATR/fallback و چرخه touch/mitigation/invalidation؛ CI کل مجموعه تا ۱۹۲ تست موفق است
 - [x] Liquidity Sweep اولیه: sweep wick فراتر از Swing تأییدشده + close برگشتی؛ ATR buffer/fallback و جلوگیری از double-count؛ CI کل مجموعه تا ۱۹۲ تست موفق است
 - [x] Supply / Demand اولیه: ناحیه از کندل Swing تأییدشده و retest/mitigation فقط پس از confirmation؛ CI کل مجموعه تا ۱۹۲ تست موفق است
