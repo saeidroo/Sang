@@ -86,7 +86,9 @@
 - هزینه fee و slippage برای هر دو سمت ورود/خروج کسر می‌شود.
 - LONG/SHORT، تعداد candidateها، abstention/neutral/unavailable، coverage، win rate، average net return/expectancy، profit factor و max drawdown توالی معاملات گزارش می‌شوند.
 - SHA-256 سری کندل‌های پاک‌سازی‌شده برای شناسایی دقیق ورودی گزارش می‌شود؛ هیچ نتیجه‌ای بدون دیتاست واقعی و provenance معتبر به SOL/ICP نسبت داده نمی‌شود.
-- تست‌های جلوگیری از look-ahead، ورود/خروج، هزینه، abstention، عدم هم‌پوشانی، hash تکرارپذیر و اعتبارسنجی config اضافه شده‌اند. CI این مرحله هنوز دریافت نشده است.
+- تست‌های جلوگیری از look-ahead، ورود/خروج، هزینه، abstention، عدم هم‌پوشانی، hash تکرارپذیر و اعتبارسنجی config اضافه شده‌اند.
+- GitHub Actions run #316 روی commit `c96c9841b1840775b8746de404d6ceb98933b4f0`: **success — 192 passed**. لینک: https://github.com/saeidroo/Sang/actions/runs/46756532000
+- اجرای اول 191 passed و یک failure داشت که فقط انتظار اشتباه تست درباره تعداد معاملات غیرهم‌پوشان بود؛ تست اصلاح شد و اجرای بعدی 192/192 سبز شد.
 
 ## آخرین CI تأییدشده
 - Run #213، commit `2e0bab02c736ffa52ef0f48db4b8fd2b6455092c`: **success — 142 passed**؛ شامل Trend، Momentum، Ichimoku، Volatility و Volume.
