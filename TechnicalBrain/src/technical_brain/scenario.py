@@ -13,6 +13,7 @@ from .validation import prepare_request
 @dataclass(frozen=True)
 class TechnicalScenario:
     direction: Direction
+    created_at_ms: int
     entry_reference: float
     invalidation_price: float
     target_reference: float | None
@@ -167,6 +168,7 @@ class ScenarioEngine:
 
         scenario = TechnicalScenario(
             direction=mtf.direction,
+            created_at_ms=prepared.candles[-1].close_time_ms,
             entry_reference=entry,
             invalidation_price=invalidation,
             target_reference=target.price if target else None,
