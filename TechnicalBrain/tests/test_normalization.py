@@ -114,4 +114,4 @@ def test_non_positive_prices_are_rejected_before_division():
     bad_rows = [(0, 2, 0, 1), (1, 2, 1, 2)]
     result = analyze_normalization(make_request(bad_rows), atr_period=1)
     assert result.status == EngineStatus.ERROR
-    assert result.errors == ("CANDLE_0_NON_POSITIVE_OR_BOOLEAN_PRICE",)
+    assert result.errors == ("CANDLE_0_NON_POSITIVE_PRICE",)
