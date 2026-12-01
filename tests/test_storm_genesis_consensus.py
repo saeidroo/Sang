@@ -737,3 +737,58 @@ def test_consensus_rejects_conflicting_wrapper_and_result_source_ids():
     assert "INVALID_LESSON_STATUS_OR_STANCE" in out["reason_codes"]
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
+
+
+def test_partial_lesson_score_uses_mean_of_other_verified_lesson_scores():
+    lessons = _lessons()
+    lessons["1"]["result"]["score_1_to_10"] = 8
+    lessons["2"]["result"]["score_1_to_10"] = 6
+    lessons["3"]["result"]["score_1_to_10"] = 10
+    # Lesson 4 has no score; lesson 5 abstains despite carrying a number.
+    lessons["5"]["result"]["score_1_to_10"] = 2
+    lessons["5"]["result"]["status"] = "partial"
+    # Out-of-range and checkpoint values must never enter the average.
+    lessons["6"]["result"]["score_1_to_10"] = 11
+    lessons["20"]["result"]["score_1_to_10"] = 10
+
+    out = _aggregate(lessons=lessons)
+    score = out["lesson_score_aggregation"]
+
+    assert score["status"] == "available"
+    assert score["score_1_to_10"] == 8.0
+    assert score["eligible_lesson_ids"] == [1, 2, 3]
+    assert score["excluded_lessons"]["4"] == "LESSON_SCORE_MISSING"
+    assert score["excluded_lessons"]["5"] == "LESSON_ABSTAINED_OR_UNAVAILABLE"
+    assert score["excluded_lessons"]["6"] == "LESSON_SCORE_INVALID"
+    assert "20" not in score["eligible_lesson_ids"]
+    assert score["missing_or_abstaining_lessons_are_zero"] is False
+    assert score["missing_or_abstaining_lessons_are_imputed"] is False
+    assert out["genesis_score"] == 8.0
+    # A numerical mean is not a calibrated trading verdict or order approval.
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
+
+
+def test_lesson_score_aggregation_rejects_conflicting_or_unverified_scores():
+    lessons = _lessons()
+    lessons["1"]["score_1_to_10"] = 9
+    lessons["1"]["result"]["score_1_to_10"] = 8
+    lessons["2"]["result"]["score_1_to_10"] = 7
+    lessons["2"]["available_at_ms"] = NOW + 1
+    out = _aggregate(lessons=lessons)
+
+    aggregate = out["lesson_score_aggregation"]
+    assert aggregate["score_1_to_10"] is None
+    assert aggregate["excluded_lessons"]["1"] == "SCORE_METADATA_CONFLICT"
+    assert aggregate["excluded_lessons"]["2"] == "TIME_OR_SOURCE_VALIDATION_FAILED"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_no_lesson_scores_does_not_fabricate_a_mean():
+    out = _aggregate()
+    aggregate = out["lesson_score_aggregation"]
+    assert aggregate["status"] == "no_eligible_lesson_scores"
+    assert aggregate["score_1_to_10"] is None
+    assert aggregate["eligible_lesson_count"] == 0
+    assert out["genesis_score"] is None

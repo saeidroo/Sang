@@ -6,6 +6,8 @@ validated out-of-sample. It is read-only and sidecar-only.
 """
 from __future__ import annotations
 
+import math
+
 from typing import Any
 
 
@@ -111,6 +113,66 @@ def _merged_ids(*values: Any) -> list[str]:
 def _timestamp_conflict(wrapper: dict, result: dict, field: str) -> bool:
     outer, inner = wrapper.get(field), result.get(field)
     return outer is not None and inner is not None and outer != inner
+
+LESSON_SCORE_IDS = tuple(range(1, 20))  # Lesson 20 is a non-voting checkpoint.
+
+
+def _aggregate_available_lesson_scores(normalized: dict[int, dict]) -> dict:
+    """Average explicit, verified 1-10 scores from lessons 1-19.
+
+    Lessons that abstain, lack a score, or fail provenance/time validation are
+    excluded from the mean. They are never converted to zero or imputed.
+    """
+    eligible: list[tuple[int, float]] = []
+    excluded: dict[str, str] = {}
+    for lesson_id in LESSON_SCORE_IDS:
+        item = normalized.get(lesson_id)
+        if not isinstance(item, dict):
+            excluded[str(lesson_id)] = "LESSON_RESULT_MISSING"
+            continue
+        if item.get("status") not in ("available", "ok"):
+            excluded[str(lesson_id)] = "LESSON_ABSTAINED_OR_UNAVAILABLE"
+            continue
+        if item.get("time_valid") is not True:
+            excluded[str(lesson_id)] = "TIME_OR_SOURCE_VALIDATION_FAILED"
+            continue
+        if not item.get("evidence_ids"):
+            excluded[str(lesson_id)] = "EVIDENCE_ID_MISSING"
+            continue
+
+        wrapper = item.get("wrapper") if isinstance(item.get("wrapper"), dict) else {}
+        result = item.get("result") if isinstance(item.get("result"), dict) else {}
+        outer = wrapper.get("score_1_to_10")
+        inner = result.get("score_1_to_10")
+        if outer is not None and inner is not None and outer != inner:
+            excluded[str(lesson_id)] = "SCORE_METADATA_CONFLICT"
+            continue
+        raw_score = outer if outer is not None else inner
+        if (isinstance(raw_score, bool) or not isinstance(raw_score, (int, float))
+                or not math.isfinite(float(raw_score))
+                or not 1.0 <= float(raw_score) <= 10.0):
+            excluded[str(lesson_id)] = (
+                "LESSON_SCORE_MISSING" if raw_score is None else "LESSON_SCORE_INVALID"
+            )
+            continue
+        eligible.append((lesson_id, float(raw_score)))
+
+    score = round(math.fsum(value for _, value in eligible) / len(eligible), 2) if eligible else None
+    return {
+        "status": "available" if eligible else "no_eligible_lesson_scores",
+        "score_1_to_10": score,
+        "eligible_lesson_ids": [lesson_id for lesson_id, _ in eligible],
+        "excluded_lessons": excluded,
+        "eligible_lesson_count": len(eligible),
+        "excluded_lesson_count": len(excluded),
+        "scope": "lessons_1_to_19_only",
+        "lesson_20_is_voting": False,
+        "formula": "arithmetic_mean_of_explicit_valid_lesson_scores_1_to_10",
+        "missing_or_abstaining_lessons_are_zero": False,
+        "missing_or_abstaining_lessons_are_imputed": False,
+        "decision_calibration_passed": False,
+    }
+
 
 
 def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) -> dict:
@@ -412,6 +474,7 @@ def aggregate_genesis_evidence(
         "calibration_activated": False,
         "reason": "scoring_activation_requires_separate_reviewed_oos_release",
     }
+    lesson_score_aggregation = _aggregate_available_lesson_scores(normalized)
     return {
         **base,
         "status": "evidence_assembled_not_decision_ready",
@@ -485,6 +548,7 @@ def aggregate_genesis_evidence(
             "domains_with_internal_conflict": domain_conflicts,
             "stance_is_caller_asserted_not_inferred_from_raw_numbers": True,
         },
+        "lesson_score_aggregation": lesson_score_aggregation,
         "lesson_statuses": {
             str(lesson_id): {
                 "status": item["status"],
@@ -504,7 +568,7 @@ def aggregate_genesis_evidence(
         "calibration": calibration,
         "decision_readiness": "BLOCKED_SCORING_NOT_CALIBRATED",
         "reason_codes": sorted(set(reasons)),
-        "genesis_score": None,
+        "genesis_score": lesson_score_aggregation["score_1_to_10"],
         "verdict": "UNKNOWN",
         "badge": "neutral",
         "affects_radar_membership": False,
