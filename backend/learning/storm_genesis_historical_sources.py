@@ -58,6 +58,22 @@ class HistoricalWindow:
 # A data-source registry is descriptive: a provider is not considered complete
 # or authoritative for a lesson merely because the provider exposes a dataset.
 HISTORICAL_SOURCE_CATALOG: dict[str, dict[str, Any]] = {
+    "coinmetrics_community": {
+        "datasets": ("daily_asset_metrics",),
+        "history": "bounded daily asset-metric time series; asset/metric coverage varies",
+        "integrity": "asset ID, metric ID, UTC daily timestamp, bounded pagination, point-in-time publication lag",
+        "limits": ("community data is free for community/non-commercial use under its license",
+                   "10 requests per 6 seconds per IP; some metrics/assets require Pro access",
+                   "publication lag is a conservative proxy, not a provider-certified first-seen timestamp"),
+    },
+    "blockchain_com_charts": {
+        "datasets": ("btc_unique_addresses_used", "btc_confirmed_transactions_per_day"),
+        "history": "daily Bitcoin chart history; BTC only",
+        "integrity": "chart metric allowlist, Unix-second timestamps, daily UTC period, point-in-time publication lag",
+        "limits": ("not a multi-chain source",
+                   "chart API start/end parameter behavior must be confirmed by live CI before relying on strict bounded retrieval",
+                   "unique addresses used is not semantically interchangeable with Coin Metrics active addresses"),
+    },
     "binance_vision": {
         "datasets": ("klines", "aggTrades", "bookDepth", "fundingRate", "metrics", "liquidationSnapshot"),
         "history": "daily/monthly archives; availability depends on market/dataset",
