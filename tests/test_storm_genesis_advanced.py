@@ -1386,3 +1386,45 @@ def test_liquidation_cascade_requires_event_feed_coverage_through_observed_cutof
     assert out["liquidation_window"]["feed_capture_complete"] is False
     assert out["rule_supported"] is None
 
+
+
+def test_liquidation_cascade_excludes_current_window_snapshots_from_liquidity_baseline():
+    events, oi, liquidity = _cascade_inputs()
+    # These stressed snapshots are within the current liquidation window.
+    # They must not contaminate the historical spread/depth baseline.
+    liquidity.extend([
+        {
+            "timestamp_ms": NOW - 800, "available_at_ms": NOW - 790,
+            "instrument_id": "BTC-PERP", "quote_currency": "USD",
+            "spread_bps": 3.0, "depth_quote": 30.0,
+        },
+        {
+            "timestamp_ms": NOW - 700, "available_at_ms": NOW - 690,
+            "instrument_id": "BTC-PERP", "quote_currency": "USD",
+            "spread_bps": 3.0, "depth_quote": 30.0,
+        },
+    ])
+    out = analyze_leverage_liquidation_cascade(
+        events, oi, liquidity, observed_at_ms=NOW,
+        instrument_id="BTC-PERP", quote_currency="USD",
+        event_feed_quality={
+            "is_complete": True, "coverage_start_ms": NOW - 6_000,
+            "coverage_end_ms": NOW, "available_at_ms": NOW - 100,
+            "source": "venue-liquidation", "is_sampled": False,
+            "covers_all_market_liquidations": True,
+        },
+        cascade_policy={
+            "liquidation_robust_z_min": 3,
+            "spread_ratio_min": 2, "depth_ratio_max": 0.5,
+        },
+        window_ms=1_000, baseline_windows=5,
+        min_oi_drop_pct=5, max_age_ms=10_000,
+        min_liquidity_baseline_samples=3,
+        min_liquidity_baseline_span_ms=1_000,
+        max_liquidity_snapshot_gap_ms=1_500,
+    )
+    assert out["status"] == "available"
+    assert out["liquidity"]["baseline_sample_count"] == 3
+    assert out["liquidity"]["spread_ratio"] == 3.0
+    assert out["liquidity"]["depth_ratio"] == 0.3
+    assert out["rule_supported"] is True
