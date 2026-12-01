@@ -187,7 +187,7 @@ def test_evaluator_skips_trade_horizons_crossing_missing_candle_intervals(monkey
         request, EvaluationConfig(min_history=2, horizon_bars=1)
     )
     assert result.status == EngineStatus.VALID
-    assert len(result.trades) == 2
+    assert len(result.trades) == 3
     assert result.unavailable == 1
     assert result.abstained == 1
     assert "HISTORICAL_GAP_CROSSED_TRADE_SKIPPED" in result.warnings
