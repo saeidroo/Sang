@@ -11,6 +11,7 @@ from backend.learning.storm_genesis_historical_sources import (
     download_binance_vision_monthly_klines,
     fetch_bybit_historical_klines,
     fetch_okx_historical_candles,
+    fetch_coinmetrics_community_onchain_metrics,
 )
 
 
@@ -61,3 +62,33 @@ def test_ethusdt_okx_historical_api_fixed_window():
     assert result["rows"]
     assert all(row["confirm"] == "1" for row in result["rows"])
     assert all(WINDOW.contains(row["open_time_ms"]) for row in result["rows"])
+
+
+def test_btc_coinmetrics_community_onchain_metrics_fixed_historical_window():
+    # Historical-only March 2024 window. Two-day publication buffer prevents
+    # same-day metrics from being treated as known before provider publication.
+    window = HistoricalWindow(
+        start_ms=1_709_251_200_000,
+        end_ms=1_711_929_600_000,
+        observed_at_ms=1_712_102_400_000,
+    )
+    result = fetch_coinmetrics_community_onchain_metrics(
+        "btc", ["AdrActCnt", "TxCnt"], window, chain_id="bitcoin",
+        metric_units={
+            "AdrActCnt": "addresses_per_day",
+            "TxCnt": "transactions_per_day",
+        },
+        publication_lag_ms=86_400_000,
+    )
+    assert result["provider"] == "coinmetrics_community"
+    assert result["historical_only"] is True
+    assert result["live_stream_used"] is False
+    by_metric = {
+        metric: [row for row in result["eligible_observations"] if row["metric"] == metric]
+        for metric in ("AdrActCnt", "TxCnt")
+    }
+    assert all(len(rows) >= 28 for rows in by_metric.values())
+    assert all(row["available_at_ms"] <= window.observed_at_ms
+               for row in result["eligible_observations"])
+    assert all(row["source_id"] == "coinmetrics_community"
+               for row in result["eligible_observations"])
