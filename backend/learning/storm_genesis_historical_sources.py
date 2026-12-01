@@ -1126,6 +1126,87 @@ def fetch_coinmetrics_community_onchain_metrics(
         "historical_only": True, "live_stream_used": False,
     }
 
+
+def fetch_blockchain_com_charts_onchain_metrics(
+    asset: str,
+    metrics: tuple[str, ...] | list[str],
+    window: HistoricalWindow,
+    *,
+    chain_id: str = "bitcoin",
+    publication_lag_ms: int = 86_400_000,
+    transport: Transport = _default_transport,
+) -> dict[str, Any]:
+    """Fetch daily BTC network charts from Blockchain.com historical charts.
+
+    This provider is BTC-only. Metric names intentionally remain distinct from
+    Coin Metrics metrics (e.g. unique_addresses_used is not silently equated to
+    AdrActCnt). Every point receives a conservative publication-time proxy.
+    """
+    asset_id = asset.strip().lower() if isinstance(asset, str) else ""
+    chain = chain_id.strip() if isinstance(chain_id, str) else ""
+    endpoint_by_metric = {
+        "unique_addresses_used": ("n-unique-addresses", "addresses"),
+        "confirmed_transactions_per_day": ("n-transactions-per-day", "transactions"),
+    }
+    requested = tuple(item.strip() for item in metrics if isinstance(item, str) and item.strip())
+    if (asset_id != "btc" or chain != "bitcoin" or not requested
+            or len(set(requested)) != len(requested)
+            or any(metric not in endpoint_by_metric for metric in requested)
+            or not isinstance(publication_lag_ms, int) or isinstance(publication_lag_ms, bool)
+            or publication_lag_ms < 0):
+        raise ValueError("Blockchain.com charts adapter supports BTC/bitcoin and its documented daily metrics only")
+
+    start = datetime.fromtimestamp(window.start_ms / 1000, tz=timezone.utc).date().isoformat()
+    end = datetime.fromtimestamp((window.end_ms - 1) / 1000, tz=timezone.utc).date().isoformat()
+    observations: list[dict[str, Any]] = []
+    for metric in requested:
+        endpoint, unit = endpoint_by_metric[metric]
+        params = urllib.parse.urlencode({
+            "start": start, "end": end, "format": "json",
+            "sampled": "false", "metadata": "true",
+        })
+        payload = _get_json(f"https://api.blockchain.info/charts/{endpoint}?{params}", transport)
+        values = payload.get("values")
+        if not isinstance(values, list):
+            raise HistoricalSourceError(f"Blockchain.com chart {endpoint} is missing its values array")
+        seen: dict[int, dict[str, Any]] = {}
+        for raw in values:
+            if not isinstance(raw, dict):
+                raise HistoricalSourceError("Blockchain.com chart contains a malformed value row")
+            timestamp = raw.get("x")
+            if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
+                raise HistoricalSourceError("Blockchain.com chart timestamp must be Unix seconds")
+            period_start = int(timestamp) * 1000
+            period_end = period_start + 86_400_000
+            if period_start < window.start_ms or period_end > window.end_ms:
+                continue
+            value = _number(raw.get("y"), metric)
+            observation = {
+                "observation_id": f"blockchain_com:{metric}:{period_start}",
+                "metric": metric, "asset_id": "btc", "chain_id": "bitcoin",
+                "source_id": "blockchain_com_charts", "unit": unit,
+                "period_start_ms": period_start, "period_end_ms": period_end,
+                "available_at_ms": period_end + publication_lag_ms,
+                "value": value,
+            }
+            if period_start in seen and seen[period_start] != observation:
+                raise HistoricalSourceError("Blockchain.com chart contains conflicting duplicate daily points")
+            seen[period_start] = observation
+        observations.extend(seen[key] for key in sorted(seen))
+
+    eligible = [row for row in observations if row["available_at_ms"] <= window.observed_at_ms]
+    if not observations:
+        raise HistoricalSourceError("Blockchain.com returned no observations in the requested historical window")
+    return {
+        "provider": "blockchain_com_charts", "source_id": "blockchain_com_charts",
+        "asset_id": "btc", "chain_id": "bitcoin", "frequency": "1d",
+        "requested_metrics": list(requested), "requested_start": start, "requested_end": end,
+        "publication_lag_ms": publication_lag_ms,
+        "observations": observations, "eligible_observations": eligible,
+        "excluded_not_yet_available": len(observations) - len(eligible),
+        "historical_only": True, "live_stream_used": False,
+    }
+
 def build_genesis_historical_payload(
     *,
     symbol: str,
