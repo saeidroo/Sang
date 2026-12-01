@@ -116,6 +116,24 @@ def _lesson26_pattern_indices(bars: list[dict], *, doji_max_body_to_range: float
     return found
 
 
+def _lesson26_training_fingerprint(
+    *, instrument_id: str, source_id: str, training_cutoff_ms: int,
+    training_evidence_ids: list[str], trained_rules: list[dict],
+    all_in_cost_bps: float, min_edge_bps: float, min_samples: int,
+) -> str:
+    manifest = {
+        "instrument_id": instrument_id, "source_id": source_id,
+        "training_cutoff_ms": training_cutoff_ms,
+        "training_evidence_ids": training_evidence_ids,
+        "trained_rules": trained_rules,
+        "all_in_cost_bps": all_in_cost_bps,
+        "min_edge_bps": min_edge_bps, "min_samples": min_samples,
+    }
+    return hashlib.sha256(
+        json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
 def train_previous_day_candle_rules(
     training_bars: Any, *, instrument_id: str, source_id: str,
     as_of_ms: int, available_at_ms: int, min_samples: int = 20,
@@ -205,15 +223,12 @@ def train_previous_day_candle_rules(
                     rule["rule_id"]: rule["training_sample_count"] for rule in trained_rules
                 }}
     ids = [row["evidence_id"] for row in bars]
-    manifest = {
-        "instrument_id": instrument, "source_id": source,
-        "training_cutoff_ms": latest_close, "training_evidence_ids": ids,
-        "trained_rules": trained_rules, "all_in_cost_bps": cost,
-        "min_edge_bps": edge, "min_samples": minimum,
-    }
-    fingerprint = hashlib.sha256(
-        json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    fingerprint = _lesson26_training_fingerprint(
+        instrument_id=instrument, source_id=source,
+        training_cutoff_ms=latest_close, training_evidence_ids=ids,
+        trained_rules=trained_rules, all_in_cost_bps=cost,
+        min_edge_bps=edge, min_samples=minimum,
+    )
     return {
         **_base(26, "available", now), "stance": "neutral",
         "source_id": source, "source_ids": [source],
@@ -257,6 +272,11 @@ def evaluate_previous_day_candle_learning(
     train_first = _int(training.get("training_first_open_time_ms"))
     train_last_open = _int(training.get("training_last_open_time_ms"))
     train_last_close = _int(training.get("training_last_close_time_ms"))
+    training_min_samples = _int(training.get("min_samples"))
+    training_cost = _num(training.get("all_in_cost_bps"), minimum=0.0)
+    training_edge = _num(training.get("min_edge_bps"), minimum=0.0)
+    training_rule_ids = training.get("trained_rule_ids")
+    fingerprint = _str(training.get("training_fingerprint_sha256"))
     rules = training.get("trained_rules")
     daily_source = _str(daily_candles.get("source_id"))
     daily_available = _int(daily_candles.get("available_at_ms"))
@@ -291,6 +311,32 @@ def evaluate_previous_day_candle_learning(
             or train_cutoff > as_of or train_cutoff > train_available):
         return {**_base(26, "invalid_data", now),
                 "reason": "training_or_daily_feed_available_after_as_of_cutoff"}
+    if (train_instrument.casefold() != daily_instrument.casefold()):
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_daily_instrument_mismatch"}
+    rule_ids_from_rules = [
+        rule.get("rule_id", "").strip().casefold()
+        for rule in rules if isinstance(rule, dict)
+        and isinstance(rule.get("rule_id"), str) and rule.get("rule_id").strip()
+    ]
+    if (training_min_samples is None or training_min_samples < 2
+            or training_cost is None or training_edge is None
+            or fingerprint is None or len(fingerprint) != 64
+            or not isinstance(training_rule_ids, (list, tuple))
+            or list(training_rule_ids) != rule_ids_from_rules
+            or len(rule_ids_from_rules) != len(rules)
+            or len(set(rule_ids_from_rules)) != len(rule_ids_from_rules)):
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_manifest_or_fingerprint_fields_invalid"}
+    expected_fingerprint = _lesson26_training_fingerprint(
+        instrument_id=train_instrument, source_id=train_source,
+        training_cutoff_ms=train_cutoff, training_evidence_ids=list(train_ids),
+        trained_rules=list(rules), all_in_cost_bps=training_cost,
+        min_edge_bps=training_edge, min_samples=training_min_samples,
+    )
+    if fingerprint.casefold() != expected_fingerprint:
+        return {**_base(26, "invalid_data", now),
+                "reason": "training_manifest_fingerprint_mismatch"}
     bars = _normalize_lesson26_bars(
         daily_candles.get("bars"), as_of_ms=as_of, min_rows=2)
     if bars is None:
@@ -332,11 +378,21 @@ def evaluate_previous_day_candle_learning(
             or (count > 0 and mean_net is not None and median_net is not None
                 and positive_rate is not None and positive_rate <= 1)
         )
-        if (count < 0 or count > train_count or minimum is None or minimum < 2 or not metrics_valid
+        rule_cost = _num(rule.get("all_in_cost_bps"), minimum=0.0)
+        rule_edge = _num(rule.get("min_edge_bps"), minimum=0.0)
+        if (count < 0 or count > train_count or minimum != training_min_samples
+                or minimum is None or minimum < 2 or not metrics_valid
+                or rule_cost != training_cost or rule_edge != training_edge
                 or expected not in {"bullish", "bearish", "neutral", "unknown"}
                 or rule_status not in {"trained", "trained_no_material_edge", "insufficient_samples"}
                 or (count < minimum and (expected != "unknown" or rule_status != "insufficient_samples"))
-                or (count >= minimum and (expected == "unknown" or rule_status == "insufficient_samples"))):
+                or (count >= minimum and (
+                    expected == "unknown" or rule_status == "insufficient_samples"
+                    or (mean_net > training_edge and (expected != "bullish" or rule_status != "trained"))
+                    or (mean_net < -training_edge and (expected != "bearish" or rule_status != "trained"))
+                    or (-training_edge <= mean_net <= training_edge
+                        and (expected != "neutral" or rule_status != "trained_no_material_edge"))
+                ))):
             return {**_base(26, "invalid_data", now),
                     "reason": "trained_rule_statistics_or_sample_gate_invalid"}
         normalized_rule = {

@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 from backend.learning.storm_genesis_consensus import aggregate_genesis_evidence, run_full_genesis_evidence
 
 NOW = 1_800_000_000_000
@@ -36,17 +39,43 @@ def _training():
     last_open = first_daily_open - day
     last_close = first_daily_open - 1
     first_open = first_daily_open - 2 * day
+    evidence_ids = [f"consensus-training:{index}" for index in range(10)]
+    rules = [
+        {"rule_id":"doji","rule_status":"trained_no_material_edge","training_sample_count":5,
+         "min_samples":2,"mean_net_return_bps":0.0,"median_net_return_bps":0.0,
+         "positive_rate":0.6,"expected_direction":"neutral","all_in_cost_bps":10.0,
+         "min_edge_bps":2.0,"max_body_to_range":0.1},
+        {"rule_id":"bullish_engulfing","rule_status":"trained","training_sample_count":5,
+         "min_samples":2,"mean_net_return_bps":12.0,"median_net_return_bps":12.0,
+         "positive_rate":0.6,"expected_direction":"bullish","all_in_cost_bps":10.0,
+         "min_edge_bps":2.0},
+        {"rule_id":"bearish_engulfing","rule_status":"trained","training_sample_count":5,
+         "min_samples":2,"mean_net_return_bps":-8.0,"median_net_return_bps":-8.0,
+         "positive_rate":0.6,"expected_direction":"bearish","all_in_cost_bps":10.0,
+         "min_edge_bps":2.0},
+    ]
+    manifest = {
+        "instrument_id":"BINANCE:SPOT:BTCUSDT","source_id":"daily-candle-training-v1",
+        "training_cutoff_ms":last_close,"training_evidence_ids":evidence_ids,
+        "trained_rules":rules,"all_in_cost_bps":10.0,"min_edge_bps":2.0,"min_samples":2,
+    }
+    fingerprint=hashlib.sha256(
+        json.dumps(manifest,sort_keys=True,separators=(",",":")).encode("utf-8")
+    ).hexdigest()
     return {
         "status": "available", "source_id": "daily-candle-training-v1",
         "instrument_id": "BINANCE:SPOT:BTCUSDT",
         "training_cutoff_ms": last_close,
         "available_at_ms": last_close,
-        "training_first_open_time_ms": first_open,
+        "training_first_open_time_ms": last_open - 9 * day,
         "training_last_open_time_ms": last_open,
         "training_last_close_time_ms": last_close,
-        "training_bar_count": 2,
-        "training_evidence_ids": ["consensus-training:1", "consensus-training:2"],
-        "trained_rule_ids": ["doji", "bullish_engulfing", "bearish_engulfing"],
+        "training_bar_count": 10,
+        "training_evidence_ids": evidence_ids,
+        "trained_rules": rules,
+        "trained_rule_ids": [rule["rule_id"] for rule in rules],
+        "all_in_cost_bps":10.0,"min_edge_bps":2.0,"min_samples":2,
+        "training_fingerprint_sha256":fingerprint,
     }
 
 

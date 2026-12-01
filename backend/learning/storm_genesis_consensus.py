@@ -6,6 +6,8 @@ activate trading until separately calibrated out-of-sample. It is read-only.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 
 from typing import Any
@@ -313,16 +315,13 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
     available = _positive_int(value.get("available_at_ms"))
     available_ok = available is not None and available <= observed_at_ms
     if training:
-        raw_rules = value.get("trained_rule_ids")
-        if raw_rules is None:
-            raw_rules = value.get("trained_rules")
-        if isinstance(raw_rules, (list, tuple)) and raw_rules and all(
-            isinstance(item, dict) and isinstance(item.get("rule_id"), str)
-            for item in raw_rules
-        ):
-            rules = [item["rule_id"].strip() for item in raw_rules]
-        else:
-            rules = _list_strings(raw_rules)
+        rules = value.get("trained_rules")
+        rule_ids = [
+            item.get("rule_id", "").strip().casefold()
+            for item in rules if isinstance(item, dict)
+            and isinstance(item.get("rule_id"), str) and item.get("rule_id").strip()
+        ] if isinstance(rules, (list, tuple)) else []
+        declared_rule_ids = value.get("trained_rule_ids")
         cutoff = _positive_int(value.get("training_cutoff_ms"))
         instrument = _string(value.get("instrument_id"))
         evidence_ids = value.get("training_evidence_ids")
@@ -330,20 +329,47 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
         first_open = _positive_int(value.get("training_first_open_time_ms"))
         last_open = _positive_int(value.get("training_last_open_time_ms"))
         last_close = _positive_int(value.get("training_last_close_time_ms"))
+        minimum = _positive_int(value.get("min_samples"))
+        try:
+            cost = float(value.get("all_in_cost_bps"))
+            edge = float(value.get("min_edge_bps"))
+        except (TypeError, ValueError, OverflowError):
+            cost, edge = float("nan"), float("nan")
+        fingerprint = _string(value.get("training_fingerprint_sha256"))
         manifest_valid = (
             isinstance(evidence_ids, (list, tuple)) and bool(evidence_ids)
-            and all(_string(item) is not None for item in evidence_ids)
+            and all(isinstance(item, str) and item.strip() and item == item.strip()
+                    for item in evidence_ids)
             and len(set(evidence_ids)) == len(evidence_ids)
             and bar_count == len(evidence_ids)
             and first_open is not None and last_open is not None
             and last_close is not None and last_close == cutoff
             and last_close-last_open in (86_400_000-1, 86_400_000)
             and last_open-first_open == (bar_count-1)*86_400_000
+            and isinstance(declared_rule_ids, (list, tuple))
+            and list(declared_rule_ids) == rule_ids and len(rule_ids) == len(rules)
+            and len(set(rule_ids)) == len(rule_ids)
+            and rules and minimum is not None and minimum >= 2
+            and math.isfinite(cost) and cost >= 0
+            and math.isfinite(edge) and edge >= 0
+            and fingerprint is not None and len(fingerprint) == 64
         )
+        if manifest_valid:
+            manifest = {
+                "instrument_id": instrument, "source_id": source,
+                "training_cutoff_ms": cutoff,
+                "training_evidence_ids": list(evidence_ids),
+                "trained_rules": list(rules),
+                "all_in_cost_bps": cost, "min_edge_bps": edge,
+                "min_samples": minimum,
+            }
+            expected_fingerprint = hashlib.sha256(
+                json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            manifest_valid = fingerprint.casefold() == expected_fingerprint
         usable = (
-            status == "available" and source is not None and bool(rules)
-            and len(set(rules)) == len(rules) and available_ok
-            and cutoff is not None and cutoff <= available
+            status == "available" and source is not None and bool(rule_ids)
+            and available_ok and cutoff is not None and cutoff <= available
             and cutoff <= observed_at_ms and instrument is not None
             and manifest_valid
         )
@@ -355,8 +381,9 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
             "training_last_close_time_ms": last_close,
             "training_evidence_ids": list(evidence_ids) if manifest_valid else [],
             "training_bar_count": bar_count,
-            "trained_rule_count": len(set(rules)),
-            "reason": None if usable else "training_rules_asset_manifest_cutoff_or_provenance_not_verified",
+            "trained_rule_count": len(set(rule_ids)),
+            "training_fingerprint_verified": manifest_valid,
+            "reason": None if usable else "training_rules_asset_manifest_cutoff_provenance_or_fingerprint_not_verified",
         }
 
     as_of = _positive_int(value.get("as_of_ms"))

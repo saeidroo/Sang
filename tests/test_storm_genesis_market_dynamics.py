@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 from backend.learning.storm_genesis_market_dynamics import (
     evaluate_previous_day_candle_learning, train_previous_day_candle_rules,
     analyze_volatility_clustering, analyze_cross_sectional_strength,
@@ -9,10 +12,12 @@ NOW = 1_800_000_000_000
 
 def _trained_rule(rule_id, expected="neutral", mean=0.0):
     return {
-        "rule_id": rule_id, "rule_status": "trained",
+        "rule_id": rule_id,
+        "rule_status": "trained_no_material_edge" if expected == "neutral" else "trained",
         "training_sample_count": 5, "min_samples": 2,
         "mean_net_return_bps": mean, "median_net_return_bps": mean,
         "positive_rate": 0.6, "expected_direction": expected,
+        "all_in_cost_bps": 10.0, "min_edge_bps": 2.0,
         **({"max_body_to_range": 0.1} if rule_id == "doji" else {}),
     }
 
@@ -29,6 +34,16 @@ def _training():
         _trained_rule("bullish_engulfing", "bullish", 12.0),
         _trained_rule("bearish_engulfing", "bearish", -8.0),
     ]
+    evidence_ids = [f"training:{index}" for index in range(10)]
+    manifest = {
+        "instrument_id": "BTCUSDT", "source_id": "training-v2",
+        "training_cutoff_ms": training_last_close,
+        "training_evidence_ids": evidence_ids, "trained_rules": rules,
+        "all_in_cost_bps": 10.0, "min_edge_bps": 2.0, "min_samples": 2,
+    }
+    fingerprint = hashlib.sha256(
+        json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     return {
         "status": "available", "source_id": "training-v2",
         "instrument_id": "BTCUSDT",
@@ -38,10 +53,11 @@ def _training():
         "training_last_open_time_ms": training_last_open,
         "training_last_close_time_ms": training_last_close,
         "training_bar_count": 10,
-        "training_evidence_ids": [f"training:{index}" for index in range(10)],
+        "training_evidence_ids": evidence_ids,
         "trained_rules": rules,
         "trained_rule_ids": [rule["rule_id"] for rule in rules],
-        "training_fingerprint_sha256": "fixture-only",
+        "all_in_cost_bps": 10.0, "min_edge_bps": 2.0, "min_samples": 2,
+        "training_fingerprint_sha256": fingerprint,
     }
 
 
@@ -188,6 +204,14 @@ def test_lesson26_fits_rule_statistics_from_prior_closed_daily_outcomes():
     assert trained["training_bar_count"] == len(bars)
     assert trained["training_cutoff_ms"] == cutoff
     assert trained["directional_vote_created"] is False
+
+
+def test_lesson26_rejects_modified_rule_manifest_fingerprint():
+    training = _training()
+    training["trained_rules"][1]["mean_net_return_bps"] += 1.0
+    out = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "training_manifest_fingerprint_mismatch"
 
 
 def test_lesson26_training_rejects_lookahead_gap_and_weak_sample_population():
