@@ -517,3 +517,20 @@ def test_lesson17_rejects_same_provider_counted_as_two_independent_groups():
     assert summary["source_group_count"] == 1
     assert summary["status"] == "partial"
     assert summary["stance"] == "unknown"
+
+
+def test_lesson17_does_not_sum_overlapping_authors_across_independent_sources():
+    rows = _sentiment_observations()
+    rows[0]["unique_author_count"] = 30
+    rows[1]["unique_author_count"] = 30
+    policy = _sentiment_policy()
+    policy["min_unique_authors"] = 50
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=policy,
+    )
+    summary = out["asset_summaries"]["BTC"]
+    assert summary["reported_source_unique_author_count_sum"] == 60
+    assert summary["conservative_unique_author_count_lower_bound"] == 30
+    assert summary["status"] == "partial"
+    assert summary["stance"] == "unknown"
