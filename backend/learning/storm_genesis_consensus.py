@@ -76,29 +76,83 @@ def _list_strings(value: Any) -> list[str]:
     return output
 
 
+def _validated_identifier_field(owner: dict, field: str) -> tuple[list[str], bool]:
+    """Validate one ID list without silently discarding malformed or duplicate IDs."""
+    if field not in owner or owner.get(field) is None:
+        return [], True
+    raw = owner.get(field)
+    if not isinstance(raw, (list, tuple)):
+        return [], False
+    values = []
+    seen = set()
+    for item in raw:
+        value = _string(item)
+        if value is None or value in seen:
+            return [], False
+        seen.add(value)
+        values.append(value)
+    return values, True
+
+
+def _validated_source_metadata(owner: dict) -> bool:
+    scalar = owner.get("source_id")
+    if scalar is not None and _string(scalar) is None:
+        return False
+    _, list_valid = _validated_identifier_field(owner, "source_ids")
+    return list_valid
+
+
+def _validated_lesson_identifiers(wrapper: dict, result: dict) -> tuple[bool, bool]:
+    source_valid = all(
+        _validated_source_metadata(layer) for layer in (wrapper, result)
+    )
+    evidence_valid = all(
+        _validated_identifier_field(layer, field)[1]
+        for layer in (wrapper, result)
+        for field in ("evidence_ids", "event_ids")
+    )
+    return source_valid, evidence_valid
+
+
 def _extract_lesson(item: Any) -> dict:
     """Extract a lesson and flag contradictory wrapper/result status metadata."""
     if not isinstance(item, dict):
         return {"status": "not_evaluated", "wrapper": {}, "result": {},
-                "status_conflict": False}
+                "status_conflict": False, "stance_conflict": False,
+                "source_conflict": False, "instrument_conflict": False}
     nested = item.get("result")
     if isinstance(nested, dict):
         outer_status, inner_status = item.get("status"), nested.get("status")
         outer_stance, inner_stance = item.get("stance"), nested.get("stance")
         outer_source, inner_source = _string(item.get("source_id")), _string(nested.get("source_id"))
+        outer_instrument = (
+            _string(item.get("instrument_id"))
+            or _string(item.get("candidate_instrument_id"))
+        )
+        inner_instrument = (
+            _string(nested.get("instrument_id"))
+            or _string(nested.get("candidate_instrument_id"))
+        )
         status_conflict = (outer_status is not None and inner_status is not None
                            and outer_status != inner_status)
         stance_conflict = (outer_stance is not None and inner_stance is not None
                            and outer_stance != inner_stance)
         source_conflict = (outer_source is not None and inner_source is not None
                            and outer_source != inner_source)
-        metadata_conflict = status_conflict or stance_conflict or source_conflict
+        instrument_conflict = (
+            outer_instrument is not None and inner_instrument is not None
+            and outer_instrument != inner_instrument
+        )
+        metadata_conflict = (
+            status_conflict or stance_conflict or source_conflict or instrument_conflict
+        )
         return {"status": "invalid_data" if metadata_conflict else
                 (inner_status if inner_status is not None else outer_status or "not_evaluated"),
                 "wrapper": item, "result": nested,
                 "status_conflict": status_conflict,
                 "stance_conflict": stance_conflict,
-                "source_conflict": source_conflict}
+                "source_conflict": source_conflict,
+                "instrument_conflict": instrument_conflict}
     return {"status": item.get("status", "not_evaluated"),
             "wrapper": item, "result": item, "status_conflict": False}
 
@@ -117,27 +171,29 @@ def _timestamp_conflict(wrapper: dict, result: dict, field: str) -> bool:
 LESSON_SCORE_IDS = tuple(range(1, 20))  # Lesson 20 is a non-voting checkpoint.
 
 
-def _aggregate_available_lesson_scores(normalized: dict[int, dict]) -> dict:
-    """Average explicit, verified 1-10 scores from lessons 1-19.
+def _aggregate_available_lesson_scores(
+    normalized: dict[int, dict], *,
+    candidate_instrument_id: str | None,
+    excluded_reasons: dict[str, str] | None = None,
+) -> dict:
+    """Average explicit scores only after candidate binding and evidence checks.
 
-    Lessons that abstain, lack a score, or fail provenance/time validation are
-    excluded from the mean. They are never converted to zero or imputed.
+    The arithmetic mean is informational, not a calibrated profit probability.
+    Missing/abstaining lessons, unbound assets, provenance failures, conflicts,
+    and lessons sharing evidence/events with another lesson are excluded.
     """
     eligible: list[tuple[int, float]] = []
-    excluded: dict[str, str] = {}
+    excluded: dict[str, str] = dict(excluded_reasons or {})
+    unbound: list[int] = []
+    mismatched: list[int] = []
+    considered = 0
     for lesson_id in LESSON_SCORE_IDS:
         item = normalized.get(lesson_id)
         if not isinstance(item, dict):
-            excluded[str(lesson_id)] = "LESSON_RESULT_MISSING"
+            excluded.setdefault(str(lesson_id), "LESSON_RESULT_MISSING")
             continue
         if item.get("status") not in ("available", "ok"):
-            excluded[str(lesson_id)] = "LESSON_ABSTAINED_OR_UNAVAILABLE"
-            continue
-        if item.get("time_valid") is not True:
-            excluded[str(lesson_id)] = "TIME_OR_SOURCE_VALIDATION_FAILED"
-            continue
-        if not item.get("evidence_ids"):
-            excluded[str(lesson_id)] = "EVIDENCE_ID_MISSING"
+            excluded.setdefault(str(lesson_id), "LESSON_ABSTAINED_OR_UNAVAILABLE")
             continue
 
         wrapper = item.get("wrapper") if isinstance(item.get("wrapper"), dict) else {}
@@ -149,19 +205,62 @@ def _aggregate_available_lesson_scores(normalized: dict[int, dict]) -> dict:
         if inner is None:
             inner = result.get("score")
         if outer is not None and inner is not None and outer != inner:
-            excluded[str(lesson_id)] = "SCORE_METADATA_CONFLICT"
+            excluded.setdefault(str(lesson_id), "SCORE_METADATA_CONFLICT")
             continue
         raw_score = outer if outer is not None else inner
+        if raw_score is None:
+            excluded.setdefault(str(lesson_id), "LESSON_SCORE_MISSING")
+            continue
         if (isinstance(raw_score, bool) or not isinstance(raw_score, (int, float))
                 or not math.isfinite(float(raw_score))
                 or not 1.0 <= float(raw_score) <= 10.0):
-            excluded[str(lesson_id)] = (
-                "LESSON_SCORE_MISSING" if raw_score is None else "LESSON_SCORE_INVALID"
-            )
+            excluded.setdefault(str(lesson_id), "LESSON_SCORE_INVALID")
+            continue
+        considered += 1
+
+        if str(lesson_id) in excluded:
+            continue
+        if item.get("time_valid") is not True:
+            excluded[str(lesson_id)] = "TIME_OR_SOURCE_VALIDATION_FAILED"
+            continue
+        if item.get("evidence_identity_valid") is not True or not item.get("evidence_ids"):
+            excluded[str(lesson_id)] = "EVIDENCE_ID_MISSING_OR_INVALID"
+            continue
+        if candidate_instrument_id is None:
+            excluded[str(lesson_id)] = "CANDIDATE_INSTRUMENT_ID_REQUIRED"
+            unbound.append(lesson_id)
+            continue
+
+        outer_instrument = (
+            _string(wrapper.get("instrument_id"))
+            or _string(wrapper.get("candidate_instrument_id"))
+        )
+        inner_instrument = (
+            _string(result.get("instrument_id"))
+            or _string(result.get("candidate_instrument_id"))
+        )
+        instrument_id = inner_instrument or outer_instrument
+        if instrument_id is None:
+            excluded[str(lesson_id)] = "LESSON_INSTRUMENT_ID_UNVERIFIED"
+            unbound.append(lesson_id)
+            continue
+        if instrument_id != candidate_instrument_id:
+            excluded[str(lesson_id)] = "LESSON_INSTRUMENT_MISMATCH"
+            mismatched.append(lesson_id)
             continue
         eligible.append((lesson_id, float(raw_score)))
 
-    score = round(math.fsum(value for _, value in eligible) / len(eligible), 2) if eligible else None
+    score = (
+        round(math.fsum(value for _, value in eligible) / len(eligible), 2)
+        if eligible else None
+    )
+    binding_status = (
+        "candidate_instrument_missing" if candidate_instrument_id is None
+        else "conflict" if mismatched
+        else "partial" if unbound
+        else "verified" if eligible
+        else "no_scored_lesson_evidence"
+    )
     return {
         "status": "available" if eligible else "no_eligible_lesson_scores",
         "score_1_to_10": score,
@@ -169,12 +268,21 @@ def _aggregate_available_lesson_scores(normalized: dict[int, dict]) -> dict:
         "excluded_lessons": excluded,
         "eligible_lesson_count": len(eligible),
         "excluded_lesson_count": len(excluded),
-        "scope": "lessons_1_to_19_only",
+        "considered_scored_lesson_count": considered,
+        "candidate_instrument_binding": {
+            "candidate_instrument_id": candidate_instrument_id,
+            "status": binding_status,
+            "unbound_lesson_ids": sorted(set(unbound)),
+            "mismatched_lesson_ids": sorted(set(mismatched)),
+            "verified_scored_lesson_ids": [lesson_id for lesson_id, _ in eligible],
+        },
+        "scope": "candidate_bound_lessons_1_to_19_only",
         "lesson_20_is_voting": False,
-        "formula": "arithmetic_mean_of_explicit_valid_lesson_scores_1_to_10",
+        "formula": "arithmetic_mean_of_explicit_valid_candidate_bound_lesson_scores_1_to_10",
         "missing_or_abstaining_lessons_are_zero": False,
         "missing_or_abstaining_lessons_are_imputed": False,
         "decision_calibration_passed": False,
+        "score_is_profit_probability": False,
     }
 
 
@@ -237,6 +345,7 @@ def aggregate_genesis_evidence(
     previous_day_candle_training: dict,
     previous_day_candle_observations: dict,
     candidate_id: str | None = None,
+    candidate_instrument_id: str | None = None,
     calibration_registry: dict | None = None,
 ) -> dict:
     """Coordinate analytic lessons 1-24 and 26-29; lessons 20/25/30 never vote."""
@@ -278,8 +387,14 @@ def aggregate_genesis_evidence(
         status = extracted["status"]
         metadata_conflict = (extracted.get("status_conflict", False)
                             or extracted.get("stance_conflict", False)
-                            or extracted.get("source_conflict", False))
+                            or extracted.get("source_conflict", False)
+                            or extracted.get("instrument_conflict", False))
         source_conflict = extracted.get("source_conflict", False)
+        source_metadata_valid, evidence_metadata_valid = _validated_lesson_identifiers(
+            wrapper, result
+        )
+        if not source_metadata_valid or not evidence_metadata_valid:
+            invalid_statuses.append(lesson_id)
         if status not in VALID_STATUSES:
             status = "invalid_status"
             invalid_statuses.append(lesson_id)
@@ -291,6 +406,7 @@ def aggregate_genesis_evidence(
             invalid_statuses.append(lesson_id)
         evidence_ids = _merged_ids(wrapper.get("evidence_ids"), result.get("evidence_ids"))
         event_ids = _merged_ids(wrapper.get("event_ids"), result.get("event_ids"))
+        evidence_identity_valid = evidence_metadata_valid and bool(evidence_ids)
         source = _string(wrapper.get("source_id")) or _string(result.get("source_id"))
         source_ids = _merged_ids(
             wrapper.get("source_ids"), result.get("source_ids"),
@@ -310,13 +426,17 @@ def aggregate_genesis_evidence(
         available = _positive_int(available_raw)
         time_conflict = (_timestamp_conflict(wrapper, result, "observed_at_ms")
                          or _timestamp_conflict(wrapper, result, "available_at_ms"))
-        source_identity_valid = bool(source_ids) and not source_conflict
+        source_identity_valid = (
+            bool(source_ids) and not source_conflict and source_metadata_valid
+        )
         time_metadata_valid = (
             not metadata_conflict and not time_conflict
             and as_of is not None and available is not None
             and as_of <= observed and available <= observed
         )
-        time_valid = time_metadata_valid and source_identity_valid
+        time_valid = (
+            time_metadata_valid and source_identity_valid and evidence_metadata_valid
+        )
         if status not in ("available", "ok"):
             partial.append(lesson_id)
         normalized[lesson_id] = {
@@ -328,6 +448,8 @@ def aggregate_genesis_evidence(
             "available_at_ms": available, "time_valid": time_valid,
             "time_metadata_valid": time_metadata_valid,
             "source_identity_valid": source_identity_valid,
+            "evidence_identity_valid": evidence_identity_valid,
+            "identifier_metadata_valid": source_metadata_valid and evidence_metadata_valid,
             "wrapper": wrapper,
             "result": result,
         }
@@ -376,6 +498,8 @@ def aggregate_genesis_evidence(
 
     event_owners = {}
     for lesson_id, item in normalized.items():
+        if lesson_id == 20 or item.get("time_valid") is not True:
+            continue
         for event_id in item["event_ids"]:
             event_owners.setdefault(event_id, []).append(lesson_id)
     overlaps = [
@@ -385,6 +509,8 @@ def aggregate_genesis_evidence(
     ]
     evidence_owners = {}
     for lesson_id, item in normalized.items():
+        if lesson_id == 20 or item.get("time_valid") is not True:
+            continue
         for evidence_id in item["evidence_ids"]:
             evidence_owners.setdefault(evidence_id, []).append(lesson_id)
     evidence_overlaps = [
@@ -408,6 +534,23 @@ def aggregate_genesis_evidence(
         and item.get("source_identity_valid") is not True
     ]
     domain_conflicts = [name for name, item in domains.items() if item["conflict"]]
+    domain_conflict_lesson_ids = sorted({
+        lesson_id
+        for name in domain_conflicts
+        for lesson_id in domains[name]["stance_summary"]["supports"]
+        + domains[name]["stance_summary"]["contradicts"]
+    })
+    overlap_lesson_ids = sorted({
+        lesson_id
+        for entry in overlaps + evidence_overlaps
+        for lesson_id in entry["lesson_ids"]
+    })
+    score_exclusions = {
+        str(lesson_id): "CROSS_LESSON_EVIDENCE_OVERLAP"
+        for lesson_id in overlap_lesson_ids
+    }
+    for lesson_id in domain_conflict_lesson_ids:
+        score_exclusions.setdefault(str(lesson_id), "WITHIN_DOMAIN_STANCE_CONFLICT")
 
     lesson15_result = normalized[15].get("result", {})
     lesson15_quality = lesson15_result.get("quality", {}) if isinstance(lesson15_result, dict) else {}
@@ -455,6 +598,8 @@ def aggregate_genesis_evidence(
         reasons.append("LESSON_EVIDENCE_TIME_OR_AVAILABILITY_UNVERIFIED")
     if source_invalid:
         reasons.append("LESSON_SOURCE_IDENTITY_UNVERIFIED")
+    if any(item.get("identifier_metadata_valid") is not True for item in normalized.values()):
+        reasons.append("LESSON_EVIDENCE_OR_EVENT_IDENTIFIER_INVALID")
     if not data_gate:
         reasons.append("LESSON_15_DATA_QUALITY_GATE_NOT_PASSED")
     if not candle_gate:
@@ -479,11 +624,20 @@ def aggregate_genesis_evidence(
         "calibration_activated": False,
         "reason": "scoring_activation_requires_separate_reviewed_oos_release",
     }
-    lesson_score_aggregation = _aggregate_available_lesson_scores(normalized)
+    candidate_instrument_id = _string(candidate_instrument_id)
+    lesson_score_aggregation = _aggregate_available_lesson_scores(
+        normalized,
+        candidate_instrument_id=candidate_instrument_id,
+        excluded_reasons=score_exclusions,
+    )
     return {
         **base,
         "status": "evidence_assembled_not_decision_ready",
         "candidate_id": _string(candidate_id),
+        "candidate_instrument_id": candidate_instrument_id,
+        "candidate_instrument_binding": lesson_score_aggregation[
+            "candidate_instrument_binding"
+        ],
         "as_of_ms": observed,
         "coverage": {
             "available_lessons": available_count,
@@ -499,6 +653,10 @@ def aggregate_genesis_evidence(
             "partial_lessons": partial,
             "time_unverified_lessons": time_invalid,
             "source_unverified_lessons": source_invalid,
+            "identifier_invalid_lessons": [
+                lesson_id for lesson_id, item in normalized.items()
+                if item.get("identifier_metadata_valid") is not True
+            ],
             "all_lessons_present": all_lessons_present,
             "all_domains_covered": all_domains_covered,
         },
@@ -553,6 +711,16 @@ def aggregate_genesis_evidence(
             "domains_with_internal_conflict": domain_conflicts,
             "stance_is_caller_asserted_not_inferred_from_raw_numbers": True,
         },
+        "cross_lesson_overlap": {
+            "event_overlaps": overlaps,
+            "evidence_overlaps": evidence_overlaps,
+            "deduplication_required": bool(overlaps or evidence_overlaps),
+            "excluded_from_score_lesson_ids": overlap_lesson_ids,
+        },
+        "score_exclusion_audit": {
+            "cross_lesson_overlap_excluded_lesson_ids": overlap_lesson_ids,
+            "within_domain_conflict_excluded_lesson_ids": domain_conflict_lesson_ids,
+        },
         "lesson_score_aggregation": lesson_score_aggregation,
         "lesson_statuses": {
             str(lesson_id): {
@@ -567,6 +735,8 @@ def aggregate_genesis_evidence(
                 "time_valid": item.get("time_valid", False),
                 "time_metadata_valid": item.get("time_metadata_valid", False),
                 "source_identity_valid": item.get("source_identity_valid", False),
+                "evidence_identity_valid": item.get("evidence_identity_valid", False),
+                "identifier_metadata_valid": item.get("identifier_metadata_valid", False),
             }
             for lesson_id, item in normalized.items()
         },
@@ -802,6 +972,13 @@ def run_full_genesis_evidence(payload: dict) -> dict:
             item_meta = {}
         wrapped_results[str(lesson_id)] = {
             "result": results[str(lesson_id)],
+            "instrument_id": item_meta.get(
+                "instrument_id", results[str(lesson_id)].get("instrument_id")
+            ),
+            "candidate_instrument_id": item_meta.get(
+                "candidate_instrument_id",
+                results[str(lesson_id)].get("candidate_instrument_id"),
+            ),
             "source_id": item_meta.get("source_id", results[str(lesson_id)].get("source_id")),
             "source_ids": item_meta.get("source_ids", results[str(lesson_id)].get("source_ids", [])),
             "observed_at_ms": item_meta.get("observed_at_ms", results[str(lesson_id)].get("observed_at_ms")),
@@ -818,6 +995,7 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         previous_day_candle_training=payload.get("previous_day_candle_training"),
         previous_day_candle_observations=payload.get("previous_day_candle_observations"),
         candidate_id=payload.get("candidate_id"),
+        candidate_instrument_id=payload.get("candidate_instrument_id"),
     )
     audit_results = dict(wrapped_results)
     audit_results["25"] = {

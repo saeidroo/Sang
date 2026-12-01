@@ -9,7 +9,8 @@ def _lessons():
         str(i): {
             "result": {
                 "lesson": i, "status": "available", "score": None,
-                **({"evidence_gate": "pass", "instrument_id": "BTCUSDT",
+                "instrument_id": "BINANCE:SPOT:BTCUSDT",
+                **({"evidence_gate": "pass", "instrument_id": "BINANCE:SPOT:BTCUSDT",
                     "quality": {"interval_spacing_verified": True}}
                    if i == 15 else
                    {"validation_gate": "pass", "validation_ready": True,
@@ -51,6 +52,7 @@ def _daily_observations():
 
 
 def _aggregate(lessons=None, training=None, daily=None, **kwargs):
+    kwargs.setdefault("candidate_instrument_id", "BINANCE:SPOT:BTCUSDT")
     return aggregate_genesis_evidence(
         lessons if lessons is not None else _lessons(),
         observed_at_ms=NOW,
@@ -457,6 +459,22 @@ def test_consensus_unions_wrapper_and_nested_evidence_identifiers():
     assert out["cross_lesson_overlap"]["deduplication_required"] is True
     assert {"evidence_id": "shared-evidence", "lesson_ids": [1, 2]} in out["cross_lesson_overlap"]["evidence_overlaps"]
 
+def test_full_pipeline_preserves_candidate_instrument_id_without_inference():
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "candidate_id": "manual-analysis-request-1",
+        "candidate_instrument_id": "BINANCE:SPOT:BTCUSDT",
+    })
+    assert out["consensus"]["candidate_id"] == "manual-analysis-request-1"
+    assert out["consensus"]["candidate_instrument_id"] == "BINANCE:SPOT:BTCUSDT"
+    assert out["consensus"]["candidate_instrument_binding"]["candidate_instrument_id"] == (
+        "BINANCE:SPOT:BTCUSDT"
+    )
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
+
+
 def test_full_pipeline_preserves_caller_supplied_provenance_into_lesson40():
     out = run_full_genesis_evidence({
         "observed_at_ms": NOW,
@@ -828,6 +846,97 @@ def test_consensus_rejects_conflicting_wrapper_and_result_source_ids():
     assert "INVALID_LESSON_STATUS_OR_STANCE" in out["reason_codes"]
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
+
+
+def test_lesson25_requires_exact_candidate_instrument_binding_for_each_score():
+    lessons = _lessons()
+    lessons["1"]["result"]["score"] = 8
+    lessons["2"]["result"]["score"] = 6
+    lessons["2"]["result"]["instrument_id"] = "BINANCE:SPOT:ETHUSDT"
+    out = _aggregate(
+        lessons=lessons,
+        candidate_instrument_id="BINANCE:SPOT:BTCUSDT",
+    )
+    aggregate = out["lesson_score_aggregation"]
+    assert aggregate["score_1_to_10"] == 8.0
+    assert aggregate["eligible_lesson_ids"] == [1]
+    assert aggregate["excluded_lessons"]["2"] == "LESSON_INSTRUMENT_MISMATCH"
+    assert out["candidate_instrument_binding"]["status"] == "conflict"
+    assert out["candidate_instrument_binding"]["mismatched_lesson_ids"] == [2]
+
+
+def test_lesson25_does_not_produce_asset_score_without_candidate_instrument_id():
+    lessons = _lessons()
+    lessons["1"]["result"]["score"] = 8
+    out = _aggregate(lessons=lessons, candidate_instrument_id=None)
+    assert out["lesson_score_aggregation"]["score_1_to_10"] is None
+    assert out["lesson_score_aggregation"]["excluded_lessons"]["1"] == (
+        "CANDIDATE_INSTRUMENT_ID_REQUIRED"
+    )
+    assert out["candidate_instrument_binding"]["status"] == "candidate_instrument_missing"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
+def test_lesson25_excludes_all_scored_lessons_sharing_cross_lesson_evidence():
+    lessons = _lessons()
+    lessons["1"]["result"]["score"] = 8
+    lessons["2"]["result"]["score"] = 6
+    lessons["1"]["evidence_ids"] = ["shared-candle"]
+    lessons["2"]["evidence_ids"] = ["shared-candle"]
+    out = _aggregate(lessons=lessons)
+    aggregate = out["lesson_score_aggregation"]
+    assert aggregate["score_1_to_10"] is None
+    assert aggregate["eligible_lesson_ids"] == []
+    assert aggregate["excluded_lessons"]["1"] == "CROSS_LESSON_EVIDENCE_OVERLAP"
+    assert aggregate["excluded_lessons"]["2"] == "CROSS_LESSON_EVIDENCE_OVERLAP"
+    assert out["score_exclusion_audit"]["cross_lesson_overlap_excluded_lesson_ids"] == [1, 2]
+
+
+def test_lesson25_excludes_scored_lessons_in_conflicting_directional_domain():
+    lessons = _lessons()
+    lessons["3"]["result"]["score"] = 8
+    lessons["6"]["result"]["score"] = 6
+    lessons["3"]["stance"] = "supports"
+    lessons["6"]["stance"] = "contradicts"
+    out = _aggregate(lessons=lessons)
+    aggregate = out["lesson_score_aggregation"]
+    assert aggregate["score_1_to_10"] is None
+    assert aggregate["excluded_lessons"]["3"] == "WITHIN_DOMAIN_STANCE_CONFLICT"
+    assert aggregate["excluded_lessons"]["6"] == "WITHIN_DOMAIN_STANCE_CONFLICT"
+    assert out["score_exclusion_audit"]["within_domain_conflict_excluded_lesson_ids"] == [3, 6]
+
+
+def test_lesson25_rejects_duplicate_or_malformed_evidence_identifiers():
+    lessons = _lessons()
+    lessons["1"]["result"]["score"] = 8
+    lessons["1"]["evidence_ids"] = ["duplicate-id", "duplicate-id"]
+    out = _aggregate(lessons=lessons)
+    assert out["lesson_statuses"]["1"]["status"] == "invalid_data"
+    assert out["lesson_statuses"]["1"]["identifier_metadata_valid"] is False
+    assert 1 in out["coverage"]["identifier_invalid_lessons"]
+    assert out["lesson_score_aggregation"]["eligible_lesson_ids"] == []
+    assert out["genesis_score"] is None
+
+
+def test_lesson25_rejects_malformed_source_id_list_even_if_scalar_source_exists():
+    lessons = _lessons()
+    lessons["1"]["source_ids"] = ["provider-1", 17]
+    lessons["1"]["result"]["score"] = 8
+    out = _aggregate(lessons=lessons)
+    assert out["lesson_statuses"]["1"]["source_identity_valid"] is False
+    assert out["lesson_statuses"]["1"]["time_valid"] is False
+    assert out["lesson_score_aggregation"]["score_1_to_10"] is None
+
+
+def test_lesson25_rejects_wrapper_result_instrument_identity_conflict():
+    lessons = _lessons()
+    lessons["1"]["instrument_id"] = "BINANCE:SPOT:ETHUSDT"
+    lessons["1"]["result"]["score"] = 8
+    out = _aggregate(lessons=lessons)
+    assert out["lesson_statuses"]["1"]["status"] == "invalid_data"
+    assert out["candidate_instrument_binding"]["status"] == "no_scored_lesson_evidence"
+    assert out["genesis_score"] is None
 
 
 def test_partial_lesson_score_uses_mean_of_other_verified_lesson_scores():

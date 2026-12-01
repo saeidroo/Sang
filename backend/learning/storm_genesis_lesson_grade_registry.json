@@ -896,85 +896,6 @@
         "This lesson's full Genesis coordinator path is tested; production Radar UI and manual-analysis end-to-end wiring remain outside this lesson's verification scope."
       ],
       "grading_note": "Approved at 9/10 for implementation and audit quality, not market direction or profitability. The historical adapters, strict point-in-time/provenance checks, independent BTC multi-provider and ETH Coin Metrics replays, offline regressions, full Genesis route and ZIP integrity audit passed. One point is withheld for the region-blocked Bybit feed, conservative publication-time proxy, limited non-BTC provider coverage and lack of out-of-sample market-score calibration. Lesson 23 retains score=null rather than manufacturing a directional market score."
-    },
-    "24": {
-      "lesson_id": 24,
-      "grade_0_to_10": 9,
-      "grade_status": "approved",
-      "information_complete": true,
-      "known_bug_count": 0,
-      "open_blocker_count": 0,
-      "verification_status": "passed",
-      "reviewed_at": "2026-12-01",
-      "rubric": {
-        "scope_and_side_aware_outcome_contract": 1.8,
-        "point_in_time_atomic_walk_forward_and_purge": 2,
-        "negative_regressions_and_genesis_consensus_integration": 1.9,
-        "fixed_real_btc_eth_historical_replay": 1.8,
-        "fail_closed_no_market_score_or_live_execution": 1.5
-      },
-      "verification_runs": {
-        "foundation": {
-          "run_id": "46663826094",
-          "job_id": "142700227374",
-          "status": "success",
-          "tests_passed": 362,
-          "evidence_scope": "Python 3.11 Foundation regression suite."
-        },
-        "genesis": {
-          "run_id": "46663825951",
-          "job_id": "142700227782",
-          "status": "success",
-          "tests_passed": 669,
-          "tests_skipped": 24,
-          "evidence_scope": "Full Genesis regression suite, including Lesson 24 contract, duplicate/provenance, atomic split, OOS gate, and full pipeline regressions."
-        },
-        "zip_audit": {
-          "run_id": "46663826049",
-          "job_id": "142700227225",
-          "status": "success",
-          "evidence_scope": "Repository source ZIP passed archive integrity audit."
-        },
-        "historical_replay": {
-          "run_id": "46663825889",
-          "job_id": "142700227384",
-          "status": "success",
-          "tests_passed": 1,
-          "evidence_scope": "Official Binance Spot BTCUSDT and ETHUSDT daily archives for March 2024; both SHA-256 sidecars passed; 60 long-only spot outcome samples; chronological OOS, post-purge training minimum, both label classes and 2-instrument OOS coverage passed; Lesson 24 reached Genesis consensus and remained score=null / SHADOW_ONLY."
-        },
-        "research_and_consensus_regressions": {
-          "run_id": "46663825889",
-          "job_id": "142700227384",
-          "status": "success",
-          "tests_passed": 88,
-          "evidence_scope": "tests/test_storm_genesis_research.py and tests/test_storm_genesis_consensus.py."
-        },
-        "lesson15_historical_regression": {
-          "run_id": "46663825960",
-          "job_id": "142700472795",
-          "status": "success",
-          "tests_passed": 1,
-          "evidence_scope": "Adjacent historical OHLCV integrity replay remained green on the same source head."
-        }
-      },
-      "evidence_refs": [
-        "backend/learning/storm_genesis_research.py",
-        "backend/learning/storm_genesis_consensus.py",
-        "tests/test_storm_genesis_research.py",
-        "tests/test_storm_genesis_lesson24_historical.py",
-        "tests/test_storm_genesis_consensus.py",
-        "docs/storm_genesis/LESSON_24_HISTORICAL_OUTCOME_WALK_FORWARD_VALIDATION_FA.md",
-        ".github/workflows/storm-genesis-lesson24-historical.yml"
-      ],
-      "non_blocking_limitations": [
-        "Historical replay is limited to a predeclared BTC/ETH Spot sample for March 2024; it is not a broad historical universe or multi-regime profitability study.",
-        "Binance candle close is used as a conservative availability proxy; the archive does not expose the exact original first-publication timestamp.",
-        "survivorship_controlled is caller-attested metadata; this replay does not independently audit survivorship across the full market universe.",
-        "The historical replay uses a fixed 1 bps scenario cost, not a user's actual account fees or a verified borrow/funding schedule.",
-        "Spot historical replay is long-only. Spot-short is rejected; inverse/quanto, leveraged, borrow/funding-aware contracts require a separate validated return adapter.",
-        "Lesson 24 creates historical labels and validates a chronological OOS split; it does not fit a predictive model, calibrate score probabilities, or activate a market score."
-      ],
-      "grading_note": "Approved at 9/10 for implementation and audit quality, not market direction or profitability. The validator now requires explicit spot/linear contract type and all-in cost scope, groups equal decision timestamps atomically, purges train labels using outcome availability time, recomputes provenance after conflicting duplicate removal, and blocks the Genesis readiness gate when validation fails. Official checksum-verified BTC/ETH Spot history, the full Genesis suite, Foundation suite, Lesson 24 research/consensus regressions and ZIP integrity audit passed. One point is withheld for the narrow one-month/two-asset replay, candle-close availability proxy, caller-attested survivorship flag and fixed scenario cost. Market score remains null."
     }
   },
   "aggregate_policy": {
@@ -1008,8 +929,8 @@
   },
   "current_aggregate": {
     "score_0_to_10": 9.07,
-    "approved_lesson_count": 15,
-    "excluded_ungraded_lesson_count": 49,
+    "approved_lesson_count": 14,
+    "excluded_ungraded_lesson_count": 50,
     "eligible_lessons": [
       "3",
       "4",
@@ -1024,11 +945,10 @@
       "13",
       "14",
       "15",
-      "23",
-      "24"
+      "23"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9 + 9) / 15, 2) = 9.07",
-    "note": "Lessons 3 through 15 plus Lessons 23 and 24 are approved and verified. The remaining 49 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9) / 14, 2) = 9.07",
+    "note": "Lessons 3 through 15 plus Lesson 23 are approved and verified. The remaining 50 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }

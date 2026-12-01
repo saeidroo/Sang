@@ -822,6 +822,7 @@ def evaluate_walk_forward_outcomes(
                 "duplicate_id": 0, "conflicting_duplicate": 0}
     by_id: dict[str, dict] = {}
     conflicted_ids = set()
+    sources = set()
     for raw in samples:
         if not isinstance(raw, dict):
             rejected["malformed"] += 1
@@ -831,8 +832,6 @@ def evaluate_walk_forward_outcomes(
         candidate_side = _text(raw.get("candidate_side"))
         instrument = _text(raw.get("instrument_id"))
         source = _text(raw.get("source_id"))
-        contract_model = _text(raw.get("contract_model"))
-        cost_scope = _text(raw.get("cost_scope"))
         decision = _integer(raw.get("decision_time_ms"))
         decision_available = _integer(raw.get("decision_available_at_ms"))
         entry_time = _integer(raw.get("entry_time_ms"))
@@ -841,13 +840,10 @@ def evaluate_walk_forward_outcomes(
         entry = _number(raw.get("entry_price"), minimum=0.0)
         exit_price = _number(raw.get("exit_price"), minimum=0.0)
         cost = _number(raw.get("total_cost_bps"), minimum=0.0)
-        if (None in (sample_id, candidate, candidate_side, instrument, source,
-                     contract_model, cost_scope, decision, decision_available,
-                     entry_time, exit_time, outcome_available, entry, exit_price, cost)
+        if (None in (sample_id, candidate, candidate_side, instrument, source, decision,
+                     decision_available, entry_time, exit_time, outcome_available,
+                     entry, exit_price, cost)
                 or candidate_side not in ("long", "short")
-                or contract_model not in ("spot", "linear")
-                or (contract_model == "spot" and candidate_side == "short")
-                or cost_scope != "all_in_bps"
                 or entry <= 0 or exit_price <= 0):
             rejected["malformed"] += 1
             continue
@@ -869,7 +865,6 @@ def evaluate_walk_forward_outcomes(
         signature = (
             candidate, candidate_side, instrument, decision, decision_available, entry_time,
             exit_time, outcome_available, entry, exit_price, cost, source,
-            contract_model, cost_scope,
         )
         if sample_id in conflicted_ids:
             continue
@@ -891,7 +886,6 @@ def evaluate_walk_forward_outcomes(
             "sample_id": sample_id, "candidate_id": candidate,
             "candidate_side": candidate_side,
             "instrument_id": instrument, "source_id": source,
-            "contract_model": contract_model, "cost_scope": cost_scope,
             "decision_time_ms": decision, "decision_available_at_ms": decision_available,
             "entry_time_ms": entry_time, "exit_time_ms": exit_time,
             "outcome_available_at_ms": outcome_available,
@@ -899,27 +893,16 @@ def evaluate_walk_forward_outcomes(
             "net_return_bps": net, "label": label,
             "signature": signature,
         }
+        sources.add(source)
+
     ordered = sorted(by_id.values(), key=lambda row: (row["decision_time_ms"], row["sample_id"]))
-    sources = {row["source_id"] for row in ordered}
     counts = {"positive": 0, "negative": 0, "neutral": 0}
     for row in ordered:
         counts[row["label"]] += 1
-
-    # Split by unique decision timestamps, not individual rows. All assets and
-    # candidates observed at the same decision instant stay on the same side.
-    decision_times = sorted({row["decision_time_ms"] for row in ordered})
-    split_time_index = int(math.floor(len(decision_times) * train_fraction))
-    first_oos_decision = (
-        decision_times[split_time_index] if split_time_index < len(decision_times) else None
-    )
-    raw_train = [
-        row for row in ordered
-        if first_oos_decision is not None and row["decision_time_ms"] < first_oos_decision
-    ]
-    oos = [
-        row for row in ordered
-        if first_oos_decision is not None and row["decision_time_ms"] >= first_oos_decision
-    ]
+    split_index = int(math.floor(len(ordered) * train_fraction))
+    raw_train = ordered[:split_index]
+    oos = ordered[split_index:]
+    first_oos_decision = oos[0]["decision_time_ms"] if oos else None
     purge_boundary = first_oos_decision - embargo if first_oos_decision is not None else None
     train = [
         row for row in raw_train
@@ -937,14 +920,7 @@ def evaluate_walk_forward_outcomes(
         oos_positive_count >= min_oos_positive
         and oos_negative_count >= min_oos_negative
     )
-    # Divide before summing so large but individually finite returns do not
-    # overflow an otherwise representable arithmetic mean.
-    mean_oos = (
-        sum(value / len(oos_returns) for value in oos_returns)
-        if oos_returns else None
-    )
-    if mean_oos is not None and not math.isfinite(mean_oos):
-        mean_oos = None
+    mean_oos = (math.fsum(oos_returns) / len(oos_returns)) if oos_returns else None
     hit_rate = (
         sum(1 for row in directional_oos if row["label"] == "positive") / len(directional_oos)
         if directional_oos else None
@@ -999,23 +975,12 @@ def evaluate_walk_forward_outcomes(
         "sample_count": len(ordered),
         "chronological_split": {
             "train_fraction_requested": train_fraction,
-            "split_unit": "unique_decision_timestamp",
-            "decision_timestamp_count": len(decision_times),
-            "raw_train_decision_timestamp_count": len({
-                row["decision_time_ms"] for row in raw_train
-            }),
-            "oos_decision_timestamp_count": len({
-                row["decision_time_ms"] for row in oos
-            }),
             "raw_train_count": len(raw_train),
-            "raw_train_sample_ids": [row["sample_id"] for row in raw_train],
             "purged_train_count": purged_count,
             "train_count_after_purge": len(train),
             "train_sample_ids_after_purge": [row["sample_id"] for row in train],
             "purged_sample_ids": purged_sample_ids,
-            "oos_sample_ids": [row["sample_id"] for row in oos],
             "train_purge_uses_outcome_available_time": True,
-            "same_decision_timestamp_never_split": True,
             "oos_count": len(oos),
             "first_oos_decision_time_ms": first_oos_decision,
             "purge_embargo_ms": embargo,
@@ -1028,8 +993,6 @@ def evaluate_walk_forward_outcomes(
         "oos_metrics": {
             "mean_net_return_bps": mean_oos,
             "directional_hit_rate": hit_rate,
-            "metric_semantics": "positive_outcome_share_among_non_neutral_candidate_side_oos_rows",
-            "not_model_prediction_accuracy": True,
             "directional_oos_count": len(directional_oos),
             "positive_oos_count": oos_positive_count,
             "negative_oos_count": oos_negative_count,
