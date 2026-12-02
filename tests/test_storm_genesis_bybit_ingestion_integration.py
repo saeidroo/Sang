@@ -7,6 +7,7 @@ from backend.learning.storm_genesis_archive_adapters import normalize_bybit_publ
 from backend.learning.storm_genesis_bybit_aggregation import aggregate_bybit_trades_to_bars
 from backend.learning.storm_genesis_import import import_csv
 from backend.learning.storm_genesis_availability_migration import attach_availability_from_csv
+from scripts.validate_bybit_archive_e2e import _genesis_diagnostics
 
 
 DERIVATIVE_HEADERS = [
@@ -258,6 +259,17 @@ def test_bybit_spot_archive_reaches_the_full_genesis_lesson_engine_without_score
     assert genesis["mode"] == "SHADOW_ONLY"
     assert genesis["lesson_1_to_5"]["normalization"]["status"] == "available"
     assert genesis["lesson_1_to_5"]["lesson_4_volume_quality"]["status"] == "available"
+    diagnostics = _genesis_diagnostics(genesis)
+    lesson_4 = diagnostics["lesson_groups"]["01_05"]["lesson_4_volume_flow"]
+    assert lesson_4["latest_trade_count"] == 2
+    assert lesson_4["latest_taker_buy_base_volume"] == 0.01
+    assert lesson_4["latest_taker_sell_base_volume"] == 0.02
+    assert lesson_4["trade_count_component_status"] == "available"
+    assert lesson_4["taker_flow_component_status"] == "available"
+    score_gate = diagnostics["lesson_25_consensus_gate"]
+    assert score_gate["decision_readiness"] == "BLOCKED_SCORING_NOT_CALIBRATED"
+    assert "SCORING_NOT_CALIBRATED_OR_OUT_OF_SAMPLE_VALIDATED" in score_gate["reason_codes"]
+    assert diagnostics["safety"]["real_orders_enabled"] is False
     assert genesis["genesis_score"] is None
     assert genesis["verdict"] == "UNKNOWN"
     assert genesis["real_orders_enabled"] is False
