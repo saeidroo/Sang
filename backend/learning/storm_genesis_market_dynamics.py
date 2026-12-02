@@ -1084,11 +1084,9 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
         first_input = train_previous_day_candle_rules(
             first_input, observed_at_ms=now, policy=payload.get("previous_day_training_policy", {}))
     results = {}
-    for lesson_id, first, second, function in ((26, "previous_day_training", "daily_candles", evaluate_previous_day_candle_learning),):
-        first_input, second_input = (first_input if first == "previous_day_training" else payload.get(first)), payload.get(second)
-        if lesson_id == 26 and (
-            not isinstance(first_input, dict) or not isinstance(second_input, dict)
-        ):
+    # Preserve the effective inputs after history splitting and optional training.
+    # Re-reading payload["daily_candles"] here would silently discard the bridge output.
+    if not isinstance(first_input, dict) or not isinstance(second_input, dict):
             # Missing training/observations are expected in partial historical
             # imports. Report abstention instead of misclassifying as bad request.
             results[str(lesson_id)] = {
@@ -1114,8 +1112,8 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
     combined.update(results)
     results["30"] = coordinate_lessons_1_to_29(
         combined, observed_at_ms=now,
-        previous_day_candle_training=payload.get("previous_day_training"),
-        previous_day_candle_observations=payload.get("daily_candles"),
+        previous_day_candle_training=first_input,
+        previous_day_candle_observations=second_input,
     )
     return {
         "version": VERSION, "status": "shadow_only", "mode": "SHADOW_ONLY",
