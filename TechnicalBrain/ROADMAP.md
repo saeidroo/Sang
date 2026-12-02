@@ -19,7 +19,14 @@
 - [x] تبدیل صریح ISO-8601 و datetime دارای timezone به UTC Unix milliseconds.
 - [x] الزام واحد صریح برای timestamp عددی (s/ms)، رد زمان محلی مبهم و دقت زیر میلی‌ثانیه.
 - [x] آداپتور آفلاین استاندارد OHLCV به timestamp normalizer متصل شد؛ timezone/واحد عددی صریح، close_time اجباری و ردیف معیوب قابل جداسازی است.
-- [ ] ساخت adapter اختصاصی برای هر منبع تاریخی پس از بررسی schema واقعی آن منبع؛ مرز کندل نباید حدس زده شود و ماه تقویمی به‌صورت ثابت‌مدت پشتیبانی نمی‌شود.
+- [ ] ساخت adapter اختصاصی برای منابع OHLCV تاریخی با اولویت Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget؛ سپس Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
+- [ ] fallback ترتیبی و قابل‌ردیابی بین providerهای هم‌ارز برای همان symbol/market/timeframe/range؛ خرابی یک منبع نباید کل درخواست را متوقف کند.
+- [ ] provenance، symbol mapping، coverage window، cache، retry/backoff و گزارش اختلاف قیمت/حجم/زمان بین منابع.
+- [ ] اتصال CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در حد دسترسی و محدودیت واقعی API؛ این منابع جایگزین خودکار OHLCV یک صرافی خاص نمی‌شوند.
+- [ ] TradingView فقط برای نمایش/بازبینی بصری؛ نه scraping و نه منبع خودکار کندل.
+- [ ] تست adapterها با fixture ثبت‌شده، خطای شبکه، timeout، rate limit، پاسخ ناقص، pagination، duplicate و اختلاف timezone؛ سپس آزمون تاریخی واقعی با provenance.
+
+**قید:** فاز فعلی فقط دریافت تاریخی/آفلاین است؛ هیچ WebSocket زنده، سفارش یا اتصال به برنامه اصلی فعال نمی‌شود.
 **قبولی:** ورودی خراب یا باز جدا شود و علت ثبت گردد؛ داده سالم باقی‌مانده تحلیل شود؛ داده آینده وارد تحلیل نشود؛ فقط وقتی هیچ کندل بسته و سالمی نماند کل درخواست متوقف شود.
 
 ## مرحله ۲ — نرمال‌سازی و context مشترک
