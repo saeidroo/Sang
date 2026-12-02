@@ -462,3 +462,20 @@ def test_lesson37_counts_only_sources_used_in_valid_25d_pairs():
     assert out["status"] == "available"
     assert out["source_ids"] == ["options-a", "options-b"]
     assert out["freshness_basis"] == "oldest_input_snapshot"
+
+
+def test_lesson36_freshness_requires_oldest_funding_observation_to_be_in_window():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "funding_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "funding_rate_pct":0.01, "evidence_id":f"fresh-fund-{i}"}
+        for i in range(2)
+    ]
+    rows[0]["funding_time_ms"] = NOW-5000
+    rows[0]["available_at_ms"] = NOW-4900
+    policy = {"instrument_id":"BTC-PERP", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_adverse_funding_pct":0.03}
+    out = analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "funding_coverage_or_freshness_failed"
