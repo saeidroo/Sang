@@ -146,3 +146,9 @@ def test_fallback_resolver_respects_dataset_allowlist_and_internal_lessons():
         coverage_end_ms=1706745600000, decision_time_ms=1706745603000,
     )
     assert internal["status"] == "internal_only"
+
+
+
+def test_manifest_rejects_malformed_unhashable_provider_identity():
+    assert validate_archive_manifest(valid_manifest(provider_id=["binance_vision"]))["reason"] == "unknown_provider"
+    assert validate_archive_manifest(valid_manifest(dataset_id=["spot_klines"]))["reason"] == "unsupported_provider_dataset"
