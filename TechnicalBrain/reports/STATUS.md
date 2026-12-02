@@ -239,3 +239,19 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - GitHub Actions run `46827977487`، job `143277701493`، commit `9a5ac2e514a06e1d70736c7c2bf8bc6ac8f78b2f`: **356 passed در 0.66s**.
 - تست واقعی شبکه Kraken انجام نشده؛ adapter به Runner وصل نیست و هیچ اتصال زنده یا معامله‌ای فعال نیست.
 - مرجع رسمی: `https://docs.kraken.com/api-reference/market-data/get-ohlc-data` و `https://support.kraken.com/articles/advanced-api-faq`.
+
+
+## نتیجه CI آداپتور Coinbase Exchange Spot — 2026-12-02
+
+- فایل `src/technical_brain/adapters/coinbase.py`، تست `tests/test_coinbase_adapter.py` و export عمومی در `adapters/__init__.py` اضافه شدند.
+- endpoint رسمی public Exchange: `GET https://api.exchange.coinbase.com/products/{product_id}/candles`؛ بدون API key و فقط بازار Spot؛ product id مانند `BTC-USD`.
+- schema شش‌ستونی `[time, low, high, open, close, volume]` است؛ mapping صریح ترتیب متفاوت low/high/open را به قرارداد استاندارد تبدیل می‌کند.
+- granularityهای رسمی 60، 300، 900، 3600، 21600 و 86400 ثانیه‌اند؛ تایم‌فریم‌های 1m، 5m، 15m، 1h، 6h و 1d.
+- سقف رسمی 300 کندل در هر درخواست رعایت می‌شود. پنجره‌ها بر اساس زمان و به‌صورت متوالی درخواست می‌شوند؛ کوتاه/خالی بودن صفحه به‌دلیل نبود معامله pagination را متوقف نمی‌کند. `max_pages=1000` پیش‌فرض و قابل تنظیم است؛ در صورت رسیدن به سقف، هیچ درخواست ناقصی تحویل داده نمی‌شود.
+- Coinbase اعلام می‌کند برخی کندل‌ها ممکن است پیش از start باشند؛ adapter آن‌ها را خارج از بازه حذف می‌کند. interval بدون معامله در پاسخ وجود ندارد و عمداً کندل صفرحجم ساخته نمی‌شود.
+- retry محدود HTTP 429، 5xx و network؛ خطای client بدون retry. Public rate limit مستند: 10 req/s per IP، burst تا 15؛ caller/orchestrator باید آن را رعایت کند و endpoint تاریخی برای polling پرتکرار مناسب نیست.
+- ۱۶ fixture test: schema mapping، preceding bucket، pagination، empty page، interval mapping، max 300، max_pages، cutoff، malformed rows، HTTP retry، network و ورودی نامعتبر.
+- CI نخست روی commit `3453a57fd835dc65f9c96c6e00edf6f5ad9aab5d` با 2 failure و 370 passed شکست خورد؛ fixtureهای pagination دو کندل را با زمان as_of ناسازگار شمرده بودند (آخرین کندل در آن زمان هنوز باز بود). انتظار تست‌ها اصلاح شد و cutoff تولیدی بدون تغییر ماند.
+- GitHub Actions run `46828419337`، job `143279164436`، commit `437825fa9a10c39b1008b185d2246794885d6932`: **372 passed در 0.72s**.
+- تست واقعی شبکه Coinbase انجام نشده؛ adapter به Runner متصل نیست و fallback هنوز وجود ندارد.
+- مرجع رسمی: `https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles` و `https://docs.cdp.coinbase.com/exchange/rest-api/rate-limits`.
