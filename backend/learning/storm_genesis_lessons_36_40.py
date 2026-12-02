@@ -61,7 +61,7 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
             or side not in {"long", "short"} or available > now
             or min_sources < 2 or min_venues < 2 or threshold < 0):
         return {**_base(36, "invalid_request", now), "reason": "invalid_funding_policy"}
-    rows, sources, venues, ids, seen, row_av = [], set(), set(), [], set(), []
+    rows, sources, venues, ids, seen, row_av, row_times = [], set(), set(), [], set(), [], []
     derived_ids = 0
     for row in observations:
         if not isinstance(row, dict):
@@ -78,7 +78,7 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
             return {**_base(36, "invalid_data", now), "reason": "invalid_or_duplicate_funding_observation"}
         if evidence_raw is not None and evidence_id is None:
             return {**_base(36, "invalid_data", now), "reason": "invalid_funding_evidence_id"}
-        seen.add(key); sources.add(src); venues.add(venue); row_av.append(av)
+        seen.add(key); sources.add(src); venues.add(venue); row_av.append(av); row_times.append(ts)
         rows.append(rate)
         if evidence_id is None:
             derived_ids += 1
@@ -89,7 +89,7 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
     if available < max(row_av, default=0):
         return {**_base(36, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if (len(sources) < min_sources or len(venues) < min_venues or not rows
-            or now-max(x[2] for x in seen) > max_age):
+            or not row_times or now-min(row_times) > max_age):
         return {**_base(36, "partial", now), "reason": "funding_coverage_or_freshness_failed"}
     rate = float(median(rows))
     adverse = rate if side == "long" else -rate
