@@ -506,3 +506,30 @@ def test_malformed_injected_atr_fraction_falls_back_without_crashing():
     assert result.events[0].level_price == 105.0
     assert result.events[0].buffer_atr is None
     assert "ATR_UNAVAILABLE_EXACT_BREAK_COMPARISON" in result.warnings
+
+
+def test_abstained_structure_context_cannot_supply_stale_prior_bias():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    stale_bullish_label = make_structure(request, "HH").labels
+    abstained_structure = MarketStructureAnalysis(
+        status=EngineStatus.ABSTAIN,
+        labels=stale_bullish_label,
+        direction=Direction.UNAVAILABLE,
+        long_strength=None,
+        short_strength=None,
+        abstain_reason="INSUFFICIENT_CONFIRMED_SWING_COMPARISONS",
+    )
+
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request,
+        swings=make_detection(point),
+        structure=abstained_structure,
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.events) == 1
+    assert result.events[0].event_type == "BREAKOUT"
+    assert result.events[0].prior_bias == Direction.NEUTRAL
+    assert "STRUCTURE_CONTEXT_ABSTAINED_PRIOR_BIAS_UNAVAILABLE" in result.warnings
