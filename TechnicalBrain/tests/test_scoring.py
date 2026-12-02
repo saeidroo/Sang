@@ -130,3 +130,21 @@ def test_two_of_five_groups_with_equal_opposing_votes_return_neutral():
     assert result.coverage == 0.4
     assert result.direction == Direction.NEUTRAL
     assert result.score == 5.0
+
+def test_four_correlated_structure_engines_do_not_inflate_coverage_as_four_groups():
+    results = [
+        EngineResult("market_structure", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("bos_choch", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("trend", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("ichimoku", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("momentum", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_momentum"),
+        EngineResult("fvg", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_zone"),
+        EngineResult("liquidity_sweep", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_sweep"),
+        EngineResult("volatility", "0.1", EngineStatus.ABSTAIN, abstain_reason="insufficient_history"),
+    ]
+
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+
+    assert result.coverage == 0.2
+    assert result.direction == Direction.UNAVAILABLE
+    assert result.score is None
