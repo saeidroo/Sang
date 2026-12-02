@@ -172,14 +172,32 @@ class BOSCHOCHEngine:
             point.confirmed_at_ms, point.confirmed_at_index, point.index, point.kind
         ))
 
-        labels = [
-            label for label in structure_result.labels
-            if 0 <= label.pivot_index <= label.confirmed_at_index < len(request.candles)
-            and label.confirmed_at_ms == request.candles[label.confirmed_at_index].close_time_ms
-            and label.confirmed_at_ms <= request.as_of_ms
-        ]
-        if len(labels) != len(structure_result.labels):
-            warnings.append("INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED")
+        labels = []
+        for label in structure_result.labels:
+            valid_indices = (
+                isinstance(label.pivot_index, int) and not isinstance(label.pivot_index, bool)
+                and isinstance(label.confirmed_at_index, int)
+                and not isinstance(label.confirmed_at_index, bool)
+                and 0 <= label.pivot_index <= label.confirmed_at_index < len(request.candles)
+            )
+            valid_timestamp = (
+                isinstance(label.confirmed_at_ms, int)
+                and not isinstance(label.confirmed_at_ms, bool)
+            )
+            valid_label = (
+                label.kind in ("HIGH", "LOW")
+                and label.label in ("HH", "HL", "LH", "LL", "EQH", "EQL")
+            )
+            if not (
+                valid_indices
+                and valid_timestamp
+                and valid_label
+                and label.confirmed_at_ms == request.candles[label.confirmed_at_index].close_time_ms
+                and label.confirmed_at_ms <= request.as_of_ms
+            ):
+                warnings.append("INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED")
+                continue
+            labels.append(label)
         labels.sort(
             key=lambda label: (label.confirmed_at_ms, label.confirmed_at_index),
         )
