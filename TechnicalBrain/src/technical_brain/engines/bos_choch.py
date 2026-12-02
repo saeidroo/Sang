@@ -133,15 +133,41 @@ class BOSCHOCHEngine:
         warnings.extend(features.warnings)
         warnings.extend(structure_result.warnings)
 
-        confirmed = [
-            point for point in detection.swings
-            if point.kind in ("HIGH", "LOW")
-            and 0 <= point.index < len(request.candles)
-            and point.index <= point.confirmed_at_index < len(request.candles)
-            and point.formed_at_ms == request.candles[point.index].close_time_ms
-            and point.confirmed_at_ms == request.candles[point.confirmed_at_index].close_time_ms
-            and point.confirmed_at_ms <= request.as_of_ms
-        ]
+        confirmed = []
+        for point in detection.swings:
+            # SwingDetection is an injectable dependency. Validate its runtime
+            # payload before indexing candles or comparing prices so a malformed
+            # point cannot crash the BOS engine or poison valid sibling points.
+            valid_indices = (
+                isinstance(point.index, int) and not isinstance(point.index, bool)
+                and isinstance(point.confirmed_at_index, int)
+                and not isinstance(point.confirmed_at_index, bool)
+                and 0 <= point.index <= point.confirmed_at_index < len(request.candles)
+            )
+            valid_timestamps = (
+                isinstance(point.formed_at_ms, int)
+                and not isinstance(point.formed_at_ms, bool)
+                and isinstance(point.confirmed_at_ms, int)
+                and not isinstance(point.confirmed_at_ms, bool)
+            )
+            valid_price = (
+                isinstance(point.price, (int, float))
+                and not isinstance(point.price, bool)
+                and isfinite(point.price)
+                and point.price > 0
+            )
+            if not (
+                point.kind in ("HIGH", "LOW")
+                and valid_indices
+                and valid_timestamps
+                and valid_price
+                and point.formed_at_ms == request.candles[point.index].close_time_ms
+                and point.confirmed_at_ms == request.candles[point.confirmed_at_index].close_time_ms
+                and point.confirmed_at_ms <= request.as_of_ms
+            ):
+                warnings.append("INVALID_SWING_POINT_IGNORED")
+                continue
+            confirmed.append(point)
         confirmed.sort(key=lambda point: (
             point.confirmed_at_ms, point.confirmed_at_index, point.index, point.kind
         ))
