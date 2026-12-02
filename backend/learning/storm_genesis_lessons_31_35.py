@@ -575,6 +575,20 @@ def coordinate_lessons_1_to_34(
     oppose_domains = [k for k, v in domain_votes.items() if v["vote"] == "contradicts"]
     mixed_domains = [k for k, v in domain_votes.items() if v["vote"] == "mixed"]
     voting_domains = len(support_domains) + len(oppose_domains)
+    # Diagnostic evidence alignment is computed from valid, time-checked domain
+    # votes even when unrelated lessons are absent. It is never a final vote,
+    # never a score, and never authorizes Radar/order effects.
+    if mixed_domains or (support_domains and oppose_domains):
+        provisional_evidence_vote = "MIXED"
+    elif (len(support_domains) >= min_directional_domains
+          and len(support_domains) > len(oppose_domains)):
+        provisional_evidence_vote = "SUPPORTS_EVIDENCE"
+    elif (len(oppose_domains) >= min_directional_domains
+          and len(oppose_domains) > len(support_domains)):
+        provisional_evidence_vote = "CONTRADICTS_EVIDENCE"
+    else:
+        provisional_evidence_vote = "INSUFFICIENT_EVIDENCE"
+    provisional_vote_domains = sorted(support_domains + oppose_domains)
     if mixed_domains or (support_domains and oppose_domains):
         consensus_vote = "MIXED"
     elif len(support_domains) >= min_directional_domains and len(support_domains) > len(oppose_domains):
@@ -654,6 +668,11 @@ def coordinate_lessons_1_to_34(
         "contradicting_domains": oppose_domains,
         "mixed_domains": mixed_domains,
         "directional_domain_vote_count": voting_domains,
+        "provisional_evidence_vote": (
+            "ABSTAIN" if overlap else provisional_evidence_vote
+        ),
+        "provisional_vote_domains": [] if overlap else provisional_vote_domains,
+        "provisional_vote_is_non_actionable": True,
         "consensus_vote": consensus_vote,
         "vote_ready": vote_ready,
         "previous_final_audit_passed": lesson30_passed,
