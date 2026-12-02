@@ -324,3 +324,50 @@ def test_liquidity_sweep_runner_excludes_future_candles_from_sweep_history():
     assert filtered.direction == baseline.direction
     assert filtered.score == baseline.score
     assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
+
+def test_supply_demand_score_is_bounded_and_evidence_matches_direction():
+    request = make_request([
+        (9, 10, 8, 9),
+        (7, 9, 6, 7),
+        (8, 10, 7, 9),
+        (10, 11, 9, 10.5),
+    ])
+    result = SupplyDemandEngine(left_bars=1, right_bars=1).analyze(request)
+
+    assert result.status == EngineStatus.VALID
+    assert result.direction == Direction.LONG
+    assert 0.0 <= result.long_strength <= 10.0
+    assert 0.0 <= result.short_strength <= 10.0
+    assert result.long_strength + result.short_strength == 10.0
+    assert all(0.0 <= item.strength <= 1.0 for item in result.evidence)
+    assert all(item.direction == result.direction.value for item in result.evidence)
+
+
+def test_supply_demand_runner_excludes_future_retests_at_requested_cutoff():
+    from technical_brain.runner import run_analysis
+
+    rows = [
+        (9, 10, 8, 9),
+        (7, 9, 6, 7),
+        (8, 10, 7, 9),
+        (10, 11, 9, 10.5),
+        (7, 8, 5.5, 6.5),
+    ]
+    prefix = make_request(rows[:4])
+    full = make_request(rows)
+    with_future = AnalysisRequest(
+        prefix.symbol, prefix.timeframe, prefix.as_of_ms, full.candles
+    )
+    engine = SupplyDemandEngine(left_bars=1, right_bars=1)
+
+    direct = engine.analyze(with_future)
+    assert direct.status == EngineStatus.ERROR
+    assert direct.long_strength is None
+
+    baseline = run_analysis(prefix, engines=[engine])
+    filtered = run_analysis(with_future, engines=[engine])
+    assert "supply_demand" in baseline.valid_engines
+    assert "supply_demand" in filtered.valid_engines
+    assert filtered.direction == baseline.direction
+    assert filtered.score == baseline.score
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
