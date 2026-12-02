@@ -85,6 +85,11 @@ def test_replay_extracts_only_fixed_horizon_against_trailing_baseline():
     assert result[0]["shock_time_ms"] == base + 12_000
     assert result[0]["post_shock_snapshot_time_ms"] == base + 17_000
     assert result[0]["pre_shock_depth"] > result[0]["post_shock_depth"]
+    assert result[0]["baseline_snapshot_count"] == 10
+    assert len(result[0]["baseline_evidence_ids"]) == 10
+    assert result[0]["baseline_window_start_ms"] == base + 2_000
+    assert result[0]["baseline_window_end_ms"] == base + 11_000
+    assert result[0]["evidence_id"].startswith("tardis-book25-event:")
 
 
 def test_replay_excludes_post_snapshot_not_available_at_asof_cutoff():
