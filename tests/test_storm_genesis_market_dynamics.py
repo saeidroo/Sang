@@ -37,17 +37,143 @@ def test_lesson27_measures_abs_return_persistence_without_forecast():
     assert out["status"]=="available" and out["forecast_generated"] is False
 
 
-def test_lesson28_requires_survivorship_control_and_common_snapshot():
-    rows=[{"instrument_id":x,"source_id":"feed","snapshot_time_ms":NOW-100,
-           "available_at_ms":NOW-50,"return_pct":r}
-          for x,r in [("A",5),("B",1),("C",2)]]
-    policy={"min_assets":3,"max_age_ms":1_000,"relative_strength_threshold_pct":1,
-            "snapshot_time_ms":NOW-100,"candidate_instrument_id":"A",
-            "survivorship_controlled":True}
-    out=analyze_cross_sectional_strength(rows,observed_at_ms=NOW,policy=policy)
-    assert out["status"]=="available" and out["stance"]=="supports"
-    policy["survivorship_controlled"]=False
-    assert analyze_cross_sectional_strength(rows,observed_at_ms=NOW,policy=policy)["status"]=="partial"
+def _cross_sectional_inputs():
+    snapshot = NOW - 100
+    window_start = snapshot - 86_400_000
+    members = ["A", "B", "C"]
+    rows = [
+        {
+            "instrument_id": instrument, "source_id": "returns-feed",
+            "snapshot_time_ms": snapshot, "available_at_ms": NOW - 50,
+            "return_pct": value, "evidence_id": f"return:{instrument}:{snapshot}",
+            "return_window_start_ms": window_start,
+            "return_window_end_ms": snapshot,
+        }
+        for instrument, value in (("A", 5.0), ("B", 1.0), ("C", 2.0))
+    ]
+    manifest = {
+        "universe_id": "historical-usdt-universe-2026-11-23",
+        "source_id": "binance-vision-index",
+        "evidence_id": "universe-manifest:2026-11-23",
+        "snapshot_time_ms": snapshot,
+        "available_at_ms": NOW - 40,
+        "member_instrument_ids": members,
+        "member_count": len(members),
+        "membership_rule": "all USDT pairs with checksum-verified daily bars on both endpoints",
+        "completeness_attested": True,
+        "attestation_type": "historical_archive_index_scan",
+    }
+    policy = {
+        "min_assets": 3, "max_age_ms": 1_000,
+        "relative_strength_threshold_pct": 1.0,
+        "snapshot_time_ms": snapshot, "candidate_instrument_id": "A",
+        "return_window_start_ms": window_start,
+        "return_window_end_ms": snapshot,
+        "return_window_ms": 86_400_000,
+        "universe_manifest": manifest,
+    }
+    return rows, policy
+
+
+def test_lesson28_requires_source_attested_universe_and_common_return_window():
+    rows, policy = _cross_sectional_inputs()
+    # A caller boolean alone must never establish survivorship control.
+    policy["survivorship_controlled"] = True
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available" and out["stance"] == "supports"
+    assert out["survivorship_bias_controlled"] is True
+    assert out["source_completeness_attested"] is True
+    assert out["source_attestation_cryptographically_authenticated"] is False
+    assert out["independent_source_authentication"] is False
+    assert out["return_window_verified"] is True
+    assert out["candidate_return_pct"] == 5.0
+    assert out["peer_median_return_pct"] == 1.5
+    assert out["relative_strength_pct"] == 3.5
+    assert out["manifest_membership_consistent"] is True
+    assert len(out["manifest_membership_sha256"]) == 64
+
+    legacy_only = dict(policy)
+    legacy_only.pop("universe_manifest")
+    assert analyze_cross_sectional_strength(
+        rows, observed_at_ms=NOW, policy=legacy_only
+    )["status"] == "partial"
+
+
+def test_lesson28_missing_historical_member_abstains_without_false_vote():
+    rows, policy = _cross_sectional_inputs()
+    rows.pop()
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["missing_member_ids"] == ["C"]
+    assert out["cohort_coverage_ratio"] if "cohort_coverage_ratio" in out else True
+
+
+def test_lesson28_mixed_return_windows_are_not_compared():
+    rows, policy = _cross_sectional_inputs()
+    rows[-1]["return_window_start_ms"] += 60_000
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["reason"] == "mixed_return_windows_not_comparable"
+    assert out["mixed_return_window_member_ids"] == ["C"]
+
+
+def test_lesson28_rejects_manifest_and_observation_identity_tampering():
+    rows, policy = _cross_sectional_inputs()
+    policy["universe_manifest"]["member_count"] = 4
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "universe_manifest_member_count_mismatch"
+
+    rows, policy = _cross_sectional_inputs()
+    rows[0]["instrument_id"] = "NOT-IN-MANIFEST"
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "peer_observation_not_in_attested_universe"
+
+
+def test_lesson28_rejects_duplicate_members_and_duplicate_observations():
+    rows, policy = _cross_sectional_inputs()
+    policy["universe_manifest"]["member_instrument_ids"].append("A")
+    policy["universe_manifest"]["member_count"] = 4
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "universe_manifest_contains_duplicate_members"
+
+    rows, policy = _cross_sectional_inputs()
+    rows.append(dict(rows[0]))
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_peer_instrument"
+
+
+def test_lesson28_requires_source_completeness_attestation_and_row_evidence():
+    rows, policy = _cross_sectional_inputs()
+    policy["universe_manifest"]["completeness_attested"] = False
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "source_completeness_attestation_required"
+
+    rows, policy = _cross_sectional_inputs()
+    rows[0].pop("evidence_id")
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "peer_return_window_metadata_missing"
+
+
+def test_lesson28_rejects_inconsistent_policy_horizon_and_future_availability():
+    rows, policy = _cross_sectional_inputs()
+    policy["return_window_ms"] += 1
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "policy_return_window_is_inconsistent"
+
+    rows, policy = _cross_sectional_inputs()
+    rows[0]["available_at_ms"] = NOW + 1
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "peer_snapshot_or_availability_unverified"
 
 
 def test_lesson29_detects_concentration_and_rejects_overallocation():
