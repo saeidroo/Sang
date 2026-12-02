@@ -38,3 +38,13 @@
 - **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
 - هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست. سایر providerها هنوز پیاده‌سازی نشده‌اند.
 - اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
+
+
+## آداپتور تاریخی Bybit V5 — 2026-12-02
+
+- `bybit.py` برای endpoint رسمی `GET /v5/market/kline` اضافه شده است.
+- category اجباری در فراخوانی داخلی است و بین Spot، linear و inverse تفکیک می‌شود؛ category در metadata نتیجه حفظ می‌شود.
+- intervalهای ثابت دقیقه/ساعت/روز/هفته نگاشت می‌شوند؛ ماهانه به‌دلیل calendar-based بودن و عدم پشتیبانی فعلی validator از مدت ثابت رد می‌شود.
+- Bybit فهرست کندل‌ها را نزولی برمی‌گرداند؛ pagination با حرکت end به `oldest_open_time - 1ms` به عقب انجام می‌شود.
+- close_time از طول ثابت interval محاسبه و سپس تمام داده از مسیر `adapt_standard_rows` و `prepare_request` عبور می‌کند.
+- تست‌های fixture نوشته شده‌اند؛ نتیجه CI هنوز در انتظار است. دریافت واقعی از شبکه هنوز انجام نشده و adapter به Runner متصل نیست.
