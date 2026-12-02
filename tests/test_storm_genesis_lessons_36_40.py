@@ -198,6 +198,47 @@ def test_lesson40_requires_evidence_identity_for_every_upstream_lesson():
     assert "LESSON_EVIDENCE_IDENTITY_MISSING" in out["reason_codes"]
     assert out["evidence_ids"] == ["lesson40:final-audit"]
 
+
+def test_lesson36_rejects_malformed_and_duplicate_explicit_evidence_ids():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "funding_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "funding_rate_pct":0.01, "evidence_id":f"fund-{i}"}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"BTC-PERP", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_adverse_funding_pct":0.03}
+    rows[0]["evidence_id"] = "   "
+    out = analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_funding_evidence_id"
+
+    rows[0]["evidence_id"] = "same-id"
+    rows[1]["evidence_id"] = "same-id"
+    out = analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_funding_evidence_id"
+
+
+def test_lesson36_reports_derived_evidence_identity_without_claiming_source_independence():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "funding_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "funding_rate_pct":0.01}
+        for i in range(2)
+    ]
+    policy = {"instrument_id":"BTC-PERP", "candidate_side":"long",
+              "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_adverse_funding_pct":0.03}
+    out = analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["evidence_identity_mode"] == "derived"
+    assert out["derived_evidence_id_count"] == 2
+    assert out["source_independence"] == "not_verified"
+    assert out["no_forecast"] is True
+
+
 def test_lesson36_rejects_non_finite_even_sample_funding_median():
     rows = [
         {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
