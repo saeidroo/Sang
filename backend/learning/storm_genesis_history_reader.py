@@ -179,23 +179,25 @@ def load_historical_lesson_payload(
         }
 
     streams: dict[tuple[str, str], list[sqlite3.Row]] = {}
+    missing_by_stream: dict[tuple[str, str], int] = {}
+    missing_unattributed = 0
     not_yet_available = 0
-    missing_availability = 0
     for row in raw_rows:
         row_source = str(row["source"] or "").strip()
         row_venue = str(row["venue"] or "").strip().upper()
         if not row_source or not row_venue:
-            missing_availability += 1
+            missing_unattributed += 1
             continue
+        stream_key = (row_source, row_venue)
         available = _finite(row["available_at"])
         model = str(row["availability_model"] or "").strip().lower()
         if available is None or not model or model in {"unknown", "none", "unspecified"}:
-            missing_availability += 1
+            missing_by_stream[stream_key] = missing_by_stream.get(stream_key, 0) + 1
             continue
         if available > cutoff_seconds:
             not_yet_available += 1
             continue
-        streams.setdefault((row_source, row_venue), []).append(row)
+        streams.setdefault(stream_key, []).append(row)
 
     if not streams:
         return {
@@ -203,7 +205,7 @@ def load_historical_lesson_payload(
             "reason": "no_rows_have_verified_availability_at_observation_cutoff",
             "rows_examined": len(raw_rows),
             "rows_not_yet_available": not_yet_available,
-            "rows_missing_availability": missing_availability,
+            "rows_missing_availability": sum(missing_by_stream.values()) + missing_unattributed,
         }
 
     # Never concatenate providers or venues. Select one stream only, with
@@ -212,6 +214,8 @@ def load_historical_lesson_payload(
         streams, key=lambda key: (-len(streams[key]), key[0], key[1])
     )[0]
     selected_rows = streams[selected_key][-limit:]
+    selected_missing_availability = missing_by_stream.get(selected_key, 0)
+    missing_availability_total = sum(missing_by_stream.values()) + missing_unattributed
     bars: list[dict] = []
     issues: list[dict] = []
     seen_open_times = set()
@@ -397,7 +401,7 @@ def load_historical_lesson_payload(
             "receive_time_available": False,
             "rows_examined": len(raw_rows),
             "rows_not_yet_available": not_yet_available,
-            "rows_missing_availability": missing_availability,
+            "rows_missing_availability": selected_missing_availability,
             "rows_rejected": len(issues),
             "gaps": gaps, "gap_count": len(gaps),
             "point_in_time_filter_applied": True,
@@ -405,7 +409,7 @@ def load_historical_lesson_payload(
             "live_network_used": False,
         },
     }
-    status = "available" if not gaps and not issues and not missing_availability else "partial"
+    status = "available" if not gaps and not issues and not selected_missing_availability else "partial"
     return {
         **base, "status": status, "bars": bars,
         "payload": engine_payload if status == "available" else None,
@@ -417,7 +421,7 @@ def load_historical_lesson_payload(
         "timeframe": timeframe, "interval_ms": interval_ms,
         "bar_count": len(bars), "rejected_rows": len(issues),
         "rows_not_yet_available": not_yet_available,
-        "rows_missing_availability": missing_availability,
+        "rows_missing_availability": selected_missing_availability,\n        "rows_missing_availability_across_unselected_streams": missing_availability_total - selected_missing_availability,
         "gaps": gaps, "gap_count": len(gaps),
         "latest_available_at_ms": latest_available_ms,
         "issues_sample": issues[:100],
