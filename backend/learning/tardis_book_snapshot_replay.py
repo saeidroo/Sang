@@ -7,7 +7,7 @@ import gzip
 import hashlib
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
 from typing import Iterable
@@ -37,14 +37,26 @@ def _positive(value, code):
     return n
 
 
-def _time_ms(value):
+def _time_us(value):
     try:
         n = int(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("invalid_tardis_timestamp_us") from exc
     if n <= 0:
         raise ValueError("invalid_tardis_timestamp_us")
-    return n // 1000
+    return n
+
+
+def _time_ms(value):
+    return _time_us(value) // 1000
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _level(row, side, index):
@@ -70,9 +82,11 @@ def parse_book_snapshot_rows(rows: Iterable[dict], *, expected_exchange=None, ex
             raise ValueError("unexpected_exchange")
         if expected_symbol and symbol != expected_symbol:
             raise ValueError("unexpected_symbol")
-        ts, available = _time_ms(row.get("timestamp")), _time_ms(row.get("local_timestamp"))
-        if available < ts or available - ts > max_local_exchange_lag_ms:
+        ts_us = _time_us(row.get("timestamp"))
+        available_us = _time_us(row.get("local_timestamp"))
+        if available_us < ts_us or available_us - ts_us > max_local_exchange_lag_ms * 1000:
             raise ValueError("invalid_local_exchange_timestamp_order_or_lag")
+        ts, available = ts_us // 1000, available_us // 1000
         asks, bids = [], []
         for i in range(25):
             ask, bid = _level(row, "asks", i), _level(row, "bids", i)
@@ -84,6 +98,8 @@ def parse_book_snapshot_rows(rows: Iterable[dict], *, expected_exchange=None, ex
             raise ValueError("empty_book_side")
         asks.sort()
         bids.sort(key=lambda x: x[0], reverse=True)
+        if len({p for p, _ in asks}) != len(asks) or len({p for p, _ in bids}) != len(bids):
+            raise ValueError("duplicate_book_level_price")
         best_ask, best_bid = asks[0][0], bids[0][0]
         if best_ask <= best_bid:
             raise ValueError("crossed_or_locked_book")
@@ -184,7 +200,7 @@ def main(argv=None):
         shock_drop_pct=args.shock_drop_pct, target_post_shock_delay_ms=args.target_post_shock_delay_ms,
         post_shock_delay_tolerance_ms=args.post_shock_delay_tolerance_ms,
         refractory_ms=args.refractory_ms, max_pre_shock_gap_ms=args.max_pre_shock_gap_ms)
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = _sha256_file(path)
     report = {
         "adapter_version": "tardis-book-snapshot-25-replay-v1", "mode": "offline_historical_only",
         "archive_name": path.name, "archive_sha256": digest, "exchange": args.exchange,
