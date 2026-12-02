@@ -61,9 +61,10 @@ def run_smoke_test() -> dict:
         fetch_bybit_ohlcv(**common, category="spot"),
         now_ms=now_ms,
     ))
+    okx_args = {**common, "symbol": "BTC-USDT"}
     results.append(_check_result(
         "okx",
-        fetch_okx_history_ohlcv(**common, symbol="BTC-USDT", market_type="spot"),
+        fetch_okx_history_ohlcv(**okx_args, market_type="spot"),
         now_ms=now_ms,
     ))
     return {
