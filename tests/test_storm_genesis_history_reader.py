@@ -55,6 +55,10 @@ def test_reader_selects_one_source_venue_and_maps_base_trade_metadata(tmp_path):
                 con, timestamp=START + i * 60,
                 source="other_provider", venue="OTHER",
             )
+        _insert(
+            con, timestamp=START, source="legacy_provider", venue="OLD",
+            availability_model="unknown",
+        )
 
     result = load_historical_lesson_payload(
         db, asset_id="bitcoin", timeframe="1m",
@@ -62,6 +66,8 @@ def test_reader_selects_one_source_venue_and_maps_base_trade_metadata(tmp_path):
         quote="usdt", market_type="spot",
     )
     assert result["status"] == "available"
+    assert result["lesson_execution_allowed"] is True
+    assert result["rows_missing_availability_across_unselected_streams"] == 1
     assert result["bar_count"] == 3
     assert (result["source_id"], result["venue"]) == (
         "bybit_public_trade_archive", "BYBIT"
