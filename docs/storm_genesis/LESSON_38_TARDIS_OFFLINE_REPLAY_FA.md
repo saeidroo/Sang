@@ -38,3 +38,7 @@ python -m backend.learning.tardis_book_snapshot_replay ./BTCUSDT.csv.gz --exchan
 ## آزمون خودکار کد
 - GitHub Actions run `46877119403` روی commit کد `dd25b1ba2abfbf8b0754ca7635493dd1aa3aed50`: **655 passed, 24 skipped**.
 - این نتیجه تست نرم‌افزاری parser، replay و اتصال قرارداد Lesson 38 را تأیید می‌کند؛ بازپخش واقعی بازار و ارزیابی خارج از نمونه همچنان انجام نشده است.
+
+
+## ممیزی منشأ شواهد
+برای هر رویداد، شناسهٔ شواهد ترکیبی از تمام snapshotهای baseline به‌علاوهٔ snapshot شوک و snapshot افق ثابت ساخته می‌شود. فهرست شناسه‌های baseline و ابتدا/انتهای پنجره نیز در خروجی ثبت می‌شوند؛ بنابراین مقدار میانهٔ baseline به چند ردیف انتخابی محدود و غیرقابل بازتولید نمی‌ماند.
