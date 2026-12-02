@@ -772,26 +772,26 @@
           "evidence_scope": "Checksum-verified Binance Spot BTCUSDT and ETHUSDT daily kline archives, 2022-01 through 2024-12; 1,095 daily returns per instrument; prefix replay."
         },
         "genesis": {
-          "run_id": "46814340451",
+          "run_id": "46814626617",
           "status": "success",
           "tests_passed": 593,
           "tests_skipped": 24,
-          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
-          "note": "Final full Storm Genesis suite after both approved lesson records and curriculum aggregate consistency tests were committed."
+          "commit": "835c105673c13d0c872acb8b3aa6f1c8d4b24e85",
+          "note": "Final full Storm Genesis suite; includes the lesson 28 vote-to-cross-sectional-domain integration assertion and curriculum registry validation."
         },
         "zip_audit": {
-          "run_id": "46814340763",
+          "run_id": "46814626585",
           "status": "success",
-          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
-          "note": "Final ZIP audit on the same tree as the 593-passed Genesis suite."
+          "commit": "835c105673c13d0c872acb8b3aa6f1c8d4b24e85",
+          "note": "ZIP integrity, required paths and backend compile audit passed on the final lesson 28 integration-test tree."
         },
         "foundation": {
-          "run_id": "46814048675",
+          "run_id": "46814626676",
           "status": "success",
           "tests_passed": 412,
           "tests_skipped": 0,
-          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
-          "note": "Foundation regression suite includes lesson 27-28 market-dynamics unit and full-runner integration coverage."
+          "commit": "835c105673c13d0c872acb8b3aa6f1c8d4b24e85",
+          "note": "Foundation suite includes the final lesson 28 consensus-domain routing assertion and lesson 27-28 market-dynamics regression tests."
         }
       },
       "evidence_refs": [
@@ -829,33 +829,33 @@
       },
       "verification_runs": {
         "foundation": {
-          "run_id": "46814048675",
+          "run_id": "46814626676",
           "status": "success",
           "tests_passed": 412,
           "tests_skipped": 0,
-          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
-          "evidence_scope": "Foundation suite includes market-dynamics and full Genesis-runner regression tests for lessons 27-28."
+          "commit": "835c105673c13d0c872acb8b3aa6f1c8d4b24e85",
+          "note": "Foundation suite includes the final lesson 28 consensus-domain routing assertion and lesson 27-28 market-dynamics regression tests."
         },
         "genesis": {
-          "run_id": "46814340451",
+          "run_id": "46814626617",
           "status": "success",
           "tests_passed": 593,
           "tests_skipped": 24,
-          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
-          "note": "Final full Storm Genesis suite after both approved lesson records and curriculum aggregate consistency tests were committed."
+          "commit": "835c105673c13d0c872acb8b3aa6f1c8d4b24e85",
+          "note": "Final full Storm Genesis suite; includes the lesson 28 vote-to-cross-sectional-domain integration assertion and curriculum registry validation."
         },
         "zip_audit": {
-          "run_id": "46814340763",
+          "run_id": "46814626585",
           "status": "success",
-          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
-          "note": "Final ZIP audit on the same tree as the 593-passed Genesis suite."
+          "commit": "835c105673c13d0c872acb8b3aa6f1c8d4b24e85",
+          "note": "ZIP integrity, required paths and backend compile audit passed on the final lesson 28 integration-test tree."
         },
         "real_historical_archive_replay": {
-          "run_id": "46814048694",
+          "run_id": "46814626690",
           "status": "success",
           "tests_passed": 1,
           "tests_skipped": 0,
-          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "commit": "835c105673c13d0c872acb8b3aa6f1c8d4b24e85",
           "evidence_scope": "Full paginated Binance Vision Spot archive prefix scan: 3,773 prefixes across 4 pages; 792 USDT prefixes; 526 eligible symbols with checksum-verified daily archives for 2026-11-22 and 2026-11-23; full 526-member equal-window peer cohort replay."
         },
         "lesson27_historical_regression": {
