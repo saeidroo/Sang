@@ -119,6 +119,8 @@ def normalize_ohlcv(
         "unclosed": 0, "conflicting_duplicate": 0, "exact_duplicate": 0,
         "close_time_unknown": 0, "invalid_quote_volume": 0,
         "invalid_trade_count": 0, "invalid_taker_buy_volume": 0,
+        "invalid_taker_sell_volume": 0, "invalid_side_volume": 0,
+        "invalid_side_trade_count": 0,
     }
     for raw in bars:
         if not isinstance(raw, dict):
@@ -178,6 +180,36 @@ def normalize_ohlcv(
         if taker_raw is not None and (taker_buy is None or taker_buy < 0 or taker_buy > vol):
             rejected["invalid_taker_buy_volume"] += 1
             taker_buy = None
+        taker_sell_raw = raw.get("taker_sell_base_volume")
+        taker_sell = _number(taker_sell_raw) if taker_sell_raw is not None else None
+        if taker_sell_raw is not None and (
+            taker_sell is None or taker_sell < 0 or taker_sell > vol
+        ):
+            rejected["invalid_taker_sell_volume"] += 1
+            taker_sell = None
+        if taker_sell_raw is not None and taker_buy_raw is None:
+            rejected["invalid_side_volume"] += 1
+            taker_sell = None
+        elif taker_buy is not None and taker_sell is not None and not math.isclose(
+            taker_buy + taker_sell, vol, rel_tol=1e-10, abs_tol=1e-12,
+        ):
+            rejected["invalid_side_volume"] += 1
+            taker_buy = taker_sell = None
+
+        buy_count_raw = raw.get("buy_trade_count")
+        sell_count_raw = raw.get("sell_trade_count")
+        buy_trade_count = _integer(buy_count_raw) if buy_count_raw is not None else None
+        sell_trade_count = _integer(sell_count_raw) if sell_count_raw is not None else None
+        if buy_count_raw is not None or sell_count_raw is not None:
+            valid_side_counts = (
+                buy_trade_count is not None and buy_trade_count >= 0
+                and sell_trade_count is not None and sell_trade_count >= 0
+                and trade_count is not None
+                and buy_trade_count + sell_trade_count == trade_count
+            )
+            if not valid_side_counts:
+                rejected["invalid_side_trade_count"] += 1
+                buy_trade_count = sell_trade_count = None
 
         row = {
             "open_time_ms": stamp, "close_time_ms": close_time,
@@ -185,6 +217,11 @@ def normalize_ohlcv(
             "quote_volume": quote_volume, "trade_count": trade_count,
             "taker_buy_base_volume": taker_buy,
         }
+        if taker_sell_raw is not None and taker_sell is not None:
+            row["taker_sell_base_volume"] = taker_sell
+        if buy_trade_count is not None and sell_trade_count is not None:
+            row["buy_trade_count"] = buy_trade_count
+            row["sell_trade_count"] = sell_trade_count
         previous = parsed.get(stamp)
         if previous is None and stamp not in conflicts:
             parsed[stamp] = row
@@ -487,6 +524,24 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
         if taker_raw is not None and (taker is None or taker < 0 or taker > vol):
             return {"status": "invalid_data", "bars": [],
                     "reason": f"source_bar_{index}_invalid_taker_buy_volume"}
+        taker_sell_raw = bar.get("taker_sell_base_volume")
+        taker_sell = _number(taker_sell_raw) if taker_sell_raw is not None else None
+        if taker_sell_raw is not None and (
+            taker_sell is None or taker_sell < 0 or taker_sell > vol or taker is None
+            or not math.isclose(taker + taker_sell, vol, rel_tol=1e-10, abs_tol=1e-12)
+        ):
+            return {"status": "invalid_data", "bars": [],
+                    "reason": f"source_bar_{index}_invalid_side_volume"}
+        buy_count_raw = bar.get("buy_trade_count")
+        sell_count_raw = bar.get("sell_trade_count")
+        buy_trade_count = _integer(buy_count_raw) if buy_count_raw is not None else None
+        sell_trade_count = _integer(sell_count_raw) if sell_count_raw is not None else None
+        if buy_count_raw is not None or sell_count_raw is not None:
+            if (buy_trade_count is None or buy_trade_count < 0
+                    or sell_trade_count is None or sell_trade_count < 0
+                    or count is None or buy_trade_count + sell_trade_count != count):
+                return {"status": "invalid_data", "bars": [],
+                        "reason": f"source_bar_{index}_invalid_side_trade_count"}
 
         row = {
             "open_time_ms": stamp, "close_time_ms": close_stamp,
@@ -494,6 +549,11 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
             "quote_volume": quote, "trade_count": count,
             "taker_buy_base_volume": taker,
         }
+        if taker_sell is not None:
+            row["taker_sell_base_volume"] = taker_sell
+        if buy_trade_count is not None and sell_trade_count is not None:
+            row["buy_trade_count"] = buy_trade_count
+            row["sell_trade_count"] = sell_trade_count
         bucket = (stamp // target) * target
         members = grouped.setdefault(bucket, {})
         if stamp in members:
@@ -521,17 +581,24 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
             quote_values = [x["quote_volume"] for x in items]
             count_values = [x["trade_count"] for x in items]
             taker_values = [x["taker_buy_base_volume"] for x in items]
+            taker_sell_values = [x.get("taker_sell_base_volume") for x in items]
+            buy_count_values = [x.get("buy_trade_count") for x in items]
+            sell_count_values = [x.get("sell_trade_count") for x in items]
             quote_sum = math.fsum(quote_values) if all(x is not None for x in quote_values) else None
             taker_sum = math.fsum(taker_values) if all(x is not None for x in taker_values) else None
+            taker_sell_sum = math.fsum(taker_sell_values) if all(x is not None for x in taker_sell_values) else None
+            buy_count_sum = sum(buy_count_values) if all(x is not None for x in buy_count_values) else None
+            sell_count_sum = sum(sell_count_values) if all(x is not None for x in sell_count_values) else None
         except (OverflowError, ValueError):
             numeric_overflow += 1
             continue
         if (not math.isfinite(volume_sum)
                 or (quote_sum is not None and not math.isfinite(quote_sum))
-                or (taker_sum is not None and not math.isfinite(taker_sum))):
+                or (taker_sum is not None and not math.isfinite(taker_sum))
+                or (taker_sell_sum is not None and not math.isfinite(taker_sell_sum))):
             numeric_overflow += 1
             continue
-        result.append({
+        result_bar = {
             "open_time_ms": bucket, "close_time_ms": bucket + target,
             "open": items[0]["open"], "high": max(x["high"] for x in items),
             "low": min(x["low"] for x in items), "close": items[-1]["close"],
@@ -539,7 +606,13 @@ def resample_ohlcv(normalized: dict, *, base_interval_ms: int, target_interval_m
             "quote_volume": quote_sum,
             "trade_count": sum(count_values) if all(x is not None for x in count_values) else None,
             "taker_buy_base_volume": taker_sum,
-        })
+        }
+        if taker_sell_sum is not None:
+            result_bar["taker_sell_base_volume"] = taker_sell_sum
+        if buy_count_sum is not None and sell_count_sum is not None:
+            result_bar["buy_trade_count"] = buy_count_sum
+            result_bar["sell_trade_count"] = sell_count_sum
+        result.append(result_bar)
 
     quality_is_partial = source_status == "partial" or gap_count > 0
     status = ("available" if result and not quality_is_partial and not incomplete and not numeric_overflow
