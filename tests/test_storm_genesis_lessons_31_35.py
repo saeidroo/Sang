@@ -692,3 +692,36 @@ def test_lesson31_discloses_exact_aggregation_window_and_legacy_vwap_alias():
     assert out["window_vwap"] == out["session_vwap"]
     assert out["session_vwap_is_legacy_alias"] is True
     assert out["vwap_semantics"] == "volume_weighted_typical_price_across_supplied_closed_bars"
+
+def test_lesson35_exposes_partial_valid_domain_evidence_without_unblocking_final_vote():
+    data = _all_34()
+    # Lesson 17 is not one of the three directional domains represented by
+    # lessons 1-3. Its absence must not erase already valid, independent evidence.
+    del data["17"]
+
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+
+    assert out["status"] == "partial"
+    assert out["provisional_evidence_vote"] == "SUPPORTS_EVIDENCE"
+    assert out["provisional_vote_domains"] == ["microstructure", "price_action", "risk"]
+    assert out["provisional_vote_is_non_actionable"] is True
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert out["genesis_score"] is None
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
+    assert out["real_orders_enabled"] is False
+
+
+def test_lesson35_partial_diagnostic_abstains_when_evidence_overlap_exists():
+    data = _all_34()
+    del data["17"]
+    data["4"]["evidence_ids"] = data["1"]["evidence_ids"]
+
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+
+    assert out["provisional_evidence_vote"] == "ABSTAIN"
+    assert out["provisional_vote_domains"] == []
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
