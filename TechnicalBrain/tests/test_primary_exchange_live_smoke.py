@@ -64,7 +64,7 @@ def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes()
     assert result["credentials_used"] is False
     assert result["trading_actions"] == 0
     assert result["window_end_ms"] - result["window_start_ms"] == 4 * 60_000
-    assert len(calls) == 4
+    assert len(calls) == 5
     assert len(sleeps) == 5 and all(delay == 1.05 for delay in sleeps)
 
 
