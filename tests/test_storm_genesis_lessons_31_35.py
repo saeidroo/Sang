@@ -377,3 +377,53 @@ def test_lesson31_is_exposed_by_31_to_35_runner_without_score_or_order_side_effe
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson32_rejects_duplicate_evidence_ids_and_malformed_explicit_identity():
+    rows = [
+        {"close_time_ms": NOW-5_000+i*500, "available_at_ms": NOW-5_000+i*500,
+         "return_pct": value, "evidence_id": f"tail-{i}"}
+        for i, value in enumerate([1, -1, 0, -2, 1, -4])
+    ]
+    policy = {"source_id":"returns", "instrument_id":"BTC-USDT",
+              "available_at_ms":NOW-1_000, "max_age_ms":10_000,
+              "min_samples":5, "confidence_level":0.8,
+              "max_expected_shortfall_pct":2}
+    rows[-1]["evidence_id"] = rows[-2]["evidence_id"]
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_return_evidence_id"
+
+    rows[-1]["evidence_id"] = ""
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_return_evidence_id"
+
+
+def test_lesson32_rejects_source_instrument_mismatch_and_impossible_simple_return():
+    rows = [
+        {"close_time_ms": NOW-5_000+i*500, "available_at_ms": NOW-5_000+i*500,
+         "return_pct": value, "source_id":"returns", "instrument_id":"BTC-USDT",
+         "evidence_id":f"tail-id-{i}"}
+        for i, value in enumerate([1, -1, 0, -2, 1, -4])
+    ]
+    policy = {"source_id":"returns", "instrument_id":"BTC-USDT",
+              "available_at_ms":NOW-1_000, "max_age_ms":10_000,
+              "min_samples":5, "confidence_level":0.8,
+              "max_expected_shortfall_pct":2}
+    rows[2]["source_id"] = "other-feed"
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_source_mismatch"
+
+    rows[2]["source_id"] = "returns"
+    rows[2]["instrument_id"] = "ETH-USDT"
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_instrument_mismatch"
+
+    rows[2]["instrument_id"] = "BTC-USDT"
+    rows[2]["return_pct"] = -100.01
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "return_below_total_loss_floor"
