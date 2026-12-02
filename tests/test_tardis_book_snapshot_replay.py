@@ -42,10 +42,20 @@ def test_parser_rejects_crossed_locked_and_partial_books():
 
 def test_parser_rejects_timestamp_order_lag_and_wrong_symbol():
     future_local = make_row(1_700_000_000_000, local_lag_us=-1000)
+    submillisecond_future = make_row(1_700_000_000_000, local_lag_us=-1)
     with pytest.raises(ValueError, match="timestamp_order"):
         parse_book_snapshot_rows([future_local])
+    with pytest.raises(ValueError, match="timestamp_order"):
+        parse_book_snapshot_rows([submillisecond_future])
     with pytest.raises(ValueError, match="unexpected_symbol"):
         parse_book_snapshot_rows([make_row(1_700_000_000_000)], expected_symbol="ETHUSDT")
+
+
+def test_parser_rejects_duplicate_price_levels():
+    duplicate = make_row(1_700_000_000_000)
+    duplicate["asks[1].price"], duplicate["asks[1].amount"] = "100.2", "1"
+    with pytest.raises(ValueError, match="duplicate_book_level_price"):
+        parse_book_snapshot_rows([duplicate])
 
 
 def test_gzip_archive_reader_is_offline_and_functional(tmp_path):
