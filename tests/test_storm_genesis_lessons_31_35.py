@@ -43,6 +43,10 @@ def test_lesson32_downside_expected_shortfall_is_historical_and_fail_closed():
     assert out["directional_vote"] is False
     assert out["stance"] == "neutral"
     assert out["forecast_generated"] is False
+    assert out["quantile_method"] == "empirical_nearest_rank_left_tail"
+    assert out["tail_fraction"] == 0.25
+    assert out["evidence_identity_mode"] == "explicit"
+    assert out["derived_evidence_id_count"] == 0
     rows[-1]["close_time_ms"] = rows[-2]["close_time_ms"]
     assert analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)["status"] == "invalid_data"
 
@@ -431,3 +435,40 @@ def test_lesson32_rejects_source_instrument_mismatch_and_impossible_simple_retur
     out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "return_below_total_loss_floor"
+
+
+def test_lesson32_discloses_derived_evidence_ids_and_tail_rank_rounding():
+    rows = [
+        {"close_time_ms":NOW-6_000+i*1_000, "available_at_ms":NOW-6_000+i*1_000,
+         "return_pct":value}
+        for i,value in enumerate([2, -1, 0, -2, 1, -5])
+    ]
+    policy = {"source_id":"returns", "instrument_id":"BTC-USDT",
+              "available_at_ms":NOW-1_000, "max_age_ms":10_000,
+              "min_samples":5, "confidence_level":0.8,
+              "max_expected_shortfall_pct":2}
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["tail_observation_count"] == 2
+    assert out["historical_var_pct"] == -2
+    assert out["historical_expected_shortfall_pct"] == -3.5
+    assert out["evidence_identity_mode"] == "derived_from_source_instrument_timestamp"
+    assert out["derived_evidence_id_count"] == 6
+    assert len(out["evidence_ids"]) == 6
+
+
+def test_lesson32_mixed_evidence_identity_is_reported_without_claiming_attestation():
+    rows = [
+        {"close_time_ms":NOW-6_000+i*1_000, "available_at_ms":NOW-6_000+i*1_000,
+         "return_pct":value, **({"evidence_id":f"explicit-{i}"} if i == 0 else {})}
+        for i,value in enumerate([2, -1, 0, -2, 1, -5])
+    ]
+    policy = {"source_id":"returns", "instrument_id":"BTC-USDT",
+              "available_at_ms":NOW-1_000, "max_age_ms":10_000,
+              "min_samples":5, "confidence_level":0.8,
+              "max_expected_shortfall_pct":2}
+    out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["evidence_identity_mode"] == "mixed_explicit_and_derived"
+    assert out["derived_evidence_id_count"] == 5
+    assert out["directional_vote"] is False
