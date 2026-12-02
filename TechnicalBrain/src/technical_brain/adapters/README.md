@@ -36,7 +36,7 @@
 - binance.py اکنون آداپتور دریافت OHLCV تاریخی Binance Spot از endpoint عمومی و بدون کلید API است: pagination تا 1000 ردیف در هر درخواست، بازه UTC میلی‌ثانیه، retry محدود برای 429/5xx و خطای شبکه، ثبت provenance پایه و عبور از اعتبارسنجی مشترک.
 - ۱۱ تست fixture برای نگاشت ردیف، pagination، حذف کندل باز، rate limit، خطای شبکه و timeout، پاسخ نامعتبر، cutoff قبل از شروع بازه و ورودی نامعتبر اضافه شده‌اند. آخرین CI مربوط به commit 77455af12f24d2b7d9276753e357d04c14368395 موفق شد: **239 تست عبور کرده‌اند** (run 46819609546).
 - **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
-- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot و KuCoin Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. Gate.io و providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
+- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot و Gate.io Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. Bitget و providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
 - هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست.
 - اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
 
@@ -84,3 +84,18 @@
 - ۱۵ تست fixture برای schema mapping، timestamp/close boundary، pagination، cutoff، malformed rows، پاسخ نامعتبر، 429 HTTP/API، 5xx، client error، network retry، empty data و ورودی نامعتبر اضافه شده‌اند.
 - GitHub Actions run `46826205330`، job `143271787487`، commit `7b8d0f0c07ce39b86f52aca22e58f02be95948a9`: **موفق — 306 passed در 0.57s**.
 - تست واقعی شبکه KuCoin انجام نشده و adapter به Runner متصل نیست؛ fixture/CI موفق به‌معنی live-tested بودن یا صحت کامل پوشش تاریخچه نیست.
+
+
+## آداپتور تاریخی Gate.io Spot — 2026-12-02
+
+- `gate.py` از endpoint عمومی Gate API v4 یعنی `GET /spot/candlesticks` استفاده می‌کند؛ بازار پیاده‌سازی‌شده فقط Spot است و نماد با قالب صریح `BTC_USDT` ارسال می‌شود.
+- سقف رسمی هر درخواست 1000 نقطه است. چون پارامتر `limit` با `from/to` ناسازگار است، adapter از پنجره‌های زمانی غیرهم‌پوشان با `from` و `to` استفاده می‌کند؛ پنجره‌ها طوری محدود می‌شوند که سقف تعداد نقاط رعایت شود.
+- intervalهای ثابت 1s، 10s، 1m، 5m، 15m، 30m، 1h، 4h، 8h، 1d و 7d پشتیبانی می‌شوند. 30d عمداً رد می‌شود چون در Gate به ماه تقویمی اشاره دارد و مدت ثابت نیست.
+- schema رسمی Gate در مورد volume دو شکل مستند دارد: پاسخ نمونه 7 ستونی با quote volume و closed flag؛ schema توصیفی همچنین base volume را پیش از closed flag نشان می‌دهد. adapter واحد volume را از ساختار واقعی ردیف تشخیص می‌دهد، در نتیجه quote و base volume در یک پاسخ مخلوط نمی‌شوند؛ واحد در `GateFetchResult.volume_unit` صریحاً ثبت می‌شود.
+- ردیف‌های دارای closed=false حذف می‌شوند؛ برای شکل‌هایی که closed flag ندارند، cutoff زمانی مشترک مانع ورود کندل باز/آینده می‌شود. close_time از مدت interval ثابت و به‌صورت آخرین میلی‌ثانیه محاسبه می‌شود.
+- retry محدود برای HTTP 429، خطای 5xx و خطای شبکه وجود دارد؛ خطاهای client غیرقابل retry هستند.
+- ۱۷ تست fixture برای schema mapping، volume-unit variants، pagination، closed flag، cutoff، malformed rows، mixed units، HTTP retry، network، empty response و ورودی نامعتبر اضافه شده‌اند.
+- GitHub Actions run `46826736101`، job `143273555923`، commit `4146708fd7374d77dc193291af496b3297561c43`: **موفق — 323 passed در 0.91s**.
+- دو اجرای اولیه fixture به‌علت فرض نادرست در تست مرز پنجره pagination و cutoff هفت‌روزه شکست خوردند؛ assertions/fixtureها با رفتار زمان‌بندی واقعی validator هماهنگ شدند. یک اجرای بعدی نیز cutoff کندل صفحه دوم را در fixture اصلاح کرد؛ منطق adapter برای سبز کردن تست‌ها دور زده نشد.
+- تست واقعی شبکه Gate.io هنوز انجام نشده و adapter به Runner متصل نیست.
+- مرجع رسمی: https://www.gate.com/docs/developers/apiv4/en/spot/ (بخش Market K-line chart).
