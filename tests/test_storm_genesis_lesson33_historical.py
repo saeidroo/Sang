@@ -100,9 +100,9 @@ def test_lesson33_binance_bybit_historical_usdc_usdt_peg_replay():
         "max_deviation_bps": 100.0,
         "max_dispersion_bps": 100.0,
         "available_at_ms": observed_at_ms - 1,
-        # Retrospective archive replay: the age window is deliberately broad;
-        # it is not a live freshness or predictive-performance test.
-        "max_age_ms": 3 * 366 * 86_400_000,
+        # The exchange archive Last-Modified timestamps bound availability;
+        # the 48-hour window covers this historical replay, not live trading.
+        "max_age_ms": 48 * 3_600_000,
         "min_sources": 2,
         "min_venues": 2,
     }
@@ -129,6 +129,10 @@ def test_lesson33_binance_bybit_historical_usdc_usdt_peg_replay():
     for label, path in (("binance", binance_path), ("bybit", bybit_path)):
         with open(path, "rb") as stream:
             digests[label] = hashlib.sha256(stream.read()).hexdigest()
+    # Binance is verified against its publisher-provided CHECKSUM in CI.
+    # Bybit has no companion checksum for this public daily file, so pin the
+    # first independently retrieved archive digest to make future replays stable.
+    assert digests["bybit"] == "aaaeb0312bac7bfc5e8a87ec04fcb68f7e960af2a6c92a2c64b6cd1191a77c65"
     print("LESSON33_HISTORICAL_REPLAY", {
         "date_utc": "2024-03-01",
         "symbol": "USDCUSDT",
