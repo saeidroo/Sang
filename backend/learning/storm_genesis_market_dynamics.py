@@ -272,6 +272,11 @@ def evaluate_previous_day_candle_learning(
         "evidence_ids": sorted({row["evidence_id"] for row in normalized}),
         "trained_rule_ids": sorted(set(rule_ids)),
         "trained_rule_count": len(set(rule_ids)),
+        # Carry training provenance through the Lesson 30 audit adapter.
+        "training_sample_count": _int(training.get("training_sample_count")),
+        "training_rejected_samples": _int(training.get("rejected_samples")),
+        "training_cutoff_time_ms": _int(training.get("training_cutoff_time_ms")),
+        "training_end_time_ms": training_end,
         "daily_bar_count": len(normalized),
         "daily_candle_observations": normalized,
         "training_and_market_evidence_separate": True,
