@@ -98,7 +98,7 @@ def test_all_provider_entries_are_explicitly_archive_or_export_access():
 
 
 def test_fallback_resolver_uses_next_provider_when_primary_coverage_is_short():
-    primary = valid_manifest(coverage_start_ms=1705000000000)
+    primary = valid_manifest(dataset_id="spot_agg_trades", coverage_start_ms=1705000000000)
     secondary = valid_manifest(
         provider_id="bybit_public_archive",
         dataset_id="spot_trades",
@@ -106,7 +106,7 @@ def test_fallback_resolver_uses_next_provider_when_primary_coverage_is_short():
         source_id="bybit_public_archive:spot:BTCUSDT",
     )
     result = resolve_historical_archive_fallback(
-        2, [primary, secondary],
+        31, [primary, secondary],
         coverage_start_ms=1704067200000,
         coverage_end_ms=1706745600000,
         decision_time_ms=1706745603000,
@@ -166,3 +166,21 @@ def test_bybit_public_archive_has_trade_lesson_routes_and_no_l2_claim():
         assert "bybit_public_archive" in providers
     assert "inverse_trades" in PROVIDERS["bybit_public_archive"]["datasets"]
     assert "order_book_l2" not in PROVIDERS["bybit_public_archive"]["domains"]
+
+
+
+def test_fallback_rejects_trade_archive_as_ohlcv_evidence():
+    trade_archive = valid_manifest(
+        provider_id="bybit_public_archive",
+        dataset_id="spot_trades",
+        local_path="archives/bybit/BTCUSDT-spot-trades.csv.gz",
+        source_id="bybit_public_archive:spot:BTCUSDT",
+    )
+    result = resolve_historical_archive_fallback(
+        2, [trade_archive],
+        coverage_start_ms=1704067200000,
+        coverage_end_ms=1706745600000,
+        decision_time_ms=1706745603000,
+    )
+    assert result["status"] == "unavailable"
+    assert result["rejected_candidates"][0]["reason"] == "dataset_not_compatible_with_lesson_domain"
