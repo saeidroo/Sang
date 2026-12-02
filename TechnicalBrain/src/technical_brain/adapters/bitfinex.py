@@ -98,7 +98,7 @@ def fetch_bitfinex_spot_ohlcv(
     Requests are paced at 2.1 seconds by default to stay below the documented
     30 requests/minute candle endpoint limit.
     """
-    sym = symbol.strip().upper() if isinstance(symbol, str) else ""
+    sym = ("t" + symbol.strip()[1:].upper()) if isinstance(symbol, str) and symbol.strip().lower().startswith("t") else (symbol.strip() if isinstance(symbol, str) else "")
     if not sym:
         return _failure(symbol, timeframe, start_time_ms, end_time_ms, "SYMBOL_EMPTY")
     if not re.fullmatch(r"t[A-Z0-9]{2,20}", sym):
@@ -146,6 +146,12 @@ def fetch_bitfinex_spot_ohlcv(
                     f"{_BASE_URL}/candles/trade:{interval}:{sym}/hist",
                     params, timeout,
                 )
+                if isinstance(payload, dict) and payload.get("error"):
+                    api_error = str(payload.get("error"))
+                    if "rate_limit" in api_error.lower() or "err_rate_limit" in api_error.lower():
+                        raise BitfinexProviderError(
+                            f"BITFINEX_API_RATE_LIMIT:{api_error}", status_code=429
+                        )
                 break
             except BitfinexProviderError as exc:
                 retryable = exc.status_code == 429 or (
@@ -174,9 +180,6 @@ def fetch_bitfinex_spot_ohlcv(
 
         if isinstance(payload, dict) and payload.get("error"):
             api_error = str(payload.get("error"))
-            if "rate_limit" in api_error.lower() and attempt < max_retries:
-                sleep(backoff_seconds * (2 ** attempt))
-                continue
             return _failure(
                 sym, timeframe, start_time_ms, effective_end,
                 f"BITFINEX_API_ERROR:{payload.get('error')}",
