@@ -14,6 +14,7 @@ TechnicalBrain یک پروژه مستقل است:
 ## خروجی مستقل
 
 - `direction`: `LONG`، `SHORT`، `NEUTRAL` یا `UNAVAILABLE`
+- `signal_confirmation`: خروجی صریح نمایش تأیید؛ LONG با تیک سبز (`✓`)، SHORT با تیک قرمز (`✓`) و NEUTRAL/UNAVAILABLE بدون تیک.
 - `score`: نمره کیفیت ۱ تا ۱۰؛ در صورت نبود شواهد کافی تهی می‌ماند.
 - `long_score` و `short_score`: امتیازهای مستقل و متقارن.
 - `coverage`: نسبت وزن مؤثر موتورهای معتبر به وزن مؤثر ثبت‌شده.
