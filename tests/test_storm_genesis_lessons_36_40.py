@@ -40,13 +40,13 @@ def test_lesson37_options_surface_requires_same_source_call_put_pairs_and_multip
 
 def test_lesson38_liquidity_resilience_uses_unique_shocks_and_recovery_time():
     rows = [
-        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"shock-{i}",
-         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "event_id":f"shock-{i}",
+         "pre_shock_snapshot_time_ms":NOW-5100+i*100, "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
          "available_at_ms":NOW-3000, "pre_shock_depth":100,
          "recovered_depth":40, "evidence_id":f"res-{i}"}
         for i in range(3)
     ]
-    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+    policy = {"instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
               "max_age_ms":5000, "min_shocks":3,
               "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
@@ -287,13 +287,13 @@ def test_lesson37_rejects_implied_volatility_above_policy_ceiling():
 
 def test_lesson38_rejects_overflowed_liquidity_recovery_ratio():
     rows = [
-        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"shock-extreme-{i}",
-         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "event_id":f"shock-extreme-{i}",
+         "pre_shock_snapshot_time_ms":NOW-5100+i*100, "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
          "available_at_ms":NOW-3000, "pre_shock_depth":1e-308,
          "recovered_depth":1e308, "evidence_id":f"res-extreme-{i}"}
         for i in range(3)
     ]
-    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+    policy = {"instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
               "max_age_ms":5000, "min_shocks":3,
               "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
@@ -451,31 +451,32 @@ def test_lesson36_freshness_requires_oldest_funding_observation_to_be_in_window(
 
 def test_lesson38_requires_oldest_recovery_event_to_be_fresh():
     rows = [
-        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"freshness-{i}",
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "event_id":f"freshness-{i}",
+         "pre_shock_snapshot_time_ms":NOW-6100 if i == 0 else NOW-2100+i*100,
          "shock_time_ms":NOW-6000 if i == 0 else NOW-2000+i*100,
          "recovered_time_ms":NOW-5000 if i == 0 else NOW-1000+i*100,
          "available_at_ms":NOW-500 if i == 0 else NOW-100,
          "pre_shock_depth":100, "recovered_depth":95, "evidence_id":f"freshness-e-{i}"}
         for i in range(3)
     ]
-    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-100,
+    policy = {"instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-100,
               "max_age_ms":3000, "min_shocks":3,
               "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "partial"
     assert out["reason"] == "shock_sample_or_freshness_failed"
-    assert out["freshness_basis"] == "oldest_recovery_time"
+    assert out["freshness_basis"] == "oldest_pre_or_recovery_snapshot"
 
 
 def test_lesson38_rejects_malformed_and_duplicate_evidence_ids():
     rows = [
-        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"evidence-{i}",
-         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "event_id":f"evidence-{i}",
+         "pre_shock_snapshot_time_ms":NOW-5100+i*100, "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
          "available_at_ms":NOW-3000, "pre_shock_depth":100,
          "recovered_depth":90, "evidence_id":f"depth-e-{i}"}
         for i in range(3)
     ]
-    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+    policy = {"instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
               "max_age_ms":5000, "min_shocks":3,
               "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
     rows[0]["evidence_id"] = " "
@@ -536,8 +537,8 @@ def test_lesson37_selects_nearest_25d_contract_per_source_and_expiry():
 
 def test_lesson38_flows_through_runner_as_risk_only_without_trade_approval():
     shocks = [
-        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"runner-shock-{i}",
-         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "event_id":f"runner-shock-{i}",
+         "pre_shock_snapshot_time_ms":NOW-5100+i*100, "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
          "available_at_ms":NOW-3000, "pre_shock_depth":100,
          "recovered_depth":40, "evidence_id":f"runner-depth-{i}"}
         for i in range(3)
@@ -545,7 +546,7 @@ def test_lesson38_flows_through_runner_as_risk_only_without_trade_approval():
     payload = {
         "liquidity_shocks": shocks,
         "resilience_policy": {
-            "instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+            "instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
             "max_age_ms":5000, "min_shocks":3,
             "min_recovery_ratio":0.8, "max_recovery_time_ms":2000,
         },
@@ -562,3 +563,103 @@ def test_lesson38_flows_through_runner_as_risk_only_without_trade_approval():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson38_counts_unique_shock_events_not_source_observations():
+    rows = []
+    for event_index in range(2):
+        for source_index in range(3):
+            event = f"canonical-shock-{event_index}"
+            rows.append({
+                "source_id":f"depth-feed-{source_index}",
+                "instrument_id":"ETH-USDT",
+                "depth_metric_id":"quote_notional_within_50bps",
+                "event_id":event,
+                "pre_shock_snapshot_time_ms":NOW-5100+event_index*100,
+                "shock_time_ms":NOW-5000+event_index*100,
+                "recovered_time_ms":NOW-4000+event_index*100,
+                "available_at_ms":NOW-3000,
+                "pre_shock_depth":100,
+                "recovered_depth":90,
+                "evidence_id":f"{event}-{source_index}",
+            })
+    policy = {
+        "instrument_id":"ETH-USDT",
+        "depth_metric_id":"quote_notional_within_50bps",
+        "available_at_ms":NOW-3000, "max_age_ms":5000,
+        "min_shocks":3, "min_recovery_ratio":0.8,
+        "max_recovery_time_ms":2000,
+    }
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["shock_count"] == 2
+    assert out["observation_count"] == 6
+
+
+def test_lesson38_aggregates_multiple_sources_within_each_unique_event():
+    rows = []
+    for event_index in range(3):
+        event = f"canonical-shock-{event_index}"
+        for source_index, recovered_depth in enumerate((70, 90)):
+            rows.append({
+                "source_id":f"depth-feed-{source_index}",
+                "instrument_id":"ETH-USDT",
+                "depth_metric_id":"quote_notional_within_50bps",
+                "event_id":event,
+                "pre_shock_snapshot_time_ms":NOW-5100+event_index*100,
+                "shock_time_ms":NOW-5000+event_index*100,
+                "recovered_time_ms":NOW-4000+event_index*100,
+                "available_at_ms":NOW-3000,
+                "pre_shock_depth":100,
+                "recovered_depth":recovered_depth,
+                "evidence_id":f"{event}-{source_index}",
+            })
+    policy = {
+        "instrument_id":"ETH-USDT",
+        "depth_metric_id":"quote_notional_within_50bps",
+        "available_at_ms":NOW-3000, "max_age_ms":5000,
+        "min_shocks":3, "min_recovery_ratio":0.8,
+        "max_recovery_time_ms":2000,
+    }
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["shock_count"] == 3
+    assert out["observation_count"] == 6
+    assert out["source_count"] == 2
+    assert out["median_depth_recovery_ratio"] == 0.8
+    assert out["event_source_counts"] == {
+        "canonical-shock-0":2, "canonical-shock-1":2, "canonical-shock-2":2
+    }
+
+
+def test_lesson38_requires_pre_shock_snapshot_freshness_and_matching_depth_metric():
+    rows = [
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT",
+         "depth_metric_id":"quote_notional_within_50bps", "event_id":f"baseline-{i}",
+         "pre_shock_snapshot_time_ms":NOW-4000,
+         "shock_time_ms":NOW-3000, "recovered_time_ms":NOW-100+i*10,
+         "available_at_ms":NOW-50, "pre_shock_depth":100,
+         "recovered_depth":95, "evidence_id":f"baseline-e-{i}"}
+        for i in range(3)
+    ]
+    policy = {"instrument_id":"ETH-USDT",
+              "depth_metric_id":"quote_notional_within_50bps",
+              "available_at_ms":NOW-50, "max_age_ms":2000,
+              "max_pre_shock_gap_ms":1500, "min_shocks":3,
+              "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["freshness_basis"] == "oldest_pre_or_recovery_snapshot"
+
+    rows = [
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT",
+         "depth_metric_id":"base_quantity_within_50bps", "event_id":f"metric-{i}",
+         "pre_shock_snapshot_time_ms":NOW-5100+i*100,
+         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+         "available_at_ms":NOW-3000, "pre_shock_depth":100,
+         "recovered_depth":95, "evidence_id":f"metric-e-{i}"}
+        for i in range(3)
+    ]
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_or_duplicate_liquidity_shock"
