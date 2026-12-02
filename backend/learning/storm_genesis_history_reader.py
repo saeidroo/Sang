@@ -150,8 +150,8 @@ def load_historical_lesson_payload(
         query = """
             SELECT asset_id,symbol,timeframe,candle_ts,open,high,low,close,volume,
                    source,venue,market_type,quote,available_at,availability_model,
-                   trade_count,buy_volume,sell_volume,buy_trade_count,
-                   sell_trade_count,quantity_unit
+                   trade_count,buy_volume,sell_volume,buy_quantity,sell_quantity,
+                   buy_trade_count,sell_trade_count,quantity_unit
             FROM genesis_ohlcv
             WHERE asset_id=? AND timeframe=? AND quote=? AND market_type=?
               AND candle_ts>=? AND candle_ts<=?
@@ -235,7 +235,6 @@ def load_historical_lesson_payload(
         if not symbol:
             issues.append({"open_time_ms": open_ms, "reason": "symbol_missing"})
             continue
-        symbols.add(symbol)
         if row["quantity_unit"] != "base_asset":
             issues.append({
                 "open_time_ms": open_ms,
@@ -393,7 +392,8 @@ def load_historical_lesson_payload(
             "last_close_time_ms": latest_close_ms,
             "latest_available_at_ms": latest_available_ms,
             "observed_at_ms": now,
-            "availability_model": "row_level_genesis_ohlcv_available_at",
+            "availability_models": sorted({item["availability_model"] for item in bars}),
+            "receive_time_available": False,
             "rows_examined": len(raw_rows),
             "rows_not_yet_available": not_yet_available,
             "rows_missing_availability": missing_availability,
