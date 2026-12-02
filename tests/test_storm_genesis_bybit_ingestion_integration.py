@@ -184,3 +184,83 @@ def test_bybit_spot_archive_ms_timestamps_reach_genesis_with_base_volumes(tmp_pa
     assert (row[4], row[5]) == (0.01, 0.02)
     assert (row[6], row[7]) == (1, 1)
     assert row[8] == "base_asset"
+
+
+def test_bybit_spot_archive_reaches_the_full_genesis_lesson_engine_without_score_activation(tmp_path):
+    from backend.learning.storm_genesis_history_reader import load_historical_lesson_payload
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    raw = tmp_path / "BTCUSDT_engine.csv.gz"
+    normalized = tmp_path / "BTCUSDT_engine.trades.csv"
+    bars = tmp_path / "BTCUSDT_engine.1m.csv"
+    db = tmp_path / "BTCUSDT_engine.genesis.sqlite3"
+    start_ms = 1668038400000
+    record_rows = []
+    for index in range(35):
+        bucket_ms = start_ms + index * 60_000
+        price = 16000.0 + index * 0.25
+        record_rows.extend([
+            {
+                "id": f"engine-{index}-buy", "timestamp": bucket_ms + 100,
+                "price": f"{price:.6f}", "volume": "0.01",
+                "side": "buy", "rpi": 0,
+            },
+            {
+                "id": f"engine-{index}-sell", "timestamp": bucket_ms + 500,
+                "price": f"{price + 0.02:.6f}", "volume": "0.02",
+                "side": "sell", "rpi": 0,
+            },
+        ])
+    with gzip.open(raw, "wt", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(
+            stream, fieldnames=["id", "timestamp", "price", "volume", "side", "rpi"]
+        )
+        writer.writeheader()
+        writer.writerows(record_rows)
+
+    normalized_report = normalize_bybit_public_trades(
+        raw, normalized, asset_id="bitcoin", symbol="BTCUSDT",
+        quote="USDT", market_type="spot",
+    )
+    assert normalized_report["rows_written"] == 70
+    aggregation_report = aggregate_bybit_trades_to_bars(
+        normalized, bars, timeframe="1m", expected_market_type="spot",
+    )
+    assert aggregation_report["bars_written"] == 35
+    assert aggregation_report["trades_accepted"] == 70
+
+    import_report = import_csv(
+        bars, db_path=db, source="bybit_public_trade_archive",
+        timeframe="1m", market_type="spot", venue="BYBIT", quote="USDT",
+    )
+    assert import_report["rows_inserted"] == 35
+    assert import_report["rows_rejected"] == 0
+    metadata_report = attach_availability_from_csv(db, bars)
+    assert metadata_report["rows_attached"] == 35
+
+    observed_at_ms = start_ms + 35 * 60_000 + 1_000
+    loaded = load_historical_lesson_payload(
+        db, asset_id="bitcoin", timeframe="1m",
+        observed_at_ms=observed_at_ms, quote="USDT",
+        market_type="spot", source="bybit_public_trade_archive", venue="BYBIT",
+        minimum_returns=2,
+    )
+    assert loaded["status"] == "available"
+    assert loaded["bar_count"] == 35
+    assert loaded["gap_count"] == 0
+    assert loaded["payload"]["history_input_metadata"]["quantity_unit"] == "base_asset"
+    assert loaded["payload"]["foundation_payload"]["interval_ms"] == 60_000
+    assert loaded["bars"][0]["trade_count"] == 2
+    assert loaded["bars"][0]["taker_buy_base_volume"] == 0.01
+
+    genesis = run_full_genesis_evidence(loaded["payload"])
+    assert genesis["status"] == "shadow_only"
+    assert genesis["mode"] == "SHADOW_ONLY"
+    assert genesis["lesson_1_to_5"]["normalization"]["status"] == "available"
+    assert genesis["lesson_1_to_5"]["lesson_4_volume_quality"]["status"] == "available"
+    assert genesis["genesis_score"] is None
+    assert genesis["verdict"] == "UNKNOWN"
+    assert genesis["real_orders_enabled"] is False
+    assert genesis["affects_radar_membership"] is False
+    assert genesis["affects_radar_order"] is False
+    assert genesis["affects_radar_rank"] is False
