@@ -62,6 +62,7 @@ def test_nobitex_maps_supported_resolutions():
         seen = []
         result = call(
             timeframe=timeframe,
+            as_of_ms=BASE * 1000 + 300_000_000,
             transport=lambda url, params, timeout: (
                 seen.append(dict(params)) or payload([BASE])
             ),
