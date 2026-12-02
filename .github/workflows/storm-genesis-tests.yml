@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "backend/learning/storm_genesis_*.py"
+      - "backend/learning/tardis_book_snapshot_replay.py"
       - "tests/test_storm_genesis_*.py"
+      - "tests/test_tardis_book_snapshot_replay.py"
       - ".github/workflows/storm-genesis-tests.yml"
   pull_request:
     branches: [main]
@@ -53,3 +55,4 @@ jobs:
           tests/test_storm_genesis_lessons_46_50.py
           tests/test_storm_genesis_lessons_51_55.py
           tests/test_storm_genesis_lessons_56_64.py
+          tests/test_tardis_book_snapshot_replay.py
