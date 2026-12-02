@@ -177,3 +177,55 @@ def test_fvg_fill_is_terminal_and_later_close_through_does_not_rewrite_it():
     zone = next(z for z in result.zones if z.direction == Direction.LONG and z.formed_at_index == 2)
     assert zone.filled_at_index == 3
     assert zone.invalidated_at_index is None
+
+def test_fvg_score_is_bounded_complementary_and_evidence_consistent():
+    bullish = make_request([
+        (100, 101, 99, 100),
+        (100, 102, 99, 101),
+        (103, 105, 103, 104),
+        (104, 106, 103.5, 105),
+    ])
+    bearish = make_request([
+        (100, 101, 99, 100),
+        (99, 100, 97, 98),
+        (96, 97, 95, 96),
+        (96, 96.5, 94, 95),
+    ])
+    for request, expected in ((bullish, Direction.LONG), (bearish, Direction.SHORT)):
+        result = FVGEngine(min_gap_fraction=0.001).analyze(request)
+        assert result.status == EngineStatus.VALID
+        assert result.direction == expected
+        assert 0.0 <= result.long_strength <= 10.0
+        assert 0.0 <= result.short_strength <= 10.0
+        assert result.long_strength + result.short_strength == 10.0
+        assert all(0.0 <= item.strength <= 1.0 for item in result.evidence)
+        assert all(item.direction == expected.value for item in result.evidence)
+
+
+def test_fvg_runner_excludes_future_candles_from_zone_lifecycle():
+    from technical_brain.runner import run_analysis
+
+    rows = [
+        (100, 101, 99, 100),
+        (100, 102, 99, 101),
+        (103, 105, 103, 104),
+        (103, 104, 100, 102),
+    ]
+    prefix = make_request(rows[:3])
+    full = make_request(rows)
+    with_future = AnalysisRequest(
+        prefix.symbol, prefix.timeframe, prefix.as_of_ms, full.candles
+    )
+    engine = FVGEngine(min_gap_fraction=0.001)
+
+    direct = engine.analyze(with_future)
+    assert direct.status == EngineStatus.ERROR
+    assert direct.long_strength is None
+
+    baseline = run_analysis(prefix, engines=[engine])
+    filtered = run_analysis(with_future, engines=[engine])
+    assert "fvg" in baseline.valid_engines
+    assert "fvg" in filtered.valid_engines
+    assert filtered.direction == baseline.direction
+    assert filtered.score == baseline.score
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
