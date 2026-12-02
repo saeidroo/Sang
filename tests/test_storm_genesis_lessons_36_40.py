@@ -199,6 +199,32 @@ def test_lesson40_requires_evidence_identity_for_every_upstream_lesson():
     assert out["evidence_ids"] == ["lesson40:final-audit"]
 
 
+
+def test_lesson36_funding_flows_through_36_to_40_runner_without_trade_approval():
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
+         "funding_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "funding_rate_pct":0.08, "evidence_id":f"fund-run-{i}"}
+        for i in range(2)
+    ]
+    payload = {
+        "funding_observations": rows,
+        "funding_policy": {
+            "instrument_id":"BTC-PERP", "candidate_side":"long",
+            "available_at_ms":NOW-50, "max_age_ms":1000,
+            "min_sources":2, "min_venues":2, "max_adverse_funding_pct":0.03,
+        },
+    }
+    out = run_lessons_36_to_40(payload, observed_at_ms=NOW)
+    lesson = out["lessons"]["36"]
+    assert lesson["status"] == "available"
+    assert lesson["stance"] == "contradicts"
+    assert lesson["score"] is None
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
+
+
 def test_lesson36_rejects_malformed_and_duplicate_explicit_evidence_ids():
     rows = [
         {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"BTC-PERP",
