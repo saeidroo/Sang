@@ -1111,3 +1111,15 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - CI روی commit `cb0975ba0952bfc4f230fb4b523a25351e0ce4ac`: replay تاریخی **۳۳ passed**؛ Genesis Tests **۶۲۰ passed / ۲۴ skipped**؛ ZIP Audit موفق. Foundation Regression روی همان کد اجرایی قبلی و بدون تغییر در فایل‌های engine: **۴۵۷ passed / ۲ skipped**.
 - محدودیت: این replay یک روز تاریخی و فقط یک جفت USDCUSDT است؛ استقلال مالکیتی دو منبع cryptographically اثبات نشده و خروجی فقط اعتبار اجرای محاسبه را نشان می‌دهد، نه پیش‌بینی یا تضمین peg در آینده.
 - **وضعیت درس ۳۳: پیاده‌سازی، تست‌های منفی/مرزی، اتصال Runner و replay تاریخی دو venue تکمیل فنی شد؛ نمرهٔ رسمی و تأیید پیش‌بینی ثبت نمی‌شود.**
+
+
+
+## ممیزی تکمیلی درس ۳۴ — سلامت عملیاتی venue — ۲ دسامبر ۲۰۲۶
+
+- ورودی heartbeat، زمان دسترسی، sequence gap و rejected-message برای هر venue بررسی می‌شود؛ venue تکراری، timestamp آینده، زمان دسترسی ناسازگار و شمارندهٔ منفی/نامعتبر رد می‌شوند.
+- شناسهٔ evidence صریح خالی/نامعتبر و شناسهٔ تکراری بین venueها اکنون رد می‌شود؛ در حالت شناسهٔ غایب، شناسهٔ مشتق‌شده با venue و heartbeat ساخته و حالت هویت evidence گزارش می‌شود.
+- اصلاح معنایی مهم: خرابی heartbeat یا sequence به‌تنهایی سیگنال نزولی بازار نیست. خروجی Lesson 34 اکنون `stance=neutral`، `risk_context_only=true` و `directional_vote=false` دارد؛ وضعیت degraded و نام venueهای مشکل‌دار جداگانه حفظ می‌شوند.
+- Runner test تأیید می‌کند که حتی با venue degraded، نمره Genesis ساخته نمی‌شود و سفارش واقعی غیرفعال می‌ماند.
+- CI روی commit `efedb18fcbe9697b426e0b029810325c9ccbaa72`: Genesis Tests برابر **۶۲۲ passed / ۲۴ skipped**؛ Foundation Regression برابر **۴۵۹ passed / ۲ skipped**؛ ZIP Audit موفق؛ replay تاریخی Lesson 33 برابر **۳۵ passed** و replayهای Lesson 31 و 32 موفق.
+- **وضعیت Lesson 34:** اصلاحات کد، قرارداد evidence، تست‌های منفی و Runner integration انجام شد؛ replay تاریخی اختصاصی چند venue برای operational heartbeat هنوز اجرا نشده و نمرهٔ رسمی ندارد.
+- سیاست کلی حفظ است: `SHADOW_ONLY`، `genesis_score=null`، `verdict=UNKNOWN`، بدون سفارش واقعی و بدون اثر جانبی روی Radar.
