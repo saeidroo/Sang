@@ -211,8 +211,8 @@ def fetch_kucoin_spot_ohlcv(
                     continue
                 # KuCoin's classic Spot response order is open, close, high, low.
                 raw.append({
-                    "open_time": opened_sec,
-                    "close_time": opened_sec + (duration // 1000) - 1,
+                    "open_time": opened_ms,
+                    "close_time": opened_ms + duration - 1,
                     "open": row[1], "close": row[2],
                     "high": row[3], "low": row[4], "volume": row[5],
                 })
@@ -239,7 +239,7 @@ def fetch_kucoin_spot_ohlcv(
 
     adapted = adapt_standard_rows(
         symbol=sym, timeframe=timeframe, as_of=as_of_ms,
-        rows=raw, timestamp_unit="s",
+        rows=raw, timestamp_unit="ms",
     )
     warnings.extend(adapted.warnings)
     if adapted.request is None:
