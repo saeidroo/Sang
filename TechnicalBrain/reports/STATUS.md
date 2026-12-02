@@ -209,3 +209,17 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - دو CI نخست روی assertionهای تست شکست خوردند: پنجره pagination در تست به‌اشتباه 59 ثانیه فرض شده بود و تست هفت‌روزه as_of را پیش از بسته‌شدن کندل قرار داده بود. پس از اصلاح fixtureها، اجرای بعدی یک cutoff دیگر را در تست pagination آشکار کرد و آن نیز اصلاح شد؛ هیچ فیلتر validator یا منطق production برای پنهان‌کردن این شکست‌ها شل نشد.
 - GitHub Actions run `46826736101`، job `143273555923`، commit `4146708fd7374d77dc193291af496b3297561c43`: **موفق — 323 passed در 0.91s**.
 - تست واقعی شبکه Gate.io انجام نشده؛ adapter هنوز به Runner وصل نیست و fallback چندمنبعی پیاده‌سازی نشده است.
+
+
+## نتیجه CI آداپتور تاریخی Bitget Spot — 2026-12-02
+
+- فایل `src/technical_brain/adapters/bitget.py`، تست `tests/test_bitget_adapter.py` و export عمومی در `adapters/__init__.py` اضافه شدند.
+- endpoint رسمی تاریخچه: `GET https://api.bitget.com/api/v3/market/history-candles`؛ category صریح `SPOT`، symbol مانند `BTCUSDT` و intervalهای ثابت 1m تا 1d.
+- پاسخ: timestamp میلی‌ثانیه، OHLC و base volume در ستون 5؛ quote turnover به‌عنوان volume استفاده نمی‌شود.
+- محدودیت endpoint تاریخی: حداکثر 100 ردیف و 90 روز برای هر query. تاریخچه قدیمی‌تر با چند درخواست بازه‌ای پوشش داده می‌شود؛ هر درخواست جداگانه زیر سقف 90 روز نگه داشته می‌شود.
+- مستندات Bitget هشدار می‌دهد endTime حتی با عبور 1ms از مرز کندل ممکن است یک interval اضافه برگرداند؛ adapter ردیف‌های خارج از محدوده دقیق صفحه را حذف و warning می‌دهد.
+- pagination در پنجره خالی متوقف نمی‌شود؛ تا انتهای بازه ادامه می‌یابد تا نمادهایی که بعدتر لیست شده‌اند از دست نروند. حد limit=1 و مرز 90 روز هم fixture-tested شده‌اند.
+- ۱۸ تست fixture اضافه شدند: schema/base volume، interval mapping، pagination، limit=1، extra rows، empty-window continuation، 90-day cap، cutoff، malformed rows، response envelope، retry 429/5xx/network و ورودی نامعتبر.
+- در اجرای اولیه تست‌ها، fixtureهای cutoff برای 4h، رفتار تکرار transport در تست over-limit و انتظار تعداد صفحات در مرز 90 روز با رفتار کد/validator هم‌خوان نبودند؛ تست‌ها دقیق شدند. منطق production برای سبز کردن تست‌ها شل نشد.
+- GitHub Actions run `46827331910`، job `143275523069`، commit `e903b6ceaaa4cdbf913b25def4a25bb97048cb93`: **موفق — 341 passed در 0.68s**.
+- تست واقعی شبکه Bitget هنوز انجام نشده؛ adapter به Runner وصل نیست و fallback چندمنبعی وجود ندارد.
