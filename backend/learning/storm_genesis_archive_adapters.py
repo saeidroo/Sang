@@ -289,7 +289,7 @@ if __name__ == "__main__":
 
 
 def normalize_bybit_public_trades(
-    input_path, output_csv, *, symbol: str, quote: str,
+    input_path, output_csv, *, asset_id: str, symbol: str, quote: str,
     market_type: str, start_date: str = "2015-01-01",
 ) -> dict:
     """Normalize a manually acquired Bybit public trade archive (CSV or CSV.GZ).
@@ -303,7 +303,7 @@ def normalize_bybit_public_trades(
         raise FileNotFoundError(str(source_path))
     if market_type not in {"spot", "linear", "inverse"}:
         raise ValueError("unsupported_market_type")
-    for key, value in (("symbol", symbol), ("quote", quote)):
+    for key, value in (("asset_id", asset_id), ("symbol", symbol), ("quote", quote)):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{key}_required")
     try:
@@ -377,7 +377,7 @@ def normalize_bybit_public_trades(
                 )
                 writer.writerow({
                     "trade_id": trade_id,
-                    "asset_id": "",
+                    "asset_id": asset_id.strip(),
                     "symbol": expected_symbol,
                     "timestamp": timestamp,
                     "available_at": timestamp,
@@ -408,6 +408,7 @@ def normalize_bybit_public_trades(
         "input_sha256": _sha256(source_path),
         "output_file": output_path.name,
         "output_sha256": _sha256(output_path),
+        "asset_id": asset_id.strip(),
         "symbol": expected_symbol,
         "quote": quote.strip().upper(),
         "venue": "BYBIT",
