@@ -56,9 +56,10 @@ def run_smoke_test() -> dict:
         fetch_binance_spot_ohlcv(**common),
         now_ms=now_ms,
     ))
+    bybit_args = {**common, "timeframe": "1"}
     results.append(_check_result(
         "bybit",
-        fetch_bybit_ohlcv(**common, category="spot"),
+        fetch_bybit_ohlcv(**bybit_args, category="spot"),
         now_ms=now_ms,
     ))
     okx_args = {**common, "symbol": "BTC-USDT"}
