@@ -64,3 +64,20 @@ def test_boolean_or_non_numeric_weight_is_rejected_without_crashing():
     result = aggregate_results("SOLUSDT", "1h", 10000, results)
     assert result.direction == Direction.LONG
     assert result.errors["bad_weight"] == "INVALID_SCORE_OR_WEIGHT"
+
+def test_maximum_liquidity_score_cannot_override_four_opposing_engine_groups():
+    results = [
+        EngineResult("liquidity_sweep", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("trend", "0.1", EngineStatus.VALID, 0.0, 10.0),
+        EngineResult("momentum", "0.1", EngineStatus.VALID, 0.0, 10.0),
+        EngineResult("fvg", "0.1", EngineStatus.VALID, 0.0, 10.0),
+        EngineResult("volatility", "0.1", EngineStatus.VALID, 0.0, 10.0),
+    ]
+
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+
+    assert result.direction == Direction.SHORT
+    assert result.long_score == 2.0
+    assert result.short_score == 8.0
+    assert result.score == 8.0
+    assert result.coverage == 1.0
