@@ -57,3 +57,5 @@
 - اگر هیچ آرشیو معتبری در دسترس نبود، lesson همان `partial/insufficient_data/unavailable` می‌ماند؛ دادهٔ زنده یا ساختگی جایگزین نمی‌شود.
 
 **وضعیت اجرا:** `HISTORICAL_DATA_ONLY / LIVE_GATEWAY_DEFERRED / SHADOW_ONLY`. هیچ API زنده، WebSocket، polling یا اتصال پس‌زمینه برای Genesis فعال نشده است.
+
+- اصلاح زمانی مهم در fallback: زمان دانلود/دریافت فایل آرشیو با زمان قابل‌دانستن دادهٔ داخل آن یکی نیست. manifest اکنون `record_availability_model` می‌خواهد؛ resolver آرشیو را بر اساس پوشش انتخاب می‌کند و صریحاً `point_in_time_filter_required=true` می‌دهد تا adapter هر ردیف را با زمان دسترس‌پذیری خودش نسبت به cutoff تصمیم فیلتر کند. آرشیو دریافت‌شده در زمان بعدی به‌تنهایی مجوز استفاده از اطلاعات آینده نیست.
