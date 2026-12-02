@@ -640,7 +640,7 @@ def test_lesson38_requires_pre_shock_snapshot_freshness_and_matching_depth_metri
         {"source_id":"depth-feed", "instrument_id":"ETH-USDT",
          "depth_metric_id":"quote_notional_within_50bps", "event_id":f"baseline-{i}",
          "pre_shock_snapshot_time_ms":NOW-4000,
-         "shock_time_ms":NOW-3000, "post_shock_snapshot_time_ms":NOW-100+i*10,
+         "shock_time_ms":NOW-3000, "post_shock_snapshot_time_ms":NOW-2000,
          "available_at_ms":NOW-50, "pre_shock_depth":100,
          "post_shock_depth":95, "evidence_id":f"baseline-e-{i}"}
         for i in range(3)
