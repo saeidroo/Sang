@@ -156,3 +156,13 @@ def test_manifest_rejects_malformed_unhashable_provider_identity():
     assert validate_archive_manifest(valid_manifest(provider_id=["binance_vision"]))["reason"] == "unknown_provider"
     assert validate_archive_manifest(valid_manifest(dataset_id=["spot_klines"]))["reason"] == "unsupported_provider_dataset"
     assert validate_archive_manifest(valid_manifest(record_availability_model=""))["reason"] == "record_availability_model_required"
+
+
+
+def test_bybit_public_archive_is_routed_to_trade_lessons_only():
+    for lesson_id in (1, 31, 44, 49):
+        domain, providers = LESSON_SOURCES[lesson_id]
+        assert domain == "trades"
+        assert "bybit_public_archive" in providers
+    assert "inverse_trades" in PROVIDERS["bybit_public_archive"]["datasets"]
+    assert "order_book_l2" not in PROVIDERS["bybit_public_archive"]["domains"]
