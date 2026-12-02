@@ -43,8 +43,10 @@ LESSON_DOMAINS = {
 }
 
 VALID_STATUSES = {"available", "ok", "partial", "insufficient_data",
-                  "insufficient_history", "unavailable", "invalid_data",
-                  "invalid_input", "invalid_request", "not_evaluated"}
+                  "insufficient_history", "insufficient_universe",
+                  "insufficient_or_stale_evidence", "incompatible_market_metadata",
+                  "unavailable", "invalid_data", "invalid_input",
+                  "invalid_request", "not_evaluated"}
 
 VALID_STANCES = {"supports", "contradicts", "neutral", "unknown"}
 
