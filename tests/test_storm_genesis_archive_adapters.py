@@ -96,7 +96,7 @@ def test_normalizes_binance_millisecond_and_microsecond_klines(tmp_path):
     source = tmp_path / "BTCUSDT-1m.csv"
     source.write_text(
         "1420070400000,300,310,290,305,12.5,1420070459999,3812.5,100,6,1800,0\n"
-        "1420070460000000,305,315,300,310,8.0,1420070519999999,2480,80,4,1240,0\\n",
+        "1420070460000000,305,315,300,310,8.0,1420070519999999,2480,80,4,1240,0\n",
         encoding="utf-8",
     )
     output = tmp_path / "binance-normalized.csv"
