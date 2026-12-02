@@ -139,3 +139,24 @@ def test_replay_observation_is_accepted_by_lesson38_as_risk_only_context():
     assert result["risk_context_only"] is True
     assert result["directional_vote"] is False
     assert result["score"] is None
+
+
+def test_parser_rejects_mixed_symbols_or_exchanges_in_one_archive():
+    with pytest.raises(ValueError, match="mixed_exchange_or_symbol_in_archive"):
+        parse_book_snapshot_rows([
+            make_row(1_700_000_000_000),
+            make_row(1_700_000_000_100, symbol="ETHUSDT")])
+
+
+def test_replay_does_not_use_late_arriving_pre_shock_snapshots_in_baseline():
+    base = 1_700_000_000_000
+    rows = [make_row(base + i * 1000, local_lag_us=5_000_000 if i in (8, 9) else 1000)
+            for i in range(10)]
+    rows += [make_row(base + 10_000, depth=500), make_row(base + 15_000, depth=700)]
+    snapshots = parse_book_snapshot_rows(rows)
+    result = extract_lesson38_observations(
+        snapshots, instrument_id="BTCUSDT", observed_at_ms=base + 20_000,
+        baseline_window=10, min_baseline_snapshots=10, shock_drop_pct=35,
+        target_post_shock_delay_ms=5000, post_shock_delay_tolerance_ms=0,
+        refractory_ms=30000, max_pre_shock_gap_ms=2000)
+    assert result == []
