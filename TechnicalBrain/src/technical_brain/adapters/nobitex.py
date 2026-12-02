@@ -132,6 +132,7 @@ def fetch_nobitex_spot_ohlcv(
     end_sec = effective_end // 1000
     get = transport or _http_get
     raw, received, pages, warnings = [], 0, 0, []
+    last_page_count = 0
     if timeframe in {"1d", "2d", "3d"}:
         warnings.append("NOBITEX_DAILY_BOUNDARY_TIMEZONE_NOT_EXPLICIT_IN_DOCS")
 
@@ -206,6 +207,7 @@ def fetch_nobitex_spot_ohlcv(
                 received_rows=received, pages=pages, warnings=warnings,
             )
         count = len(arrays[0])
+        last_page_count = count
         if count > limit or count > _MAX_CANDLES:
             return _failure(
                 sym, timeframe, start_time_ms, effective_end,
@@ -227,8 +229,8 @@ def fetch_nobitex_spot_ohlcv(
                     warnings.append(f"NOBITEX_ROW_OUTSIDE_REQUEST_WINDOW:{opened_sec}")
                     continue
                 raw.append({
-                    "open_time": opened_sec,
-                    "close_time": opened_sec + duration_sec - 1,
+                    "open_time": opened_ms,
+                    "close_time": opened_ms + duration_sec * 1000 - 1,
                     "open": arrays[1][index], "high": arrays[2][index],
                     "low": arrays[3][index], "close": arrays[4][index],
                     "volume": arrays[5][index],
@@ -239,12 +241,10 @@ def fetch_nobitex_spot_ohlcv(
         if count < limit:
             break
 
-    if pages >= max_pages:
-        warnings.append("NOBITEX_MAX_PAGES_REACHED_AT_PAGE_BOUNDARY")
+    if pages >= max_pages and last_page_count == limit:
         # A full final page may mean additional rows exist; do not silently
         # present the fetched prefix as complete history.
-        if received >= max_pages * limit:
-            return _failure(
+        return _failure(
                 sym, timeframe, start_time_ms, effective_end,
                 "NOBITEX_MAX_PAGES_REACHED",
                 received_rows=received, pages=pages, warnings=warnings,
@@ -252,7 +252,7 @@ def fetch_nobitex_spot_ohlcv(
 
     adapted = adapt_standard_rows(
         symbol=sym, timeframe=timeframe, as_of=as_of_ms,
-        rows=raw, timestamp_unit="s",
+        rows=raw, timestamp_unit="ms",
     )
     warnings.extend(adapted.warnings)
     if adapted.request is None:
