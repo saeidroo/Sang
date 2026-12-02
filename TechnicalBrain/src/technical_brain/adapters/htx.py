@@ -94,7 +94,7 @@ def fetch_htx_spot_ohlcv(
     candles, newest-first. The adapter rejects a requested start older than
     the oldest row returned instead of claiming the incomplete window is full.
     """
-    sym = symbol.strip().lower() if isinstance(symbol, str) else ""
+    sym = symbol.strip().upper() if isinstance(symbol, str) else ""
     if not sym:
         return _failure(symbol, timeframe, start_time_ms, end_time_ms, "SYMBOL_EMPTY")
     if not re.fullmatch(r"[a-z0-9]{2,32}", sym):
@@ -122,7 +122,7 @@ def fetch_htx_spot_ohlcv(
         return _failure(sym, timeframe, start_time_ms, effective_end, "AS_OF_BEFORE_WINDOW_START")
 
     period, duration = _PERIODS[timeframe]
-    params = {"symbol": sym, "period": period, "size": size}
+    params = {"symbol": sym.lower(), "period": period, "size": size}
     get = transport or _http_get
     payload = None
     for attempt in range(max_retries + 1):
