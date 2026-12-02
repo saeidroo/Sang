@@ -341,7 +341,7 @@ PR: #11 — Draft و باز، ادغام‌نشده
 - Adapter ابتدا از endpoint رسمی Spot v2 یعنی `GET /openApi/spot/v2/market/kline` استفاده می‌کند.
 - فقط اگر همین endpoint کد `100204` برگرداند، با همان symbol، Spot market، interval، start/end و limit به endpoint Historical یعنی `GET /openApi/market/his/v1/kline` می‌رود؛ داده دو endpoint با هم ادغام نمی‌شود.
 - schema هر دو مسیر در مستند رسمی BingX یکسان است؛ Base Volume و closeTime صریح حفظ می‌شوند. مسیر موفق در `BingXFetchResult.source_endpoints` ثبت می‌شود.
-- Smoke واقعی BTC-USDT/Spot/1m در run `46935170100`: BingX PASS، 20 کندل، منبع منتخب `/openApi/spot/v2/market/kline`. Primary smoke در مجموع 11 PASS، یک GEO_BLOCKED (Bybit) و صفر FAILED داشت؛ overall همچنان PARTIAL به‌علت Bybit بود.
+- Snapshot قبلی BTC-USDT/Spot/1m در run `46935170100`: BingX PASS، 20 کندل از `/openApi/spot/v2/market/kline`. در اجرای جدیدتر، run `46935534105`، علاوه بر این مسیر، فراخوانی خود adapter برای پنجره 30 روز قبل 5 کندل از `/openApi/market/his/v1/kline` گرفت؛ 11 PASS، یک GEO_BLOCKED و صفر FAILED، overall PARTIAL به‌علت Bybit.
 - Diagnostics کنترل‌شده نشان داد Spot v2 پنجره‌های جدید و تا 2 روز قبل را پاسخ می‌دهد، اما queryهای 30 و 365 روزه را با خطای سقف هفت‌روزه رد می‌کند؛ Historical route برای 2، 7، 30 و 365 روز داده برگرداند، ولی پاسخ برخی پنجره‌های نزدیک/24h به‌صورت متغیر 100204 داشت. Historical Kline در مرجع BingX به‌عنوان مسیر historical/legacy مستند شده و خود مرجع هشدار می‌دهد مسیرهای legacy به تطبیق جداگانه با مستندات جاری نیاز دارند؛ به همین دلیل این مسیر فقط به‌عنوان fallback محدود به 100204 نگه داشته شد و باید برای نمادها/بازه‌های دیگر جداگانه smoke شود.
 - این smokeها بررسی محدود چند پنجره BTC-USDT هستند، نه اثبات پوشش کامل تمام نمادها و تایم‌فریم‌ها.
 
@@ -355,7 +355,7 @@ PR: #11 — Draft و باز، ادغام‌نشده
 - weekly boundary با دوشنبه 00:00 UTC هم‌تراز است. تایم‌فریم ماهانه به‌دلیل calendar duration متغیر رد می‌شود.
 - retry محدود برای HTTP 429، 5xx، network و API codeهای retryable (100410/100500) برقرار است؛ خطاهای client بدون retry. pacing محافظه‌کارانه 1.05 ثانیه بین درخواست‌هاست.
 - CI اولیه روی SHA `2d1a4a8f83cace5511cef993e63a3324a605128b`: **410 passed، 1 failed**؛ شکست، ناهماهنگی fixture با مرز پنجره pagination را نشان داد. پس از اصلاح cursor و fixture، CI روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`، run `46846289848`، job `143339315580`: **موفق — 411 passed در 1.09s**.
-- وضعیت تاریخی هنگام ثبت اولیه این بخش: فقط fixture/unit tests تأیید شده بود. این snapshot با آزمون‌های بعدی superseded شد: در run `46935170100`، primary smoke واقعی BingX PASS شد و adapter در کد فعال است؛ روش و محدودیت‌های فعلی در افزوده ممیزی بالای این گزارش ثبت شده‌اند.
+- وضعیت تاریخی هنگام ثبت اولیه این بخش: فقط fixture/unit tests تأیید شده بود. این snapshot با آزمون‌های بعدی superseded شد: در run `46935534105`، primary smoke واقعی BingX و probe تاریخی خود adapter هر دو PASS شدند؛ روش و محدودیت‌های فعلی در افزوده ممیزی بالای این گزارش ثبت شده‌اند.
 - منابع: مخزن رسمی BingX-API برای Historical Klines و اطلاعیه رسمی BingX درباره rate limit بازار: `https://github.com/BingX-API/api-ai-skills/blob/main/skills/spot-market/api-reference.md` و `https://bingx.com/en/support/articles/31103871611289`.
 
 
