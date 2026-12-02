@@ -2,6 +2,7 @@
 from .binance import BinanceFetchResult, BinanceProviderError, fetch_binance_spot_ohlcv
 from .bybit import BybitFetchResult, BybitProviderError, fetch_bybit_ohlcv
 from .mexc import MEXCFetchResult, MEXCProviderError, fetch_mexc_spot_ohlcv
+from .kucoin import KuCoinFetchResult, KuCoinProviderError, fetch_kucoin_spot_ohlcv
 from .okx import OKXFetchResult, OKXProviderError, fetch_okx_history_ohlcv
 from .standard import AdaptationResult, adapt_standard_rows
 
@@ -11,6 +12,8 @@ __all__ = [
     "BinanceProviderError",
     "BybitFetchResult",
     "BybitProviderError",
+    "KuCoinFetchResult",
+    "KuCoinProviderError",
     "MEXCFetchResult",
     "MEXCProviderError",
     "OKXFetchResult",
@@ -18,6 +21,7 @@ __all__ = [
     "adapt_standard_rows",
     "fetch_binance_spot_ohlcv",
     "fetch_bybit_ohlcv",
+    "fetch_kucoin_spot_ohlcv",
     "fetch_mexc_spot_ohlcv",
     "fetch_okx_history_ohlcv",
 ]
