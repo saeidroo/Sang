@@ -934,7 +934,22 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
     )
     results = {}
     for lesson_id, first, second, function in specs:
-        results[str(lesson_id)] = function(payload.get(first), payload.get(second), observed_at_ms=now)
+        first_input, second_input = payload.get(first), payload.get(second)
+        if lesson_id == 26 and (
+            not isinstance(first_input, dict) or not isinstance(second_input, dict)
+        ):
+            # Missing training/observations are expected in partial historical
+            # imports. Report abstention instead of misclassifying as bad request.
+            results[str(lesson_id)] = {
+                **_base(26, "partial", now),
+                "reason": "previous_day_training_and_daily_candles_not_supplied",
+                "training_component_status": "missing" if not isinstance(first_input, dict) else "supplied",
+                "daily_candle_component_status": "missing" if not isinstance(second_input, dict) else "supplied",
+                "training_and_market_evidence_separate": True,
+                "score": None,
+            }
+        else:
+            results[str(lesson_id)] = function(first_input, second_input, observed_at_ms=now)
     results["27"] = analyze_volatility_clustering(
         payload.get("returns"), observed_at_ms=now, policy=payload.get("volatility_policy", {}))
     results["28"] = analyze_cross_sectional_strength(

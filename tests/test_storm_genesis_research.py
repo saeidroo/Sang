@@ -391,3 +391,14 @@ def test_lesson24_reports_sample_ids_purged_by_late_outcome_availability():
     )
     assert "sample-6" in out["chronological_split"]["purged_sample_ids"]
     assert "sample-6" not in out["chronological_split"]["train_sample_ids_after_purge"]
+
+
+def test_lesson24_missing_outcome_dataset_is_partial_not_invalid_request():
+    out = run_lessons_21_to_24({}, observed_at_ms=NOW)
+    lesson24 = out["lessons"]["24"]
+    assert lesson24["status"] == "partial"
+    assert lesson24["reason"] == "historical_outcome_samples_not_supplied"
+    assert lesson24["validation_gate"] == "blocked"
+    assert lesson24["validation_ready"] is False
+    assert lesson24["calibration_activated"] is False
+    assert lesson24["score"] is None
