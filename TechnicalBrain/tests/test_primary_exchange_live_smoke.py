@@ -40,8 +40,14 @@ def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes()
         if path.endswith("/his/v1/kline") and "startTime" not in params:
             return {"code": 0, "data": [_candle(now_ms - 60_000)]}
         if path.endswith("/his/v1/kline"):
-            if params.get("startTime") == now_ms - 60_000:
+            start = params.get("startTime")
+            if start == now_ms - 60_000:
                 return {"code": 0, "data": [_candle(now_ms - 60_000)]}
+            if start is not None and start < now_ms - 86_400_000:
+                return {
+                    "code": 0,
+                    "data": [_candle(start + index * 60_000) for index in range(5)],
+                }
             return {"code": 100204, "msg": "no data found", "data": []}
         if path.endswith("/spot/v2/market/kline"):
             return {"code": 0, "data": [_candle(now_ms - 60_000)]}
@@ -60,12 +66,14 @@ def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes()
     assert by_name["historical_window_5m"]["status"] == "API_ERROR"
     assert by_name["historical_window_5m"]["api_code"] == "100204"
     assert by_name["historical_window_from_latest_response"]["status"] == "DATA"
+    assert by_name["historical_window_24h_ago"]["status"] == "DATA"
+    assert by_name["historical_window_7d_ago"]["status"] == "DATA"
     assert by_name["current_spot_kline_window_5m"]["status"] == "DATA"
     assert result["credentials_used"] is False
     assert result["trading_actions"] == 0
     assert result["window_end_ms"] - result["window_start_ms"] == 4 * 60_000
-    assert len(calls) == 5
-    assert len(sleeps) == 5 and all(delay == 1.05 for delay in sleeps)
+    assert len(calls) == 7
+    assert len(sleeps) == 7 and all(delay == 1.05 for delay in sleeps)
 
 
 def test_bingx_diagnostic_reports_missing_symbol_and_malformed_payload():
