@@ -132,6 +132,14 @@ def fetch_kraken_spot_ohlcv(
     for attempt in range(max_retries + 1):
         try:
             payload = get(f"{_BASE_URL}/0/public/OHLC", params, timeout)
+            if isinstance(payload, dict) and isinstance(payload.get("error"), list):
+                rate_limited = any(
+                    isinstance(item, str) and "rate limit" in item.lower()
+                    for item in payload["error"]
+                )
+                if rate_limited and attempt < max_retries:
+                    sleep(backoff_seconds * (2 ** attempt))
+                    continue
             break
         except KrakenProviderError as exc:
             retryable = exc.status_code == 429 or (
