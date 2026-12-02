@@ -229,3 +229,18 @@
 - [ ] آداپتور KCEX عمداً شروع نشد: در منابع رسمی عمومی KCEX، endpoint مشخص OHLCV، schema timestamp/volume، pagination و rate limit قابل تأیید پیدا نشد.
 - [ ] نتیجه جست‌وجوی یک دامنه ثالث با مسیرهای مشابه API به‌عنوان مستند رسمی KCEX پذیرفته نشد؛ قبل از کدنویسی باید مالکیت دامنه/مستندات و قرارداد واقعی endpoint از منبع رسمی KCEX تأیید شود.
 - [ ] تا زمان تأیید، هیچ endpoint حدسی، scraping وب‌سایت یا تقلید از API صرافی دیگر به‌عنوان KCEX اضافه نمی‌شود.
+
+
+### ثبت Nobitex Spot UDF Historical OHLCV — 2026-12-02
+- [x] آداپتور مستقل `GET /market/udf/history` با symbol صریح Spot، resolution و from/to ثانیه‌ای.
+- [x] نگاشت آرایه‌های موازی t/o/h/l/c/v؛ close_time دقیق میلی‌ثانیه‌ای از timestamp شروع و duration ثابت.
+- [x] صفحه‌بندی page-based با سقف 500 کندل، no_data طبیعی، اعتبارسنجی طول آرایه‌ها و max_pages guard.
+- [x] cutoff کندل باز، جداسازی row معیوب، retry محدود و عدم ساخت کندل مصنوعی.
+- [x] guard محافظه‌کارانه برای درخواست intraday قبل از 2022-03-21 UTC؛ مستندات فقط می‌گویند minute history از آغاز 1401 موجود است و timestamp دقیق UTC را مشخص نمی‌کنند.
+- [x] 17 تست اختصاصی؛ CI SHA `12b0a6852953fcb655acea6093c84b8c223bc71a`، PR run `46847888670`، job `143344740774`: **440 passed در 1.11s**.
+- [ ] network smoke test واقعی، اتصال به Runner و provenance/fallback end-to-end همچنان باز هستند.
+
+### بازبینی مجدد KCEX رسمی — 2026-12-02
+- [x] دامنه رسمی موردنظر KCEX با نتایج رسمی فعلی `kcex.com` شناسایی شد؛ مستندات عمومی رسمی OHLCV/REST قابل تأیید پیدا نشد.
+- [x] مخزن `kkcex/api-docs` با دامنه `kkcex.com` و آخرین به‌روزرسانی 2022، متعلق به نام/دامنه متفاوت KKCex است؛ برای KCEX استفاده نمی‌شود.
+- [ ] adapter KCEX تا انتشار/تأیید endpoint رسمی و قرارداد timestamp/pagination/rate limit مسدود می‌ماند؛ هیچ endpoint حدسی یا scraping اضافه نمی‌شود.
