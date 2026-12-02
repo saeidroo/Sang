@@ -2,7 +2,7 @@
 
 - شاخه فعال: `technicalbrain/standalone-foundation`؛ PR #11 باز، Draft و ادغام‌نشده است.
 - ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی مستقل ثبت شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex.
-- آخرین CI کد/تست روی SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`: run `46849850230`، job `143351456133`، **451 passed در 1.05s**.
+- آخرین CI کد/تست روی SHA `3b3261e12f6401524751c3d9242906ebd2799646`: push run `46850447273`، job `143353484879`، **451 passed در 0.67s**؛ PR run `46850461686` نیز موفق شد.
 - smoke test واقعی Nobitex روی همان SHA: run `46849850172`، job `143351455446`، موفق؛ دو GET عمومی، آخرین کندل 1m با عمر 45 ثانیه و نسبت orderbook/UDF برابر 10.0.
 - آداپتور Nobitex fixture-tested و probe عمومی شبکه‌ای شده است؛ فقط همان BTCIRT endpointها بررسی شده‌اند و آداپتور هنوز به Runner وصل نیست.
 - KCEX رسمیِ موردنظر دامنه `kcex.com` است. مستندات عمومی رسمی برای OHLCV و قرارداد API قابل تأیید پیدا نشد؛ مخزن قدیمی `kkcex/api-docs` مربوط به دامنه متفاوت `kkcex.com` است و به‌اشتباه به KCEX نسبت داده نمی‌شود.
@@ -341,3 +341,14 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - Live smoke test روی همان SHA: run `46849850172`، job `143351455446`: **موفق — 2 درخواست عمومی read-only، نسبت قیمت 10.0، مقیاس UDF=TOMAN و orderbook=RIAL**.
 - درخواست واقعی شبکه فقط برای BTCIRT و دو endpoint مشخص‌شده انجام شد؛ سایر نمادها/تایم‌فریم‌ها و سایر providerها network-tested نیستند. آداپتور Nobitex همچنان به Runner وصل نشده است.
 - منابع رسمی: `https://apidocs.nobitex.ir/` و مخزن رسمی مستندات `https://github.com/nobitex/docs-api` (بخش Market Data / OHLC UDF History).
+
+
+## Smoke test کنترل‌شده Binance / Bybit / OKX — 2026-12-02
+
+- اسکریپت `scripts/primary_exchange_live_smoke.py` از خود آداپتورهای واقعی موجود در پکیج استفاده می‌کند و برای هر منبع فقط درخواست‌های محدود Spot تاریخی BTC/USDT با تایم‌فریم 1m اجرا می‌کند؛ WebSocket و credential استفاده نمی‌شوند.
+- GitHub Actions run `46850447272`، job `143353485813`، SHA `3b3261e12f6401524751c3d9242906ebd2799646`: **workflow موفق با نتیجه PARTIAL**.
+- Binance Spot: PASS؛ 4 کندل بسته، 2 صفحه، آخرین کندل با عمر 18.48 ثانیه.
+- OKX Spot: PASS؛ 4 کندل بسته، 2 صفحه، آخرین کندل با عمر 18.48 ثانیه.
+- Bybit Spot: GEO_BLOCKED؛ endpoint عمومی HTTP 403 برگرداند و متن CloudFront اعلام کرد دسترسی از کشور Runner مسدود است. این شکست adapter/fixture نیست و نباید به‌عنوان شبکه‌تست موفق Bybit ثبت شود.
+- مجموع: 2 provider شبکه‌تست موفق، 1 provider مسدود جغرافیایی، 0 خطای داده/adapter در دو provider موفق. برای Bybit باید از runner/منطقه مجاز دوباره آزمون شود.
+- این smoke test فقط یک snapshot کوتاه BTCUSDT را تأیید می‌کند؛ پوشش تاریخچه کامل، همه نمادها، تایم‌فریم‌ها و fallback چندمنبعی هنوز تأیید نشده است.
