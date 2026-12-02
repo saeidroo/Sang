@@ -3,7 +3,7 @@
 ## شناسه و تکرارپذیری
 - Repository: saeidroo/Sang
 - Branch: technicalbrain/standalone-foundation
-- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA تست/شاخه: `20bd5242ad58f423699cc33b27a80bedd2de00d3`
+- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA کد و تست CI‌شده: `20bd5242ad58f423699cc33b27a80bedd2de00d3`
 - CI: run `46935536066`، job `143656081725`؛ **469 passed in 1.26s**.
 - Live end-to-end workflow: run `46935534105`، job `143656074394`؛ success.
 - PR #11: open، draft، not merged.
