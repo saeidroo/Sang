@@ -39,6 +39,159 @@ def _sum_csv(path: Path, field: str) -> float:
     return total
 
 
+_LESSON_SUMMARY_FIELDS = (
+    "status", "reason", "stance", "score", "directional_vote",
+    "risk_context_only", "evidence_gate", "validation_gate",
+    "validation_ready", "audit_ready", "source_id", "bar_count",
+    "valid_bars", "gap_count", "lesson",
+)
+
+
+def _compact_lesson_result(item: dict | None) -> dict:
+    if not isinstance(item, dict):
+        return {"status": "not_evaluated"}
+    summary = {key: item[key] for key in _LESSON_SUMMARY_FIELDS if key in item}
+    return summary or {"status": "not_evaluated"}
+
+
+def _compact_lesson_map(items: dict | None) -> dict:
+    if not isinstance(items, dict):
+        return {}
+    return {
+        str(key): _compact_lesson_result(value)
+        for key, value in sorted(items.items(), key=lambda pair: str(pair[0]))
+        if isinstance(value, dict)
+    }
+
+
+def _genesis_diagnostics(genesis: dict) -> dict:
+    """Keep the real lesson execution trace and every score-blocking gate auditable."""
+    foundation = genesis.get("lesson_1_to_5", {})
+    context = genesis.get("lesson_6_to_10", {})
+    advanced = genesis.get("lesson_11_to_15", {})
+    extended = genesis.get("lesson_16_to_19", {})
+    research = genesis.get("lesson_21_to_24", {})
+    dynamics = genesis.get("lesson_26_to_29", {})
+    consensus = genesis.get("consensus", {})
+    foundation = foundation if isinstance(foundation, dict) else {}
+    context = context if isinstance(context, dict) else {}
+    advanced = advanced if isinstance(advanced, dict) else {}
+    extended = extended if isinstance(extended, dict) else {}
+    research = research if isinstance(research, dict) else {}
+    dynamics = dynamics if isinstance(dynamics, dict) else {}
+    consensus = consensus if isinstance(consensus, dict) else {}
+
+    normalization = foundation.get("normalization", {})
+    normalization_quality = normalization.get("quality", {}) if isinstance(normalization, dict) else {}
+    volume = foundation.get("lesson_4_volume_quality", {})
+    if not isinstance(volume, dict):
+        volume = {}
+    foundation_lessons = {
+        "1": foundation.get("lesson_1_market_structure"),
+        "2": foundation.get("lesson_2_candles"),
+        "3": foundation.get("lesson_3_returns_risk"),
+        "4": volume,
+        "5": foundation.get("lesson_5_trend_structure"),
+    }
+    consensus_lessons = consensus.get("lesson_statuses", {})
+    compact_consensus_lessons = {
+        str(key): {
+            field: value[field]
+            for field in ("status", "stance", "time_valid", "source_id", "observed_at_ms", "available_at_ms")
+            if isinstance(value, dict) and field in value
+        }
+        for key, value in consensus_lessons.items()
+        if isinstance(value, dict)
+    } if isinstance(consensus_lessons, dict) else {}
+
+    return {
+        "diagnostics_version": "bybit-genesis-ingestion-diagnostics-v1",
+        "engine_status": genesis.get("status"),
+        "mode": genesis.get("mode"),
+        "genesis_score": genesis.get("genesis_score"),
+        "verdict": genesis.get("verdict"),
+        "lesson_groups": {
+            "01_05": {
+                "runner_status": foundation.get("status"),
+                "execution_status": foundation.get("execution_status"),
+                "normalization": {
+                    "status": normalization.get("status") if isinstance(normalization, dict) else None,
+                    "input_count": normalization_quality.get("input_count"),
+                    "accepted_count": normalization_quality.get("accepted_count"),
+                    "gap_count": normalization_quality.get("gap_count"),
+                    "interval_spacing_verified": normalization_quality.get("interval_spacing_verified"),
+                    "rejected": normalization_quality.get("rejected"),
+                },
+                "lessons": {key: _compact_lesson_result(value) for key, value in foundation_lessons.items()},
+                "lesson_4_volume_flow": {
+                    field: volume.get(field)
+                    for field in (
+                        "latest_base_volume", "latest_trade_count",
+                        "latest_taker_buy_base_volume", "latest_taker_sell_base_volume",
+                        "taker_buy_ratio", "taker_buy_imbalance",
+                        "trade_count_component_status", "taker_flow_component_status",
+                        "baseline_sample_count", "baseline_complete",
+                    )
+                    if field in volume
+                },
+            },
+            "06_10": {
+                "runner_status": context.get("status"),
+                "lessons": _compact_lesson_map(context.get("lessons")),
+            },
+            "11_15": {
+                "runner_status": advanced.get("status"),
+                "lessons": _compact_lesson_map(advanced.get("lessons")),
+            },
+            "16_19": {
+                "runner_status": extended.get("status"),
+                "lessons": _compact_lesson_map(extended.get("lessons")),
+            },
+            "21_24": {
+                "runner_status": research.get("status"),
+                "lessons": _compact_lesson_map(research.get("lessons")),
+            },
+            "26_29": {
+                "runner_status": dynamics.get("status"),
+                "lessons": _compact_lesson_map(dynamics.get("lessons")),
+            },
+        },
+        "lesson_25_consensus_gate": {
+            "status": consensus.get("status"),
+            "decision_readiness": consensus.get("decision_readiness"),
+            "coverage": consensus.get("coverage"),
+            "reason_codes": consensus.get("reason_codes", []),
+            "data_quality_gate": consensus.get("data_quality_gate"),
+            "walk_forward_validation_gate": consensus.get("walk_forward_validation_gate"),
+            "previous_day_learning_gate": consensus.get("previous_day_learning_gate"),
+            "previous_day_candle_evidence": consensus.get("previous_day_candle_evidence"),
+            "cross_lesson_overlap": consensus.get("cross_lesson_overlap"),
+            "calibration": consensus.get("calibration"),
+            "lesson_statuses": compact_consensus_lessons,
+        },
+        "later_stage_gates": {
+            "lesson_30_integration_gate": genesis.get("lesson_30_integration_audit", {}).get("integration_gate")
+                if isinstance(genesis.get("lesson_30_integration_audit"), dict) else genesis.get("lesson_30_integration_gate"),
+            "lesson_35_vote": genesis.get("lesson_35_consensus_vote"),
+            "lesson_35_vote_ready": genesis.get("lesson_35_vote_ready"),
+            "lesson_40_vote": genesis.get("lesson_40_consensus_vote"),
+            "lesson_40_vote_ready": genesis.get("lesson_40_vote_ready"),
+            "lesson_45_audit_ready": genesis.get("lesson_45_audit_ready"),
+            "lesson_50_audit_ready": genesis.get("lesson_50_audit_ready"),
+            "lesson_55_audit_ready": genesis.get("lesson_55_audit_ready"),
+            "lesson_60_vote": genesis.get("lesson_60_consensus_vote"),
+            "lesson_60_vote_ready": genesis.get("lesson_60_vote_ready"),
+            "lesson_64_full_curriculum_ready": genesis.get("lesson_64_full_curriculum_ready"),
+        },
+        "safety": {
+            "real_orders_enabled": genesis.get("real_orders_enabled"),
+            "affects_radar_membership": genesis.get("affects_radar_membership"),
+            "affects_radar_order": genesis.get("affects_radar_order"),
+            "affects_radar_rank": genesis.get("affects_radar_rank"),
+        },
+    }
+
+
 def validate(args) -> dict:
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
@@ -163,6 +316,7 @@ def validate(args) -> dict:
             "affects_radar_membership": genesis.get("affects_radar_membership"),
             "affects_radar_order": genesis.get("affects_radar_order"),
             "affects_radar_rank": genesis.get("affects_radar_rank"),
+            "diagnostics": _genesis_diagnostics(genesis),
         }
     else:
         engine_report["reason"] = (
