@@ -32,38 +32,49 @@
 - کلیدهای API فقط از محیط/secret store خوانده می‌شوند و هرگز در سورس، log یا گزارش قرار نمی‌گیرند.
 - تا تکمیل adapterها و تست قرارداد هر provider، منبع «پشتیبانی‌شده» یا «فعال» اعلام نمی‌شود.
 
-## وضعیت اجرایی فعلی — 2026-12-02 (به‌روزرسانی smoke چندمنبعی)
+## وضعیت اجرایی فعلی — 2026-12-02 (fallback و Runner تأییدشده)
 
-- آخرین SHA کد/اسکریپت: `b3f45e273819109913c3e6e10edf1e6b43cb05fb`.
-- CI مستقل: run `46876363444`، job `143443482663`، **451 passed در 1.30s**.
-- primary live smoke: run `46876363428`، job `143443483393`. این job success شد اما summary آن PARTIAL است؛ معیار job حداقل دو provider موفق است، نه همه providerها.
-- smoke به‌صورت درخواست REST عمومی read-only، بدون credentials، بدون WebSocket و بدون هرگونه عملیات معاملاتی اجرا شد.
+- آخرین SHA کد و smoke: ee968946d2343589e79251f5e844d123c184fafa.
+- CI مستقل: run 46898888326، job 143522687282، **463 passed در 1.26s**.
+- primary BTC/Spot/1m smoke: run 46898888245، job 143522687197. این job success شد اما summary provider-level برابر PARTIAL بود: 10 PASS، یک GEO_BLOCKED و یک FAILED.
+- end-to-end SOL/ICP و Runner در همان job success شد؛ جزئیات کامل در TechnicalBrain/reports/SOURCE_FALLBACK_2026-12-02.md آمده است.
 
-### ماتریس آزمون واقعی شبکه (BTC، Spot، 1m)
+### fallback واقعی SOL/ICP
+- تابع fetch_spot_ohlcv_with_fallback در fallback.py زنجیره محدود Spot/USDT را اجرا می‌کند؛ run_analysis_from_spot_source در source_runner.py نتیجه منبع را به Runner عادی تحویل می‌دهد.
+- آزمون واقعی عمداً Bybit را اولویت اول قرار داد. Bybit برای هر دو نماد SOLUSDT و ICPUSDT با خطای HTTP 403/CloudFront و وضعیت GEO_BLOCKED رد شد؛ fallback به Binance رفت و 120 کندل بسته 1m برای هر نماد دریافت کرد.
+- هر 11 موتور در هر دو اجرا VALID بودند؛ coverage=1.0 و errors خالی بود. خروجی snapshot: SOL NEUTRAL با score=5.07؛ ICP LONG با score=5.34. این اعداد فقط نتیجه یک پنجره تاریخی مشخص‌اند و احتمال برد یا تضمین عملکرد نیستند.
+- Unit/fixture CI مسیر failover، رد quote ناسازگار، رد Gate quote-volume، کنترل symbol/timeframe/as_of، حذف کندل خارج از پنجره و تحویل Runner را پوشش می‌دهد.
 
+### محدوده زنجیره fallback
+- providerهای مجاز در v1: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget و HTX؛ همگی فقط Spot و quote دقیق USDT.
+- نمادهای USD، USDC، IRT و مشتقات به زنجیره USDT وارد نمی‌شوند؛ هر venue منبع مستقل است و کندل‌های دو صرافی هرگز merge نمی‌شوند.
+- برای Gate، فقط وقتی پاسخ واقعی volume_unit=base باشد، داده پذیرفته می‌شود؛ quote-volume به جای base-volume وارد engineهای Volume نمی‌شود.
+- symbol هر provider و تمام attemptها جداگانه ثبت می‌شوند؛ نماد ورودی Runner canonical مانند SOLUSDT می‌ماند.
+- نگاشت تایم‌فریم provider-specific در لایه fallback انجام می‌شود؛ Runner فقط timeframe canonical را دریافت می‌کند.
+
+### ماتریس primary smoke مستقل (BTC، Spot، 1m)
 | Adapter | وضعیت شبکه | جزئیات |
 |---|---|---|
-| Binance | PASS | BTCUSDT؛ 5 کندل بسته و مرتب |
-| Bybit | GEO_BLOCKED | HTTP 403 منطقه‌ای در GitHub Runner؛ برای نتیجه قطعی باید از منطقه مجاز دوباره آزموده شود |
-| OKX | PASS | BTC-USDT؛ 5 کندل بسته و مرتب |
-| MEXC | PASS | BTCUSDT؛ 5 کندل بسته و مرتب |
-| KuCoin | PASS | BTC-USDT؛ 5 کندل بسته و مرتب |
-| Gate.io | PASS | BTC_USDT؛ 5 کندل بسته و مرتب |
-| Bitget | PASS | BTCUSDT؛ 5 کندل بسته و مرتب |
-| Kraken | PASS | XBTUSDT؛ 5 کندل بسته؛ بازه smoke روی مرز دقیقه align شده است |
-| Coinbase Exchange | PASS | BTC-USD؛ 5 کندل بسته و مرتب |
-| HTX | PASS | btcusdt؛ size buffer برای حذف کندل جاری و حفظ 5 کندل بسته تنظیم شد |
-| Bitfinex | PASS | tBTCUSD؛ 5 کندل بسته و مرتب |
-| BingX | FAILED | API code 100204 / no data found؛ پس از گسترش بازه به 20 دقیقه نیز تکرار شد؛ تا رفع علت live-tested محسوب نمی‌شود |
-| Nobitex | PASS قبلی | smoke مستقل run `46849850172`؛ فقط BTCIRT UDF و orderbook؛ scale factor 10 و واحد TOMAN/RIAL ثبت شده |
-| LBank V3 | NOT SMOKE-TESTED | timestamp semantics در مستند رسمی تعیین نشده؛ پارامتر `timestamp_semantics` اجباری است و بدون مدرک رسمی نباید فرض شود |
-| KCEX | BLOCKED | مستند رسمی قابل اتکای OHLCV پیدا نشده؛ adapter ساخته نشده |
-| Bit24 | NOT IMPLEMENTED | adapter مستقل هنوز ساخته نشده |
+| Binance | PASS | BTCUSDT؛ 5 کندل بسته |
+| Bybit | GEO_BLOCKED | HTTP 403 منطقه‌ای GitHub Runner |
+| OKX | PASS | BTC-USDT؛ 5 کندل بسته |
+| MEXC | PASS | BTCUSDT؛ 5 کندل بسته |
+| KuCoin | PASS | BTC-USDT؛ 5 کندل بسته |
+| Gate.io | PASS | BTC_USDT؛ 5 کندل بسته |
+| Bitget | PASS | BTCUSDT؛ 5 کندل بسته |
+| Kraken | PASS | XBTUSDT؛ 5 کندل بسته |
+| Coinbase Exchange | PASS | BTC-USD؛ 5 کندل بسته؛ در fallback USDT نیست |
+| HTX | PASS | BTCUSDT؛ 5 کندل بسته |
+| Bitfinex | PASS | tBTCUSD؛ 5 کندل بسته؛ در fallback USDT نیست |
+| BingX | FAILED | API code 100204 / no data found |
+| Nobitex | PASS قبلی | smoke مجزای BTCIRT؛ UDF و orderbook؛ scale factor 10 |
+| LBank V3 | NOT SMOKE-TESTED | timestamp semantics رسمی مبهم است |
 
-- نتیجه آخرین primary smoke: **10 PASS، 1 GEO_BLOCKED، 1 FAILED**. Nobitex در smoke جداگانه PASS شده است.
-- نتیجه PASS فقط دسترسی عمومی و سازگاری اولیه schema/زمان‌بندی را برای یک جفت و تایم‌فریم محدود نشان می‌دهد؛ پوشش بلندمدت، پایداری یا کیفیت پیش‌بینی را اثبات نمی‌کند.
-- **هیچ‌یک از adapterها هنوز به Runner مستقل وصل نشده‌اند**؛ fallback هم‌ارز end-to-end و تست SOL/ICP باقی است.
-- جزئیات پیاده‌سازی و fixture test هر adapter در بخش‌های بعدی آمده است. هر اشاره قدیمی به «هنوز live-tested نشده» در بخش‌های تاریخی پایین‌تر، با ماتریس smoke همین بخش به‌روزرسانی می‌شود.
+- KCEX: مستند رسمی OHLCV قابل اتکا پیدا نشده؛ adapter ساخته نشده.
+- Bit24: adapter هنوز پیاده‌سازی نشده.
+- موفقیت smoke کوتاه فقط دسترسی و mapping اولیه را ثابت می‌کند؛ پوشش بلندمدت یا کیفیت پیش‌بینی را ثابت نمی‌کند.
+- fallback v1 به معنی اتصال تمام 14 adapter به Runner نیست؛ فقط هشت provider هم‌quote در زنجیره فعلی هستند. انتخاب واقعی در smoke اخیر برای هر دو دارایی پس از GEO_BLOCKED شدن Bybit به Binance رسید.
+- تمام آزمون‌ها bounded REST تاریخی، بدون credentials، WebSocket، stream یا سفارش بودند.
 
 ## آداپتور تاریخی Bybit V5 — 2026-12-02
 

@@ -1,15 +1,15 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA کد `3b3261e12f6401524751c3d9242906ebd2799646` با **۴۵۱ تست موفق در ۰٫۶۷ ثانیه** پایان یافت. smoke test واقعی: Nobitex موفق؛ Binance و OKX موفق؛ Bybit از منطقه Runner با HTTP 403 مسدود شد. این نتایج فقط اتصال همان endpointها را تأیید می‌کنند، نه همه providerها یا دقت معاملاتی.
+**وضعیت فعلی:** ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی پیاده‌سازی شده‌اند. CI آخرین نسخه: SHA `ee968946d2343589e79251f5e844d123c184fafa`، **۴۶۳ تست موفق**. در smoke مستقل BTC Spot/1m، ۱۰ provider موفق، Bybit با HTTP 403 منطقه‌ای مسدود و BingX با کد 100204 ناموفق بود. مسیر fallback واقعی Bybit→Binance→Runner برای SOL و ICP نیز موفق شد: ۱۲۰ کندل برای هر دارایی، هر ۱۱ موتور معتبر و coverage=1.0. این فقط آزمون pipeline و یک snapshot تاریخی است، نه اثبات دقت یا سودآوری.
 
 ## مأموریت و مرز استقلال
 
 TechnicalBrain یک پروژه مستقل است:
 - هیچ import، اتصال اجرایی یا وابستگی به TradingSignalAIPro، Radar یا Storm Genesis ندارد.
-- ورودی استاندارد OHLCV را می‌پذیرد و آداپتورهای دریافت تاریخی Binance Spot، Bybit V5، OKX V5 و MEXC Spot نیز به‌صورت مستقل در دسترس‌اند؛ هیچ‌کدام هنوز به Runner متصل نشده‌اند.
-- مسیر توسعه داده، چندمنبعی و دارای fallback خواهد بود.
+- ورودی استاندارد OHLCV را می‌پذیرد. تابع `run_analysis_from_spot_source` مسیر دریافت تاریخی، fallback و Runner عادی را به هم وصل می‌کند.
+- fallback نسخه اول فقط Spot/USDT و هشت provider هم‌quote را پوشش می‌دهد؛ USD، USDC، IRT و مشتقات با آن مخلوط نمی‌شوند. کندل‌های venueهای مختلف هرگز merge نمی‌شوند.
 - خودش جهت تحلیل، نمره کیفیت ۱ تا ۱۰، پوشش، شواهد و هشدارها را تولید می‌کند.
-- هیچ سفارش یا معامله‌ای اجرا نمی‌کند. دریافت تاریخی از APIها هنوز به Runner وصل نشده؛ تنها probe کنترل‌شده Nobitex برای بررسی endpoint عمومی و واحد قیمت اجرا شده است.
+- هیچ سفارش یا معامله‌ای اجرا نمی‌کند. دریافت با درخواست محدود تاریخی REST انجام می‌شود؛ stream زنده، WebSocket، polling پس‌زمینه و اتصال به برنامه اصلی فعال نیست.
 - اتصال به برنامه اصلی فقط در مرحله نهایی و پس از تأیید صریح انجام می‌شود.
 
 ## خروجی مستقل
@@ -95,12 +95,14 @@ technical-brain --help
 - [x] تجمیع اولیه LONG/SHORT، abstention و coverage
 - [x] MTF، سناریو و پایش outcome
 - [x] چارچوب ارزیابی تاریخی
-- [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot، HTX Spot، Bitfinex Spot، BingX Spot، LBank V3 Spot و Nobitex Spot با fixture tests
-- [x] CI کل پروژه پس از اصلاح واحد قیمت Nobitex و smoke probe: ۴۵۱ تست موفق در ۱٫۰۵ ثانیه (SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`)
+- [x] ۱۴ آداپتور مستقل تاریخی با fixture tests و گزارش وضعیت network smoke در reports/STATUS.md
+- [x] fallback محدود Spot/USDT به همراه provenance و canonical symbol؛ اتصال به Runner عادی از طریق source_runner.py
+- [x] CI مستقل نسخه جاری: ۴۶۳ تست موفق (SHA `ee968946d2343589e79251f5e844d123c184fafa`، run `46898888326`)
 - [x] Smoke test واقعی Nobitex BTCIRT: دو GET عمومی؛ نسبت UDF تومان به اردربوک ریال ۱۰٫۰ تأیید شد (run `46849850172`).
-- [x] Smoke test واقعی Binance Spot و OKX Spot روی BTC/USDT: هر دو چهار کندل بسته معتبر برگرداندند؛ Bybit به‌دلیل HTTP 403/محدودیت جغرافیایی Runner قابل آزمون شبکه‌ای نبود (run `46850447272`).
-- [ ] smoke test واقعی سایر providerها و تکرار Bybit از محیط مجاز/منطقه دیگر؛ ثبت داده واقعی SOL/ICP با provenance
-- [ ] آداپتورهای سایر providerها، fallback و provenance کامل
+- [x] Primary smoke شبکه‌ای BTC/Spot/1m: ۱۰ PASS، یک GEO_BLOCKED و یک FAILED (run `46898888245`؛ جزئیات در reports/STATUS.md).
+- [x] SOL و ICP، هر کدام ۱۲۰ کندل بسته 1m: Bybit GEO_BLOCKED، fallback به Binance، Runner با ۱۱ موتور معتبر و coverage=1.0 (run `46898888245`).
+- [ ] smoke Bybit از منطقه مجاز، حل BingX، آزمون LBank پس از شفاف‌شدن timestamp و گسترش fallback به گروه‌های quote/market دیگر
+- [ ] provenance کامل شامل زمان دریافت/coverage طولانی، cache، اختلاف منبع و تاریخچه SOL/ICP برای بک‌تست
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
 - [ ] walk-forward، out-of-sample و کالیبراسیون
 - [ ] Shadow، بازبینی امنیتی و بسته تحویل

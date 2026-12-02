@@ -1,46 +1,52 @@
 # وضعیت اجرایی جاری مغز تکنیکال — 2026-12-02
 
-## آخرین نسخه و CI
-- مخزن: `saeidroo/Sang`؛ شاخه: `technicalbrain/standalone-foundation`.
-- آخرین SHA تأییدشده در این گزارش: `b3f45e273819109913c3e6e10edf1e6b43cb05fb`.
-- GitHub Actions تست مستقل: run `46876363444`، job `143443482663`، **451 passed در 1.30s**؛ نتیجه success.
-- آزمون شبکه چندمنبعی: run `46876363428`، job `143443483393`، نتیجه workflow success اما گزارش providerها **PARTIAL** است؛ موفقیت job به معنی موفقیت همه providerها نیست.
-- PR #11 باز، Draft و ادغام‌نشده است؛ head با SHA بالا برابر است. Merge انجام نشود.
+## نسخه، تست‌ها و PR
+- مخزن: saeidroo/Sang؛ شاخه: technicalbrain/standalone-foundation.
+- آخرین SHA کد و smoke: ee968946d2343589e79251f5e844d123c184fafa.
+- CI مستقل: run 46898888326، job 143522687282، **463 passed در 1.26s**؛ success.
+- آزمون end-to-end منابع SOL/ICP و Runner: run 46898888245، job 143522687197؛ success.
+- PR #11 همچنان open و Draft و merged=false است. Merge انجام نشود.
 
-## نتایج واقعی smoke شبکه‌ای
-آزمون‌ها فقط درخواست‌های عمومی read-only، بدون API key، بدون WebSocket و بدون سفارش/معامله بوده‌اند. هر provider جداگانه با adapter خودش بررسی شده است.
+## وضعیت آزمون عمومی providerها
+آزمون جداگانه BTC/Spot/1m فقط REST عمومی read-only بود؛ بدون کلید، WebSocket یا سفارش:
+- **10 PASS:** Binance، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase Exchange، HTX و Bitfinex.
+- **1 GEO_BLOCKED:** Bybit؛ پاسخ HTTP 403 از CloudFront به‌علت منطقه Runner.
+- **1 FAILED:** BingX؛ کد API 100204 / no data found.
+- **Nobitex:** آزمون مستقل قبلی PASS شده؛ محدود به BTCIRT UDF و orderbook.
+- **LBank:** به‌علت نامشخص‌بودن رسمی معنای timestamp، smoke زنده اجرا نشده و adapter همچنان fail-closed است.
 
-| Provider | نتیجه | جزئیات |
-|---|---|---|
-| Binance Spot | PASS | BTCUSDT، 1m؛ 5 کندل بسته پذیرفته شد |
-| Bybit Spot | GEO_BLOCKED | HTTP 403 / محدودیت منطقه‌ای GitHub Runner؛ نه PASS و نه شکست schema |
-| OKX Spot | PASS | BTC-USDT، 1m؛ 5 کندل بسته |
-| MEXC Spot | PASS | BTCUSDT، 1m؛ 5 کندل بسته |
-| KuCoin Spot | PASS | BTC-USDT، 1m؛ 5 کندل بسته |
-| Gate.io Spot | PASS | BTC_USDT، 1m؛ 5 کندل بسته |
-| Bitget Spot | PASS | BTCUSDT، 1m؛ 5 کندل بسته |
-| Kraken Spot | PASS | XBTUSDT، 1m؛ 5 کندل بسته؛ lower bound روی مرز کندل هم‌تراز شد |
-| Coinbase Exchange Spot | PASS | BTC-USD، 1m؛ 5 کندل بسته |
-| HTX Spot | PASS | BTCUSDT، 1m؛ برای پوشش 5 کندل بسته buffer size افزایش یافت |
-| Bitfinex Spot | PASS | tBTCUSD، 1m؛ 5 کندل بسته |
-| BingX Spot | FAILED | پاسخ API کد 100204 / no data found؛ با بازه بزرگ‌تر 20 دقیقه‌ای هم تکرار شد؛ علت هنوز حل نشده |
-| Nobitex Spot | PASS قبلی | smoke مستقل قبلی run `46849850172`؛ فقط BTCIRT UDF و orderbook؛ واحد قیمت تومان/ریال جداگانه ثبت شده |
-| LBank V3 | NOT SMOKE-TESTED | قرارداد timestamp باز/بسته در مستند رسمی مبهم است؛ تا تعیین semantics صریح، fail-closed باقی می‌ماند |
+## اتصال واقعی fallback به Runner — SOL و ICP
+در آخرین اجرای end-to-end، Bybit عمداً منبع اول قرار گرفت تا مسیر fallback شبکه‌ای آزمایش شود:
+- SOLUSDT: Bybit با HTTP 403 و وضعیت GEO_BLOCKED رد شد؛ Binance همان Spot/USDT/1m را با 120 کندل بسته تأمین کرد.
+- ICPUSDT: همان مسیر؛ Bybit GEO_BLOCKED و Binance با 120 کندل بسته موفق شد.
+- هر دو درخواست وارد Runner عادی شدند؛ هر 11 موتور معتبر، coverage برابر 1.0 و خطای ورودی/اجرایی صفر بود.
+- خروجی snapshot همان اجرا: SOL برابر NEUTRAL با score=5.07 (long=5.07، short=4.93)؛ ICP برابر LONG با score=5.34 (long=5.34، short=4.66).
+- این‌ها خروجی همان پنجره تاریخی هستند، نه احتمال برد، توصیه معامله یا اثبات عملکرد آینده.
 
-- نتیجه آخرین primary smoke: **10 PASS، 1 GEO_BLOCKED، 1 FAILED**. Nobitex نتیجه جداگانه قبلی دارد.
-- workflow فعلی حداقل دو provider موفق را برای سبزشدن job لازم می‌داند؛ بنابراین PASS بودن workflow نباید به‌عنوان PASS بودن تمام providerها گزارش شود.
-- adapterهای تاریخی هنوز به Runner وصل نشده‌اند؛ fallback end-to-end و پوشش واقعی SOL/ICP انجام نشده است.
-- KCEX به‌دلیل نبود مستندات رسمی قابل‌تأیید برای OHLCV، adapter ندارد؛ Bit24 نیز هنوز پیاده‌سازی نشده است.
+## معماری fallback فعلی و محدودیت‌ها
+- adapters/fallback.py و source_runner.py اضافه شده‌اند؛ تابع run_analysis_from_spot_source داده را از منبع انتخاب‌شده دریافت و به run_analysis تحویل می‌دهد.
+- نسخه اول fallback فقط گروه **Spot با quote دقیق USDT** را پشتیبانی می‌کند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget و HTX.
+- USD، USDC، IRT و مشتقات عمداً به این زنجیره وارد نمی‌شوند. کندل‌های venueها با هم ادغام نمی‌شوند؛ منبع برنده و تمام تلاش‌های قبلی در provenance جدا ثبت می‌شوند.
+- نماد ورودی موتور به شکل canonical مانند SOLUSDT نگه داشته می‌شود؛ نماد provider در metadata جداست. نگاشت تایم‌فریم هر provider نیز قبل از فراخوانی adapter انجام می‌شود.
+- Gate فقط وقتی وارد fallback می‌شود که پاسخ واقعی volume_unit=base داشته باشد؛ quote-volume جایگزین base-volume نمی‌شود.
+- این آزمون، مسیر failover واقعی Bybit→Binance را ثابت می‌کند؛ هنوز همه providerهای زنجیره در fallback واقعی SOL/ICP انتخاب نشده‌اند و تاریخچه بلندمدت/چندتایم‌فریم تأیید نشده است.
 
-## دامنه و ایمنی
-- ۱۱ موتور مستقل و ۱۴ adapter تاریخی در کد ثبت شده‌اند.
-- TechnicalBrain مستقل می‌ماند؛ هیچ اتصال به TradingSignalAIPro، Genesis یا Radar ایجاد نشده است.
-- هیچ جریان زنده، WebSocket، کلید خصوصی، سفارش یا معامله‌ای فعال نیست.
-- نتایج smoke فقط دسترسی و صحت اولیه schema/زمان‌بندی در یک پنجره محدود BTC و 1m را ثابت می‌کنند؛ دقت سیگنال، کیفیت تاریخی بلندمدت یا سودآوری را ثابت نمی‌کنند.
+## موارد مسدود یا باقی‌مانده
+- BingX: حل پاسخ 100204.
+- Bybit: تکرار آزمون از منطقه مجاز؛ خطای فعلی محدودیت جغرافیایی Runner است.
+- LBank: تعیین رسمی timestamp semantics پیش از هر smoke/فعال‌سازی.
+- KCEX: API رسمی OHLCV قابل اتکا پیدا نشده؛ endpoint حدسی اضافه نمی‌شود.
+- Bit24: adapter مستقل هنوز پیاده‌سازی نشده.
+- تکمیل cache، provenance زمانی دریافت، گزارش اختلاف بین منابع، گسترش fallback به گروه‌های quote مستقل، آزمون پوشش بلندمدت و SOL/ICP چندتایم‌فریم.
+- ممیزی فرمول‌ها، walk-forward، out-of-sample و کالیبراسیون امتیاز همچنان باز است.
+
+## مرزهای استقلال و ایمنی
+- 11 موتور رأی‌دهنده و 14 adapter تاریخی در کد ثبت شده‌اند.
+- تمام دریافت‌های آزمایش‌شده bounded historical REST هستند؛ هیچ stream، polling پس‌زمینه، WebSocket، کلید خصوصی، سفارش یا معامله‌ای فعال نیست.
+- هیچ اتصال به TradingSignalAIPro، Genesis یا Radar ایجاد نشده است؛ اتصال به برنامه اصلی فقط با اجازه نهایی انجام می‌شود.
+- نتیجه 463 تست، صحت قراردادهای تست‌شده را نشان می‌دهد، نه دقت معاملاتی یا سودآوری.
 
 ---
-
-
 
 # گزارش وضعیت رسمی TechnicalBrain
 
@@ -51,7 +57,7 @@ PR: #11 — Draft و باز، ادغام‌نشده
 ## وضعیت اجرایی تأییدشده
 
 - مغز مستقل است؛ هیچ اتصال اجرایی به TradingSignalAIPro، Radar یا Storm Genesis ندارد.
-- ورودی فعلی فقط OHLCV تاریخی/آفلاین است؛ شبکه، داده زنده و سفارش معاملاتی فعال نیست.
+- تحلیل فقط بر OHLCV تاریخی/بسته انجام می‌شود؛ دریافت provider به درخواست محدود REST است. هیچ stream، polling پس‌زمینه، WebSocket یا سفارش معاملاتی فعال نیست.
 - ثبت پیش‌فرض در `src/technical_brain/registry.py` دقیقاً **۱۱ موتور** می‌سازد:
   1. Market Structure
   2. BOS / CHOCH
@@ -68,9 +74,9 @@ PR: #11 — Draft و باز، ادغام‌نشده
 - Runner، آماده‌سازی منعطف batch، تجمیع LONG/SHORT و گزارش abstention/error پیاده‌سازی شده‌اند.
 - MTF، Scenario، Scenario Outcome Monitor و Historical Evaluation Framework پیاده‌سازی شده‌اند؛ MTF و Scenario در default registry به‌عنوان موتور دوازدهم اضافه نشده‌اند و ورودی مستقل/صریح دارند.
 
-## تاریخچه آزمون‌های نرم‌افزاری قبلی
+## تاریخچه آزمون‌های نرم‌افزاری و adapterها
 
-موارد زیر سوابق تاریخی قبل از snapshot جاری بالای فایل هستند؛ شمار تست‌های جاری در بخش نخست ثبت شده است.
+موارد این بخش سوابق زمانی مراحل قبلی‌اند؛ عباراتی مانند «به Runner وصل نیست» وضعیت همان زمان را توصیف می‌کنند و با اتصال fallback محدود USDT-Spot که در snapshot ابتدای فایل ثبت شده، جایگزین شده‌اند.
 
 - GitHub Actions run #318: **موفق — ۱۹۲ تست عبور کرده‌اند**. لینک: https://github.com/saeidroo/Sang/actions/runs/46756618749
 - پس از اصلاح FVG، run #344 روی commit `cf04ed8b8eefccfb3e667c0384dba7288181bb9a` موفق شد: **۱۹۵ تست عبور کرده‌اند**. لینک: https://github.com/saeidroo/Sang/actions/runs/46759712810

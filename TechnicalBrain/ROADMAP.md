@@ -1,15 +1,15 @@
-# snapshot اجرایی منابع — 2026-12-02
+# snapshot اجرایی منابع و Runner — 2026-12-02
 
-آخرین بازبینی واقعی در SHA `b3f45e273819109913c3e6e10edf1e6b43cb05fb`:
+آخرین SHA کد و smoke: ee968946d2343589e79251f5e844d123c184fafa.
 
-- CI مستقل: run `46876363444`، job `143443482663`، **451 passed در 1.30s**.
-- primary public smoke: run `46876363428`، job `143443483393`؛ workflow success با گزارش provider-level برابر PARTIAL.
-- نتیجه primary smoke: Binance، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX و Bitfinex = **10 PASS**؛ Bybit = **GEO_BLOCKED** (HTTP 403 از منطقه Runner)؛ BingX = **FAILED** (API 100204 no data found، حتی با بازه 20 دقیقه‌ای).
-- Nobitex قبلاً در smoke مستقل run `46849850172` PASS شده؛ فقط BTCIRT UDF و orderbook.
-- LBank adapter پیاده‌سازی و fixture-tested است، اما live smoke عمداً اجرا نشده چون timestamp semantics رسمی روشن نیست و adapter بدون تعیین صریح fail-closed است.
-- در مجموع ۱۴ adapter تاریخی در کد وجود دارد؛ KCEX به‌علت نبود API reference رسمی قابل‌اتکا و Bit24 به‌علت نبود پیاده‌سازی، هنوز آماده نیستند.
-- هیچ‌یک از adapterها هنوز به Runner متصل نیستند؛ fallback end-to-end و آزمون تاریخی SOL/ICP باقی است.
-- تمام smokeها REST عمومی read-only، بدون کلید، WebSocket یا سفارش بوده‌اند. PASS محدود به BTC/Spot/1m و پنجره کوتاه است؛ کیفیت پیش‌بینی یا پوشش تاریخی بلندمدت را ثابت نمی‌کند.
+- CI مستقل: run 46898888326، job 143522687282، **463 passed در 1.26s**.
+- primary BTC Spot smoke: run 46898888245، job 143522687197؛ workflow success با وضعیت منابع PARTIAL: 10 PASS، Bybit GEO_BLOCKED و BingX FAILED.
+- end-to-end source fallback و Runner: همان run، **SOL و ICP هر دو PASS**؛ Bybit عمداً اول آمد و به‌علت CloudFront 403 رد شد؛ Binance برای هر کدام 120 کندل بسته 1m Spot/USDT تأمین کرد.
+- هر 11 engine برای هر دو snapshot معتبر شدند؛ coverage=1.0؛ SOL NEUTRAL score 5.07 و ICP LONG score 5.34. این خروجی یک snapshot تاریخی است، نه ارزیابی سودآوری یا احتمال موفقیت.
+- fallback v1 فقط Spot/USDT و 8 provider را پوشش می‌دهد: Binance، Bybit، OKX، MEXC، KuCoin، Gate، Bitget و HTX. quoteهای USD/USDC/IRT و بازارهای مشتقه جدا می‌مانند. Gate فقط base-volume را می‌پذیرد.
+- 14 adapter تاریخی همچنان در کد هستند؛ اما همه 14 adapter عضو زنجیره fallback/Runner نیستند. BingX شکست زنده، Bybit geo-blocked، LBank semantics-blocked، KCEX بدون API docs و Bit24 بدون adapter است.
+- PR #11 باز، Draft و merged=false است؛ merge نکن.
+- هیچ WebSocket، stream، سفارش یا اتصال به برنامه اصلی فعال نشده است.
 
 ---
 
@@ -36,12 +36,13 @@
 - [x] آداپتور آفلاین استاندارد OHLCV به timestamp normalizer متصل شد؛ timezone/واحد عددی صریح، close_time اجباری و ردیف معیوب قابل جداسازی است.
 - [x] آداپتور تاریخی Binance Spot با endpoint عمومی بدون کلید API؛ mapping به Candle استاندارد، pagination، cutoff کندل بسته، retry/backoff محدود و provenance پایه.
 - [x] fixture tests برای Binance: mapping، pagination، کندل باز، 429، خطای شبکه، malformed response و ورودی نامعتبر؛ CI روی commit 77455af12f24d2b7d9276753e357d04c14368395 موفق با 239 تست (run 46819609546).
-- [x] آزمون واقعی محدود Binance Spot در primary smoke: BTCUSDT/1m، 5 کندل بسته، بدون credentials؛ نتیجه PASS در run 46876363428. پوشش بلندمدت و Runner هنوز جداگانه آزموده نشده‌اند.
-- [x] آداپتورهای اختصاصی Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot و Bitget Spot پیاده‌سازی و fixture/CI-tested شدند؛ OKX، MEXC، KuCoin، Gate و Bitget در primary smoke PASS شدند؛ Bybit به‌دلیل HTTP 403 منطقه‌ای GEO_BLOCKED ماند. هیچ‌کدام هنوز به Runner متصل نیستند.
+- [x] آزمون واقعی محدود Binance Spot در primary smoke: BTCUSDT/1m، 5 کندل بسته، بدون credentials؛ نتیجه PASS در run 46898888245. پوشش بلندمدت در این smoke ارزیابی نشده است.
+- [x] آداپتورهای Bybit، OKX، MEXC، KuCoin، Gate.io و Bitget fixture/CI و primary smoke دارند؛ به‌جز Bybit که GEO_BLOCKED است، providerهای یادشده در smoke مستقل PASS شدند. زنجیره محدود USDT-Spot به Runner متصل شده است.
 - [x] adapter اختصاصی Kraken، Coinbase Exchange، HTX، Bitfinex، BingX، LBank V3 و Nobitex ساخته شده‌اند و fixture/CI-tested هستند؛ Kraken، Coinbase، HTX و Bitfinex در primary smoke PASS شدند؛ BingX در live smoke با API 100204 no data found شکست خورد؛ Nobitex در smoke مستقل PASS شد؛ LBank به‌علت ابهام رسمی timestamp semantics هنوز live smoke نشده است.
 - [ ] KCEX: مستندات رسمی OHLCV قابل اتکا پیدا نشده؛ هیچ endpoint حدسی اضافه نشود.
 - [ ] Bit24: adapter مستقل هنوز پیاده‌سازی نشده است.
-- [ ] fallback ترتیبی و قابل‌ردیابی بین providerهای هم‌ارز برای همان symbol/market/timeframe/range؛ خرابی یک منبع نباید کل درخواست را متوقف کند.
+- [x] fallback ترتیبی و قابل‌ردیابی نسخه اول برای Spot/USDT: Binance، Bybit، OKX، MEXC، KuCoin، Gate، Bitget و HTX؛ خطای هر منبع به attempt جدا تبدیل می‌شود، source منتخب provenance دارد، و candleهای venueها با هم ادغام نمی‌شوند. Gate فقط base-volume را می‌پذیرد. واحد/quote ناسازگار وارد زنجیره نمی‌شود.
+- [ ] گسترش fallback به گروه‌های quote و market جداگانه (USD/USDC/IRT و مشتقات) فقط بعد از قرارداد صریح قیمت/حجم؛ هیچ تبدیل یا cross-market fallback حدسی مجاز نیست.
 - [ ] provenance کامل، symbol mapping، coverage window، cache و گزارش اختلاف قیمت/حجم/زمان بین منابع.
 - [ ] اتصال CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در حد دسترسی و محدودیت واقعی API؛ این منابع جایگزین خودکار OHLCV یک صرافی خاص نمی‌شوند.
 - [ ] TradingView فقط برای نمایش/بازبینی بصری؛ نه scraping و نه منبع خودکار کندل.
@@ -99,7 +100,8 @@
 - [x] موتور ارزیابی تاریخی عمومی: فقط prefix کندل‌های موجود تا لحظه سیگنال را به مغز می‌دهد؛ ورود از open کندل بعدی و خروج در close افق ثابت.
 - [x] هزینه دوطرفه fee/slippage، LONG و SHORT جداگانه، abstention، پوشش، expectancy، win rate، profit factor و drawdown توالی معاملات غیرهم‌پوشان گزارش می‌شود؛ هش SHA-256 مجموعه کندل پاک‌سازی‌شده برای تکرارپذیری ثبت می‌شود.
 - [x] باگ مرزی عدم پذیرش سیگنال روی کندل خروج اصلاح شد: معامله قبلی در close همان کندل پایان می‌یابد و سیگنال تازه از open کندل بعد وارد می‌شود؛ تست رگرسیون اضافه شد و run #328/#329 هر دو ۱۹۲ تست موفق دارند.
-- [ ] SOL و ICP با داده واقعی کافی، منبع معتبر، checksum و provenance بیرونی؛ موتور ارزیابی فعلاً با fixture تست شده و نتیجه واقعی بازار ندارد.
+- [x] یک smoke end-to-end تاریخی برای SOL و ICP: هر دارایی 120 کندل 1m Spot/USDT؛ مسیر Bybit GEO_BLOCKED → Binance PASS → Runner عادی، 11 موتور VALID و coverage=1.0 (run 46898888245). این صرفاً pipeline smoke است، نه بک‌تست عملکرد.
+- [ ] SOL و ICP با تاریخچه گسترده، checksum و provenance کامل؛ اجرای معیارهای ارزیاب تاریخی و نتیجه واقعی بازار هنوز باز است.
 - [ ] walk-forward و out-of-sample.
 - [ ] LONG و SHORT جداگانه، coverage، abstention، expectancy و drawdown.
 - [ ] کنترل کارمزد/لغزش در صورت وجود داده.
