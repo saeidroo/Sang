@@ -1,6 +1,6 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی (SHA `545534aa79f67e44cc60f78a9680565c215d2e90`):** ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی پیاده‌سازی شده‌اند. آخرین CI **۴۶۷ تست موفق** دارد. در smoke شبکه‌ای BTC/Spot/1m، یازده provider PASS، Bybit به‌دلیل محدودیت منطقه‌ای GEO_BLOCKED و هیچ provider دیگری FAILED نشد. BingX پس از اصلاح مسیر Kline اکنون PASS است. fallback زنده SOL/ICP نیز به Runner وصل و اجرا شد: هر کدام ۱۲۰ کندل بسته از MEXC/OKX؛ SOL با coverage=1.0 و ICP با coverage=0.8 (یک موتور Abstain)؛ هر دو خروجی NEUTRAL. این فقط آزمون pipeline است، نه بک‌تست یا اثبات دقت و سودآوری.
+**وضعیت فعلی (کد smoke روی SHA `bfbe910edfd3d205166ebe7809399fda43956379`؛ CI روی SHA `20bd5242ad58f423699cc33b27a80bedd2de00d3`):** ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی پیاده‌سازی شده‌اند. آخرین CI **۴۶۹ تست موفق** دارد. در smoke شبکه‌ای BTC/Spot/1m، ۱۱ provider PASS، Bybit GEO_BLOCKED و صفر FAILED بود. BingX هم در بازه اخیر ۲۰ کندل از Spot v2 و هم در probe مستقل تاریخچه ۳۰ روزه ۵ کندل از Historical Kline گرفت. fallback زنده SOL/ICP نیز به Runner وصل شد: SOL از MEXC با ۱۲۰ کندل، NEUTRAL/5.03 و coverage=1.0؛ ICP از OKX با ۱۲۰ کندل، LONG/6.25 و coverage=0.7333 (دو Abstain). این فقط آزمون pipeline است، نه بک‌تست یا اثبات دقت و سودآوری.
 
 ## مأموریت و مرز استقلال
 
@@ -97,10 +97,10 @@ technical-brain --help
 - [x] چارچوب ارزیابی تاریخی
 - [x] ۱۴ آداپتور مستقل تاریخی با fixture tests و گزارش وضعیت network smoke در reports/STATUS.md
 - [x] fallback محدود Spot/USDT به همراه provenance و canonical symbol؛ اتصال به Runner عادی از طریق source_runner.py
-- [x] CI مستقل نسخه جاری: ۴۶۷ تست موفق (SHA `545534aa79f67e44cc60f78a9680565c215d2e90`، run `46935170111`, job `143654746305`).
+- [x] CI مستقل نسخه جاری: ۴۶۹ تست موفق (SHA `20bd5242ad58f423699cc33b27a80bedd2de00d3`، run `46935536066`, job `143656081725`).
 - [x] Smoke test واقعی Nobitex BTCIRT: دو GET عمومی؛ نسبت UDF تومان به اردربوک ریال ۱۰٫۰ تأیید شد (run `46849850172`).
-- [x] Primary smoke شبکه‌ای BTC/Spot/1m: ۱۱ PASS، یک GEO_BLOCKED و صفر FAILED؛ BingX از مسیر Spot v2 PASS شد (run `46935170100`, job `143654746456`). وضعیت کل PARTIAL فقط به‌علت Bybit GEO_BLOCKED است.
-- [x] آخرین fallback SOL/ICP: Bybit GEO_BLOCKED، MEXC برای SOL و OKX برای ICP هر کدام ۱۲۰ کندل بسته 1m تأمین کردند؛ SOL: NEUTRAL/5.13، coverage=1.0؛ ICP: NEUTRAL/5.23، coverage=0.8 و Abstain موتور liquidity_sweep (run `46935170100`).
+- [x] Primary smoke شبکه‌ای BTC/Spot/1m: ۱۱ PASS، یک GEO_BLOCKED و صفر FAILED؛ BingX از مسیر Spot v2 PASS شد (run `46935534105`, job `143656074394`). probe خود adapter نیز fallback تاریخی ۳۰ روز قبل را با ۵ کندل PASS کرد. وضعیت کل PARTIAL فقط به‌علت Bybit GEO_BLOCKED است.
+- [x] آخرین fallback SOL/ICP: Bybit GEO_BLOCKED، MEXC برای SOL و OKX برای ICP هر کدام ۱۲۰ کندل بسته 1m تأمین کردند؛ SOL: NEUTRAL/5.03، coverage=1.0؛ ICP: LONG/6.25، coverage=0.7333 و دو Abstain در liquidity_sweep و supply_demand (run `46935534105`).
 - [ ] smoke Bybit از منطقه مجاز، آزمون مستقل LBank پس از شفاف‌شدن timestamp، و گسترش fallback به گروه‌های quote/market دیگر
 - [ ] provenance کامل شامل زمان دریافت/coverage طولانی، cache، اختلاف منبع و تاریخچه SOL/ICP برای بک‌تست
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
