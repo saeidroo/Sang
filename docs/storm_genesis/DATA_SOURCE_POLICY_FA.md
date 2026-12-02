@@ -44,3 +44,16 @@
 - تا قبل از مرحلهٔ فعال‌سازی، هیچ ادعایی دربارهٔ اتصال زنده، عملکرد بلادرنگ یا آمادگی معامله مجاز نیست.
 
 **قاعدهٔ وضعیت فعلی:** `HISTORICAL_DATA_ONLY / LIVE_GATEWAY_DEFERRED / SHADOW_ONLY`.
+
+
+## گسترش منابع تاریخی و fallback — ثبت ۲ دسامبر ۲۰۲۶
+
+برای جلوگیری از توقف کل ارزیابی به علت نبود یک provider، کاتالوگ تاریخی منابع و مسیرهای جایگزین در `GENESIS_HISTORICAL_SOURCE_CATALOG_FA.md` و `backend/learning/storm_genesis_source_catalog.py` ثبت شد.
+
+- providerهای آرشیوی/خروجی تاریخی شامل Binance Vision، Bybit public archives، Tardis، CryptoStruct، CoinGecko، CoinPaprika، Coin Metrics Community، DefiLlama، FRED/ALFRED و GDELT هستند.
+- برای حوزه‌هایی که آرشیو عمومی کامل ندارند، مسیرهای جداگانهٔ فایل تاریخیِ کاربر برای social، tokenomics/unlocks، historical universe، on-chain transfers، economic calendar، news articles و portfolio snapshots تعریف شده‌اند.
+- این فهرست به معنی اتصال یا موجود بودن فایل نیست. هر provider فقط پس از وجود فایل محلی، schema معتبر، SHA-256، بازهٔ زمانی، timezone، source identity و available_at قابل مصرف است.
+- fallback فقط provider جایگزین را انتخاب می‌کند؛ داده‌های providerهای متفاوت بی‌صدا در یک سری زمانی ادغام نمی‌شوند.
+- اگر هیچ آرشیو معتبری در دسترس نبود، lesson همان `partial/insufficient_data/unavailable` می‌ماند؛ دادهٔ زنده یا ساختگی جایگزین نمی‌شود.
+
+**وضعیت اجرا:** `HISTORICAL_DATA_ONLY / LIVE_GATEWAY_DEFERRED / SHADOW_ONLY`. هیچ API زنده، WebSocket، polling یا اتصال پس‌زمینه برای Genesis فعال نشده است.
