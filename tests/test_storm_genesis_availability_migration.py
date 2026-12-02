@@ -43,7 +43,7 @@ def test_migration_is_additive_and_idempotent(tmp_path):
     _make_db(db)
     first = migrate_availability_columns(db)
     second = migrate_availability_columns(db)
-    assert set(first["columns_added"]) == {"trade_count", "available_at", "availability_model", "buy_volume", "sell_volume", "buy_trade_count", "sell_trade_count", "quantity_unit"}
+    assert set(first["columns_added"]) == {"trade_count", "available_at", "availability_model", "buy_volume", "sell_volume", "buy_quantity", "sell_quantity", "buy_trade_count", "sell_trade_count", "quantity_unit"}
     assert second["columns_added"] == []
     with sqlite3.connect(db) as con:
         columns = {row[1] for row in con.execute("PRAGMA table_info(genesis_ohlcv)")}
@@ -71,7 +71,7 @@ def test_unmatched_candle_fails_without_partial_updates(tmp_path):
         attach_availability_from_csv(db, csv_path)
     with sqlite3.connect(db) as con:
         row = con.execute(
-            "SELECT trade_count, available_at, availability_model, buy_volume, sell_volume, buy_trade_count, sell_trade_count, quantity_unit FROM genesis_ohlcv"
+            "SELECT trade_count, available_at, availability_model, buy_volume, sell_volume, buy_quantity, sell_quantity, buy_trade_count, sell_trade_count, quantity_unit FROM genesis_ohlcv"
         ).fetchone()
     assert row == (None, None, None, None, None, None, None, None, None, None)
 
