@@ -13,6 +13,13 @@ def run_smoke_test() -> dict:
     start_ms = (now_ms // 60_000) * 60_000 - 120 * 60_000
     outcomes = []
 
+    preferred_orders = {
+        # Exercise two distinct secondary exchanges after the known Bybit
+        # regional block, so Runner integration is not proven by Binance only.
+        "SOL": ("bybit", "mexc", "binance", "okx", "kucoin", "gate", "bitget", "htx"),
+        "ICP": ("bybit", "okx", "binance", "mexc", "kucoin", "gate", "bitget", "htx"),
+    }
+
     for base_asset in ("SOL", "ICP"):
         sourced = run_analysis_from_spot_source(
             base_asset=base_asset,
@@ -21,7 +28,7 @@ def run_smoke_test() -> dict:
             start_time_ms=start_ms,
             end_time_ms=end_ms,
             as_of_ms=now_ms,
-            provider_order=("bybit", "binance", "okx", "mexc", "kucoin", "gate", "bitget", "htx"),
+            provider_order=preferred_orders[base_asset],
             min_candles=80,
             timeout=10.0,
         )
