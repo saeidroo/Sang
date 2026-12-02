@@ -186,16 +186,186 @@ def test_lesson28_rejects_inconsistent_policy_horizon_and_future_availability():
     assert out["reason"] == "universe_manifest_snapshot_or_availability_invalid"
 
 
-def test_lesson29_detects_concentration_and_rejects_overallocation():
-    policy={"source_id":"portfolio-snapshot","available_at_ms":NOW-10,
-            "max_single_bucket_weight":0.6,"max_concentration_hhi":0.5}
-    rows=[{"exposure_id":"e1","risk_bucket":"tech","weight":0.8},
-          {"exposure_id":"e2","risk_bucket":"other","weight":0.2}]
-    out=analyze_candidate_exposure_risk(rows,observed_at_ms=NOW,policy=policy)
-    assert out["status"]=="available" and out["stance"]=="contradicts"
-    rows[0]["weight"]=1.1
-    assert analyze_candidate_exposure_risk(rows,observed_at_ms=NOW,policy=policy)["status"]=="invalid_data"
+def _exposure_inputs():
+    snapshot = NOW - 100
+    rows = [
+        {"exposure_id": "e1", "instrument_id": "BTC-USDT",
+         "risk_bucket": "Crypto-Majors", "weight": 0.8,
+         "source_id": "portfolio-snapshot", "snapshot_time_ms": snapshot,
+         "available_at_ms": NOW - 10, "evidence_id": "exposure-e1"},
+        {"exposure_id": "e2", "instrument_id": "ETH-USDT",
+         "risk_bucket": "other", "weight": 0.2,
+         "source_id": "portfolio-snapshot", "snapshot_time_ms": snapshot,
+         "available_at_ms": NOW - 10, "evidence_id": "exposure-e2"},
+    ]
+    policy = {
+        "source_id": "portfolio-snapshot",
+        "snapshot_time_ms": snapshot,
+        "available_at_ms": NOW - 5,
+        "max_age_ms": 1_000,
+        "max_single_bucket_weight": 0.6,
+        "max_concentration_hhi": 0.5,
+    }
+    return rows, policy
 
+
+def test_lesson29_detects_concentration_as_risk_context_not_bearish_vote():
+    rows, policy = _exposure_inputs()
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+
+    assert out["status"] == "available"
+    assert out["stance"] == "neutral"
+    assert out["directional_vote"] is False
+    assert out["risk_context_only"] is True
+    assert out["concentration_state"] == "concentrated"
+    assert out["high_concentration_risk_flag"] is True
+    assert out["risk_level"] == "elevated"
+    assert out["largest_bucket"] == "crypto-majors"
+    assert out["largest_bucket_weight"] == 0.8
+    assert out["largest_bucket_portfolio_weight"] == 0.8
+    assert math.isclose(out["concentration_hhi"], 0.68)
+    assert out["effective_bucket_count"] > 1
+    assert out["concentration_breaches"] == [
+        "MAX_SINGLE_BUCKET_WEIGHT_EXCEEDED",
+        "MAX_CONCENTRATION_HHI_EXCEEDED",
+    ]
+    assert out["snapshot_time_ms"] == NOW - 100
+    assert out["time_valid"] is True
+
+
+def test_lesson29_allows_within_policy_snapshot_without_directional_vote():
+    rows, policy = _exposure_inputs()
+    policy["max_single_bucket_weight"] = 0.85
+    policy["max_concentration_hhi"] = 0.70
+
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+
+    assert out["status"] == "available"
+    assert out["concentration_state"] == "within_policy"
+    assert out["high_concentration_risk_flag"] is False
+    assert out["risk_level"] == "within_policy"
+    assert out["stance"] == "neutral"
+    assert out["directional_vote"] is False
+
+
+def test_lesson29_rejects_overallocation_negative_boolean_and_non_finite_weights():
+    rows, policy = _exposure_inputs()
+    rows[0]["weight"] = 1.1
+    assert analyze_candidate_exposure_risk(
+        rows, observed_at_ms=NOW, policy=policy
+    )["status"] == "invalid_data"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["weight"] = -0.01
+    assert analyze_candidate_exposure_risk(
+        rows, observed_at_ms=NOW, policy=policy
+    )["status"] == "invalid_data"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["weight"] = True
+    assert analyze_candidate_exposure_risk(
+        rows, observed_at_ms=NOW, policy=policy
+    )["status"] == "invalid_data"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["weight"] = float("nan")
+    assert analyze_candidate_exposure_risk(
+        rows, observed_at_ms=NOW, policy=policy
+    )["status"] == "invalid_data"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["weight"] = 0.9
+    assert analyze_candidate_exposure_risk(
+        rows, observed_at_ms=NOW, policy=policy
+    )["reason"] == "empty_or_overallocated_exposure"
+
+
+def test_lesson29_rejects_stale_future_and_mixed_snapshot_metadata():
+    rows, policy = _exposure_inputs()
+    policy["snapshot_time_ms"] = NOW - 10_000
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "exposure_snapshot_stale_or_time_unverified"
+
+    rows, policy = _exposure_inputs()
+    policy["available_at_ms"] = NOW + 1
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "exposure_snapshot_stale_or_time_unverified"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["snapshot_time_ms"] += 1
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "mixed_exposure_snapshots"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["available_at_ms"] = NOW + 1
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "exposure_row_availability_unverified"
+
+
+def test_lesson29_requires_policy_availability_to_cover_all_rows():
+    rows, policy = _exposure_inputs()
+    policy["available_at_ms"] = NOW - 20
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "policy_availability_precedes_exposure_rows"
+
+
+def test_lesson29_rejects_source_instrument_bucket_and_identity_conflicts():
+    rows, policy = _exposure_inputs()
+    rows[0]["source_id"] = "other-provider"
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "exposure_source_mismatch"
+
+    rows, policy = _exposure_inputs()
+    rows[1]["instrument_id"] = "BTC-USDT"
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "instrument_assigned_to_multiple_risk_buckets"
+
+    rows, policy = _exposure_inputs()
+    rows[1]["exposure_id"] = rows[0]["exposure_id"]
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_or_duplicate_exposure"
+
+    rows, policy = _exposure_inputs()
+    rows[1]["evidence_id"] = rows[0]["evidence_id"]
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_exposure_evidence_id"
+
+
+def test_lesson29_does_not_fake_zero_concentration_for_unallocated_portfolio():
+    rows, policy = _exposure_inputs()
+    for row in rows:
+        row["weight"] = 0.0
+
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+
+    assert out["status"] == "available"
+    assert out["concentration_measurable"] is False
+    assert out["concentration_hhi"] is None
+    assert out["largest_bucket_weight"] is None
+    assert out["concentration_state"] == "no_allocated_exposure"
+    assert out["risk_level"] == "not_measurable"
+    assert out["stance"] == "neutral"
+    assert out["directional_vote"] is False
+
+
+def test_lesson29_rejects_empty_payload_and_invalid_limits():
+    rows, policy = _exposure_inputs()
+    out = analyze_candidate_exposure_risk([], observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "insufficient_data"
+
+    rows, policy = _exposure_inputs()
+    policy["max_concentration_hhi"] = 1.1
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_request"
 
 def test_lesson30_is_non_voting_and_fails_closed_on_missing_lessons():
     results={str(i):{"status":"available","evidence_ids":[f"e{i}"],"event_ids":[f"v{i}"]}
