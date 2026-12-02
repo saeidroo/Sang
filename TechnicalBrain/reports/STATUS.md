@@ -136,3 +136,13 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - GitHub Actions run `46820042298`، job `143251207026`: **موفق**؛ لاگ همان job صریحاً `241 passed in 0.84s` را نشان می‌دهد.
 - workflow مربوط به PR #11 کد شاخه را همراه base در merge commit آزمایشی `c16de3d092a2a6854b3f0393b7560758fa3169e4` تست کرده است؛ این SHA merge آزمایشی است، نه commit شاخه.
 - این CI fixture/unit tests را تأیید می‌کند؛ اتصال شبکه واقعی Binance همچنان تست نشده و adapter هنوز به Runner وصل نیست.
+
+
+## پیاده‌سازی اولیه آداپتور Bybit — در انتظار CI
+
+- فایل `src/technical_brain/adapters/bybit.py` و تست‌های `tests/test_bybit_adapter.py` اضافه شده‌اند؛ آداپتور در `adapters/__init__.py` export شده است.
+- endpoint رسمی: `GET /v5/market/kline`. categoryهای `spot`، `linear` و `inverse` صریح و مجزا هستند.
+- intervalهای ثابت دقیقه/ساعت/روز/هفته به timeframe داخلی تبدیل می‌شوند؛ interval ماهانه فعلاً رد می‌شود تا close boundary ماه تقویمی به‌اشتباه به‌صورت مدت ثابت محاسبه نشود.
+- چون API کندل‌ها را نزولی برمی‌گرداند، pagination از end بازه به عقب حرکت می‌کند؛ close_time با مدت interval محاسبه و داده از normalizer/validator مشترک عبور می‌کند.
+- fixture tests پوشش‌دهنده mapping، نزولی بودن پاسخ، pagination، cutoff، تفکیک category، malformed rows، API error، retry، timeout و ورودی نامعتبر هستند.
+- هنوز **CI تأیید نشده** و هیچ تست شبکه واقعی انجام نشده؛ کد به Runner و برنامه اصلی متصل نیست.
