@@ -155,6 +155,15 @@ def fetch_bybit_ohlcv(
         for attempt in range(max_retries + 1):
             try:
                 payload = get(f"{_BASE_URL}/v5/market/kline", params, timeout)
+                if isinstance(payload, dict) and str(payload.get("retCode")) == "10006":
+                    if attempt < max_retries:
+                        sleep(backoff_seconds * (2 ** attempt))
+                        continue
+                    return _failure(
+                        normalized_symbol, normalized_category, timeframe,
+                        start_time_ms, effective_end, "BYBIT_API_10006:rate limit",
+                        received_rows=received_rows, pages=pages, warnings=warnings,
+                    )
                 break
             except BybitProviderError as exc:
                 retryable = (
@@ -183,23 +192,28 @@ def fetch_bybit_ohlcv(
         ret_code = payload.get("retCode")
         if isinstance(ret_code, bool) or ret_code != 0:
             message = str(payload.get("retMsg", "unknown provider error"))
-            # Bybit documents retCode 10006 as request rate limiting.
-            if ret_code == 10006 and pages == 0 and max_retries > 0:
-                # Do not spin indefinitely: one bounded retry is sufficient here.
-                try:
-                    payload = get(f"{_BASE_URL}/v5/market/kline", params, timeout)
-                except Exception as exc:
-                    return _failure(normalized_symbol, normalized_category, timeframe, start_time_ms, effective_end,
-                                    f"BYBIT_API_{ret_code}:{message}:{type(exc).__name__}",
-                                    received_rows=received_rows, pages=pages, warnings=warnings)
-                if not isinstance(payload, dict) or payload.get("retCode") != 0:
-                    return _failure(normalized_symbol, normalized_category, timeframe, start_time_ms, effective_end,
-                                    f"BYBIT_API_{ret_code}:{message}", received_rows=received_rows, pages=pages, warnings=warnings)
-            else:
-                return _failure(normalized_symbol, normalized_category, timeframe, start_time_ms, effective_end,
-                                f"BYBIT_API_{ret_code}:{message}", received_rows=received_rows, pages=pages, warnings=warnings)
+            return _failure(
+                normalized_symbol, normalized_category, timeframe, start_time_ms,
+                effective_end, f"BYBIT_API_{ret_code}:{message}",
+                received_rows=received_rows, pages=pages, warnings=warnings,
+            )
 
         result = payload.get("result")
+        if isinstance(result, dict):
+            response_symbol = result.get("symbol")
+            response_category = result.get("category")
+            if response_symbol is not None and str(response_symbol).upper() != normalized_symbol:
+                return _failure(
+                    normalized_symbol, normalized_category, timeframe, start_time_ms,
+                    effective_end, "BYBIT_RESPONSE_SYMBOL_MISMATCH",
+                    received_rows=received_rows, pages=pages, warnings=warnings,
+                )
+            if response_category is not None and str(response_category).lower() != normalized_category:
+                return _failure(
+                    normalized_symbol, normalized_category, timeframe, start_time_ms,
+                    effective_end, "BYBIT_RESPONSE_CATEGORY_MISMATCH",
+                    received_rows=received_rows, pages=pages, warnings=warnings,
+                )
         rows = result.get("list") if isinstance(result, dict) else None
         if not isinstance(rows, list):
             return _failure(normalized_symbol, normalized_category, timeframe, start_time_ms, effective_end,
@@ -216,8 +230,14 @@ def fetch_bybit_ohlcv(
                 warnings.append(f"BYBIT_ROW_MALFORMED:PAGE_{pages}_ROW_{row_index}")
                 continue
             try:
-                opened = int(row[0])
-                if isinstance(row[0], bool) or opened < 0:
+                raw_opened = row[0]
+                if isinstance(raw_opened, bool) or not (
+                    isinstance(raw_opened, int)
+                    or (isinstance(raw_opened, str) and raw_opened.isdigit())
+                ):
+                    raise ValueError
+                opened = int(raw_opened)
+                if opened < 0:
                     raise ValueError
                 page_open_times.append(opened)
                 raw_rows.append({
