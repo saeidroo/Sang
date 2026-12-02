@@ -163,3 +163,34 @@ def test_unsupported_market_interval_and_invalid_window_are_rejected():
         as_of_ms=BASE, transport=lambda *_: [],
     )
     assert invalid.errors == ("TIME_WINDOW_INVALID",)
+
+
+
+def test_real_transport_timeout_is_retried_and_reported(monkeypatch):
+    import technical_brain.adapters.binance as adapter
+
+    calls = []
+
+    def timeout(*_args, **_kwargs):
+        calls.append(1)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(adapter, "urlopen", timeout)
+    result = fetch_binance_spot_ohlcv(
+        symbol="BTCUSDT", timeframe="1m",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000, max_retries=1, sleep=lambda _: None,
+    )
+    assert result.request is None
+    assert len(calls) == 2
+    assert "BINANCE_NETWORK_ERROR:TimeoutError" in result.errors[0]
+
+
+def test_analysis_cutoff_before_requested_window_is_rejected():
+    result = fetch_binance_spot_ohlcv(
+        symbol="BTCUSDT", timeframe="1m",
+        start_time_ms=BASE, end_time_ms=BASE + 120_000,
+        as_of_ms=BASE - 1, transport=lambda *_: [],
+    )
+    assert result.request is None
+    assert result.errors == ("AS_OF_BEFORE_WINDOW_START",)
