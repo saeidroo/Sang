@@ -207,3 +207,12 @@
 - run `46849850172`، job `143351455446`، روی SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`: **موفق**؛ کندل آخر 45 ثانیه عمر داشت و نسبت `orderbook lastTradePrice / UDF close = 10.0` بود.
 - نتیجه: UDF در این بازار تومان و اردربوک ریال است. این نسبت در `NobitexFetchResult` به metadata واحد قیمت منتقل شده است؛ قیمت‌ها خودکار ضرب/تقسیم نمی‌شوند.
 - این یک smoke test محدود برای BTCIRT و دو endpoint در یک لحظه است؛ صحت تمام تاریخچه، همه نمادها و همه resolutionها را ثابت نمی‌کند. آداپتور همچنان به Runner وصل نشده است.
+
+
+## Smoke test واقعی سه provider اصلی — 2026-12-02
+
+- اسکریپت `scripts/primary_exchange_live_smoke.py` از `fetch_binance_spot_ohlcv`، `fetch_bybit_ohlcv` و `fetch_okx_history_ohlcv` واقعی استفاده می‌کند؛ Spot، BTC/USDT، 1m، پنجره پنج‌دقیقه‌ای و limit کوچک.
+- Binance و OKX در GitHub Actions هر دو چهار کندل بسته معتبر دریافت کردند؛ هرکدام دو صفحه و آخرین کندل با عمر 18.48 ثانیه.
+- Bybit از محیط GitHub Actions با HTTP 403 و پیام CloudFront country block شد. این نتیجه محدودیت منطقه‌ای Runner است؛ adapter همچنان fixture-tested است اما live-tested نیست.
+- run `46850447272` / job `143353485813` / SHA `3b3261e12f6401524751c3d9242906ebd2799646`: دو PASS، یک GEO_BLOCKED، صفر FAIL در داده‌های پذیرفته‌شده.
+- نتیجه smoke فقط یک بررسی کوتاه endpoint است و اثبات کیفیت تاریخی یا پوشش کامل نیست. هیچ adapter هنوز به Runner اصلی تحلیل متصل نشده است.
