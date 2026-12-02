@@ -22,6 +22,10 @@ from .standard import adapt_standard_rows
 _BASE_URL = "https://apiv2.nobitex.ir"
 _PATH = "/market/udf/history"
 _MAX_CANDLES = 500
+# Conservative UTC floor after the start of Iranian calendar year 1401.
+# Nobitex documents minute-candle availability only from year 1401, without
+# publishing an exact UTC boundary; this later boundary avoids false coverage.
+_MINUTE_HISTORY_FLOOR_MS = 1_647_820_800_000  # 2022-03-21 00:00:00 UTC
 _INTERVALS = {
     "1m": (60, "1"), "5m": (300, "5"), "15m": (900, "15"),
     "30m": (1_800, "30"), "1h": (3_600, "60"),
@@ -128,6 +132,11 @@ def fetch_nobitex_spot_ohlcv(
         return _failure(sym, timeframe, start_time_ms, effective_end, "AS_OF_BEFORE_WINDOW_START")
 
     duration_sec, resolution = _INTERVALS[timeframe]
+    if duration_sec < 86_400 and start_time_ms < _MINUTE_HISTORY_FLOOR_MS:
+        return _failure(
+            sym, timeframe, start_time_ms, effective_end,
+            "NOBITEX_INTRADAY_HISTORY_BEFORE_CONSERVATIVE_1401_FLOOR",
+        )
     start_sec = start_time_ms // 1000
     end_sec = effective_end // 1000
     get = transport or _http_get
