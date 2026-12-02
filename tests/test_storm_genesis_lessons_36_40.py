@@ -532,3 +532,33 @@ def test_lesson37_selects_nearest_25d_contract_per_source_and_expiry():
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
     assert out["status"] == "available"
     assert all(pair["call_contract_id"].endswith("-C") for pair in out["tenors"][0]["source_pairs"])
+
+
+def test_lesson38_flows_through_runner_as_risk_only_without_trade_approval():
+    shocks = [
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"runner-shock-{i}",
+         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+         "available_at_ms":NOW-3000, "pre_shock_depth":100,
+         "recovered_depth":40, "evidence_id":f"runner-depth-{i}"}
+        for i in range(3)
+    ]
+    payload = {
+        "liquidity_shocks": shocks,
+        "resilience_policy": {
+            "instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+            "max_age_ms":5000, "min_shocks":3,
+            "min_recovery_ratio":0.8, "max_recovery_time_ms":2000,
+        },
+    }
+    out = run_lessons_36_to_40(payload, observed_at_ms=NOW)
+    lesson = out["lessons"]["38"]
+    assert lesson["status"] == "available"
+    assert lesson["liquidity_state"] == "poor_resilience"
+    assert lesson["stance"] == "neutral"
+    assert lesson["risk_context_only"] is True
+    assert lesson["directional_vote"] is False
+    assert lesson["score"] is None
+    assert out["lessons"]["40"]["genesis_score"] is None
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
