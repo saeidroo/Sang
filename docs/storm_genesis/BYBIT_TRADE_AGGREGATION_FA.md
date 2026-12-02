@@ -96,3 +96,26 @@ CI اکنون سه سطح را آزمایش می‌کند:
 
 
 Reader در بخش point-in-time فقط سه مدل زمانی شناخته‌شدهٔ کندل را می‌پذیرد: `candle_close_utc`، `exchange_candle_close_timestamp` و `bar_close_from_execution_timestamp_proxy`. صرف داشتن یک عدد timestamp یا نوشتن یک برچسب دلخواه برای اثبات زمان دسترسی کافی نیست. نقص metadata در همان stream انتخاب‌شده باعث `partial` و `payload=None` می‌شود؛ نقص یک stream دیگر، stream سالم انتخاب‌شده را بی‌دلیل متوقف نمی‌کند.
+
+
+## اعتبارسنجی آرشیو واقعی Bybit با GitHub Actions
+
+برای اینکه آزمون فقط به fixture مصنوعی محدود نماند، workflow دستی زیر اضافه شده است:
+
+`.github/workflows/bybit-real-archive-validation.yml`
+
+مراحل اجرا در GitHub:
+1. وارد تب Actions مخزن شوید.
+2. workflow با نام `Bybit real historical archive validation` را انتخاب کنید.
+3. `Run workflow` را بزنید.
+4. نوع بازار، نماد، quote، شناسهٔ دارایی و تاریخ UTC را مشخص کنید.
+5. برای نخستین اجرا، نمونهٔ پیش‌فرض BTCUSDT Spot در تاریخ 2025-06-02 مناسب است.
+
+این workflow فقط یک فایل روزانهٔ آرشیوی را از مسیر عمومی Bybit دریافت می‌کند؛ هیچ API زنده، WebSocket یا polling ندارد. پس از بررسی gzip و SHA-256، همان فایل را از نرمال‌ساز، تجمیع‌کننده، Importer، migration، کنترل یکپارچگی SQLite و history reader عبور می‌دهد. اگر تاریخچه پیوسته و معتبر باشد، موتور واقعی Genesis نیز با قفل Shadow-only اجرا می‌شود. اگر شکاف یا metadata ناقص وجود داشته باشد، reader اجازهٔ اجرای درس‌ها را نمی‌دهد و گزارش علت را ثبت می‌کند؛ این حالت نباید به‌عنوان آزمون موفق موتور گزارش شود.
+
+Artifact خروجی شامل فایل خام آرشیو، CSV نرمال‌شده، کندل‌ها، SQLite و گزارش JSON است و ۱۴ روز در GitHub Actions نگه داشته می‌شود. workflow فقط با اجرای دستی شروع می‌شود و در هر اجرا فقط یک نماد و یک روز را پردازش می‌کند.
+
+اسکریپت اجرایی:
+`scripts/validate_bybit_archive_e2e.py`
+
+گزارش نهایی `bybit-genesis-e2e-report.json` تعداد معاملات خام، معاملات پذیرفته/ردشده، تعداد کندل‌ها، جمع خرید/فروش، واحد حجم، وضعیت SQLite، شکاف‌های تاریخی و وضعیت اجرای Genesis را جداگانه ثبت می‌کند.
