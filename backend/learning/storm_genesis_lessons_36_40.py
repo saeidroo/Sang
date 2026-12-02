@@ -191,7 +191,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
         return {**_base(37, "invalid_data", now), "reason": "non_finite_options_surface_statistic"}
     stressed = abs(skew) > max_skew or inversion > max_inversion
     return {
-        **_base(37, "available", now), "stance": "contradicts" if stressed else "neutral",
+        **_base(37, "available", now), "stance": "neutral",
         "source_id": "multi_source_options_surface", "source_ids": sorted(contributing_sources),
         "available_at_ms": available, "evidence_ids": sorted(ids),
         "instrument_id": instrument, "tenor_count": len(tenors), "tenors": tenors,
@@ -203,6 +203,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
         "max_snapshot_skew_ms": max_snapshot_skew,
         "freshness_basis": "oldest_input_snapshot",
         "options_state": "surface_stress" if stressed else "within_policy",
+        "risk_context_only": True, "directional_vote": False,
         "no_directional_price_forecast": True,
     }
 
@@ -329,7 +330,8 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
         29:"candidate_exposure_risk", 31:"auction_value",
         32:"downside_tail_risk", 33:"stablecoin_integrity",
         34:"venue_operational_health", 36:"funding_pressure",
-        37:"options_surface", 38:"liquidity_resilience", 39:"spot_perpetual_basis",
+        # Lesson 37 is volatility/risk context only; it has no directional vote domain.
+        38:"liquidity_resilience", 39:"spot_perpetual_basis",
     }
     missing, partial, bad_time = [], [], []
     evidence_owner, event_owner = {}, {}
