@@ -196,7 +196,7 @@ LESSON_SOURCES = {
     10: ("market_breadth", ("offline_historical_universe_archive", "coingecko_historical", "coinpaprika_historical", "binance_vision")),
     11: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
     12: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
-    13: ("book_depth", ("binance_vision", "tardis_csv", "cryptostruct_archive", "offline_chain_transfer_archive")),
+    13: ("book_depth", ("binance_vision", "tardis_csv", "cryptostruct_archive")),
     14: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
     15: ("data_quality", ("binance_vision", "bybit_public_archive", "tardis_csv", "coingecko_historical")),
     16: ("news_events", ("gdelt_archive", "offline_news_archive")),
@@ -235,9 +235,9 @@ LESSON_SOURCES = {
     49: ("trades", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
     50: ("internal_coordination", ()),
     51: ("derivatives", ("tardis_csv", "binance_vision", "bybit_public_archive")),
-    52: ("macro", ("fred_alfred", "offline_economic_calendar_archive", "gdelt_archive")),
+    52: ("macro", ("fred_alfred", "offline_economic_calendar_archive")),
     53: ("internal_coordination", ()),
-    54: ("scheduled_events", ("offline_economic_calendar_archive", "fred_alfred", "gdelt_archive")),
+    54: ("scheduled_events", ("offline_economic_calendar_archive", "fred_alfred")),
     55: ("internal_coordination", ()),
     56: ("news_articles", ("offline_news_archive",)),
     57: ("news_articles", ("offline_news_archive",)),
@@ -248,6 +248,14 @@ LESSON_SOURCES = {
     62: ("news_articles", ("offline_news_archive",)),
     63: ("news_articles", ("offline_news_archive",)),
     64: ("news_articles", ("offline_news_archive",)),
+}
+
+
+LESSON_AUXILIARY_SOURCES = {
+    # Lesson 13 evaluates book depth and capital-flow evidence as separate inputs.
+    13: (("capital_flow", ("offline_chain_transfer_archive",)),),
+    # GDELT is event/news context, never a substitute for macro series or calendars.
+    52: (("news_event_context", ("gdelt_archive",)),),
 }
 
 
@@ -278,6 +286,12 @@ def build_historical_source_plan(lesson_ids: Any = None) -> dict:
             "providers": [
                 {"provider_id": provider_id, **PROVIDERS[provider_id]}
                 for provider_id in provider_ids
+            ],
+            "auxiliary_sources": [
+                {"domain": aux_domain, "provider_ids": list(aux_provider_ids),
+                 "providers": [{"provider_id": provider_id, **PROVIDERS[provider_id]}
+                               for provider_id in aux_provider_ids]}
+                for aux_domain, aux_provider_ids in LESSON_AUXILIARY_SOURCES.get(lesson_id, ())
             ],
             "merge_policy": "never_merge_incompatible_sources_into_one_series",
         })
