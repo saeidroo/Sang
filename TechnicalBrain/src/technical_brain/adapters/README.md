@@ -36,7 +36,7 @@
 - binance.py اکنون آداپتور دریافت OHLCV تاریخی Binance Spot از endpoint عمومی و بدون کلید API است: pagination تا 1000 ردیف در هر درخواست، بازه UTC میلی‌ثانیه، retry محدود برای 429/5xx و خطای شبکه، ثبت provenance پایه و عبور از اعتبارسنجی مشترک.
 - ۱۱ تست fixture برای نگاشت ردیف، pagination، حذف کندل باز، rate limit، خطای شبکه و timeout، پاسخ نامعتبر، cutoff قبل از شروع بازه و ورودی نامعتبر اضافه شده‌اند. آخرین CI مربوط به commit 77455af12f24d2b7d9276753e357d04c14368395 موفق شد: **239 تست عبور کرده‌اند** (run 46819609546).
 - **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
-- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot و Gate.io Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. Bitget و providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
+- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot و Bitget Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
 - هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست.
 - اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
 
@@ -99,3 +99,19 @@
 - دو اجرای اولیه fixture به‌علت فرض نادرست در تست مرز پنجره pagination و cutoff هفت‌روزه شکست خوردند؛ assertions/fixtureها با رفتار زمان‌بندی واقعی validator هماهنگ شدند. یک اجرای بعدی نیز cutoff کندل صفحه دوم را در fixture اصلاح کرد؛ منطق adapter برای سبز کردن تست‌ها دور زده نشد.
 - تست واقعی شبکه Gate.io هنوز انجام نشده و adapter به Runner متصل نیست.
 - مرجع رسمی: https://www.gate.com/docs/developers/apiv4/en/spot/ (بخش Market K-line chart).
+
+
+## آداپتور تاریخی Bitget Spot — 2026-12-02
+
+- `bitget.py` از endpoint رسمی تاریخچه `GET /api/v3/market/history-candles` استفاده می‌کند؛ category به‌صورت ثابت `SPOT` است و قراردادهای Futures/Margin وارد این adapter نمی‌شوند.
+- symbol طبق قالب Bitget مانند `BTCUSDT` ارسال می‌شود؛ نمادهای دارای جداکننده به‌صورت حدسی تبدیل نمی‌شوند.
+- پاسخ رسمی هفت ستون دارد: timestamp میلی‌ثانیه، open، high، low، close، base volume و quote turnover؛ فقط base volume به فیلد volume استاندارد منتقل می‌شود.
+- limit endpoint تاریخی حداکثر 100 ردیف و حداکثر پنجره هر درخواست 90 روز است. pagination با پنجره‌های زمانی، `startTime/endTime` و رعایت exclusive boundary انجام می‌شود؛ پاسخ اضافی احتمالی نزدیک endTime فقط پس از فیلتر بازه پذیرفته می‌شود.
+- مستندات هشدار می‌دهد که عبور endTime از مرز کندل حتی به‌اندازه 1ms ممکن است یک بازه اضافی به پاسخ اضافه کند؛ adapter ردیف‌های خارج از پنجره دقیق را حذف و هشدار می‌دهد.
+- intervalهای ثابت 1m، 3m، 5m، 15m، 30m، 1h، 4h، 6h، 12h و 1d پیاده‌سازی شده‌اند. ماهانه و هفتگی فعلاً پشتیبانی نمی‌شوند.
+- اگر یک پنجره تاریخی خالی باشد، pagination تا انتهای بازه ادامه پیدا می‌کند؛ این موضوع برای نمادهایی که بعدتر فهرست شده‌اند مهم است و باعث نمی‌شود اولین پنجره خالی کل تاریخچه را قطع کند.
+- retry محدود برای HTTP 429، 5xx و خطای شبکه؛ خطاهای client بدون retry.
+- ۱۸ تست fixture برای schema، base volume، mapping تایم‌فریم، pagination، limit=1، empty-window continuation، 90-day request cap، cutoff، malformed rows، پاسخ نامعتبر، retry و ورودی نامعتبر اضافه شدند.
+- GitHub Actions run `46827331910`، job `143275523069`، commit `e903b6ceaaa4cdbf913b25def4a25bb97048cb93`: **موفق — 341 passed در 0.68s**.
+- تست واقعی شبکه Bitget انجام نشده و adapter به Runner متصل نیست.
+- مرجع رسمی: https://www.bitget.com/docs/catalog/market/market-data (بخش Get Kline/Candlestick History).
