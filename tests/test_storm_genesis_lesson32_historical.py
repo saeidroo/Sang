@@ -27,13 +27,19 @@ def test_lesson32_checksum_verified_binance_btcusdt_daily_returns():
         open_time = int(row[0])
         close_time = open_time + 86_400_000
         raw_close_time = int(row[6])
-        assert open_time <= raw_close_time < close_time
-        candles.append((close_time, float(row[4])))
+        assert raw_close_time + 1 == close_time
+        close_price = float(row[4])
+        assert close_price > 0
+        candles.append((open_time, close_time, close_price))
     assert len(candles) >= 28
+    assert len({item[0] for item in candles}) == len(candles)
+    assert candles == sorted(candles, key=lambda item: item[0])
+    for previous, current in zip(candles, candles[1:]):
+        assert current[0] - previous[0] == 86_400_000
     observations = []
     for index in range(1, len(candles)):
-        close_time, close = candles[index]
-        previous_close = candles[index-1][1]
+        _, close_time, close = candles[index]
+        previous_close = candles[index-1][2]
         assert close > 0 and previous_close > 0
         observations.append({
             "close_time_ms": close_time,
@@ -43,7 +49,8 @@ def test_lesson32_checksum_verified_binance_btcusdt_daily_returns():
             "instrument_id": "BTC-USDT",
             "evidence_id": f"binance:BTCUSDT:1d:return:{close_time}",
         })
-    digest = hashlib.sha256(open(archive_path, "rb").read()).hexdigest()
+    with open(archive_path, "rb") as archive_file:
+        digest = hashlib.sha256(archive_file.read()).hexdigest()
     policy = {
         "source_id": "binance-vision-checksum-verified-archive",
         "instrument_id": "BTC-USDT",
@@ -63,6 +70,9 @@ def test_lesson32_checksum_verified_binance_btcusdt_daily_returns():
     assert result["risk_context_only"] is True
     assert result["directional_vote"] is False
     assert result["stance"] == "neutral"
+    assert result["quantile_method"] == "empirical_nearest_rank_left_tail"
+    assert result["evidence_identity_mode"] == "explicit"
+    assert result["derived_evidence_id_count"] == 0
     assert result["score"] is None
     assert result["real_orders_enabled"] is False
     print("LESSON32_HISTORICAL_REPLAY", {
