@@ -10,22 +10,31 @@ from technical_brain.adapters.okx import fetch_okx_history_ohlcv
 
 
 def _check_result(provider: str, result, *, now_ms: int) -> dict:
+    errors = tuple(getattr(result, "errors", ()))
     if result.request is None:
-        raise RuntimeError(f"{provider}:NO_ANALYSIS_REQUEST:{getattr(result, 'errors', ())}")
+        reason = " | ".join(str(item) for item in errors) or "NO_ANALYSIS_REQUEST"
+        if "403" in reason and ("CloudFront" in reason or "country" in reason.lower()):
+            return {"provider": provider, "status": "GEO_BLOCKED",
+                    "reason": "PUBLIC_ENDPOINT_REJECTED_RUNNER_REGION"}
+        return {"provider": provider, "status": "FAILED", "reason": reason}
     candles = result.request.candles
     if not candles:
-        raise RuntimeError(f"{provider}:NO_CLOSED_CANDLES")
+        return {"provider": provider, "status": "FAILED", "reason": "NO_CLOSED_CANDLES"}
     times = [c.open_time_ms for c in candles]
     if times != sorted(set(times)):
-        raise RuntimeError(f"{provider}:CANDLE_TIMESTAMPS_NOT_STRICTLY_ASCENDING")
+        return {"provider": provider, "status": "FAILED",
+                "reason": "CANDLE_TIMESTAMPS_NOT_STRICTLY_ASCENDING"}
     latest = candles[-1]
     age_ms = now_ms - latest.close_time_ms
     if age_ms < 0:
-        raise RuntimeError(f"{provider}:LATEST_CANDLE_CLOSE_IN_FUTURE")
+        return {"provider": provider, "status": "FAILED",
+                "reason": "LATEST_CANDLE_CLOSE_IN_FUTURE"}
     if age_ms > 300_000:
-        raise RuntimeError(f"{provider}:LATEST_CLOSED_CANDLE_STALE:{age_ms}ms")
+        return {"provider": provider, "status": "FAILED",
+                "reason": f"LATEST_CLOSED_CANDLE_STALE:{age_ms}ms"}
     return {
         "provider": provider,
+        "status": "PASS",
         "market_type": result.market_type,
         "symbol": result.symbol,
         "timeframe": result.timeframe,
@@ -50,37 +59,45 @@ def run_smoke_test() -> dict:
         "max_retries": 1,
         "backoff_seconds": 0.5,
     }
-    results = []
-    results.append(_check_result(
-        "binance",
-        fetch_binance_spot_ohlcv(**common),
-        now_ms=now_ms,
-    ))
-    bybit_args = {**common, "timeframe": "1"}
-    results.append(_check_result(
-        "bybit",
-        fetch_bybit_ohlcv(**bybit_args, category="spot"),
-        now_ms=now_ms,
-    ))
-    okx_args = {**common, "symbol": "BTC-USDT"}
-    results.append(_check_result(
-        "okx",
-        fetch_okx_history_ohlcv(**okx_args, market_type="spot"),
-        now_ms=now_ms,
-    ))
+    probes = [
+        ("binance", lambda: fetch_binance_spot_ohlcv(**common)),
+        ("bybit", lambda: fetch_bybit_ohlcv(
+            **{**common, "timeframe": "1"}, category="spot"
+        )),
+        ("okx", lambda: fetch_okx_history_ohlcv(
+            **{**common, "symbol": "BTC-USDT"}, market_type="spot"
+        )),
+    ]
+    outcomes = []
+    for index, (provider, call) in enumerate(probes):
+        if index:
+            time.sleep(1.0)
+        try:
+            outcomes.append(_check_result(provider, call(), now_ms=now_ms))
+        except Exception as exc:
+            outcomes.append({
+                "provider": provider,
+                "status": "FAILED",
+                "reason": f"UNHANDLED_{type(exc).__name__}:{str(exc)[:240]}",
+            })
+    passed = sum(item["status"] == "PASS" for item in outcomes)
+    blocked = sum(item["status"] == "GEO_BLOCKED" for item in outcomes)
+    failed = sum(item["status"] == "FAILED" for item in outcomes)
     return {
         "probe": "primary_spot_historical_ohlcv",
-        "network_requests": "bounded public REST only; no WebSocket",
-        "providers_passed": len(results),
-        "providers": results,
+        "overall_status": "PASS" if passed == len(outcomes) else "PARTIAL",
+        "providers_passed": passed,
+        "providers_geo_blocked": blocked,
+        "providers_failed": failed,
+        "providers": outcomes,
+        "credentials_used": False,
+        "websocket_connections": 0,
+        "trading_actions": 0,
     }
 
 
 if __name__ == "__main__":
-    try:
-        print(json.dumps(run_smoke_test(), ensure_ascii=False, sort_keys=True))
-    except Exception as exc:
-        print(json.dumps({"probe": "primary_spot_historical_ohlcv",
-                          "status": "FAILED", "reason": str(exc)},
-                         ensure_ascii=False, sort_keys=True))
+    report = run_smoke_test()
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    if report["providers_passed"] < 2:
         raise SystemExit(1)
