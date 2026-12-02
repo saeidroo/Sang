@@ -1171,7 +1171,7 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - Freshness اکنون بر اساس قدیمی‌ترین زمان بازیابی سنجیده می‌شود؛ وجود یک شوک تازه دیگر نمونه‌های قدیمی را پنهان نمی‌کند.
 - evidence ID صریح خالی/malformed و تکراری رد می‌شود؛ ID مشتق‌شده و حالت identity گزارش می‌شوند.
 - ایراد معنایی رأی نیز اصلاح شد: `poor_resilience` فقط context ریسک اجرا است؛ خروجی `stance=neutral`، `risk_context_only=true` و `directional_vote=false` دارد و Lesson 38 از domain voteهای Lesson 40 حذف شده است.
-- تست Runner برای اطمینان از دسترسی Lesson 38 از مسیر `run_lessons_36_to_40` اضافه شده است؛ CI نهایی این تغییر تازه هنوز باید تأیید شود.
+- تست Runner برای اطمینان از دسترسی Lesson 38 از مسیر `run_lessons_36_to_40` اضافه شد. CI روی commit `d006972269088df383948255c62ce2cc6615853e` موفق شد: **639 passed, 24 skipped**؛ ZIP Audit نیز موفق.
 - بازپخش تاریخی معتبر نیازمند L2/book snapshot با تعریف ثابت عمق و پنجرهٔ شوک از پیش تعیین‌شده است؛ هنوز فایل خام و checksum موجود نیست.
 
 ### سیاست مشترک
