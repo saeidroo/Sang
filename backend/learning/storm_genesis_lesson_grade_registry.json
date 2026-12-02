@@ -772,15 +772,26 @@
           "evidence_scope": "Checksum-verified Binance Spot BTCUSDT and ETHUSDT daily kline archives, 2022-01 through 2024-12; 1,095 daily returns per instrument; prefix replay."
         },
         "genesis": {
-          "run_id": "46764709718",
+          "run_id": "46814048716",
           "status": "success",
-          "tests_passed": 584,
+          "tests_passed": 592,
           "tests_skipped": 24,
-          "evidence_scope": "Full Storm Genesis regression suite including lesson 27 full-runner integration and non-directional volatility-domain assertions."
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "note": "Full Storm Genesis suite on the same code commit after the lesson 28 validation and overflow regressions."
         },
         "zip_audit": {
-          "run_id": "46764709606",
-          "status": "success"
+          "run_id": "46814048718",
+          "status": "success",
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "note": "ZIP audit completed successfully on the verified lesson 27-28 code tree."
+        },
+        "foundation": {
+          "run_id": "46814048675",
+          "status": "success",
+          "tests_passed": 412,
+          "tests_skipped": 0,
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "note": "Foundation regression suite includes lesson 27-28 market-dynamics unit and full-runner integration coverage."
         }
       },
       "evidence_refs": [
@@ -798,6 +809,81 @@
         "The metric is descriptive lag-1 persistence in absolute returns; it is not GARCH, a volatility forecast, or a calibrated risk probability.",
         "Archive Last-Modified is used as conservative availability provenance, not proof of first-publication time.",
         "The lesson is non-directional risk context: stance remains neutral even when high_volatility_risk_flag is true."
+      ]
+    },
+    "28": {
+      "lesson_id": 28,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-02",
+      "rubric": {
+        "scope_and_output_contract": 2,
+        "historical_universe_manifest_and_cohort_coverage_validation": 2,
+        "equal_return_window_point_in_time_and_numeric_validation": 2,
+        "unit_and_full_runner_integration_regressions": 2,
+        "checksum_verified_multisymbol_archive_coverage": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "46814048675",
+          "status": "success",
+          "tests_passed": 412,
+          "tests_skipped": 0,
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "evidence_scope": "Foundation suite includes market-dynamics and full Genesis-runner regression tests for lessons 27-28."
+        },
+        "genesis": {
+          "run_id": "46814048716",
+          "status": "success",
+          "tests_passed": 592,
+          "tests_skipped": 24,
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "evidence_scope": "Full Storm Genesis unit/integration regression suite."
+        },
+        "zip_audit": {
+          "run_id": "46814048718",
+          "status": "success",
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f"
+        },
+        "real_historical_archive_replay": {
+          "run_id": "46814048694",
+          "status": "success",
+          "tests_passed": 1,
+          "tests_skipped": 0,
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "evidence_scope": "Full paginated Binance Vision Spot archive prefix scan: 3,773 prefixes across 4 pages; 792 USDT prefixes; 526 eligible symbols with checksum-verified daily archives for 2026-11-22 and 2026-11-23; full 526-member equal-window peer cohort replay."
+        },
+        "lesson27_historical_regression": {
+          "run_id": "46814048710",
+          "status": "success",
+          "tests_passed": 22,
+          "tests_skipped": 0,
+          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
+          "evidence_scope": "Existing lesson 27 historical and regression test workflow passed on the same code commit."
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_28_CROSS_SECTIONAL_STRENGTH_FA.md",
+        "backend/learning/storm_genesis_market_dynamics.py",
+        "backend/learning/storm_genesis_consensus.py",
+        "tests/test_storm_genesis_market_dynamics.py",
+        "tests/test_storm_genesis_consensus.py",
+        "tests/test_storm_genesis_lesson10_binance_breadth_archive.py",
+        ".github/workflows/storm-genesis-breadth-real-archive.yml",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        ".github/workflows/storm-genesis-tests.yml"
+      ],
+      "grading_note": "Approved at 9/10 for implementation and audit quality, not trading profitability or predictive accuracy. Lesson 28 now ignores the old caller-supplied survivorship boolean, requires a source-attested universe manifest, verifies exact member-to-observation coverage, validates a common equal return window and point-in-time availability, and calculates candidate return versus the peer median. Unit, full-runner, foundation, ZIP audit and checksum-verified 526-member historical archive replay all passed. One point is withheld because the source attestation is not cryptographically authenticated and the available archive index does not independently prove the complete historical listing universe beyond the explicitly defined cohort.",
+      "non_blocking_limitations": [
+        "The real historical replay covers Binance Spot USDT quote symbols and one daily snapshot only (2026-11-23 versus 2026-11-22); it is not a multi-venue, multi-day or multi-regime validation.",
+        "Of 792 USDT symbol prefixes in the scanned archive index, 526 had checksum-verified daily archives for both dates; 266 lacked the snapshot-day archive and are not counted in the eligible cohort.",
+        "The S3 archive index and manifest are source-attested inputs, not a cryptographically authenticated signed historical listing census; full historical listing completeness is explicitly not independently proven.",
+        "The relative-strength stance is descriptive peer comparison, not calibrated probability, trade recommendation or proof of future outperformance.",
+        "Genesis remains SHADOW_ONLY/read-only; no Radar membership/order/rank changes, live feeds, or real orders are enabled."
       ]
     }
   },
@@ -831,9 +917,9 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.08,
-    "approved_lesson_count": 13,
-    "excluded_ungraded_lesson_count": 51,
+    "score_0_to_10": 9.07,
+    "approved_lesson_count": 14,
+    "excluded_ungraded_lesson_count": 50,
     "eligible_lessons": [
       "3",
       "4",
@@ -847,10 +933,11 @@
       "12",
       "13",
       "14",
-      "27"
+      "27",
+      "28"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9) / 13, 2) = 9.08",
-    "note": "Lessons 3 through 14 and Lesson 27 are approved and verified. The remaining 51 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9) / 14, 2) = 9.07",
+    "note": "Lessons 3 through 14 and lessons 27-28 are approved and verified. The remaining 50 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
