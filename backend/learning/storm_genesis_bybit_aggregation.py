@@ -25,7 +25,7 @@ def aggregate_bybit_trades_to_bars(input_csv, output_csv, *, timeframe, expected
     cutoff=start.astimezone(timezone.utc).timestamp()
     interval=INTERVALS[timeframe]
     required={"trade_id","asset_id","symbol","timestamp","available_at","price","quantity","quantity_unit","side","source","venue","market_type","quote","availability_model"}
-    groups=defaultdict(list); seen=set(); read=accepted=skipped=rejected=0; issues=[]; identity=None
+    groups=defaultdict(list); seen=set(); read=accepted=skipped=rejected=duplicate_ids=0; issues=[]; identity=None
     with source.open("r",encoding="utf-8-sig",newline="") as stream:
         reader=csv.DictReader(stream)
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)): raise ValueError("normalized_trade_contract_missing_fields")
@@ -47,7 +47,9 @@ def aggregate_bybit_trades_to_bars(input_csv, output_csv, *, timeframe, expected
                 if not all(math.isfinite(x) for x in (ts,avail,price,qty)): raise ValueError("non_finite_trade")
                 if ts<=0 or avail<ts or price<=0 or qty<=0: raise ValueError("invalid_trade_values")
                 if ts<cutoff: skipped+=1; continue
-                if tid in seen: raise ValueError("duplicate_trade_id")
+                if tid in seen:
+                    duplicate_ids += 1
+                    raise ValueError("duplicate_trade_id")
                 seen.add(tid)
                 current=(asset,symbol,quote,venue,market,unit,src,model)
                 if identity is None: identity=current
@@ -65,7 +67,7 @@ def aggregate_bybit_trades_to_bars(input_csv, output_csv, *, timeframe, expected
         for bucket in sorted(groups):
             ticks=sorted(groups[bucket],key=lambda x:(x[0],x[1]))
             prices=[x[2] for x in ticks]; buys=[x for x in ticks if x[4]=="buy"]; sells=[x for x in ticks if x[4]=="sell"]
-            total=sum(x[3] for x in ticks); bq=sum(x[3] for x in buys); sq=sum(x[3] for x in sells)
+            total=math.fsum(x[3] for x in ticks); bq=math.fsum(x[3] for x in buys); sq=math.fsum(x[3] for x in sells)
             inverse=identity[5]=="quote_contract_units"; end=bucket+interval
             writer.writerow({"asset_id":identity[0],"symbol":identity[1],"timestamp":bucket,"available_at":end,
                 "open":prices[0],"high":max(prices),"low":min(prices),"close":prices[-1],
@@ -79,7 +81,7 @@ def aggregate_bybit_trades_to_bars(input_csv, output_csv, *, timeframe, expected
     report={"schema_version":"storm-genesis-bybit-trade-bars-v1","provider":"bybit_public_archive",
         "input_file":source.name,"input_sha256":_hash(source),"output_file":output.name,"output_sha256":_hash(output),
         "timeframe":timeframe,"rows_read":read,"trades_accepted":accepted,"trades_skipped_before_start":skipped,
-        "trades_rejected":rejected,"bars_written":bars,"duplicate_trade_ids_rejected":sum(x["issue"]=="duplicate_trade_id" for x in issues),
+        "trades_rejected":rejected,"bars_written":bars,"duplicate_trade_ids_rejected":duplicate_ids,
         "market_type":identity[4] if identity else expected_market_type,"quantity_unit":identity[5] if identity else None,
         "inverse_base_volume_emitted":bool(identity and identity[5]!="quote_contract_units"),
         "receive_time_available":False,"live_network_used":False,"issues_sample":issues,
