@@ -536,24 +536,45 @@ def analyze_candidate_exposure_risk(
         bucket_raw = _str(row.get("risk_bucket"))
         exposure_id = _str(row.get("exposure_id"))
         weight = _num(row.get("weight"), minimum=0.0)
-        instrument = _str(row.get("instrument_id"))
-        row_source = _str(row.get("source_id"))
-        row_snapshot = _int(row.get("snapshot_time_ms"))
-        row_available = _int(row.get("available_at_ms"))
-        evidence_id = _str(row.get("evidence_id"))
+        instrument_raw = row.get("instrument_id")
+        source_raw = row.get("source_id")
+        snapshot_raw = row.get("snapshot_time_ms")
+        available_raw = row.get("available_at_ms")
+        evidence_raw = row.get("evidence_id")
+        instrument = _str(instrument_raw)
+        row_source = _str(source_raw)
+        row_snapshot = _int(snapshot_raw)
+        row_available = _int(available_raw)
+        evidence_id = _str(evidence_raw)
 
         if (bucket_raw is None or exposure_id is None or weight is None
                 or exposure_id in exposure_ids or weight > 1.0):
             return {**_base(29, "invalid_data", now),
                     "reason": "invalid_or_duplicate_exposure"}
         bucket = bucket_raw.casefold()
+        if source_raw is not None and row_source is None:
+            return {**_base(29, "invalid_data", now),
+                    "reason": "invalid_exposure_row_source",
+                    "exposure_id": exposure_id}
         if row_source is not None and row_source != source:
             return {**_base(29, "invalid_data", now),
                     "reason": "exposure_source_mismatch",
                     "exposure_id": exposure_id}
+        if instrument_raw is not None and instrument is None:
+            return {**_base(29, "invalid_data", now),
+                    "reason": "invalid_exposure_instrument_id",
+                    "exposure_id": exposure_id}
+        if snapshot_raw is not None and row_snapshot is None:
+            return {**_base(29, "invalid_data", now),
+                    "reason": "invalid_exposure_row_snapshot",
+                    "exposure_id": exposure_id}
         if row_snapshot is not None and row_snapshot != snapshot:
             return {**_base(29, "invalid_data", now),
                     "reason": "mixed_exposure_snapshots",
+                    "exposure_id": exposure_id}
+        if available_raw is not None and row_available is None:
+            return {**_base(29, "partial", now),
+                    "reason": "exposure_row_availability_unverified",
                     "exposure_id": exposure_id}
         if row_available is not None:
             if row_available < snapshot or row_available > now:
@@ -561,6 +582,10 @@ def analyze_candidate_exposure_risk(
                         "reason": "exposure_row_availability_unverified",
                         "exposure_id": exposure_id}
             row_available_times.append(row_available)
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(29, "invalid_data", now),
+                    "reason": "invalid_exposure_evidence_id",
+                    "exposure_id": exposure_id}
         if instrument is not None:
             previous_bucket = instrument_buckets.get(instrument)
             if previous_bucket is not None and previous_bucket != bucket:
@@ -628,6 +653,8 @@ def analyze_candidate_exposure_risk(
         "stance": "neutral",
         "directional_vote": False,
         "risk_context_only": True,
+        "directional_interpretation": False,
+        "forecast_generated": False,
     }
 
     # A valid but fully unallocated portfolio has no concentration denominator.
