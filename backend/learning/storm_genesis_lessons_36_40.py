@@ -121,9 +121,13 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
     min_sources, min_tenors = _positive_int(policy.get("min_sources")), _positive_int(policy.get("min_tenors"))
     max_skew = _number(policy.get("max_abs_skew_pct"))
     max_inversion = _number(policy.get("max_front_back_inversion_pct"))
-    if (None in (instrument, available, max_age, min_sources, min_tenors, max_skew, max_inversion)
+    max_delta_distance = _number(policy.get("max_25d_delta_distance", 0.05))
+    max_snapshot_skew = _positive_int(policy.get("max_snapshot_skew_ms", max_age))
+    if (None in (instrument, available, max_age, min_sources, min_tenors, max_skew, max_inversion,
+                 max_delta_distance, max_snapshot_skew)
             or available > now or min_sources < 2 or min_tenors < 2
-            or max_skew < 0 or max_inversion < 0):
+            or max_skew < 0 or max_inversion < 0
+            or not 0 <= max_delta_distance <= 0.25):
         return {**_base(37, "invalid_request", now), "reason": "invalid_options_surface_policy"}
     grouped, sources, ids, seen, row_av, row_times = {}, set(), [], set(), [], []
     derived_ids = 0
@@ -145,7 +149,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
             return {**_base(37, "invalid_data", now), "reason": "duplicate_option_contract"}
         seen.add(key); sources.add(src); row_av.append(av); row_times.append(ts)
         bucket = grouped.setdefault(expiry, {"call": [], "put": []})
-        bucket[typ].append((abs(delta), iv))
+        bucket[typ].append((abs(delta), iv, src, ts))
         evidence_raw = row.get("evidence_id")
         evidence_id = _string(evidence_raw)
         if evidence_raw is not None and evidence_id is None:
@@ -158,19 +162,28 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
         return {**_base(37, "invalid_data", now), "reason": "duplicate_options_evidence_id"}
     if available < max(row_av, default=0):
         return {**_base(37, "invalid_data", now), "reason": "policy_availability_predates_observations"}
-    tenors = []
+    tenors, contributing_sources = [], set()
     for expiry, sides in sorted(grouped.items()):
         if not sides["call"] or not sides["put"]:
             continue
-        call = min(sides["call"], key=lambda x: abs(x[0]-0.25))[1]
-        put = min(sides["put"], key=lambda x: abs(x[0]-0.25))[1]
+        call_row = min(sides["call"], key=lambda x: abs(x[0]-0.25))
+        put_row = min(sides["put"], key=lambda x: abs(x[0]-0.25))
+        if (abs(call_row[0]-0.25) > max_delta_distance
+                or abs(put_row[0]-0.25) > max_delta_distance):
+            continue
+        if abs(call_row[3]-put_row[3]) > max_snapshot_skew:
+            return {**_base(37, "invalid_data", now), "reason": "option_pair_snapshot_skew_exceeded"}
+        call, put = call_row[1], put_row[1]
         skew_value = put - call
         if not math.isfinite(skew_value):
             return {**_base(37, "invalid_data", now), "reason": "non_finite_option_skew"}
+        contributing_sources.update((call_row[2], put_row[2]))
         tenors.append({"expiry_time_ms": expiry, "call_25d_iv_pct": call,
-                       "put_25d_iv_pct": put, "put_call_skew_pct": skew_value})
-    if (len(sources) < min_sources or len(tenors) < min_tenors
-            or now-max(row_times, default=0) > max_age):
+                       "put_25d_iv_pct": put, "put_call_skew_pct": skew_value,
+                       "call_source_id": call_row[2], "put_source_id": put_row[2],
+                       "call_snapshot_time_ms": call_row[3], "put_snapshot_time_ms": put_row[3]})
+    if (len(contributing_sources) < min_sources or len(tenors) < min_tenors
+            or not row_times or now-min(row_times) > max_age):
         return {**_base(37, "partial", now), "reason": "options_surface_coverage_or_freshness_failed"}
     skew = float(median([x["put_call_skew_pct"] for x in tenors]))
     inversion = tenors[0]["call_25d_iv_pct"] - tenors[-1]["call_25d_iv_pct"]
@@ -179,13 +192,16 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
     stressed = abs(skew) > max_skew or inversion > max_inversion
     return {
         **_base(37, "available", now), "stance": "contradicts" if stressed else "neutral",
-        "source_id": "multi_source_options_surface", "source_ids": sorted(sources),
+        "source_id": "multi_source_options_surface", "source_ids": sorted(contributing_sources),
         "available_at_ms": available, "evidence_ids": sorted(ids),
         "instrument_id": instrument, "tenor_count": len(tenors), "tenors": tenors,
         "median_put_call_skew_pct": skew, "front_back_call_iv_inversion_pct": inversion,
         "evidence_identity_mode": "mixed_explicit_and_derived" if derived_ids and derived_ids < len(ids) else ("derived" if derived_ids else "explicit"),
         "derived_evidence_id_count": derived_ids,
         "source_independence": "not_verified",
+        "max_25d_delta_distance": max_delta_distance,
+        "max_snapshot_skew_ms": max_snapshot_skew,
+        "freshness_basis": "oldest_input_snapshot",
         "options_state": "surface_stress" if stressed else "within_policy",
         "no_directional_price_forecast": True,
     }
