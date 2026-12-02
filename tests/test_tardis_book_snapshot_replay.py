@@ -1,0 +1,104 @@
+import csv
+import gzip
+
+import pytest
+
+from backend.learning.tardis_book_snapshot_replay import (
+    DEPTH_METRIC_ID, parse_book_snapshot_rows, read_tardis_book_snapshot_csv,
+    extract_lesson38_observations,
+)
+
+
+def make_row(ts, depth=1000.0, local_lag_us=1000, symbol="BTCUSDT"):
+    row = {"exchange": "binance-futures", "symbol": symbol,
+           "timestamp": str(ts * 1000), "local_timestamp": str(ts * 1000 + local_lag_us)}
+    row["asks[0].price"], row["asks[0].amount"] = "100.2", str(depth / 100.2)
+    row["bids[0].price"], row["bids[0].amount"] = "99.8", str(depth / 99.8)
+    for i in range(1, 25):
+        for side in ("asks", "bids"):
+            row[f"{side}[{i}].price"] = ""
+            row[f"{side}[{i}].amount"] = ""
+    return row
+
+
+def test_parser_microseconds_depth_and_deterministic_evidence():
+    rows = [make_row(1_700_000_000_000), make_row(1_700_000_000_100)]
+    first, second = parse_book_snapshot_rows(rows), parse_book_snapshot_rows(rows)
+    assert first[0].exchange_time_ms == 1_700_000_000_000
+    assert first[0].depth_quote_notional == pytest.approx(1000)
+    assert first[0].evidence_id == second[0].evidence_id
+
+
+def test_parser_rejects_crossed_locked_and_partial_books():
+    crossed = make_row(1_700_000_000_000)
+    crossed["bids[0].price"] = "101"
+    with pytest.raises(ValueError, match="crossed_or_locked_book"):
+        parse_book_snapshot_rows([crossed])
+    partial = make_row(1_700_000_000_000)
+    partial["asks[1].price"] = "100.3"
+    with pytest.raises(ValueError, match="partial_book_level"):
+        parse_book_snapshot_rows([partial])
+
+
+def test_parser_rejects_timestamp_order_lag_and_wrong_symbol():
+    future_local = make_row(1_700_000_000_000, local_lag_us=-1000)
+    with pytest.raises(ValueError, match="timestamp_order"):
+        parse_book_snapshot_rows([future_local])
+    with pytest.raises(ValueError, match="unexpected_symbol"):
+        parse_book_snapshot_rows([make_row(1_700_000_000_000)], expected_symbol="ETHUSDT")
+
+
+def test_gzip_archive_reader_is_offline_and_functional(tmp_path):
+    record = make_row(1_700_000_000_000)
+    archive = tmp_path / "sample.csv.gz"
+    with gzip.open(archive, "wt", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(record))
+        writer.writeheader()
+        writer.writerow(record)
+    assert len(read_tardis_book_snapshot_csv(archive)) == 1
+
+
+def test_replay_extracts_only_fixed_horizon_against_trailing_baseline():
+    base = 1_700_000_000_000
+    snapshots = parse_book_snapshot_rows(
+        [make_row(base + i * 1000) for i in range(12)]
+        + [make_row(base + 12_000, depth=500), make_row(base + 17_000, depth=700)]
+    )
+    result = extract_lesson38_observations(
+        snapshots, instrument_id="BTCUSDT", observed_at_ms=base + 20_000,
+        baseline_window=10, min_baseline_snapshots=10, shock_drop_pct=35,
+        target_post_shock_delay_ms=5000, post_shock_delay_tolerance_ms=0,
+        refractory_ms=30000, max_pre_shock_gap_ms=2000)
+    assert len(result) == 1
+    assert result[0]["depth_metric_id"] == DEPTH_METRIC_ID
+    assert result[0]["shock_time_ms"] == base + 12_000
+    assert result[0]["post_shock_snapshot_time_ms"] == base + 17_000
+    assert result[0]["pre_shock_depth"] > result[0]["post_shock_depth"]
+
+
+def test_replay_excludes_post_snapshot_not_available_at_asof_cutoff():
+    base = 1_700_000_000_000
+    snapshots = parse_book_snapshot_rows(
+        [make_row(base + i * 1000) for i in range(12)]
+        + [make_row(base + 12_000, depth=500),
+           make_row(base + 17_000, depth=700, local_lag_us=5_000_000)])
+    result = extract_lesson38_observations(
+        snapshots, instrument_id="BTCUSDT", observed_at_ms=base + 18_000,
+        baseline_window=10, min_baseline_snapshots=10, shock_drop_pct=35,
+        target_post_shock_delay_ms=5000, post_shock_delay_tolerance_ms=0,
+        refractory_ms=30000, max_pre_shock_gap_ms=2000)
+    assert result == []
+
+
+def test_replay_rejects_non_monotonic_exchange_order():
+    snapshots = parse_book_snapshot_rows([
+        make_row(1_700_000_000_100), make_row(1_700_000_000_000)])
+    with pytest.raises(ValueError, match="snapshot_order_not_monotonic"):
+        extract_lesson38_observations(
+            snapshots, instrument_id="BTCUSDT", observed_at_ms=2_000_000_000_000)
+
+
+def test_replay_validates_policy_and_never_assigns_score():
+    with pytest.raises(ValueError, match="invalid_baseline_window"):
+        extract_lesson38_observations([], instrument_id="BTCUSDT", observed_at_ms=1,
+                                      baseline_window=2, min_baseline_snapshots=3)
