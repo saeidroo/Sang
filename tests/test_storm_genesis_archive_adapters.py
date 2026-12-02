@@ -11,8 +11,8 @@ from backend.learning.storm_genesis_archive_adapters import normalize_kraken_ohl
 def test_normalizes_kraken_headerless_ohlcvt_and_sets_availability(tmp_path):
     source = tmp_path / "XBTUSD_1.csv"
     source.write_text(
-        "1420070400,300,310,290,305,302,12.5,100\n"
-        "1420070460,305,315,300,310,308,8.0,80\n",
+        "1420070400,300,310,290,305,12.5,100\n"
+        "1420070460,305,315,300,310,8.0,80\n",
         encoding="utf-8",
     )
     output = tmp_path / "normalized.csv"
@@ -36,10 +36,10 @@ def test_normalizes_kraken_headerless_ohlcvt_and_sets_availability(tmp_path):
 def test_rejects_bad_ohlc_duplicate_and_unaligned_rows(tmp_path):
     source = tmp_path / "bad.csv"
     source.write_text(
+        "1420070400,300,310,290,305,12.5,100\n"
         "1420070400,300,310,290,305,302,12.5,100\n"
-        "1420070400,300,310,290,305,302,12.5,100\n"
-        "1420070480,300,310,290,305,302,12.5,100\n"
-        "1420070520,300,290,295,305,302,12.5,100\n",
+        "1420070480,300,310,290,305,12.5,100\n"
+        "1420070520,300,290,295,305,12.5,100\n",
         encoding="utf-8",
     )
     report = normalize_kraken_ohlcvt(
@@ -66,7 +66,7 @@ def test_requires_explicit_zip_member_when_archive_has_multiple_csvs(tmp_path):
     archive = tmp_path / "multi.zip"
     with zipfile.ZipFile(archive, "w") as zf:
         zf.writestr("a.csv", "1420070400,300,310,290,305,302,12.5,100\n")
-        zf.writestr("b.csv", "1420070460,305,315,300,310,308,8,80\n")
+        zf.writestr("b.csv", "1420070460,305,315,300,310,8,80\n")
     with pytest.raises(ValueError, match="zip_member_required"):
         normalize_kraken_ohlcvt(
             archive, tmp_path / "out.csv", asset_id="bitcoin",
