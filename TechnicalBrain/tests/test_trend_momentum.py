@@ -304,3 +304,43 @@ def test_trend_direction_changes_only_across_configured_deadband(rate, expected_
     assert result.status == EngineStatus.VALID
     assert result.direction == expected_direction
     assert result.long_strength + result.short_strength == pytest.approx(10.0)
+
+
+@pytest.mark.parametrize("bars_after_spike", [0, 1, 2, 3, 5, 8, 12])
+def test_trend_outlier_response_is_directionally_symmetric(bars_after_spike):
+    """Characterize mirrored positive/negative single-bar outliers at equal cutoffs."""
+    baseline = [100.0] * 40
+    positive = baseline.copy()
+    positive[-1 - bars_after_spike] = 108.0
+    negative = baseline.copy()
+    negative[-1 - bars_after_spike] = 92.0
+
+    positive_result = TrendEngine(3, 8, 2).analyze(make_request(positive))
+    negative_result = TrendEngine(3, 8, 2).analyze(make_request(negative))
+
+    assert positive_result.status == negative_result.status == EngineStatus.VALID
+    assert positive_result.long_strength == pytest.approx(negative_result.short_strength)
+    assert positive_result.short_strength == pytest.approx(negative_result.long_strength)
+    assert positive_result.direction == {
+        Direction.LONG: Direction.SHORT,
+        Direction.SHORT: Direction.LONG,
+        Direction.NEUTRAL: Direction.NEUTRAL,
+    }[negative_result.direction]
+
+
+@pytest.mark.parametrize(
+    ("declining_bars", "expected_direction"),
+    [(2, Direction.LONG), (3, Direction.SHORT), (4, Direction.SHORT), (5, Direction.SHORT)],
+)
+def test_trend_gradual_reversal_response_is_explicitly_characterized(
+    declining_bars, expected_direction
+):
+    """Record the current EMA lag across a controlled rising-to-falling regime change."""
+    rising = [100.0 + index * 0.5 for index in range(40)]
+    peak = rising[-1]
+    closes = rising + [peak - index * 0.5 for index in range(1, declining_bars + 1)]
+
+    result = TrendEngine(3, 8, 2).analyze(make_request(closes))
+
+    assert result.status == EngineStatus.VALID
+    assert result.direction == expected_direction
