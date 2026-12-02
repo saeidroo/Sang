@@ -331,7 +331,8 @@ def analyze_stablecoin_peg_integrity(
         "peg_state": "depeg_or_dispersion_stress" if stressed else "within_policy",
         "max_deviation_bps": max_dev, "max_dispersion_bps": max_disp,
         "risk_context_only": True, "directional_vote": False,
-        "independent_source_count": len(sources),
+        "distinct_source_id_count": len(sources),
+        "source_independence": "not_verified",
         "independence_cryptographically_verified": False,
         "evidence_identity_mode": "mixed_explicit_and_derived" if any(
             row.get("evidence_id") is None for row in observations
