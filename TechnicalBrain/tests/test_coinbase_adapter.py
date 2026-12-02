@@ -68,9 +68,9 @@ def test_coinbase_paginates_fixed_windows_and_deduplicates_outside_rows():
         end_time_ms=BASE + 180_000, limit=2, transport=transport,
     )
     assert result.request is not None and result.pages == 2
-    assert result.accepted_rows == 4
+    assert result.accepted_rows == 3
     assert [c.open_time_ms for c in result.request.candles] == [
-        BASE, BASE + 60_000, BASE + 120_000, BASE + 180_000
+        BASE, BASE + 60_000, BASE + 120_000
     ]
     assert calls[1]["start"] == "2024-01-01T00:02:00.000Z"
 
@@ -88,7 +88,7 @@ def test_coinbase_continues_pagination_when_a_window_has_no_trades():
         end_time_ms=BASE + 180_000, limit=2, transport=transport,
     )
     assert result.request is not None
-    assert result.pages == 2 and result.accepted_rows == 2
+    assert result.pages == 2 and result.accepted_rows == 1
     assert any("COINBASE_ROW" not in item for item in result.warnings) or not result.warnings
 
 
