@@ -9,7 +9,13 @@ import argparse
 import csv
 import json
 import sqlite3
+import sys
 from pathlib import Path
+
+# Make direct execution (python scripts/...) resolve the repository packages.
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from backend.learning.storm_genesis_archive_adapters import normalize_bybit_public_trades
 from backend.learning.storm_genesis_bybit_aggregation import aggregate_bybit_trades_to_bars
