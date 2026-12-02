@@ -1045,3 +1045,14 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - در درخت فعلی مخزن هیچ آرشیو قابل‌تأیید از snapshot واقعی وزن پرتفوی و طبقه‌بندی risk bucketها وجود ندارد. کندل یا دادهٔ بازار Binance جایگزین وزن‌های واقعی تخصیص پرتفوی نیست؛ بنابراین تست تاریخی Lesson 29 را جعل یا با دادهٔ نامرتبط پر نکردیم.
 - **وضعیت درس ۲۹: پیاده‌سازی و تست نرم‌افزاری انجام شده؛ تأیید تاریخی و نمرهٔ رسمی هنوز معلق است.** تا دریافت snapshotهای واقعی و قابل‌ممیزی، این درس ungraded باقی می‌ماند و وارد میانگین رسمی نمی‌شود.
 - SHADOW_ONLY/read-only، genesis_score=null، verdict=UNKNOWN، عدم تأثیر بر رتبه/ترتیب/عضویت Radar و عدم ارسال سفارش واقعی حفظ شده‌اند.
+
+## پیشرفت فنی درس ۳۰ — ممیزی نهایی یکپارچگی درس‌های ۱ تا ۲۹ — ۲ دسامبر ۲۰۲۶
+
+- ممیزی نسخهٔ قبلی فقط status و overlap را می‌دید و ادعای provenance audit کامل نبود: زمان مشاهده/دسترسی، منبع، اختلاف metadata بین wrapper و result و شناسه‌های malformed را کنترل نمی‌کرد.
+- ممیزی اصلاح شد: هر یک از درس‌های ۱ تا ۲۹ باید حاضر باشد؛ wrapper نامعتبر از درس مفقود جدا می‌شود؛ status wrapper و result باید برابر باشد؛ source ID معتبر و زمان‌های observed/available باید حاضر و سازگار باشند و شرط observed_at_ms <= available_at_ms <= audit_observed_at_ms را رعایت کنند.
+- source IDهای تکراری در یک فهرست، event/evidence IDهای malformed یا تکراری درون درس، و checkpoint درس ۲۰ که نقش/پرچم non-voting را رعایت نکند رد می‌شوند. overlap شناسهٔ شواهد یا رویداد میان دو درس جداگانه گزارش و تا زمان dedup مانع عبور Gate می‌شود.
+- Gate فقط با پوشش کامل، status معتبر و available، provenance قابل‌بررسی برای همهٔ درس‌ها، آموزش و مشاهدهٔ معتبر کندل روز قبل، نبود overlap و checkpoint غیررأی‌دهندهٔ درس ۲۰ عبور می‌کند. در غیر این صورت reason code دقیق و فهرست درس‌های مسدودکننده منتشر می‌شود.
+- تست‌های منفی و مرزی برای missing lesson، malformed wrapper، status conflict، timestamp مفقود/آینده/متناقض، source ID تکراری، event/evidence overlap، شناسهٔ تکراری درون یک درس و checkpoint رأی‌دهنده اضافه شدند.
+- Genesis CI روی commit 5318c3d3ad14523ba0335c188547f138d569dc39: run 46816714480 موفق، 606 passed, 24 skipped. ZIP Audit run 46816714502 موفق. Foundation regression در زمان ثبت این گزارش هنوز در حال اجراست.
+- وضعیت درس ۳۰: پیاده‌سازی، تست و قرارداد مستند شده‌اند؛ نمرهٔ رسمی و عبور واقعی end-to-end تا زمانی که تمام upstreamها provenance معتبر و بدون overlap تحویل دهند، ثبت نمی‌شود. این درس هیچ رأی مستقل یا امتیاز معاملاتی تولید نمی‌کند.
+- حالت SHADOW_ONLY/read-only، genesis_score=null، verdict=UNKNOWN و خاموش بودن سفارش و side-effectهای Radar بدون تغییر باقی مانده‌اند.
