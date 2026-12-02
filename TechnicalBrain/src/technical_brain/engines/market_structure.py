@@ -114,6 +114,7 @@ class MarketStructureEngine:
             point for point in detection.swings
             if 0 <= point.index < len(request.candles)
             and point.index <= point.confirmed_at_index < len(request.candles)
+            and point.formed_at_ms == request.candles[point.index].close_time_ms
             and point.confirmed_at_ms == request.candles[point.confirmed_at_index].close_time_ms
             and point.confirmed_at_ms <= request.as_of_ms
             and request.candles[point.confirmed_at_index].close_time_ms <= request.as_of_ms
