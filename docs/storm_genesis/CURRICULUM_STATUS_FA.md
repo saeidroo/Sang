@@ -1098,3 +1098,16 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - CI روی commit `38809add09362c8f535d6d33f59b036d926764be`: Genesis Tests برابر **۶۲۰ passed / ۲۴ skipped**؛ Foundation Regression برابر **۴۵۷ passed / ۲ skipped**؛ ZIP Audit موفق. Replay تاریخی درس‌های ۳۱ و ۳۲ نیز موفق است.
 - محدودیت باز: هنوز replay تاریخی اختصاصی چند venue برای USDC/USD یا stablecoin peg با آرشیو مستقل و checksum-verified اجرا نشده است؛ بنابراین درس ۳۳ از نظر پیاده‌سازی و regression نرم‌افزاری بررسی شده، اما نمرهٔ رسمی/اعتبار پیش‌بینی ندارد.
 - وضعیت کلی Genesis بدون تغییر: `SHADOW_ONLY`، `genesis_score=null`، `verdict=UNKNOWN`، سفارش واقعی غیرفعال و بدون اثر بر Radar.
+
+
+
+### نتیجهٔ replay تاریخی دو venue برای درس ۳۳ — ۲ دسامبر ۲۰۲۶
+
+- آرشیو Binance Spot USDCUSDT aggregate trades و Bybit Spot USDCUSDT trades برای روز UTC برابر ۲۰۲۴-۰۳-۰۱ دریافت شد؛ آرشیو Binance با checksum ناشر تأیید شد و فایل Bybit با SHA256 ثابت‌شده در تست قفل شد.
+- هر دو منبع ۲۴ بازهٔ ساعتی معتبر ساختند؛ مجموعاً **۴۸ مشاهده** وارد تابع واقعی درس ۳۳ شد.
+- خروجی replay: median price برابر **0.9996 USDT**، انحراف از Peg برابر **4 bps** و پراکندگی بین دو venue برابر **9.0036 bps**؛ وضعیت در محدودهٔ policy بود.
+- SHA256 Binance: `89c509d436a0bc237cf5bd672c839acbc789271688664bf90bcae83c150f0871`
+- SHA256 Bybit: `aaaeb0312bac7bfc5e8a87ec04fcb68f7e960af2a6c92a2c64b6cd1191a77c65`
+- CI روی commit `cb0975ba0952bfc4f230fb4b523a25351e0ce4ac`: replay تاریخی **۳۳ passed**؛ Genesis Tests **۶۲۰ passed / ۲۴ skipped**؛ ZIP Audit موفق. Foundation Regression روی همان کد اجرایی قبلی و بدون تغییر در فایل‌های engine: **۴۵۷ passed / ۲ skipped**.
+- محدودیت: این replay یک روز تاریخی و فقط یک جفت USDCUSDT است؛ استقلال مالکیتی دو منبع cryptographically اثبات نشده و خروجی فقط اعتبار اجرای محاسبه را نشان می‌دهد، نه پیش‌بینی یا تضمین peg در آینده.
+- **وضعیت درس ۳۳: پیاده‌سازی، تست‌های منفی/مرزی، اتصال Runner و replay تاریخی دو venue تکمیل فنی شد؛ نمرهٔ رسمی و تأیید پیش‌بینی ثبت نمی‌شود.**
