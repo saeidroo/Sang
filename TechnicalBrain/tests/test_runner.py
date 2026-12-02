@@ -194,3 +194,41 @@ def test_default_brain_result_is_json_serializable_with_stable_output_fields():
     assert set(payload["signal_confirmation"]) == {
         "confirmed", "direction", "mark", "color", "label"
     }
+
+def test_cli_reads_historical_json_and_prints_machine_readable_result(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+
+    from technical_brain.cli import main
+
+    candles = [
+        {
+            "open_time_ms": index * 60_000,
+            "close_time_ms": (index + 1) * 60_000 - 1,
+            "open": 100.0 + index * 0.2,
+            "high": 101.0 + index * 0.2,
+            "low": 99.0 + index * 0.2,
+            "close": 100.0 + index * 0.2,
+            "volume": 100.0 + index,
+        }
+        for index in range(120)
+    ]
+    input_path = tmp_path / "historical.json"
+    input_path.write_text(
+        json.dumps({
+            "symbol": "TESTUSDT",
+            "timeframe": "1m",
+            "as_of_ms": candles[-1]["close_time_ms"],
+            "candles": candles,
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["technical-brain", "--input", str(input_path)])
+
+    exit_code = main()
+    payload = json.loads(capsys.readouterr().out)
+
+    assert exit_code == 0
+    assert payload["symbol"] == "TESTUSDT"
+    assert payload["direction"] in {"LONG", "SHORT", "NEUTRAL", "UNAVAILABLE"}
+    assert "signal_confirmation" in payload
