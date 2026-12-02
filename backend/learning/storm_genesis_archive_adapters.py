@@ -62,7 +62,7 @@ def normalize_kraken_ohlcvt(
     zip_member: str | None = None,
     start_date: str = "2015-01-01",
 ) -> dict:
-    """Convert Kraken's headerless 8-column OHLCVT archive into Genesis CSV.
+    """Convert Kraken's headerless 7-column OHLCVT archive into Genesis CSV.
 
     Timestamp is the candle start in Unix seconds. available_at is conservatively
     set to candle close (start + interval).
@@ -106,7 +106,7 @@ def normalize_kraken_ohlcvt(
                     if len(row) != 8:
                         raise ValueError("expected_8_columns")
                     ts = float(row[0])
-                    values = [float(row[index]) for index in (1, 2, 3, 4, 6)]
+                    values = [float(row[index]) for index in (1, 2, 3, 4, 5)]
                     o, h, low, close, volume = values
                     if not math.isfinite(ts) or ts <= 0 or any(not math.isfinite(v) for v in values):
                         raise ValueError("non_finite_value")
