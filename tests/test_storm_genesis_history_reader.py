@@ -112,6 +112,8 @@ def test_reader_preserves_gaps_instead_of_filling_them(tmp_path):
     assert result["bar_count"] == 2
     assert result["gap_count"] == 1
     assert result["gaps"][0]["missing_intervals"] == 1
+    assert result["payload"] is None
+    assert result["lesson_execution_allowed"] is False
 
 
 def test_reader_requires_exact_market_unit_and_blocks_inverse_contracts(tmp_path):
@@ -165,7 +167,9 @@ def test_reader_marks_unavailable_legacy_rows_as_partial_not_complete(tmp_path):
     assert result["status"] == "partial"
     assert result["bar_count"] == 1
     assert result["rows_missing_availability"] == 1
-    assert result["payload"]["history_input_metadata"]["receive_time_available"] is False
+    assert result["payload"] is None
+    assert result["lesson_execution_allowed"] is False
+    assert result["history_input_metadata"]["receive_time_available"] is False
 
 
 def test_reader_rejects_base_quantity_disagreement_even_after_metadata_attachment(tmp_path):
