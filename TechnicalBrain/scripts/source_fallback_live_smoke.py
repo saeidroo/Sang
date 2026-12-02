@@ -10,7 +10,7 @@ from technical_brain.source_runner import run_analysis_from_spot_source
 def run_smoke_test() -> dict:
     now_ms = int(time.time() * 1000)
     end_ms = now_ms
-    start_ms = (now_ms // 3_600_000) * 3_600_000 - 120 * 3_600_000
+    start_ms = (now_ms // 60_000) * 60_000 - 120 * 60_000
     outcomes = []
 
     preferred_orders = {
@@ -20,11 +20,11 @@ def run_smoke_test() -> dict:
         "ICP": ("bybit", "okx", "binance", "mexc", "kucoin", "gate", "bitget", "htx"),
     }
 
-    for base_asset in ("ICP",):
+    for base_asset in ("SOL", "ICP"):
         sourced = run_analysis_from_spot_source(
             base_asset=base_asset,
             quote_asset="USDT",
-            timeframe="1h",
+            timeframe="1m",
             start_time_ms=start_ms,
             end_time_ms=end_ms,
             as_of_ms=now_ms,
@@ -79,9 +79,8 @@ def run_smoke_test() -> dict:
         "assets": outcomes,
         "quote_asset": "USDT",
         "market_type": "spot",
-        "timeframe": "1h",
+        "timeframe": "1m",
         "requested_candles_minimum": 80,
-        "requested_candles_target": 120,
         "credentials_used": False,
         "websocket_connections": 0,
         "trading_actions": 0,
