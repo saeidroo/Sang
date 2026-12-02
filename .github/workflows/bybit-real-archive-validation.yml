@@ -1,0 +1,119 @@
+name: Bybit real historical archive validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      market_type:
+        description: Bybit historical market category
+        required: true
+        type: choice
+        options:
+          - spot
+          - linear
+          - inverse
+        default: spot
+      symbol:
+        description: Exact Bybit archive symbol
+        required: true
+        type: string
+        default: BTCUSDT
+      quote:
+        description: Quote or contract quote
+        required: true
+        type: string
+        default: USDT
+      asset_id:
+        description: Stable Genesis asset identifier
+        required: true
+        type: string
+        default: bitcoin
+      date:
+        description: Historical UTC archive date (YYYY-MM-DD)
+        required: true
+        type: string
+        default: "2025-06-02"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-real-archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate archive coordinates
+        id: coordinates
+        env:
+          MARKET_TYPE: ${{ inputs.market_type }}
+          SYMBOL: ${{ inputs.symbol }}
+          QUOTE: ${{ inputs.quote }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          ARCHIVE_DATE: ${{ inputs.date }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SYMBOL" =~ ^[A-Z0-9]{3,30}$ ]]
+          [[ "$QUOTE" =~ ^[A-Z0-9]{2,12}$ ]]
+          [[ "$ASSET_ID" =~ ^[a-zA-Z0-9._-]{1,64}$ ]]
+          [[ "$ARCHIVE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          date -u -d "$ARCHIVE_DATE" >/dev/null
+          if [[ "$MARKET_TYPE" == "spot" ]]; then
+            FILE_NAME="${SYMBOL}_${ARCHIVE_DATE}.csv.gz"
+            BASE_URL="https://public.bybit.com/spot/${SYMBOL}"
+          else
+            FILE_NAME="${SYMBOL}${ARCHIVE_DATE}.csv.gz"
+            BASE_URL="https://public.bybit.com/trading/${SYMBOL}"
+          fi
+          echo "file_name=$FILE_NAME" >> "$GITHUB_OUTPUT"
+          echo "file_url=$BASE_URL/$FILE_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Download one historical public archive
+        env:
+          FILE_URL: ${{ steps.coordinates.outputs.file_url }}
+          FILE_NAME: ${{ steps.coordinates.outputs.file_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/raw artifacts/output
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --connect-timeout 20 --max-time 1800 \
+            "$FILE_URL" --output "artifacts/raw/$FILE_NAME"
+          gzip -t "artifacts/raw/$FILE_NAME"
+          sha256sum "artifacts/raw/$FILE_NAME" | tee artifacts/raw/SHA256SUMS.txt
+
+      - name: Run archive to Genesis validation
+        env:
+          MARKET_TYPE: ${{ inputs.market_type }}
+          SYMBOL: ${{ inputs.symbol }}
+          QUOTE: ${{ inputs.quote }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          ARCHIVE_DATE: ${{ inputs.date }}
+          FILE_NAME: ${{ steps.coordinates.outputs.file_name }}
+        run: |
+          set -euo pipefail
+          python -m py_compile scripts/validate_bybit_archive_e2e.py
+          python scripts/validate_bybit_archive_e2e.py \
+            --input "artifacts/raw/$FILE_NAME" \
+            --output-dir artifacts/output \
+            --asset-id "$ASSET_ID" \
+            --symbol "$SYMBOL" \
+            --quote "$QUOTE" \
+            --market-type "$MARKET_TYPE" \
+            --date "$ARCHIVE_DATE" \
+            | tee artifacts/output/validation.log
+
+      - name: Upload real archive validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bybit-real-archive-validation-${{ inputs.market_type }}-${{ inputs.symbol }}-${{ inputs.date }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
