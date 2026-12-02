@@ -187,7 +187,7 @@ def normalize_ohlcv(
         ):
             rejected["invalid_taker_sell_volume"] += 1
             taker_sell = None
-        if taker_sell_raw is not None and taker_buy_raw is None:
+        if taker_sell_raw is not None and taker_raw is None:
             rejected["invalid_side_volume"] += 1
             taker_sell = None
         elif taker_buy is not None and taker_sell is not None and not math.isclose(
