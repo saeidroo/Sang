@@ -751,9 +751,14 @@ def coordinate_lessons_1_to_29(
 
     for lesson_id in range(1, 30):
         item = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
-        if not isinstance(item, dict):
+        if item is None:
             missing.append(lesson_id)
             statuses[str(lesson_id)] = "missing"
+            provenance_unverified.append(lesson_id)
+            continue
+        if not isinstance(item, dict):
+            invalid.append(lesson_id)
+            statuses[str(lesson_id)] = "invalid_wrapper"
             provenance_unverified.append(lesson_id)
             continue
 
@@ -799,7 +804,10 @@ def coordinate_lessons_1_to_29(
                         or any(not isinstance(x, str) or not x.strip() for x in raw_sources)):
                     provenance_unverified.append(lesson_id)
                 else:
-                    source_values.extend(x.strip() for x in raw_sources)
+                    normalized_sources = [x.strip() for x in raw_sources]
+                    if len(set(normalized_sources)) != len(normalized_sources):
+                        invalid.append(lesson_id)
+                    source_values.extend(normalized_sources)
         source_values = sorted(set(source_values))
         source_ids_by_lesson[str(lesson_id)] = source_values
 
@@ -845,7 +853,7 @@ def coordinate_lessons_1_to_29(
         if lesson_id == 20:
             if (item.get("independent_vote", result.get("independent_vote")) is not False
                     or item.get("role", result.get("role"))
-                    not in (None, "non_voting_coordination_checkpoint")):
+                    != "non_voting_coordination_checkpoint"):
                 invalid.append(lesson_id)
 
     training = evaluate_previous_day_candle_learning(
