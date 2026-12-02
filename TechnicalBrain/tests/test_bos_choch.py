@@ -282,3 +282,35 @@ def test_misaligned_structure_label_cannot_create_false_bos_or_choch():
     )
     assert result.events[0].event_type == "BREAKOUT"
     assert "INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED" in result.warnings
+
+
+def test_bos_after_a_timeframe_gap_is_not_assigned_a_fabricated_break_time():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    shifted = tuple(
+        replace(
+            candle,
+            open_time_ms=candle.open_time_ms + (60_000 if index >= 8 else 0),
+            close_time_ms=candle.close_time_ms + (60_000 if index >= 8 else 0),
+        )
+        for index, candle in enumerate(request.candles)
+    )
+    request = AnalysisRequest("TESTUSDT", "1m", shifted[-1].close_time_ms, shifted)
+    point = make_swing(request, "HIGH", 105.0)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request, "HH"), context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
+    assert "BOS_AFTER_DATA_GAP_UNVERIFIABLE" in result.warnings
+
+
+def test_bos_rejects_swing_with_mismatched_formed_timestamp():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = replace(make_swing(request, "HIGH", 105.0), formed_at_ms=1)
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=make_structure(request, "HH"), context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
