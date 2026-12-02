@@ -160,3 +160,23 @@ def test_replay_does_not_use_late_arriving_pre_shock_snapshots_in_baseline():
         target_post_shock_delay_ms=5000, post_shock_delay_tolerance_ms=0,
         refractory_ms=30000, max_pre_shock_gap_ms=2000)
     assert result == []
+
+
+
+def test_parser_rejects_unsorted_ask_and_bid_levels_instead_of_repairing_them():
+    unsorted_ask = make_row(1_700_000_000_000)
+    unsorted_ask["asks[1].price"], unsorted_ask["asks[1].amount"] = "100.4", "1"
+    unsorted_ask["asks[2].price"], unsorted_ask["asks[2].amount"] = "100.3", "1"
+    with pytest.raises(ValueError, match="ask_levels_not_strictly_ascending"):
+        parse_book_snapshot_rows([unsorted_ask])
+
+    unsorted_bid = make_row(1_700_000_000_000)
+    unsorted_bid["bids[1].price"], unsorted_bid["bids[1].amount"] = "99.6", "1"
+    unsorted_bid["bids[2].price"], unsorted_bid["bids[2].amount"] = "99.7", "1"
+    with pytest.raises(ValueError, match="bid_levels_not_strictly_descending"):
+        parse_book_snapshot_rows([unsorted_bid])
+
+
+def test_parser_rejects_empty_archive():
+    with pytest.raises(ValueError, match="empty_tardis_archive"):
+        parse_book_snapshot_rows([])
