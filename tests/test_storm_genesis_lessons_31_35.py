@@ -669,3 +669,26 @@ def test_lesson33_runner_exposes_peg_risk_without_direction_or_score():
     assert lesson["score"] is None
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+def test_lesson31_discloses_exact_aggregation_window_and_legacy_vwap_alias():
+    bars = [
+        {"open_time_ms": NOW-3_000+i*1_000, "close_time_ms": NOW-2_000+i*1_000,
+         "available_at_ms": NOW-2_000+i*1_000, "open": 100+i, "high": 102+i,
+         "low": 99+i, "close": 101+i, "volume": 10,
+         "evidence_id": f"window-auction-{i}"} for i in range(3)
+    ]
+    policy = {"source_id":"bars-feed", "instrument_id":"BTC-USDT",
+              "interval_ms":1_000, "available_at_ms":NOW,
+              "max_age_ms":5_000, "min_bars":3,
+              "candidate_side":"long", "min_vwap_deviation_pct":0.1}
+
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+
+    assert out["status"] == "available"
+    assert out["aggregation_window_kind"] == "supplied_closed_bar_window"
+    assert out["aggregation_window_start_time_ms"] == NOW-3_000
+    assert out["aggregation_window_end_time_ms"] == NOW
+    assert out["aggregation_window_duration_ms"] == 3_000
+    assert out["window_vwap"] == out["session_vwap"]
+    assert out["session_vwap_is_legacy_alias"] is True
+    assert out["vwap_semantics"] == "volume_weighted_typical_price_across_supplied_closed_bars"
