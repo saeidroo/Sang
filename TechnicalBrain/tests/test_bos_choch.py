@@ -485,3 +485,24 @@ def test_malformed_injected_structure_labels_are_ignored_without_poisoning_valid
     assert result.events[0].prior_bias == Direction.LONG
     assert "INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED" in result.warnings
 
+
+def test_malformed_injected_atr_fraction_falls_back_without_crashing():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    context = make_context(request)
+    malformed_atr = list(context.atr_fraction)
+    malformed_atr[10] = "not-a-number"
+    context = replace(context, atr_fraction=tuple(malformed_atr))
+
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request,
+        swings=make_detection(point),
+        structure=make_structure(request, "HH"),
+        context=context,
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.events) == 1
+    assert result.events[0].level_price == 105.0
+    assert result.events[0].buffer_atr is None
+    assert "ATR_UNAVAILABLE_EXACT_BREAK_COMPARISON" in result.warnings
