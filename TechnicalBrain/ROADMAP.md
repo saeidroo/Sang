@@ -124,3 +124,15 @@
 - اجرای نخست ۲۷۳ تست موفق و یک assertion نامناسب داشت؛ assertion اصلاح شد، نه منطق adapter.
 - GitHub Actions run `46821902222` job `143257422731`: **274 passed in 0.66s**؛ run تکراری `46821898609` job `143257412196`: **274 passed in 0.63s**. هر دو روی commit `708b1cb043c4323af25293e1d8c5c60f0f3e2fe1` موفق شدند.
 - fixture CI موفق است؛ تست واقعی شبکه، اتصال به Runner و provenance کامل هنوز انجام نشده‌اند.
+
+
+## ثبت آداپتور تاریخی MEXC Spot — 2026-12-02
+
+- فایل `src/technical_brain/adapters/mexc.py` برای endpoint عمومی `GET /api/v3/klines` اضافه شد؛ بازار فقط Spot است و هیچ دسته بازار دیگری به‌اشتباه پذیرفته نمی‌شود.
+- symbol و interval طبق قرارداد رسمی MEXC ارسال می‌شوند؛ پاسخ آرایه‌ای با openTime، OHLC، volume و closeTime به قرارداد داخلی تبدیل می‌شود.
+- pagination صعودی با startTime بعد از آخرین openTime انجام می‌شود؛ هر صفحه محدود به بازه درخواستی و سقف 1000 ردیف است.
+- نکته مهم زمان‌بندی: نمونه رسمی MEXC closeTime را در مرز انتهای بازه نشان می‌دهد (open + duration)، در حالی که validator داخلی close_time را به‌صورت آخرین میلی‌ثانیه کندل نیاز دارد. adapter این مرز را فقط در حالت دقیقاً برابر open+duration به open+duration-1 تبدیل و warning ثبت می‌کند؛ close time از قبل inclusive بدون تغییر می‌ماند.
+- ۱۷ تست fixture پوشش‌دهنده mapping، pagination، cutoff، close-time boundary، malformed rows، 429/418/5xx/network retry، timeout و ورودی نامعتبر اضافه شدند.
+- اجرای اول 288 passed و دو assertion تست نامتناسب داشت؛ بازه زمانی fixture pagination و انتظار پیام خطای transport اصلاح شدند. سپس ممیزی نمونه رسمی closeTime یک ایراد واقعی مرزی را آشکار کرد و اصلاح کد همراه دو تست اضافه شد.
+- GitHub Actions run `46822206927` job `143258437196`: **291 passed در 0.82s**؛ اجرای تکراری run `46822210383` job `143258447940`: **291 passed در 0.87s**؛ هر دو روی commit `d68d3267e1e30856b5294e7417a30847b101e2e5` موفق شدند.
+- fixture CI موفق است؛ تست واقعی شبکه، اتصال به Runner و fallback هنوز باز هستند.
