@@ -95,8 +95,8 @@ technical-brain --help
 - [x] تجمیع اولیه LONG/SHORT، abstention و coverage
 - [x] MTF، سناریو و پایش outcome
 - [x] چارچوب ارزیابی تاریخی
-- [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot و Coinbase Exchange Spot با fixture tests
-- [x] CI آخرین commit مستندات providerها: ۳۷۲ تست موفق
+- [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot و HTX Spot با fixture tests
+- [x] CI آخرین commit مستندات providerها: ۳۸۹ تست موفق
 - [ ] آزمون شبکه واقعی providerها و ثبت داده واقعی SOL/ICP با provenance
 - [ ] آداپتورهای سایر providerها، fallback و provenance کامل
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
