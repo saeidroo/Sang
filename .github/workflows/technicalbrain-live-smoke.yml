@@ -6,6 +6,9 @@ on:
       - technicalbrain/standalone-foundation
     paths:
       - ".github/workflows/technicalbrain-live-smoke.yml"
+      - "TechnicalBrain/scripts/nobitex_live_smoke.py"
+      - "TechnicalBrain/src/technical_brain/adapters/nobitex_smoke.py"
+      - "TechnicalBrain/src/technical_brain/adapters/nobitex.py"
   workflow_dispatch:
 
 permissions:
