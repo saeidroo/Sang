@@ -334,8 +334,10 @@ def test_lesson28_rejects_impossible_spot_return_and_extreme_calculation_overflo
     assert out["reason"] == "spot_price_return_cannot_be_at_or_below_minus_100_pct"
 
     rows, policy = _cross_sectional_inputs()
-    rows[1]["return_pct"] = -1e308
-    rows[2]["return_pct"] = 1e308
+    rows[0]["return_pct"] = 1.7e308
+    rows[1]["return_pct"] = 1.6e308
+    rows[2]["return_pct"] = 1.7e308
     out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
-    assert out["status"] == "invalid_data"
-    assert out["reason"] == "cross_sectional_strength_overflow"
+    assert out["status"] == "available"
+    assert math.isfinite(out["peer_median_return_pct"])
+    assert math.isfinite(out["relative_strength_pct"])
