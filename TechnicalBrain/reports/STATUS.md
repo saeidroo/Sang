@@ -1,16 +1,16 @@
 # وضعیت اجرایی جاری مغز تکنیکال — 2026-12-02
 
 ## نسخه، تست‌ها و PR
-- آخرین کد/Runner تأییدشده: 9e88e41a9ed76e792251e08c6d6efc3c0715ebac.
-- CI مستقل: run 46901405452، job 143531700491، **463 passed در 0.69s**؛ success.
-- آزمون end-to-end منابع SOL/ICP و Runner: run 46901405536، job 143531701455؛ success.
+- آخرین SHA کد تأییدشده: `545534aa79f67e44cc60f78a9680565c215d2e90`.
+- CI مستقل آخرین SHA: run `46935170111`، job `143654746305`، **467 passed در 0.96s**؛ success.
+- آخرین primary smoke و SOL/ICP end-to-end: run `46935170100`، job `143654746456`؛ success.
 - PR #11 باز، Draft و merged=false است. Merge انجام نشود.
 
 ## وضعیت آزمون عمومی providerها
 آزمون جداگانه BTC/Spot/1m فقط REST عمومی read-only بود؛ بدون کلید، WebSocket یا سفارش:
-- **10 PASS:** Binance، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase Exchange، HTX و Bitfinex.
+- **11 PASS:** Binance، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase Exchange، HTX، Bitfinex و BingX.
 - **1 GEO_BLOCKED:** Bybit؛ پاسخ HTTP 403 از CloudFront به‌علت منطقه Runner.
-- **1 FAILED:** BingX؛ کد API 100204 / no data found.
+- **0 FAILED:** BingX پس از تغییر مسیر Kline به PASS رسید؛ جزئیات endpoint در بخش BingX پایین‌تر آمده است.
 - **Nobitex:** آزمون مستقل قبلی PASS شده؛ محدود به BTCIRT UDF و orderbook.
 - **LBank:** به‌علت نامشخص‌بودن رسمی معنای timestamp، smoke زنده اجرا نشده و adapter همچنان fail-closed است.
 
@@ -18,8 +18,8 @@
 در دو smoke واقعی با اولویت‌های متفاوت provider:
 - run 46898888245: Bybit GEO_BLOCKED شد و Binance برای SOL و ICP هر کدام 120 کندل 1m Spot/USDT تأمین کرد؛ هر 11 موتور VALID و coverage=1.0 بود.
 - run 46899963526: همان مسیر Bybit→Binance تکرار شد؛ خروجی snapshot هر دو SHORT بود.
-- **آخرین اجرا، run 46901405536:** پس از GEO_BLOCKED شدن Bybit، SOL از MEXC و ICP از OKX دریافت شد؛ هر دو 120 کندل بسته 1m، هر 11 موتور معتبر، coverage=1.0 و errors/abstentions خالی داشتند.
-- خروجی snapshot آخر: SOL برابر SHORT با score=5.58 (long=4.42، short=5.58)؛ ICP برابر SHORT با score=5.70 (long=4.30، short=5.70).
+- **آخرین اجرا، run `46935170100`:** پس از GEO_BLOCKED شدن Bybit، SOL از MEXC و ICP از OKX دریافت شد؛ هر دو 120 کندل بسته 1m. SOL هر 11 موتور VALID و coverage=1.0 داشت؛ ICP ده موتور VALID و یک Abstain در `liquidity_sweep` داشت و coverage=0.8 بود. هر دو خروجی NEUTRAL شدند.
+- خروجی آخرین snapshot: SOL برابر NEUTRAL با score=5.13 (long=5.13، short=4.87)؛ ICP برابر NEUTRAL با score=5.23 (long=5.23، short=4.77). اینها امتیاز heuristic هستند، نه احتمال برد.
 - تغییر score/direction بین اجراها وابستگی خروجی به پنجره داده را نشان می‌دهد؛ این اعداد احتمال برد، توصیه معامله یا اثبات عملکرد آینده نیستند.
 
 ## معماری fallback فعلی و محدودیت‌ها
@@ -31,7 +31,7 @@
 - Gate فقط وقتی وارد fallback می‌شود که پاسخ واقعی volume_unit=base داشته باشد؛ quote-volume جایگزین base-volume نمی‌شود.
 
 ## موارد مسدود یا باقی‌مانده
-- BingX: حل پاسخ 100204.
+- BingX: مشکل 100204 برای درخواست‌های نزدیک/بعضی پنجره‌ها با hybrid same-market route حل شد؛ Spot v2 مسیر اول و Historical Kline فقط در صورت 100204 مسیر پشتیبان است. در live smoke آخر، 20 کندل BTC-USDT/1m با Spot v2 دریافت شد؛ 100204 تاریخی همچنان برای بعضی بازه‌های نزدیک گزارش می‌شود.
 - Bybit: تکرار آزمون از منطقه مجاز؛ خطای فعلی محدودیت جغرافیایی Runner است.
 - LBank: تعیین رسمی timestamp semantics پیش از هر smoke/فعال‌سازی.
 - KCEX: API رسمی OHLCV قابل اتکا پیدا نشده؛ endpoint حدسی اضافه نمی‌شود.
@@ -334,6 +334,15 @@ PR: #11 — Draft و باز، ادغام‌نشده
 - فقط fixture/unit tests تأیید شده‌اند؛ هیچ درخواست واقعی شبکه Bitfinex اجرا نشده و adapter به Runner متصل نیست. fallback چندمنبعی و provenance end-to-end همچنان باز هستند.
 - مرجع رسمی: `https://docs.bitfinex.com/reference/rest-public-candles` و `https://docs.bitfinex.com/docs/requirements-and-limitations`.
 
+
+
+## افزوده ممیزی BingX — آخرین smoke شبکه‌ای
+- Adapter ابتدا از endpoint رسمی Spot v2 یعنی `GET /openApi/spot/v2/market/kline` استفاده می‌کند.
+- فقط اگر همین endpoint کد `100204` برگرداند، با همان symbol، Spot market، interval، start/end و limit به endpoint Historical یعنی `GET /openApi/market/his/v1/kline` می‌رود؛ داده دو endpoint با هم ادغام نمی‌شود.
+- schema هر دو مسیر در مستند رسمی BingX یکسان است؛ Base Volume و closeTime صریح حفظ می‌شوند. مسیر موفق در `BingXFetchResult.source_endpoints` ثبت می‌شود.
+- Smoke واقعی BTC-USDT/Spot/1m در run `46935170100`: BingX PASS، 20 کندل، منبع منتخب `/openApi/spot/v2/market/kline`. Primary smoke در مجموع 11 PASS، یک GEO_BLOCKED (Bybit) و صفر FAILED داشت؛ overall همچنان PARTIAL به‌علت Bybit بود.
+- Diagnostics کنترل‌شده نشان داد Spot v2 پنجره‌های جدید و تا 2 روز قبل را پاسخ می‌دهد، اما درخواست 30 و 365 روزه آن با سقف 7 روز رد می‌شود؛ Historical route برای 2، 7، 30 و 365 روز داده برگرداند، ولی پاسخ نزدیک/24h به‌صورت متغیر 100204 داشت. بنابراین hybrid routing برای پوشش تاریخی و اخیر ضروری است.
+- این smokeها بررسی محدود چند پنجره BTC-USDT هستند، نه اثبات پوشش کامل تمام نمادها و تایم‌فریم‌ها.
 
 ## نتیجه پیاده‌سازی و CI آداپتور BingX Spot Historical Kline — 2026-12-02
 
