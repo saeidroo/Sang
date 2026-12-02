@@ -1953,11 +1953,13 @@ def test_volume_quality_propagates_normalizer_rejections_for_optional_components
     assert out["invalid_quote_volume_count"] == 5
     assert out["invalid_trade_count_count"] == 5
     assert out["invalid_taker_buy_count"] == 5
-    assert out["upstream_optional_rejections"] == {
-        "invalid_quote_volume": 5,
-        "invalid_trade_count": 5,
-        "invalid_taker_buy_volume": 5,
-    }
+    upstream_rejections = out["upstream_optional_rejections"]
+    assert upstream_rejections["invalid_quote_volume"] == 5
+    assert upstream_rejections["invalid_trade_count"] == 5
+    assert upstream_rejections["invalid_taker_buy_volume"] == 5
+    assert upstream_rejections["invalid_taker_sell_volume"] == 0
+    assert upstream_rejections["invalid_side_volume"] == 0
+    assert upstream_rejections["invalid_side_trade_count"] == 0
     assert out["status"] == "partial"
 
 
