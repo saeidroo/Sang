@@ -654,3 +654,33 @@ def test_lesson29_does_not_silently_ignore_malformed_optional_row_metadata():
     out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "invalid_exposure_instrument_id"
+
+
+def test_lesson30_rejects_malformed_wrappers_duplicate_sources_and_untyped_checkpoint():
+    results = _lesson30_complete_results()
+    results["11"] = ["not", "a", "lesson-wrapper"]
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 11 in out["invalid_lessons"]
+    assert 11 not in out["missing_lessons"]
+
+    results = _lesson30_complete_results()
+    results["12"]["source_ids"] = ["provider-12", "provider-12"]
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 12 in out["invalid_lessons"]
+
+    results = _lesson30_complete_results()
+    del results["20"]["role"]
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 20 in out["invalid_lessons"]
