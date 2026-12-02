@@ -55,5 +55,6 @@ Policy شامل instrument، `depth_metric_id`، `available_at_ms`، `max_age_ms
 ## تست و وضعیت
 - تست‌ها overflow، freshness baseline، metric mismatch، evidence ID خراب/تکراری، aggregation سطح event به‌جای شمارش هر source به‌عنوان شوک مستقل، Runner و عدم رأی جهت‌دار را پوشش می‌دهند.
 - تست‌های synthetic صحت منطق کد را بررسی می‌کنند؛ جایگزین replay واقعی و ارزیابی خارج از نمونه نیستند.
+- CI روی commit `e4cc79d83a1d88c5a2a28bb8b40bbd18ea3f76c9`: **643 passed, 24 skipped**؛ ZIP Audit موفق. این فقط تست نرم‌افزاری است.
 - نمرهٔ رسمی Lesson 38 تا دریافت آرشیو واقعی، checksum، replay تکرارپذیر و بررسی provenance ثبت نمی‌شود.
 - `SHADOW_ONLY`، `score=null`، `genesis_score=null`، `verdict=UNKNOWN` و سفارش واقعی غیرفعال باقی می‌مانند.
