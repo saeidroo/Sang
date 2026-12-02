@@ -161,6 +161,24 @@ def _run_bingx_diagnostics(
             common_window,
         ),
         (
+            "historical_window_24h_ago",
+            _BINGX_HISTORICAL_PATH,
+            {
+                **common_window,
+                "startTime": window_start - 86_400_000,
+                "endTime": window_end - 86_400_000,
+            },
+        ),
+        (
+            "historical_window_7d_ago",
+            _BINGX_HISTORICAL_PATH,
+            {
+                **common_window,
+                "startTime": window_start - 7 * 86_400_000,
+                "endTime": window_end - 7 * 86_400_000,
+            },
+        ),
+        (
             "current_spot_kline_window_5m",
             _BINGX_CURRENT_KLINE_PATH,
             common_window,
