@@ -338,6 +338,9 @@ def validate_archive_manifest(manifest: Any) -> dict:
         return {"status": "invalid_data", "reason": "timezone_required"}
     if not isinstance(manifest.get("source_id"), str) or not manifest["source_id"].strip():
         return {"status": "invalid_data", "reason": "source_identity_required"}
+    availability_model = manifest.get("record_availability_model")
+    if not isinstance(availability_model, str) or not availability_model.strip():
+        return {"status": "invalid_data", "reason": "record_availability_model_required"}
     return {
         "status": "available",
         "provider_id": provider_id,
@@ -349,6 +352,8 @@ def validate_archive_manifest(manifest: Any) -> dict:
         "coverage_end_ms": end_ms,
         "observed_at_ms": observed_ms,
         "available_at_ms": available_ms,
+        "record_availability_model": availability_model,
+        "source_vintage_status": manifest.get("source_vintage_status", "unknown"),
         "historical_only": True,
     }
 
@@ -400,10 +405,10 @@ def resolve_historical_archive_fallback(
                     or checked["coverage_end_ms"] < coverage_end_ms):
                 rejected.append({"provider_id": provider_id, "reason": "coverage_window_not_satisfied"})
                 continue
-            if (checked["observed_at_ms"] > decision_time_ms
-                    or checked["available_at_ms"] > decision_time_ms):
-                rejected.append({"provider_id": provider_id, "reason": "archive_not_available_as_of_decision"})
-                continue
+            # Archive retrieval time is not the same as when each historical
+            # record became knowable. A later-downloaded archive may be replayed
+            # retrospectively, but adapters must filter every row by its own
+            # record_availability_model and the requested decision cutoff.
             candidates.append(manifest)
         if candidates:
             selected = min(candidates, key=lambda x: (
@@ -419,6 +424,13 @@ def resolve_historical_archive_fallback(
                 "local_path": selected["local_path"],
                 "source_id": selected["source_id"],
                 "provider_independence": "not_verified",
+                "archive_acquired_after_decision": (
+                    selected["observed_at_ms"] > decision_time_ms
+                    or selected["available_at_ms"] > decision_time_ms
+                ),
+                "record_availability_model": selected["record_availability_model"],
+                "point_in_time_filter_required": True,
+                "source_vintage_status": selected.get("source_vintage_status", "unknown"),
                 "merge_policy": "single_provider_archive_selected_no_cross_provider_merge",
                 "rejected_candidates": rejected,
                 "mode": "HISTORICAL_DATA_ONLY",
