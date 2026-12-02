@@ -248,13 +248,15 @@ def analyze_downside_tail_risk(
         return {**_base(32, "invalid_data", now), "reason": "non_finite_tail_statistic"}
     stressed = abs(min(0.0, es)) > limit
     return {
-        **_base(32, "available", now), "stance": "contradicts" if stressed else "neutral",
+        **_base(32, "available", now), "stance": "neutral",
         "source_id": source, "source_ids": [source], "available_at_ms": available,
         "evidence_ids": sorted(set(ids)), "instrument_id": instrument,
         "sample_count": len(returns), "confidence_level": confidence,
         "historical_var_pct": var, "historical_expected_shortfall_pct": es,
         "tail_observation_count": tail_count, "max_expected_shortfall_pct": limit,
         "risk_state": "tail_loss_limit_exceeded" if stressed else "within_policy",
+        "risk_limit_exceeded": stressed, "risk_context_only": True,
+        "directional_vote": False,
         "historical_only": True, "forecast_generated": False,
     }
 
