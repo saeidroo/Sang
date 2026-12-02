@@ -513,3 +513,35 @@ def test_lesson28_rejects_impossible_spot_return_and_extreme_calculation_overflo
     assert out["status"] == "available"
     assert math.isfinite(out["peer_median_return_pct"])
     assert math.isfinite(out["relative_strength_pct"])
+
+
+def test_lesson29_does_not_silently_ignore_malformed_optional_row_metadata():
+    rows, policy = _exposure_inputs()
+    rows[0]["snapshot_time_ms"] = True
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_exposure_row_snapshot"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["available_at_ms"] = True
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "exposure_row_availability_unverified"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["source_id"] = ""
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_exposure_row_source"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["evidence_id"] = ""
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_exposure_evidence_id"
+
+    rows, policy = _exposure_inputs()
+    rows[0]["instrument_id"] = 123
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_exposure_instrument_id"
