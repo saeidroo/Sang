@@ -54,7 +54,7 @@ def test_bingx_paginates_by_time_window_and_continues_after_empty_page():
     )
     assert result.request is not None
     assert result.pages == 2 and result.accepted_rows == 2
-    assert calls[1]["startTime"] == BASE + 60_001
+    assert calls[1]["startTime"] == BASE + 120_000
 
 
 def test_bingx_maps_supported_fixed_intervals():
