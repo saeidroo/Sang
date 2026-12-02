@@ -450,3 +450,79 @@ def test_trend_sustained_breakout_direction_is_detected_but_score_can_saturate()
     assert held_up.long_strength > failed.long_strength
     # Both SHORT cases saturate at 10: score magnitude cannot rank their persistence.
     assert held_down.short_strength == failed.short_strength == 10.0
+
+@pytest.mark.parametrize(
+    "closes",
+    [
+        [100.0 + index for index in range(24)],
+        [120.0 - index for index in range(24)],
+        [100.0] * 24,
+        [100.0 + (1.0 if index % 2 else -1.0) for index in range(24)],
+    ],
+)
+def test_momentum_score_is_bounded_complementary_and_evidence_consistent(closes):
+    engine = MomentumEngine(rsi_period=5, roc_period=3)
+    result = engine.analyze(make_request(closes))
+
+    assert result.status == EngineStatus.VALID
+    assert 0.0 <= result.long_strength <= 10.0
+    assert 0.0 <= result.short_strength <= 10.0
+    assert result.long_strength + result.short_strength == pytest.approx(10.0)
+    assert result.evidence[0].direction == result.direction.value
+    assert 0.0 <= result.evidence[0].strength <= 1.0
+
+
+def test_momentum_is_invariant_to_positive_price_scale():
+    closes = [100.0 + index * 0.7 for index in range(30)]
+    engine = MomentumEngine(rsi_period=5, roc_period=3)
+    baseline = engine.analyze(make_request(closes))
+    scaled = engine.analyze(make_request([value * 1000.0 for value in closes]))
+
+    assert baseline.status == scaled.status == EngineStatus.VALID
+    assert scaled.direction == baseline.direction
+    assert scaled.long_strength == pytest.approx(baseline.long_strength)
+    assert scaled.short_strength == pytest.approx(baseline.short_strength)
+    assert scaled.rsi == pytest.approx(baseline.rsi)
+    assert scaled.roc == pytest.approx(baseline.roc)
+
+
+def test_momentum_direct_call_rejects_future_candle_but_runner_excludes_it():
+    closes = [100.0 + index * 0.4 for index in range(30)]
+    prefix = make_request(closes[:20])
+    future_candles = make_request(closes).candles
+    request_with_future = AnalysisRequest(
+        prefix.symbol, prefix.timeframe, prefix.as_of_ms, future_candles
+    )
+    engine = MomentumEngine(rsi_period=5, roc_period=3)
+
+    direct = engine.analyze(request_with_future)
+    assert direct.status == EngineStatus.ERROR
+    assert direct.long_strength is None
+    assert any("FUTURE_OR_OPEN_CANDLE" in error for error in direct.errors)
+
+    baseline_runner = run_analysis(prefix, engines=[engine])
+    future_runner = run_analysis(request_with_future, engines=[engine])
+    assert "momentum" in baseline_runner.valid_engines
+    assert "momentum" in future_runner.valid_engines
+    assert future_runner.direction == baseline_runner.direction
+    assert future_runner.score == pytest.approx(baseline_runner.score)
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in future_runner.warnings
+
+
+def test_momentum_keeps_valid_history_across_gap_and_reports_warning():
+    base = make_request([100.0 + index * 0.5 for index in range(30)])
+    shifted = tuple(
+        replace(
+            candle,
+            open_time_ms=candle.open_time_ms + (120_000 if index >= 15 else 0),
+            close_time_ms=candle.close_time_ms + (120_000 if index >= 15 else 0),
+        )
+        for index, candle in enumerate(base.candles)
+    )
+    request = AnalysisRequest(base.symbol, base.timeframe, shifted[-1].close_time_ms, shifted)
+
+    result = MomentumEngine(rsi_period=5, roc_period=3).analyze(request)
+
+    assert result.status == EngineStatus.VALID
+    assert result.direction == Direction.LONG
+    assert any("GAP_DETECTED" in warning for warning in result.warnings)
