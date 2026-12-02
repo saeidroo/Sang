@@ -1198,3 +1198,7 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 
 
 - آزمون CI آداپتور Lesson 38 روی commit کد `dd25b1ba2abfbf8b0754ca7635493dd1aa3aed50` موفق شد: **655 passed, 24 skipped** (run `46877119403`). این تأیید نرم‌افزاری است، نه replay تاریخی واقعی.
+
+
+- توسعهٔ بعدی Lesson 38: CLI اکنون parser → استخراج رویداد → اجرای `analyze_liquidity_resilience` → گزارش Shadow-only را یکپارچه اجرا می‌کند. baseline evidence تمام snapshotهای دخیل را با SHA-256 ترکیبی ثبت می‌کند. CI نهایی: **658 passed, 24 skipped**، run `46896890936` موفق.
+- این تأیید نرم‌افزاری است؛ آرشیو واقعی هنوز موجود نیست و replay تاریخی/نمرهٔ رسمی همچنان pending است.
