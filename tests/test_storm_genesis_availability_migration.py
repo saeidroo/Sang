@@ -71,7 +71,7 @@ def test_unmatched_candle_fails_without_partial_updates(tmp_path):
         attach_availability_from_csv(db, csv_path)
     with sqlite3.connect(db) as con:
         row = con.execute(
-            "SELECT trade_count, available_at, availability_model FROM genesis_ohlcv"
+            "SELECT trade_count, available_at, availability_model, buy_volume, sell_volume, buy_trade_count, sell_trade_count, quantity_unit FROM genesis_ohlcv"
         ).fetchone()
     assert row == (None, None, None, None, None, None, None, None)
 
