@@ -98,3 +98,35 @@ def test_single_valid_liquidity_group_cannot_issue_direction_when_all_other_grou
     assert result.long_score is None
     assert result.short_score is None
     assert result.coverage == 0.2
+
+def test_two_of_five_groups_at_exact_coverage_boundary_can_issue_direction():
+    results = [
+        EngineResult("trend", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("momentum", "0.1", EngineStatus.VALID, 8.0, 2.0),
+        EngineResult("fvg", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_zone"),
+        EngineResult("liquidity_sweep", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_sweep"),
+        EngineResult("volatility", "0.1", EngineStatus.ABSTAIN, abstain_reason="insufficient_history"),
+    ]
+
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+
+    assert result.coverage == 0.4
+    assert result.direction == Direction.LONG
+    assert result.long_score == 9.0
+    assert result.short_score == 1.0
+
+
+def test_two_of_five_groups_with_equal_opposing_votes_return_neutral():
+    results = [
+        EngineResult("trend", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("momentum", "0.1", EngineStatus.VALID, 0.0, 10.0),
+        EngineResult("fvg", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_zone"),
+        EngineResult("liquidity_sweep", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_sweep"),
+        EngineResult("volatility", "0.1", EngineStatus.ABSTAIN, abstain_reason="insufficient_history"),
+    ]
+
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+
+    assert result.coverage == 0.4
+    assert result.direction == Direction.NEUTRAL
+    assert result.score == 10.0
