@@ -212,7 +212,7 @@ def test_cli_runs_lesson38_evaluator_and_keeps_genesis_shadow_only(tmp_path, cap
     assert rc == 0
     assert report["lesson38_result"]["status"] == "partial"
     assert report["lesson38_result"]["shock_count"] == 1
-    assert report["lesson38_result"]["stance"] is None
+    assert report["lesson38_result"]["stance"] == "unknown"
     assert report["genesis_score"] is None
     assert report["verdict"] == "UNKNOWN"
     assert report["mode_guard"] == "SHADOW_ONLY"
