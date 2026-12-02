@@ -1,6 +1,6 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA `590e94210e26bc66884747a929d984ab0e421fb6` با **۴۳۸ تست موفق در ۰٫۹۹ ثانیه** پایان یافت. این نتیجه fixture/unit test است، نه اثبات دقت معاملاتی یا صحت اتصال شبکه‌ای به providerها.
+**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA `12b0a6852953fcb655acea6093c84b8c223bc71a` با **۴۴۰ تست موفق در ۱٫۱۱ ثانیه** پایان یافت. این نتیجه fixture/unit test است، نه اثبات دقت معاملاتی یا صحت اتصال شبکه‌ای به providerها.
 
 ## مأموریت و مرز استقلال
 
@@ -96,7 +96,7 @@ technical-brain --help
 - [x] MTF، سناریو و پایش outcome
 - [x] چارچوب ارزیابی تاریخی
 - [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot، HTX Spot، Bitfinex Spot، BingX Spot، LBank V3 Spot و Nobitex Spot با fixture tests
-- [x] CI آداپتور Nobitex: ۴۳۸ تست موفق در ۰٫۹۹ ثانیه
+- [x] CI آداپتور Nobitex: ۴۴۰ تست موفق در ۱٫۱۱ ثانیه
 - [ ] آزمون شبکه واقعی providerها و ثبت داده واقعی SOL/ICP با provenance
 - [ ] آداپتورهای سایر providerها، fallback و provenance کامل
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
