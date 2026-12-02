@@ -426,6 +426,8 @@ def test_lesson37_requires_all_inputs_fresh_and_25d_delta_near_target():
     rows = _lesson37_rows()
     rows[0]["snapshot_time_ms"] = NOW-5000
     rows[0]["available_at_ms"] = NOW-4900
+    rows[1]["snapshot_time_ms"] = NOW-5000
+    rows[1]["available_at_ms"] = NOW-4900
     policy = _lesson37_policy()
     policy["available_at_ms"] = NOW-50
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
