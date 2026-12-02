@@ -408,7 +408,9 @@ def load_historical_lesson_payload(
     status = "available" if not gaps and not issues and not missing_availability else "partial"
     return {
         **base, "status": status, "bars": bars,
-        "payload": engine_payload,
+        "payload": engine_payload if status == "available" else None,
+        "lesson_execution_allowed": status == "available",
+        "history_input_metadata": engine_payload["history_input_metadata"],
         "source_id": metadata_source, "venue": selected_key[1],
         "symbol": selected_symbol, "asset_id": asset,
         "quote": quote_value, "market_type": market,
