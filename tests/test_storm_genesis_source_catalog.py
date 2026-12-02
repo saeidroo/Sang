@@ -181,10 +181,10 @@ def test_bybit_public_archive_has_trade_lesson_routes_and_no_l2_claim():
 
 def test_fallback_rejects_trade_archive_as_ohlcv_evidence():
     trade_archive = valid_manifest(
-        provider_id="bybit_public_archive",
-        dataset_id="spot_trades",
-        local_path="archives/bybit/BTCUSDT-spot-trades.csv.gz",
-        source_id="bybit_public_archive:spot:BTCUSDT",
+        provider_id="binance_vision",
+        dataset_id="spot_agg_trades",
+        local_path="archives/binance/BTCUSDT-spot-aggtrades.zip",
+        source_id="binance_vision:spot:BTCUSDT:aggTrades",
     )
     result = resolve_historical_archive_fallback(
         2, [trade_archive],
