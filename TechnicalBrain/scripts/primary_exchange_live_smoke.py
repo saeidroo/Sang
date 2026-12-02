@@ -1,4 +1,4 @@
-"""Controlled read-only OHLCV smoke test for three primary Spot providers."""
+"""Controlled read-only OHLCV smoke test for primary Spot providers and MEXC."""
 from __future__ import annotations
 
 import json
@@ -7,6 +7,7 @@ import time
 from technical_brain.adapters.binance import fetch_binance_spot_ohlcv
 from technical_brain.adapters.bybit import fetch_bybit_ohlcv
 from technical_brain.adapters.okx import fetch_okx_history_ohlcv
+from technical_brain.adapters.mexc import fetch_mexc_spot_ohlcv
 
 
 def _check_result(provider: str, result, *, now_ms: int) -> dict:
@@ -67,6 +68,7 @@ def run_smoke_test() -> dict:
         ("okx", lambda: fetch_okx_history_ohlcv(
             **{**common, "symbol": "BTC-USDT"}, market_type="spot"
         )),
+        ("mexc", lambda: fetch_mexc_spot_ohlcv(**common)),
     ]
     outcomes = []
     for index, (provider, call) in enumerate(probes):
