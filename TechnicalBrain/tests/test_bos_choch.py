@@ -533,3 +533,45 @@ def test_abstained_structure_context_cannot_supply_stale_prior_bias():
     assert result.events[0].event_type == "BREAKOUT"
     assert result.events[0].prior_bias == Direction.NEUTRAL
     assert "STRUCTURE_CONTEXT_ABSTAINED_PRIOR_BIAS_UNAVAILABLE" in result.warnings
+
+
+def test_multiple_long_levels_broken_on_one_candle_keep_nearest_level_only():
+    request = make_request(breakout_index=10, breakout_close=110.0, breakout_high=111.0)
+    farther = make_swing(request, "HIGH", 105.0)
+    nearer = make_swing(request, "HIGH", 108.0)
+    detection = replace(make_detection(farther), swings=(farther, nearer))
+
+    result = BOSCHOCHEngine(
+        atr_period=3, breakout_buffer_atr=0.0,
+    ).analyze(
+        request,
+        swings=detection,
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.events) == 1
+    assert result.events[0].direction == Direction.LONG
+    assert result.events[0].level_price == 108.0
+
+
+def test_multiple_short_levels_broken_on_one_candle_keep_nearest_level_only():
+    request = make_request(breakout_index=10, breakout_close=90.0)
+    farther = make_swing(request, "LOW", 95.0)
+    nearer = make_swing(request, "LOW", 92.0)
+    detection = replace(make_detection(farther), swings=(farther, nearer))
+
+    result = BOSCHOCHEngine(
+        atr_period=3, breakout_buffer_atr=0.0,
+    ).analyze(
+        request,
+        swings=detection,
+        structure=make_structure(request, "LH"),
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.events) == 1
+    assert result.events[0].direction == Direction.SHORT
+    assert result.events[0].level_price == 92.0
