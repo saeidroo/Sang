@@ -145,3 +145,53 @@ def test_order_block_mitigation_is_terminal_and_later_close_through_does_not_rew
     zone = next(z for z in result.zones if z.direction == Direction.LONG and z.source_index == 0)
     assert zone.mitigated_at_index == 2
     assert zone.invalidated_at_index is None
+
+def test_order_block_score_is_bounded_complementary_and_evidence_consistent():
+    bullish = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+        (104, 106, 103, 105),
+    ])
+    bearish = make_request([
+        (100, 102, 99, 101),
+        (98, 99, 96, 97),
+        (97, 98, 95, 96),
+    ])
+    engine = OrderBlockEngine(confirmation_window=2, atr_period=2, displacement_atr=0.2)
+    for request, expected in ((bullish, Direction.LONG), (bearish, Direction.SHORT)):
+        result = engine.analyze(request)
+        assert result.status == EngineStatus.VALID
+        assert result.direction == expected
+        assert 0.0 <= result.long_strength <= 10.0
+        assert 0.0 <= result.short_strength <= 10.0
+        assert result.long_strength + result.short_strength == 10.0
+        assert all(0.0 <= item.strength <= 1.0 for item in result.evidence)
+        assert all(item.direction == expected.value for item in result.evidence)
+
+
+def test_order_block_runner_excludes_future_candles_from_zone_lifecycle():
+    from technical_brain.runner import run_analysis
+
+    rows = [
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+        (100, 103, 98, 100),
+    ]
+    prefix = make_request(rows[:2])
+    full = make_request(rows)
+    with_future = AnalysisRequest(
+        prefix.symbol, prefix.timeframe, prefix.as_of_ms, full.candles
+    )
+    engine = OrderBlockEngine(confirmation_window=2, atr_period=2, displacement_atr=0.2)
+
+    direct = engine.analyze(with_future)
+    assert direct.status == EngineStatus.ERROR
+    assert direct.long_strength is None
+
+    baseline = run_analysis(prefix, engines=[engine])
+    filtered = run_analysis(with_future, engines=[engine])
+    assert "order_block" in baseline.valid_engines
+    assert "order_block" in filtered.valid_engines
+    assert filtered.direction == baseline.direction
+    assert filtered.score == baseline.score
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
