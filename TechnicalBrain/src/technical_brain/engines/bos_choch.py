@@ -209,6 +209,20 @@ class BOSCHOCHEngine:
         labels.sort(
             key=lambda label: (label.confirmed_at_ms, label.confirmed_at_index),
         )
+        # Labels confirmed on the same candle form one information batch.
+        # Conflicting bullish and bearish labels in that batch must not let
+        # tuple/input order arbitrarily choose the prior structure bias.
+        label_directions_by_confirmation: dict[int, set[Direction]] = {}
+        for label in labels:
+            if label.label in ("HH", "HL"):
+                label_directions_by_confirmation.setdefault(
+                    label.confirmed_at_ms, set()
+                ).add(Direction.LONG)
+            elif label.label in ("LH", "LL"):
+                label_directions_by_confirmation.setdefault(
+                    label.confirmed_at_ms, set()
+                ).add(Direction.SHORT)
+
         events: list[StructureBreak] = []
         for swing in confirmed:
             found = None
@@ -248,13 +262,16 @@ class BOSCHOCHEngine:
 
                 direction = Direction.LONG if broken_up else Direction.SHORT
                 prior_bias = Direction.NEUTRAL
-                for label in labels:
-                    if label.confirmed_at_ms >= candle.close_time_ms:
+                for confirmed_at_ms in sorted(label_directions_by_confirmation):
+                    if confirmed_at_ms >= candle.close_time_ms:
                         break
-                    if label.label in ("HH", "HL"):
-                        prior_bias = Direction.LONG
-                    elif label.label in ("LH", "LL"):
-                        prior_bias = Direction.SHORT
+                    directions = label_directions_by_confirmation[confirmed_at_ms]
+                    if len(directions) == 1:
+                        prior_bias = next(iter(directions))
+                    elif len(directions) > 1:
+                        # The latest simultaneous batch is ambiguous. Keep it
+                        # neutral until a later confirmed batch resolves bias.
+                        prior_bias = Direction.NEUTRAL
 
                 if prior_bias == Direction.NEUTRAL:
                     event_type = "BREAKOUT"
