@@ -214,3 +214,12 @@
 - [x] retry محدود HTTP/API rate limit و خطای شبکه؛ weekly boundary با دوشنبه UTC.
 - [x] ۱۰ تست اختصاصی؛ CI run `46846289848`، job `143339315580`: **411 passed در 1.09s** روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`.
 - [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
+
+
+### ثبت LBank V3 Spot Historical Kline — 2026-12-02
+- [x] آداپتور مستقل POST V3 با category صریح Spot و symbol قالب base_quote.
+- [x] نگاشت timestamp میلی‌ثانیه‌ای و OHLC؛ qty به‌عنوان Base Volume و amount صرفاً turnover.
+- [x] timestamp semantics اجباری و fail-closed؛ چون مستندات رسمی مشخص نکرده‌اند timestamp زمان open است یا close.
+- [x] intervalهای ثابت intraday، سقف 1000 ردیف، pagination پنجره‌ای، empty-page continuation، cutoff و retry محدود.
+- [x] ۱۱ تست اختصاصی؛ CI run `46846942686`، job `143341527608`: **423 passed در 0.64s** روی SHA `8bd126914e63eb53b54dbb62296ea4e8a48feb4f`.
+- [ ] تأیید timestamp semantics با public network response، network smoke test، اتصال به Runner و fallback end-to-end.
