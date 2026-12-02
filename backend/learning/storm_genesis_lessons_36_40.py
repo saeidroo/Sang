@@ -126,6 +126,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
             or max_skew < 0 or max_inversion < 0):
         return {**_base(37, "invalid_request", now), "reason": "invalid_options_surface_policy"}
     grouped, sources, ids, seen, row_av, row_times = {}, set(), [], set(), [], []
+    derived_ids = 0
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(37, "invalid_data", now), "reason": "option_row_must_be_object"}
@@ -145,7 +146,16 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
         seen.add(key); sources.add(src); row_av.append(av); row_times.append(ts)
         bucket = grouped.setdefault(expiry, {"call": [], "put": []})
         bucket[typ].append((abs(delta), iv))
-        ids.append(_string(row.get("evidence_id")) or f"option:{src}:{expiry}:{typ}:{ts}")
+        evidence_raw = row.get("evidence_id")
+        evidence_id = _string(evidence_raw)
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(37, "invalid_data", now), "reason": "invalid_options_evidence_id"}
+        if evidence_id is None:
+            derived_ids += 1
+            evidence_id = f"option:{src}:{expiry}:{typ}:{ts}"
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(37, "invalid_data", now), "reason": "duplicate_options_evidence_id"}
     if available < max(row_av, default=0):
         return {**_base(37, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     tenors = []
@@ -170,9 +180,12 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
     return {
         **_base(37, "available", now), "stance": "contradicts" if stressed else "neutral",
         "source_id": "multi_source_options_surface", "source_ids": sorted(sources),
-        "available_at_ms": available, "evidence_ids": sorted(set(ids)),
+        "available_at_ms": available, "evidence_ids": sorted(ids),
         "instrument_id": instrument, "tenor_count": len(tenors), "tenors": tenors,
         "median_put_call_skew_pct": skew, "front_back_call_iv_inversion_pct": inversion,
+        "evidence_identity_mode": "mixed_explicit_and_derived" if derived_ids and derived_ids < len(ids) else ("derived" if derived_ids else "explicit"),
+        "derived_evidence_id_count": derived_ids,
+        "source_independence": "not_verified",
         "options_state": "surface_stress" if stressed else "within_policy",
         "no_directional_price_forecast": True,
     }
