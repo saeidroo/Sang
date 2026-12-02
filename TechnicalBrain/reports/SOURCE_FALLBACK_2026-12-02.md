@@ -44,7 +44,7 @@
 - Primary BTC/Spot/1m smoke: run `46935170100`، job `143654746456`، SHA `545534aa79f67e44cc60f78a9680565c215d2e90`.
 - BingX موفق شد 20 کندل بسته BTC-USDT را از endpoint عمومی `/openApi/spot/v2/market/kline` دریافت کند؛ `source_endpoints` در خروجی smoke همین مسیر را ثبت کرد.
 - Adapter ابتدا Spot v2 را امتحان می‌کند و تنها در پاسخ API code `100204` به `/openApi/market/his/v1/kline` منتقل می‌شود. در این انتقال symbol/Spot/interval/start/end/limit ثابت می‌ماند؛ داده‌های دو endpoint با هم merge نمی‌شوند.
-- Diagnostics محدود نشان داد Spot v2 برای بازه‌های اخیر و تا دو روز قبل داده داد اما پنجره‌های 30/365 روزه را با سقف 7 روز رد کرد؛ Historical endpoint برای 2، 7، 30 و 365 روز داده داد، ولی برخی پنجره‌های نزدیک را با 100204 رد کرد. این رفتار route basis را برای درخواست اخیر در مقابل backfill تاریخی مستند می‌کند.
+- Diagnostics محدود نشان داد Spot v2 برای بازه‌های اخیر و تا دو روز قبل داده داد اما queryهای 30/365 روزه را با سقف 7 روز رد کرد؛ Historical endpoint برای 2، 7، 30 و 365 روز داده داد، ولی برخی پنجره‌های نزدیک را با 100204 رد کرد. مرجع رسمی BingX مسیر Historical را در بخش legacy قرار می‌دهد و برای مسیرهای legacy بازبینی جداگانه mapping نسبت به API جاری را لازم می‌داند؛ پس این route فعلاً fallback محدود و live-tested است و پوشش عمومی آن هنوز باید گسترش و بازبینی شود.
 - Primary smoke مجموعاً 11 PASS، یک GEO_BLOCKED (Bybit) و صفر FAILED داشت؛ overall=PARTIAL فقط به‌خاطر Bybit.
 - کلید API، WebSocket، سفارش و معامله‌ای استفاده نشد.
 
