@@ -591,3 +591,55 @@ def test_bos_choch_executes_through_runner_without_losing_its_vote():
     assert "bos_choch" in result.valid_engines
     assert "bos_choch" not in result.errors
     assert any(item.code == "BOS" for item in result.evidence)
+
+
+
+def test_distinct_levels_broken_on_consecutive_closes_remain_separate_ordered_events():
+    base = make_request()
+    candles = list(base.candles)
+    candles[10] = replace(candles[10], high=107.0, close=106.0)
+    candles[11] = replace(candles[11], high=110.0, close=109.0)
+    request = AnalysisRequest(base.symbol, base.timeframe, candles[-1].close_time_ms, tuple(candles))
+    lower = make_swing(request, "HIGH", 105.0, pivot=3, confirmed=4)
+    higher = make_swing(request, "HIGH", 108.0, pivot=2, confirmed=4)
+    detection = replace(make_detection(lower), swings=(higher, lower))
+
+    result = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.0).analyze(
+        request,
+        swings=detection,
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert [(event.level_price, event.break_index, event.direction) for event in result.events] == [
+        (105.0, 10, Direction.LONG),
+        (108.0, 11, Direction.LONG),
+    ]
+    assert result.direction == Direction.LONG
+
+
+def test_opposite_breaks_across_consecutive_closes_preserve_conflict_as_neutral():
+    base = make_request()
+    candles = list(base.candles)
+    candles[10] = replace(candles[10], high=107.0, close=106.0)
+    candles[11] = replace(candles[11], low=93.0, close=94.0)
+    request = AnalysisRequest(base.symbol, base.timeframe, candles[-1].close_time_ms, tuple(candles))
+    high_level = make_swing(request, "HIGH", 105.0, pivot=3, confirmed=4)
+    low_level = make_swing(request, "LOW", 95.0, pivot=2, confirmed=4)
+    detection = replace(make_detection(high_level), swings=(high_level, low_level))
+
+    result = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.0).analyze(
+        request,
+        swings=detection,
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert [(event.direction, event.break_index) for event in result.events] == [
+        (Direction.LONG, 10),
+        (Direction.SHORT, 11),
+    ]
+    assert result.direction == Direction.NEUTRAL
+    assert result.long_strength == result.short_strength == 5.0
