@@ -737,3 +737,25 @@ def test_lesson26_training_rejects_future_or_overlapping_history():
             policy={"min_samples": 3, "min_rule_samples": 1})
     assert out["status"] == "invalid_data"
     assert out["reason"] == "historical_training_bars_overlap_or_are_not_chronological"
+
+
+def test_lesson26_excludes_candles_not_available_at_training_cutoff():
+    from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
+    start = NOW - 40 * 86_400_000
+    cutoff = NOW - 9 * 86_400_000
+    bars = []
+    for i in range(30):
+        opened = start + i * 86_400_000
+        closed = opened + 86_399_999
+        bars.append({"open_time_ms": opened, "close_time_ms": closed,
+                     "available_at_ms": closed if i != 29 else cutoff + 1,
+                     "open": 100, "high": 104, "low": 99, "close": 103,
+                     "evidence_id": f"availability-check:{i}"})
+    out = train_previous_day_candle_rules(
+        {"source_id": "archive", "available_at_ms": NOW - 1,
+         "training_cutoff_time_ms": cutoff, "bars": bars},
+        observed_at_ms=NOW, policy={"min_samples": 20, "min_rule_samples": 3})
+    assert out["status"] == "available"
+    assert out["training_sample_count"] == 29
+    assert out["rejected_samples"] == 1
+    assert out["training_end_time_ms"] <= cutoff
