@@ -65,14 +65,14 @@ def test_gate_paginates_by_non_overlapping_time_windows():
 
     def transport(url, params, timeout):
         calls.append(dict(params))
-        stamp = BASE if len(calls) == 1 else BASE + 60_000
+        stamp = BASE if len(calls) == 1 else BASE + 120_000
         return [row(stamp)]
 
     result = call(limit=2, transport=transport)
     assert result.request is not None and result.pages == 2
     assert result.received_rows == result.accepted_rows == 2
     assert calls[0]["from"] == BASE // 1000
-    assert calls[0]["to"] == BASE // 1000 + 59
+    assert calls[0]["to"] == BASE // 1000 + 60
     assert calls[1]["from"] == calls[0]["to"] + 1
     assert calls[1]["to"] == (BASE + 120_000) // 1000
 
@@ -174,7 +174,7 @@ def test_gate_rejects_unsupported_and_calendar_month_intervals():
 
 
 def test_gate_supports_fixed_seven_day_interval():
-    result = call(timeframe="7d", transport=lambda *_: [row(BASE)])
+    result = call(timeframe="7d", as_of_ms=BASE + 604_800_000, transport=lambda *_: [row(BASE)])
     assert result.request is not None
     assert result.request.timeframe == "7d"
     assert result.request.candles[0].close_time_ms == BASE + 604_800_000 - 1
