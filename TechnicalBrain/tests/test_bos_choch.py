@@ -5,6 +5,7 @@ from technical_brain.engines.bos_choch import BOSCHOCHEngine
 from technical_brain.engines.context import build_feature_context
 from technical_brain.engines.market_structure import MarketStructureAnalysis, StructureLabel
 from technical_brain.engines.swing import SwingDetection, SwingPoint
+from technical_brain.runner import run_analysis
 
 
 def make_request(*, breakout_index=None, breakout_close=None, breakout_high=None):
@@ -575,3 +576,18 @@ def test_multiple_short_levels_broken_on_one_candle_keep_nearest_level_only():
     assert len(result.events) == 1
     assert result.events[0].direction == Direction.SHORT
     assert result.events[0].level_price == 92.0
+
+
+
+def test_bos_choch_executes_through_runner_without_losing_its_vote():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    engine = BOSCHOCHEngine(atr_period=3)
+    engine.swing_engine.analyze = lambda _request: make_detection(point)
+    engine.market_structure_engine.analyze = lambda *_args, **_kwargs: make_structure(request, "HH")
+
+    result = run_analysis(request, engines=[engine])
+
+    assert "bos_choch" in result.valid_engines
+    assert "bos_choch" not in result.errors
+    assert any(item.code == "BOS" for item in result.evidence)
