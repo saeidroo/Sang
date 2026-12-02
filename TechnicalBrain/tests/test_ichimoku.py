@@ -70,3 +70,56 @@ def test_ichimoku_callable_is_runner_compatible():
     assert result.engine == "ichimoku"
     assert result.status == EngineStatus.VALID
     assert result.long_strength is not None
+
+def test_ichimoku_score_is_bounded_complementary_and_evidence_consistent():
+    engine = IchimokuEngine(3, 5, 8, 4)
+    for closes in (
+        [100.0 + index * 2 for index in range(30)],
+        [160.0 - index * 2 for index in range(30)],
+        [100.0] * 30,
+    ):
+        result = engine.analyze(make_request(closes))
+        assert result.status == EngineStatus.VALID
+        assert 0.0 <= result.long_strength <= 10.0
+        assert 0.0 <= result.short_strength <= 10.0
+        assert result.long_strength + result.short_strength == 10.0
+        assert all(0.0 <= item.strength <= 1.0 for item in result.evidence)
+        assert all(item.group == "ichimoku" for item in result.evidence)
+
+
+def test_ichimoku_is_invariant_to_positive_price_scale():
+    closes = [100.0 + index * 1.5 for index in range(35)]
+    engine = IchimokuEngine(3, 5, 8, 4)
+    baseline = engine.analyze(make_request(closes))
+    scaled = engine.analyze(make_request([value * 1000.0 for value in closes]))
+
+    assert baseline.status == scaled.status == EngineStatus.VALID
+    assert baseline.direction == scaled.direction
+    assert scaled.long_strength == baseline.long_strength
+    assert scaled.short_strength == baseline.short_strength
+    assert scaled.tenkan == baseline.tenkan * 1000.0
+    assert scaled.kijun == baseline.kijun * 1000.0
+
+
+def test_ichimoku_runner_excludes_future_candles_without_changing_cutoff_result():
+    from technical_brain.runner import run_analysis
+
+    closes = [100.0 + index * 1.25 for index in range(35)]
+    prefix = make_request(closes[:25])
+    all_candles = make_request(closes).candles
+    with_future = AnalysisRequest(
+        prefix.symbol, prefix.timeframe, prefix.as_of_ms, all_candles
+    )
+    engine = IchimokuEngine(3, 5, 8, 4)
+
+    direct = engine.analyze(with_future)
+    assert direct.status == EngineStatus.ERROR
+    assert direct.long_strength is None
+
+    baseline = run_analysis(prefix, engines=[engine])
+    filtered = run_analysis(with_future, engines=[engine])
+    assert "ichimoku" in baseline.valid_engines
+    assert "ichimoku" in filtered.valid_engines
+    assert filtered.direction == baseline.direction
+    assert filtered.score == baseline.score
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
