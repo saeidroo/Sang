@@ -271,3 +271,16 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - GitHub Actions run `46828947332`، job `143280936682`، commit `57eae6255afef82918268882d91c8a8de4080586`: **389 passed در 1.06s**.
 - تست واقعی شبکه HTX انجام نشده؛ adapter به Runner متصل نیست و fallback هنوز ساخته نشده است.
 - مرجع رسمی: `https://docs.trade.newhuotech.com/docs/spot/v1/en/` (Get Klines، Rate Limiting Rule و Singapore-time boundaries).
+
+
+## نتیجه ممیزی و CI آداپتور Bitfinex Spot — 2026-12-02
+
+- فایل `src/technical_brain/adapters/bitfinex.py` و تست `tests/test_bitfinex_adapter.py` ثبت شده‌اند؛ export عمومی در `adapters/__init__.py` برقرار است.
+- endpoint رسمی: `GET https://api-pub.bitfinex.com/v2/candles/trade:{timeframe}:{symbol}/hist`. فقط trading pairهای Spot با prefix `t` پذیرفته می‌شوند؛ funding و derivatives در این adapter جدا نگه داشته شده‌اند.
+- پاسخ رسمی `[MTS, OPEN, CLOSE, HIGH, LOW, VOLUME]` است؛ MTS بر حسب Unix milliseconds و volume از نوع Base است. 1M تقویمی به‌دلیل عدم انطباق با duration ثابت داخلی رد می‌شود.
+- سقف رسمی 10,000 ردیف در هر درخواست و rate limit endpoint برابر 30 درخواست در دقیقه است. pacing پیش‌فرض 2.1 ثانیه، pagination با start/end inclusive و ادامه در صفحه خالی پیاده‌سازی شده است.
+- اولین CI پس از افزودن adapter روی merge SHA `e3e141fa52ed49d7d21d0ff7c9997094c543a517` شکست داشت: 10 تست اختصاصی به‌علت باگ واقعی نرمال‌سازی symbol (uppercase شدن prefix `t`) fail شدند؛ مجموع 389 تست قبلی پاس شدند.
+- پس از اصلاح prefix و تبدیل پاسخ JSON حاوی `ERR_RATE_LIMIT` به retry محدود، CI بعدی 3 failure داشت که همگی به fixtureهای نادرست مربوط بودند: end timestamp در API inclusive است، candle دوم در زمان as_of هنوز باز بود، و fixture سقف صفحه بیش از limit ردیف برمی‌گرداند. fixtureها اصلاح شدند؛ منطق تولیدی برای سبز کردن تست‌ها شل نشد.
+- CI نهایی روی SHA `55295ab1f6de3e60b731c9871ef059e03d5d7d12`: run `46845862596`، job `143337840606`: **موفق — 400 passed در 0.82s**.
+- فقط fixture/unit tests تأیید شده‌اند؛ هیچ درخواست واقعی شبکه Bitfinex اجرا نشده و adapter به Runner متصل نیست. fallback چندمنبعی و provenance end-to-end همچنان باز هستند.
+- مرجع رسمی: `https://docs.bitfinex.com/reference/rest-public-candles` و `https://docs.bitfinex.com/docs/requirements-and-limitations`.
