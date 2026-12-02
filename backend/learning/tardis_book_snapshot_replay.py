@@ -101,10 +101,16 @@ def parse_book_snapshot_rows(rows: Iterable[dict], *, expected_exchange=None, ex
                 bids.append(bid)
         if not asks or not bids:
             raise ValueError("empty_book_side")
-        asks.sort()
-        bids.sort(key=lambda x: x[0], reverse=True)
-        if len({p for p, _ in asks}) != len(asks) or len({p for p, _ in bids}) != len(bids):
+        # Tardis emits ordered book levels. Do not silently sort malformed
+        # snapshots: that could hide a broken or misaligned depth record.
+        ask_prices = [p for p, _ in asks]
+        bid_prices = [p for p, _ in bids]
+        if len(set(ask_prices)) != len(ask_prices) or len(set(bid_prices)) != len(bid_prices):
             raise ValueError("duplicate_book_level_price")
+        if any(right <= left for left, right in zip(ask_prices, ask_prices[1:])):
+            raise ValueError("ask_levels_not_strictly_ascending")
+        if any(right >= left for left, right in zip(bid_prices, bid_prices[1:])):
+            raise ValueError("bid_levels_not_strictly_descending")
         best_ask, best_bid = asks[0][0], bids[0][0]
         if best_ask <= best_bid:
             raise ValueError("crossed_or_locked_book")
@@ -118,6 +124,8 @@ def parse_book_snapshot_rows(rows: Iterable[dict], *, expected_exchange=None, ex
         identity = f"{exchange}|{symbol}|{ts}|{available}|{row_index}"
         evidence = "tardis-book25:" + hashlib.sha256(identity.encode()).hexdigest()
         result.append(BookSnapshot(exchange, symbol, ts, available, row_index, mid, depth, evidence))
+    if not result:
+        raise ValueError("empty_tardis_archive")
     return result
 
 
