@@ -15,6 +15,7 @@
   - `LESSON_SOURCES`: ترتیب جایگزین‌های تاریخی برای درس‌های ۱ تا ۶۴.
   - `build_historical_source_plan()`: برنامهٔ منابع هر درس را می‌سازد؛ شبکه را فراخوانی یا ادعای اتصال نمی‌کند.
   - `validate_archive_manifest()`: manifest فایل محلی را از نظر provider/dataset، checksum، زمان‌بندی، timezone و حالت تاریخی بررسی می‌کند.
+  - `resolve_historical_archive_fallback()`: با اولویت تعیین‌شدهٔ همان درس، اولین آرشیو دارای پوشش و زمان دسترسی معتبر را انتخاب می‌کند؛ فایل را دانلود/باز/هش نمی‌کند و providerها را ادغام نمی‌کند.
 - `tests/test_storm_genesis_source_catalog.py`: پوشش همهٔ ۶۴ درس، fallbackها، درس‌های داخلی، manifest نامعتبر و ممنوعیت دادهٔ زنده.
 
 ## منابع قابل استفاده و دامنه
@@ -63,6 +64,7 @@
 ## وضعیت واقعی این مرحله
 
 - کاتالوگ provider و fallback برای هر ۶۴ درس در کد ثبت شده است.
+- resolver جایگزین، آرشیو فاقد پوشش یا دیررس را رد می‌کند و سراغ provider بعدی می‌رود؛ حوزه‌های کمکی درس ۱۳ (capital flow) و درس ۵۲ (news-event context) از دامنهٔ اصلی جدا هستند.
 - اعتبارسنجی manifest آرشیو محلی به کد افزوده شده است.
 - این مرحله هنوز downloader، API client یا importer جدیدی را اجرا نمی‌کند؛ هیچ منبعی صرفاً با ثبت در کاتالوگ «متصل» یا «دریافت‌شده» محسوب نمی‌شود.
 - مرحلهٔ بعد باید adapterهای آفلاین را به‌ترتیب دامنه تکمیل کند: اول OHLCV/universe، سپس derivatives/trades/L2، سپس on-chain/macro/news.
