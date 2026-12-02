@@ -7,6 +7,9 @@
 تابع: `analyze_options_volatility_surface(observations, observed_at_ms, policy)`
 
 هر ردیف شامل:
+- `source_id`، `instrument_id` و شناسهٔ یکتای قرارداد `contract_id`
+- `implied_vol_unit="percent"` به‌صورت صریح؛ مقدار `implied_vol_pct` در مقیاس درصد است و دادهٔ اعشاری با واحد `decimal` پذیرفته نمی‌شود.
+- حداکثر IV با `max_implied_vol_pct` (پیش‌فرض ۱۰۰۰ درصد) کنترل می‌شود.
 - `source_id` و `instrument_id`
 - `option_type`: فقط `call|put`
 - `snapshot_time_ms` و `available_at_ms`
@@ -20,14 +23,15 @@ Policy شامل instrument، زمان دسترسی، `max_age_ms`، حداقل s
 ## الگوریتم
 1. ردیف‌ها از نظر نوع قرارداد، instrument، علامت دلتا، زمان snapshot/availability و سررسید آینده اعتبارسنجی می‌شوند.
 2. شناسه‌های evidence خالی/نامعتبر و تکراری باعث `invalid_data` می‌شوند. شناسهٔ مشتق‌شده با حالت identity در خروجی گزارش می‌شود.
-3. برای هر سررسید، نزدیک‌ترین Call و Put به |delta|=0.25 انتخاب می‌شود؛ اگر فاصله از حد policy بیشتر باشد، آن tenor واجد شرایط نیست.
-4. زمان snapshot جفت انتخاب‌شده کنترل می‌شود؛ اختلاف بیش از حد مجاز کل ورودی را رد می‌کند.
-5. freshness بر اساس قدیمی‌ترین snapshot ورودی سنجیده می‌شود، نه جدیدترین snapshot.
-6. فقط منابعی در شمارش source قرار می‌گیرند که واقعاً در جفت‌های 25-delta معتبر استفاده شده‌اند.
-7. Put/Call skew از اختلاف IV درصدی Put و Call محاسبه می‌شود. ساختار زمانی Call IV بین کوتاه‌ترین و بلندترین سررسید گزارش می‌شود.
+3. قراردادها با کلید `(source_id, contract_id)` یکتا می‌شوند؛ چند قرارداد در یک source و سررسید مجاز است تا موتور بتواند نزدیک‌ترین قرارداد به |delta|=0.25 را انتخاب کند.
+4. جفت Call/Put باید از همان source و همان سررسید باشد. جفت‌کردن Call از یک صرافی با Put از صرافی دیگر ممنوع است. برای هر source جفت، نزدیک‌ترین Call و Put به |delta|=0.25 انتخاب می‌شود؛ اگر فاصله از حد policy بیشتر باشد، جفت کنار گذاشته می‌شود.
+5. در هر سررسید باید حداقل `min_sources` جفت معتبر هم‌منبع وجود داشته باشد؛ سپس IV و skew بین sourceهای واجد شرایط با میانه تجمیع می‌شود.
+6. زمان snapshot Call و Put از یک source کنترل می‌شود؛ جفت خارج از حد زمانی کنار گذاشته و دلیل آن گزارش می‌شود.
+7. freshness بر اساس قدیمی‌ترین snapshot مشارکت‌کننده در جفت‌های معتبر سنجیده می‌شود؛ ردیف‌های orphan در freshness و شمارش source مشارکت نمی‌کنند.
+8. فقط sourceهایی در شمارش می‌آیند که دست‌کم یک جفت کامل و معتبر ساخته باشند.
 
 ## معنای خروجی
-- `median_put_call_skew_pct`: میانهٔ اختلاف IV درصدی Put منهای Call.
+- `median_put_call_skew_pct`: میانهٔ skew سررسیدهای واجد شرایط؛ ابتدا skew هر source از جفت هم‌منبع Put منهای Call محاسبه و سپس تجمیع می‌شود.
 - `front_back_call_iv_inversion_pct`: IV کوتاه‌ترین سررسید منهای IV بلندترین سررسید؛ مقدار مثبت بالاتر بودن IV کوتاه‌مدت را نشان می‌دهد.
 - عبور از آستانه فقط در `options_state=surface_stress` ثبت می‌شود؛ `stance=neutral`، `risk_context_only=true` و `directional_vote=false` است. این درس در coordinator هیچ رأی جهت‌داری ندارد.
 - `source_independence=not_verified`: چند source لزوماً مستقل نیستند.
@@ -47,3 +51,13 @@ Policy شامل instrument، زمان دسترسی، `max_age_ms`، حداقل s
 - Lesson 37 اکنون همیشه `stance=neutral` و `directional_vote=false` می‌دهد؛ عبور از آستانه فقط در `options_state=surface_stress` باقی می‌ماند و `risk_context_only=true` ثبت می‌شود.
 - Lesson 37 از نگاشت حوزه‌های رأی‌دهندهٔ Lesson 40 حذف شد؛ بنابراین فشار skew یا ساختار زمانی IV نمی‌تواند به‌تنهایی یا غیرمستقیم رأی LONG/SHORT ایجاد کند.
 - این اصلاح جهت‌گیری جدید یا feature تازه نیست؛ اصلاح ناسازگاری معنایی خروجی موجود است. نیاز به اجرای CI و تست رگرسیون coordinator دارد.
+
+
+## ممیزی تکمیلی و اصلاح مدل داده — ۲ دسامبر ۲۰۲۶
+
+- کشف شد که انتخاب قبلی Call و Put از کل مجموعهٔ منابع می‌توانست Call یک venue را با Put یک venue دیگر مقایسه کند. اکنون هر جفت باید از همان source و همان expiry باشد؛ حداقل تعداد source در هر tenor اعمال می‌شود.
+- شناسهٔ قرارداد `contract_id` اجباری شد تا چند strike/contract از یک سررسید و source قابل دریافت باشد و فقط نزدیک‌ترین قرارداد به 25-delta انتخاب شود. قرارداد تکراری در یک source رد می‌شود.
+- واحد IV باید صریحاً `implied_vol_unit=percent` باشد؛ دادهٔ اعشاری یا واحد نامشخص رد می‌شود. سقف پیش‌فرض ۱۰۰۰ درصد نیز برای حذف اعداد غیرواقعی و overflowهای مخرب اعمال شده و قابل تنظیم در policy است.
+- source-pairهای ناقص، دور از 25-delta یا ناهم‌زمان از سطح محاسبه کنار گذاشته می‌شوند و علت حذف در `excluded_source_pairs` گزارش می‌شود.
+- freshness فقط بر اساس قدیمی‌ترین snapshot جفت‌های واقعاً مشارکت‌کننده کنترل می‌شود.
+- این اصلاحات کد هنوز نیازمند نتیجهٔ CI پس از همین commit و بازپخش تاریخی با snapshots/quotes واقعی هستند. معامله، forecast، Genesis score و رأی جهت‌دار تولید نمی‌شود.
