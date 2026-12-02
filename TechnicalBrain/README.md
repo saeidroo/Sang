@@ -1,6 +1,6 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA `5f85226e6b40251f8e82c035896b23704284ef8e` با **۴۴۰ تست موفق در ۱٫۳۱ ثانیه** پایان یافت. این نتیجه fixture/unit test است، نه اثبات دقت معاملاتی یا صحت اتصال شبکه‌ای به providerها.
+**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA `4324c2f4ef38032129fef77eadebb9390a01a9e8` با **۴۴۰ تست موفق در ۰٫۸۳ ثانیه** پایان یافت. این نتیجه fixture/unit test است، نه اثبات دقت معاملاتی یا صحت اتصال شبکه‌ای به providerها.
 
 ## مأموریت و مرز استقلال
 
