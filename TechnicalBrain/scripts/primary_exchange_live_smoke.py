@@ -167,10 +167,13 @@ def _run_bingx_diagnostics(
         ),
     ]
     results = []
+    historical_latest_payload = None
     for name, path, params in probes:
         sleep(1.05)
         try:
             payload = getter(path, dict(params))
+            if name == "historical_latest":
+                historical_latest_payload = payload
             results.append(_summarize_bingx_diagnostic_response(name, payload))
         except Exception as exc:
             results.append({
@@ -178,6 +181,55 @@ def _run_bingx_diagnostics(
                 "status": "REQUEST_ERROR",
                 "reason": f"{type(exc).__name__}:{str(exc)[:160]}",
             })
+
+    # Re-query the exact timestamps returned by the historical endpoint when
+    # called without a time window. This checks whether its current-window
+    # 100204 response is caused by time-range selection rather than no market data.
+    historical_rows = (
+        historical_latest_payload.get("data")
+        if isinstance(historical_latest_payload, dict)
+        and historical_latest_payload.get("code") in (0, "0", None)
+        else None
+    )
+    historical_times = []
+    if isinstance(historical_rows, list):
+        for row in historical_rows:
+            if isinstance(row, (list, tuple)) and row:
+                try:
+                    historical_times.append(int(row[0]))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+    if historical_times:
+        sleep(1.05)
+        try:
+            historical_anchor_payload = getter(
+                _BINGX_HISTORICAL_PATH,
+                {
+                    "symbol": "BTC-USDT",
+                    "interval": "1m",
+                    "startTime": min(historical_times),
+                    "endTime": max(historical_times),
+                    "limit": min(5, len(historical_times)),
+                },
+            )
+            results.append(
+                _summarize_bingx_diagnostic_response(
+                    "historical_window_from_latest_response",
+                    historical_anchor_payload,
+                )
+            )
+        except Exception as exc:
+            results.append({
+                "probe": "historical_window_from_latest_response",
+                "status": "REQUEST_ERROR",
+                "reason": f"{type(exc).__name__}:{str(exc)[:160]}",
+            })
+    else:
+        results.append({
+            "probe": "historical_window_from_latest_response",
+            "status": "SKIPPED_NO_HISTORICAL_TIMESTAMP",
+        })
+
     return {
         "symbol": "BTC-USDT",
         "market_type": "spot",
