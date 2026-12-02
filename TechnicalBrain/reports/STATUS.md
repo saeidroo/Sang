@@ -255,3 +255,19 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - GitHub Actions run `46828419337`، job `143279164436`، commit `437825fa9a10c39b1008b185d2246794885d6932`: **372 passed در 0.72s**.
 - تست واقعی شبکه Coinbase انجام نشده؛ adapter به Runner متصل نیست و fallback هنوز وجود ندارد.
 - مرجع رسمی: `https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles` و `https://docs.cdp.coinbase.com/exchange/rest-api/rate-limits`.
+
+
+## نتیجه CI آداپتور HTX Spot Kline — 2026-12-02
+
+- فایل `src/technical_brain/adapters/htx.py`، تست `tests/test_htx_adapter.py` و export عمومی در `adapters/__init__.py` اضافه شدند.
+- endpoint عمومی: `GET https://api.huobi.pro/market/history/kline`؛ بدون API key و فقط Spot. symbol در query lowercase و در AnalysisRequest uppercase نگهداری می‌شود.
+- response fields: id (Unix seconds)، OHLC، amount (base volume)، vol (quote turnover)، count. فقط amount به volume داخلی منتقل می‌شود.
+- periodهای ثابت: 1min، 5min، 15min، 30min، 60min، 4hour، 1day و 1week. دوره‌های calendar-based ماهانه/سالانه رد می‌شوند.
+- endpoint start/end سفارشی ندارد؛ size فقط latest-N را انتخاب می‌کند و حداکثر 2000 است. adapter oldest available row را با start درخواستی مقایسه می‌کند و در صورت پوشش ناکافی با `HTX_HISTORY_WINDOW_UNAVAILABLE_2000_LIMIT` رد می‌کند.
+- timezone حساس: مستندات HTX می‌گوید daily candles بر مبنای Singapore midnight (GMT+8) شروع می‌شوند. id ثانیه‌ای به epoch ms تبدیل می‌شود بدون جابه‌جایی دستی timezone؛ هشدار provenance برای daily/weekly ثبت می‌شود تا کندل‌های این منبع با daily/weekly UTC سایر providerها بی‌بررسی مخلوط نشوند.
+- retry محدود HTTP 429، 5xx، network و JSON rate-limit؛ خطاهای client بدون retry. عمومی Market Data طبق مستندات 10 درخواست در ثانیه/IP.
+- ۱۷ fixture test برای schema، Base-vs-Quote volume، 2000-row history guard، period mapping، timezone warning، cutoff، malformed rows، API/HTTP/network retry و ورودی نامعتبر.
+- اجرای اولیه روی commit `5415b96638b1b31f34a591cfe205dcc7c0d5096b` یک failure داشت: تست انتظار داشت size عددی به رشته تبدیل شود؛ request builder آن را به‌صورت integer نگه می‌دارد و urllib هنگام ساخت query آن را encode می‌کند. پس از اصلاح assertion، ممیزی یک ایراد واقعی regex آشکار کرد: symbol پیش از validation به uppercase تبدیل می‌شد اما regex lowercase بود. regex با قرارداد normalized output هماهنگ شد و تست‌های تمام مسیر دوباره اجرا شدند.
+- GitHub Actions run `46828947332`، job `143280936682`، commit `57eae6255afef82918268882d91c8a8de4080586`: **389 passed در 1.06s**.
+- تست واقعی شبکه HTX انجام نشده؛ adapter به Runner متصل نیست و fallback هنوز ساخته نشده است.
+- مرجع رسمی: `https://docs.trade.newhuotech.com/docs/spot/v1/en/` (Get Klines، Rate Limiting Rule و Singapore-time boundaries).
