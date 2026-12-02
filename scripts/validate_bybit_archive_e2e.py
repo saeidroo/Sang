@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import sqlite3
 import sys
+from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
 
 # Make direct execution (python scripts/...) resolve the repository packages.
@@ -37,6 +39,68 @@ def _sum_csv(path: Path, field: str) -> float:
             if raw:
                 total += float(raw)
     return total
+
+
+def _load_binance_bookdepth_rows(path: str | Path) -> list[dict]:
+    """Read the published Binance USD-M bookDepth CSV without reshaping its evidence."""
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(str(source))
+    with source.open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        required = {"timestamp", "percentage", "depth", "notional"}
+        if not required.issubset(set(reader.fieldnames or [])):
+            raise ValueError("binance_bookdepth_required_columns_missing")
+        rows = list(reader)
+    if not rows:
+        raise ValueError("binance_bookdepth_archive_empty")
+    return rows
+
+
+def _next_utc_day_end_ms(archive_date: str) -> int:
+    """Conservative upper-bound proxy: daily archive available by next UTC day end."""
+    day = date.fromisoformat(archive_date) + timedelta(days=1)
+    boundary = datetime.combine(day, datetime_time.max, tzinfo=timezone.utc)
+    return int(boundary.timestamp() * 1000)
+
+
+def _attach_binance_bookdepth_evidence(
+    payload: dict, rows: list[dict], *, symbol: str, quote: str,
+    archive_available_at_ms: int, archive_sha256: str, archive_date: str,
+) -> None:
+    advanced = payload.setdefault("advanced_payload", {})
+    if not isinstance(advanced, dict):
+        raise ValueError("advanced_payload_must_be_object")
+    advanced.update({
+        "bookdepth_rows": rows,
+        "bookdepth_instrument_id": symbol,
+        "bookdepth_quote_currency": quote,
+        "bookdepth_source_id": f"binance_vision_bookdepth:{symbol}:um:{archive_date}",
+        "bookdepth_archive_available_at_ms": archive_available_at_ms,
+        "bookdepth_band_pct": 1.0,
+        "bookdepth_baseline_window": 120,
+        "bookdepth_min_baseline_samples": 30,
+        "bookdepth_persistence_count": 3,
+        "bookdepth_depth_ratio_max": 0.60,
+        "bookdepth_max_age_ms": 172_800_000,
+        "bookdepth_max_gap_ms": 60_000,
+    })
+    history = payload.setdefault("history_input_metadata", {})
+    if not isinstance(history, dict):
+        raise ValueError("history_input_metadata_must_be_object")
+    history["binance_bookdepth_archive"] = {
+        "source_id": advanced["bookdepth_source_id"],
+        "market": "futures/um",
+        "symbol": symbol,
+        "quote": quote,
+        "archive_date": archive_date,
+        "archive_sha256": archive_sha256,
+        "row_count": len(rows),
+        "archive_available_at_ms": archive_available_at_ms,
+        "availability_model": "next_utc_day_end_conservative_publication_proxy",
+        "raw_l2_price_levels_present": False,
+        "spread_inferred": False,
+    }
 
 
 _LESSON_SUMMARY_FIELDS = (
@@ -325,7 +389,21 @@ def validate(args) -> dict:
     if abs(db_buy_qty + db_sell_qty - _sum_csv(bars, "total_quantity")) > max(1e-8, db_trades * 1e-12):
         raise RuntimeError("sqlite_quantity_conservation_failure")
 
+    bookdepth_rows = None
+    bookdepth_archive_available_at_ms = None
+    bookdepth_sha256 = None
+    if args.bookdepth_csv:
+        if args.market_type != "linear":
+            raise ValueError("binance_usdm_bookdepth_only_attached_to_linear_bybit_runs")
+        if not args.bookdepth_archive_available_at_ms:
+            raise ValueError("bookdepth_archive_availability_cutoff_required")
+        bookdepth_rows = _load_binance_bookdepth_rows(args.bookdepth_csv)
+        bookdepth_archive_available_at_ms = int(args.bookdepth_archive_available_at_ms)
+        bookdepth_sha256 = hashlib.sha256(Path(args.bookdepth_zip).read_bytes()).hexdigest()
+
     observed_at_ms = int((last_available + 1) * 1000)
+    if bookdepth_archive_available_at_ms is not None:
+        observed_at_ms = max(observed_at_ms, bookdepth_archive_available_at_ms)
     reader = load_historical_lesson_payload(
         db, asset_id=args.asset_id, timeframe="1m",
         observed_at_ms=observed_at_ms, quote=args.quote,
@@ -339,6 +417,13 @@ def validate(args) -> dict:
         "verdict": "UNKNOWN",
     }
     if reader["status"] == "available" and reader.get("lesson_execution_allowed"):
+        if bookdepth_rows is not None:
+            _attach_binance_bookdepth_evidence(
+                reader["payload"], bookdepth_rows,
+                symbol=args.bookdepth_symbol, quote=args.bookdepth_quote,
+                archive_available_at_ms=bookdepth_archive_available_at_ms,
+                archive_sha256=bookdepth_sha256, archive_date=args.date,
+            )
         genesis = run_full_genesis_evidence(reader["payload"])
         required_guards = {
             "genesis_score": None,
@@ -382,6 +467,14 @@ def validate(args) -> dict:
         "quote": args.quote,
         "market_type": args.market_type,
         "date": args.date,
+        "bookdepth_archive": ({
+            "attached_to_lesson_13": bookdepth_rows is not None,
+            "row_count": len(bookdepth_rows) if bookdepth_rows is not None else 0,
+            "archive_available_at_ms": bookdepth_archive_available_at_ms,
+            "availability_model": "next_utc_day_end_conservative_publication_proxy",
+            "archive_sha256": bookdepth_sha256,
+            "raw_l2_price_levels_present": False,
+        } if bookdepth_rows is not None else {"attached_to_lesson_13": False, "status": "not_supplied"}),
         "normalized": normalized_report,
         "aggregation": aggregation_report,
         "sqlite_import": import_report,
@@ -427,7 +520,14 @@ def main() -> None:
     parser.add_argument("--quote", required=True)
     parser.add_argument("--market-type", required=True, choices=("spot", "linear", "inverse"))
     parser.add_argument("--date", required=True)
+    parser.add_argument("--bookdepth-csv")
+    parser.add_argument("--bookdepth-zip")
+    parser.add_argument("--bookdepth-symbol", default="BTCUSDT")
+    parser.add_argument("--bookdepth-quote", default="USDT")
+    parser.add_argument("--bookdepth-archive-available-at-ms", type=int)
     args = parser.parse_args()
+    if bool(args.bookdepth_csv) != bool(args.bookdepth_zip):
+        parser.error("--bookdepth-csv and --bookdepth-zip must be supplied together")
     report = validate(args)
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
