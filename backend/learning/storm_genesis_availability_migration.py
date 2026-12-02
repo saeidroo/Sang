@@ -1,8 +1,4 @@
-"""SQLite migration and point-in-time metadata attachment for Genesis OHLCV.
-
-Run only after the existing V23.0.334 importer has inserted the normalized CSV rows.
-The migration is additive and idempotent; it does not fetch data or create a new DB.
-"""
+"""Additive SQLite migration for Genesis OHLCV availability and trade-count metadata."""
 from __future__ import annotations
 
 import argparse
@@ -25,12 +21,15 @@ def migrate_availability_columns(db_path) -> dict:
             raise ValueError("genesis_ohlcv_table_missing")
         columns = {row[1] for row in con.execute("PRAGMA table_info(genesis_ohlcv)")}
         added = []
-        if "available_at" not in columns:
-            con.execute("ALTER TABLE genesis_ohlcv ADD COLUMN available_at REAL")
-            added.append("available_at")
-        if "availability_model" not in columns:
-            con.execute("ALTER TABLE genesis_ohlcv ADD COLUMN availability_model TEXT")
-            added.append("availability_model")
+        additions = (
+            ("trade_count", "INTEGER"),
+            ("available_at", "REAL"),
+            ("availability_model", "TEXT"),
+        )
+        for name, sql_type in additions:
+            if name not in columns:
+                con.execute(f"ALTER TABLE genesis_ohlcv ADD COLUMN {name} {sql_type}")
+                added.append(name)
         con.execute(
             "CREATE INDEX IF NOT EXISTS idx_genesis_ohlcv_available_at "
             "ON genesis_ohlcv(available_at)"
@@ -50,6 +49,7 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
         "market_type", "quote", "trade_count", "available_at", "availability_model",
     }
     rows = 0
+    seen = set()
     with csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
@@ -60,10 +60,13 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
                 try:
                     candle_ts = float(row["timestamp"])
                     available_at = float(row["available_at"])
+                    trade_count = int(row["trade_count"])
                     model = row["availability_model"].strip()
                     if not math.isfinite(candle_ts) or not math.isfinite(available_at):
                         raise ValueError("non_finite_timestamp")
-                    trade_count = int(row["trade_count"])\n                    if trade_count < 0 or str(trade_count) != row["trade_count"].strip():\n                        raise ValueError("invalid_trade_count")\n                    if available_at < candle_ts or not model:
+                    if trade_count < 0 or str(trade_count) != row["trade_count"].strip():
+                        raise ValueError("invalid_trade_count")
+                    if available_at < candle_ts or not model:
                         raise ValueError("invalid_availability_metadata")
                     key = (
                         row["asset_id"].strip(), row["symbol"].strip().upper(),
@@ -73,9 +76,12 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
                     )
                     if not all(key):
                         raise ValueError("empty_identity_field")
+                    if key in seen:
+                        raise ValueError("duplicate_normalized_candle")
+                    seen.add(key)
                     cursor = con.execute(
                         """UPDATE genesis_ohlcv
-                           SET available_at=?, availability_model=?
+                           SET trade_count=?, available_at=?, availability_model=?
                            WHERE asset_id=? AND symbol=? AND timeframe=? AND candle_ts=?
                              AND source=? AND venue=? AND market_type=? AND quote=?""",
                         (trade_count, available_at, model, *key),
