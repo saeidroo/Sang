@@ -14,6 +14,7 @@ from technical_brain.adapters.bitget import fetch_bitget_spot_history_ohlcv
 from technical_brain.adapters.kraken import fetch_kraken_spot_ohlcv
 from technical_brain.adapters.coinbase import fetch_coinbase_spot_ohlcv
 from technical_brain.adapters.htx import fetch_htx_spot_ohlcv
+from technical_brain.adapters.bitfinex import fetch_bitfinex_spot_ohlcv
 
 
 def _check_result(provider: str, result, *, now_ms: int) -> dict:
@@ -94,6 +95,9 @@ def run_smoke_test() -> dict:
         ("htx", lambda: fetch_htx_spot_ohlcv(
             **{key: value for key, value in common.items() if key not in {"limit", "symbol"}},
             symbol="btcusdt", size=10,
+        )),
+        ("bitfinex", lambda: fetch_bitfinex_spot_ohlcv(
+            **{**common, "symbol": "tBTCUSD"}
         )),
     ]
     outcomes = []
