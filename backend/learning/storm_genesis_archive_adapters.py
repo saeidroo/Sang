@@ -17,7 +17,7 @@ from pathlib import Path
 
 INTERVAL_SECONDS = {
     "1m": 60, "5m": 300, "15m": 900, "30m": 1800,
-    "1h": 3600, "4h": 14400, "12h": 43200, "1d": 86400,
+    "30m": 1800, "1h": 3600, "4h": 14400, "12h": 43200, "1d": 86400,
 }
 
 
@@ -77,7 +77,7 @@ def normalize_kraken_ohlcvt(
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name}_required")
     try:
-        start_ts = datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc).timestamp()
+        parsed_start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))\n        if parsed_start.tzinfo is None:\n            parsed_start = parsed_start.replace(tzinfo=timezone.utc)\n        start_ts = parsed_start.astimezone(timezone.utc).timestamp()
     except ValueError as exc:
         raise ValueError("invalid_start_date") from exc
 
