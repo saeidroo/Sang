@@ -153,30 +153,37 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
         raise ValueError("invalid_shock_or_horizon_policy")
     if min(post_shock_delay_tolerance_ms, refractory_ms, max_pre_shock_gap_ms) < 0:
         raise ValueError("invalid_replay_tolerance")
+    # Tardis files preserve capture order (local_timestamp), not necessarily
+    # monotonic exchange timestamps. Keep that order as the causal sequence;
+    # reject only duplicate/regressing row positions, never silently sort rows.
     for prev, cur in zip(snapshots, snapshots[1:]):
-        if cur.row_index <= prev.row_index or cur.exchange_time_ms < prev.exchange_time_ms:
-            raise ValueError("snapshot_order_not_monotonic")
+        if cur.row_index <= prev.row_index:
+            raise ValueError("snapshot_capture_order_not_monotonic")
     eligible = [s for s in snapshots if s.available_time_ms <= observed_at_ms]
     output, last_event = [], -10**30
     for i, shock in enumerate(eligible):
-        if i < min_baseline_snapshots or shock.exchange_time_ms - last_event < refractory_ms:
+        if shock.exchange_time_ms - last_event < refractory_ms:
             continue
-        # A prior exchange-time row that arrived after this shock was not knowable
-        # at decision time and must not enter the baseline.
-        prior = [s for s in eligible[max(0, i - baseline_window):i]
-                 if s.available_time_ms <= shock.available_time_ms]
+        # Use only earlier captured snapshots whose exchange time precedes the
+        # shock and which were already available when the shock arrived. Exchange
+        # timestamps may regress in capture order, so filter by event time rather
+        # than assuming the immediately preceding rows are chronologically prior.
+        prior = [s for s in eligible[:i]
+                 if s.exchange_time_ms < shock.exchange_time_ms
+                 and s.available_time_ms <= shock.available_time_ms]
         prior = prior[-baseline_window:]
         if len(prior) < min_baseline_snapshots:
             continue
         baseline = median(s.depth_quote_notional for s in prior)
-        pre = prior[-1]
+        pre = max(prior, key=lambda s: (s.exchange_time_ms, s.row_index))
         if shock.exchange_time_ms - pre.exchange_time_ms > max_pre_shock_gap_ms:
             continue
         if shock.depth_quote_notional > baseline * (1 - shock_drop_pct / 100):
             continue
         target = shock.exchange_time_ms + target_post_shock_delay_ms
         candidates = [s for s in eligible[i + 1:]
-                      if abs(s.exchange_time_ms - target) <= post_shock_delay_tolerance_ms]
+                      if shock.exchange_time_ms < s.exchange_time_ms
+                      and abs(s.exchange_time_ms - target) <= post_shock_delay_tolerance_ms]
         if not candidates:
             continue
         post = min(candidates, key=lambda s: (abs(s.exchange_time_ms - target), s.row_index))
@@ -250,7 +257,7 @@ def main(argv=None):
     )
     digest = _sha256_file(path)
     report = {
-        "adapter_version": "tardis-book-snapshot-25-replay-v1", "mode": "offline_historical_only",
+        "adapter_version": "tardis-book-snapshot-25-replay-v2", "mode": "offline_historical_only",
         "archive_name": path.name, "archive_sha256": digest, "exchange": args.exchange,
         "symbol": args.symbol, "instrument_id": args.instrument_id, "depth_metric_id": DEPTH_METRIC_ID,
         "depth_metric_definition": "minimum bid/ask quote-notional within 50 bps of mid, at most 25 levels per side",
