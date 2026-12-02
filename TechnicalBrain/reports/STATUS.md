@@ -1,7 +1,7 @@
 # وضعیت اجرایی جاری مغز تکنیکال — 2026-12-02
 
 ## نسخه، تست‌ها و PR
-- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA تست/شاخه: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
+- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA کد و تست CI‌شده: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
 - CI مستقل آخرین SHA: run `46935536066`، job `143656081725`، **469 passed در 1.26s**؛ success.
 - آخرین primary smoke و SOL/ICP end-to-end: run `46935534105`، job `143656074394`، SHA کد smoke `bfbe910...`؛ success.
 - PR #11 باز، Draft و merged=false است. Merge انجام نشود.
