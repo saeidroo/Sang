@@ -34,16 +34,16 @@
 
 ## وضعیت اجرایی فعلی — 2026-12-02 (fallback و Runner تأییدشده)
 
-- آخرین SHA کد تأییدشده: `545534aa79f67e44cc60f78a9680565c215d2e90`.
-- CI مستقل آخرین SHA: run `46935170111`، job `143654746305`، **467 passed در 0.96s**.
-- primary BTC/Spot/1m smoke: run `46935170100`، job `143654746456`. Workflow success و provider summary برابر PARTIAL است: 11 PASS، یک GEO_BLOCKED و صفر FAILED؛ تنها Bybit GEO_BLOCKED ماند.
+- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA تست/شاخه: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
+- CI مستقل آخرین SHA: run `46935536066`، job `143656081725`، **469 passed در 1.26s**.
+- primary BTC/Spot/1m smoke: run `46935534105`، job `143656074394`. Workflow success و provider summary برابر PARTIAL است: 11 PASS، یک GEO_BLOCKED و صفر FAILED؛ تنها Bybit GEO_BLOCKED ماند. BingX علاوه بر Spot v2 اخیر، در probe واقعی 30 روزه از Historical Kline هم PASS شد.
 - end-to-end SOL/ICP در همان job success شد؛ جزئیات کامل در TechnicalBrain/reports/SOURCE_FALLBACK_2026-12-02.md ثبت شده است.
 
 ### fallback واقعی SOL/ICP
 - تابع fetch_spot_ohlcv_with_fallback در fallback.py زنجیره محدود Spot/USDT را اجرا می‌کند؛ run_analysis_from_spot_source در source_runner.py داده منتخب را به Runner عادی تحویل می‌دهد.
 - در آخرین smoke، Bybit برای هر دو نماد با HTTP 403/CloudFront و وضعیت GEO_BLOCKED رد شد؛ SOL با MEXC و ICP با OKX تأمین شدند.
-- هر دارایی 120 کندل بسته 1m دریافت کرد؛ SOL هر 11 موتور VALID و coverage=1.0 داشت؛ ICP ده موتور VALID و یک Abstain در `liquidity_sweep` داشت و coverage=0.8 بود.
-- آخرین خروجی snapshot: SOL NEUTRAL/5.13 و ICP NEUTRAL/5.23. snapshotها متغیرند و score احتمال برد نیست.
+- هر دارایی 120 کندل بسته 1m دریافت کرد؛ SOL هر 11 موتور VALID و coverage=1.0 داشت؛ ICP 9 موتور VALID و دو Abstain در `liquidity_sweep` و `supply_demand` داشت و coverage=0.7333 بود.
+- آخرین خروجی snapshot: SOL NEUTRAL/5.03 و ICP LONG/6.25. snapshotها متغیرند و score احتمال برد نیست.
 - Fixture CI مسیر failover، رد quote ناسازگار، رد Gate quote-volume، کنترل symbol/timeframe/as_of، حذف کندل خارج از پنجره و تحویل Runner را پوشش می‌دهد.
 
 ### محدوده زنجیره fallback
@@ -217,8 +217,8 @@
 - سقف endpoint تاریخی 500 ردیف است. pagination با پنجره‌های candle-aligned انجام می‌شود، از صفحه خالی عبور می‌کند و `max_pages` جلوی تحویل تاریخچه ناقص را می‌گیرد. weekly boundary بر اساس دوشنبه 00:00 UTC هم‌تراز می‌شود.
 - pacing محافظه‌کارانه حداقل 1.05 ثانیه بین درخواست‌هاست؛ خطاهای HTTP 429/5xx/network و API codeهای retryable با retry محدود مدیریت می‌شوند. کدهای client غیرقابل retry هستند.
 - تست‌های fixture اختصاصی شامل schema، interval، weekly alignment، pagination خالی، cutoff، malformed rows، API/HTTP/network، rate limit، max-pages guard و fallback هم‌پنجره بین Spot v2 و Historical؛ همچنین fail-closed در صورت شکست هر دو مسیر.
-- آخرین CI کل TechnicalBrain پس از اضافه‌شدن fallback و تست‌ها: SHA `545534aa79f67e44cc60f78a9680565c215d2e90`، run `46935170111`، job `143654746305`: **467 passed در 0.96s**.
-- شبکه به‌صورت محدود smoke شده است: run `46935170100`، job `143654746456`؛ BTC-USDT/Spot/1m، 20 کندل، BingX PASS با endpoint `/openApi/spot/v2/market/kline`. این فقط دسترسی و mapping محدود را اثبات می‌کند؛ پوشش همه نمادها/تایم‌فریم‌ها و کیفیت سیگنال را ثابت نمی‌کند.
+- آخرین CI کل TechnicalBrain پس از افزودن probe زنده historical adapter: SHA `20bd5242ad58f423699cc33b27a80bedd2de00d3`، run `46935536066`، job `143656081725`: **469 passed در 1.26s**.
+- شبکه به‌صورت محدود smoke شده است: run `46935534105`، job `143656074394`؛ BTC-USDT/Spot/1m، 20 کندل با endpoint `/openApi/spot/v2/market/kline` و علاوه بر آن 5 کندل در پنجره 30 روز قبل با endpoint `/openApi/market/his/v1/kline` پس از خطای 100204 از Spot v2. این فقط دسترسی و mapping محدود را اثبات می‌کند؛ پوشش همه نمادها/تایم‌فریم‌ها و کیفیت سیگنال را ثابت نمی‌کند.
 
 - راهبرد route با تکیه بر live diagnostics اضافه شد: Spot v2 برای بازه نزدیک؛ Historical Kline برای backfillهایی که Spot v2 با سقف هفت‌روزه رد می‌کند. در diagnostics، Historical برای پنجره‌های 2، 7، 30 و 365 روز داده برگرداند؛ بعضی پنجره‌های نزدیک با 100204 پاسخ دادند. مرجع رسمی BingX مسیر Historical را در بخش legacy می‌آورد و تصریح می‌کند mapping مسیرهای legacy باید جداگانه با API جاری بازبینی شود؛ بنابراین این مسیر فعلاً فقط fallback محدود و live-tested است، نه تضمین پوشش کامل همه بازارها و تایم‌فریم‌ها.
 - فیلد `BingXFetchResult.source_endpoints` endpoint واقعی منتخب را ثبت می‌کند؛ `warnings` نیز fallback را آشکار می‌سازد. پارامترهای درخواست در fallback ثابت‌اند و هیچ merge یا تغییر واحد داده انجام نمی‌شود.
