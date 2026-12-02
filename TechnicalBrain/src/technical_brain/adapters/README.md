@@ -158,3 +158,16 @@
 - GitHub Actions run `46828947332`، job `143280936682`، commit `57eae6255afef82918268882d91c8a8de4080586`: **موفق — 389 passed در 1.06s**.
 - تست واقعی شبکه HTX انجام نشده؛ adapter به Runner متصل نیست.
 - مرجع رسمی: https://docs.trade.newhuotech.com/docs/spot/v1/en/ (Get Klines, API Access, Rate Limiting Rule).
+
+
+## آداپتور Bitfinex Spot Candles — 2026-12-02
+
+- `bitfinex.py` از endpoint عمومی REST v2 یعنی `GET /v2/candles/trade:{timeframe}:{symbol}/hist` استفاده می‌کند؛ فقط Trading Pairهای Spot با پیشوند صریح `t` پذیرفته می‌شوند. Funding و مشتقات عمداً رد می‌شوند.
+- schema پاسخ `[MTS, OPEN, CLOSE, HIGH, LOW, VOLUME]` است؛ MTS میلی‌ثانیه Unix و volume مقدار Base است. mapping به OHLCV داخلی صریح است.
+- تایم‌فریم‌های ثابت 1m، 5m، 15m، 30m، 1h، 3h، 6h، 12h، 1D، 1W و 14D پشتیبانی می‌شوند؛ 1M به‌دلیل طول تقویمی متغیر در قرارداد ثابت فعلی پذیرفته نمی‌شود.
+- سقف endpoint برابر 10,000 ردیف و rate limit رسمی 30 درخواست در دقیقه است. adapter درخواست‌ها را با فاصله حداقل 2.1 ثانیه pace می‌کند و بازه‌های بزرگ را با start/end متوالی و inclusive پیمایش می‌کند؛ صفحه خالی pagination را متوقف نمی‌کند.
+- اصلاح ممیزی: ورودی symbol ابتدا به uppercase کامل تبدیل می‌شد و سپس regex با پیشوند lowercase `t` تطبیق می‌کرد؛ همین باگ باعث رد تمام symbolهای معتبر شده بود. نرمال‌سازی اکنون پیشوند `t` را حفظ و بخش pair را uppercase می‌کند.
+- اصلاح دوم: پاسخ JSON حاوی `ERR_RATE_LIMIT` قبلاً می‌توانست حلقه بیرونی را بدون سقف retry تکرار کند. اکنون به خطای retryable محدودشده تبدیل می‌شود.
+- ۱۱ تست اختصاصی fixture؛ CI روی SHA `55295ab1f6de3e60b731c9871ef059e03d5d7d12`، run `46845862596`، job `143337840606`: **400 passed در 0.82s**.
+- این نتیجه fixture/unit test است؛ network smoke test واقعی و اتصال به Runner هنوز انجام نشده‌اند.
+- مرجع رسمی: https://docs.bitfinex.com/reference/rest-public-candles و https://docs.bitfinex.com/docs/requirements-and-limitations.
