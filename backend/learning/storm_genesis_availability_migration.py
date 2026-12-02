@@ -25,6 +25,11 @@ def migrate_availability_columns(db_path) -> dict:
             ("trade_count", "INTEGER"),
             ("available_at", "REAL"),
             ("availability_model", "TEXT"),
+            ("buy_volume", "REAL"),
+            ("sell_volume", "REAL"),
+            ("buy_trade_count", "INTEGER"),
+            ("sell_trade_count", "INTEGER"),
+            ("quantity_unit", "TEXT"),
         )
         for name, sql_type in additions:
             if name not in columns:
@@ -47,6 +52,7 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
     required = {
         "asset_id", "symbol", "timestamp", "timeframe", "source", "venue",
         "market_type", "quote", "trade_count", "available_at", "availability_model",
+        "buy_volume", "sell_volume", "buy_trade_count", "sell_trade_count", "quantity_unit",
     }
     rows = 0
     seen = set()
@@ -62,6 +68,15 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
                     available_at = float(row["available_at"])
                     trade_count = int(row["trade_count"])
                     model = row["availability_model"].strip()
+                    buy_volume = float(row["buy_volume"]) if row["buy_volume"].strip() else None
+                    sell_volume = float(row["sell_volume"]) if row["sell_volume"].strip() else None
+                    buy_count = int(row["buy_trade_count"])
+                    sell_count = int(row["sell_trade_count"])
+                    quantity_unit = row["quantity_unit"].strip()
+                    if ((buy_volume is not None and (not math.isfinite(buy_volume) or buy_volume < 0))
+                            or (sell_volume is not None and (not math.isfinite(sell_volume) or sell_volume < 0))
+                            or buy_count < 0 or sell_count < 0 or not quantity_unit):
+                        raise ValueError("invalid_side_volume_metadata")
                     if not math.isfinite(candle_ts) or not math.isfinite(available_at):
                         raise ValueError("non_finite_timestamp")
                     if trade_count < 0 or str(trade_count) != row["trade_count"].strip():
@@ -81,10 +96,13 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
                     seen.add(key)
                     cursor = con.execute(
                         """UPDATE genesis_ohlcv
-                           SET trade_count=?, available_at=?, availability_model=?
+                           SET trade_count=?, available_at=?, availability_model=?,
+                               buy_volume=?, sell_volume=?, buy_trade_count=?, sell_trade_count=?,
+                               quantity_unit=?
                            WHERE asset_id=? AND symbol=? AND timeframe=? AND candle_ts=?
                              AND source=? AND venue=? AND market_type=? AND quote=?""",
-                        (trade_count, available_at, model, *key),
+                        (trade_count, available_at, model, buy_volume, sell_volume,
+                         buy_count, sell_count, quantity_unit, *key),
                     )
                     if cursor.rowcount != 1:
                         raise ValueError(f"expected_one_db_match_got_{cursor.rowcount}")
