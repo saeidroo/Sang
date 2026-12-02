@@ -203,6 +203,29 @@ def test_consensus_rejects_daily_candle_available_before_its_close():
     assert "PREVIOUS_DAY_CANDLE_TRAINING_AND_OBSERVATIONS_REQUIRED" in out["reason_codes"]
 
 
+def test_known_lesson_abstention_statuses_are_not_misclassified_as_invalid():
+    lessons = _lessons()
+    known_abstentions = {
+        "10": "insufficient_universe",
+        "11": "incompatible_market_metadata",
+        "12": "insufficient_or_stale_evidence",
+    }
+    for lesson_id, status in known_abstentions.items():
+        lessons[lesson_id]["result"]["status"] = status
+
+    out = _aggregate(lessons=lessons)
+
+    assert "INVALID_LESSON_STATUS_OR_STANCE" not in out["reason_codes"]
+    assert set(known_abstentions).isdisjoint(
+        {str(value) for value in out["coverage"]["missing_lessons"]}
+    )
+    assert set(int(value) for value in known_abstentions) <= set(out["coverage"]["partial_lessons"])
+    for lesson_id, status in known_abstentions.items():
+        assert out["lesson_statuses"][lesson_id]["status"] == status
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+
+
 def test_invalid_lesson_stance_cannot_create_a_false_domain_conflict():
     lessons = _lessons()
     lessons["2"]["result"]["status"] = "invalid_data"
