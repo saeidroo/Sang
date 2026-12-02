@@ -194,3 +194,18 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - GitHub Actions run `46826205330`، job `143271787487` روی commit `7b8d0f0c07ce39b86f52aca22e58f02be95948a9`: **موفق — 306 passed در 0.57s**.
 - تغییرات مستندات پس از این CI در commitهای `647f150da50688751578c11379176517b392fabb` و `aeffbbbee5c1d46b9371e8fbd5b2cd2346260363` ثبت شدند؛ اجرای CI روی SHA نهایی مستندات هنوز باید بررسی شود.
 - هیچ network smoke test واقعی KuCoin، اتصال به Runner، fallback بین providerها یا اتصال به برنامه اصلی انجام نشده است. PR #11 همچنان Draft، باز و ادغام‌نشده باقی می‌ماند.
+
+
+## نتیجه CI آداپتور تاریخی Gate.io Spot — 2026-12-02
+
+- فایل `src/technical_brain/adapters/gate.py`، تست `tests/test_gate_adapter.py` و export عمومی در `adapters/__init__.py` اضافه شدند.
+- endpoint رسمی عمومی: `GET https://api.gateio.ws/api/v4/spot/candlesticks`؛ نماد Gate مانند `BTC_USDT` و فقط Spot پشتیبانی می‌شود.
+- محدودیت API: حداکثر 1000 نقطه؛ پارامتر limit با from/to متعارض است. بنابراین pagination با پنجره‌های زمانی متوالی و غیرهم‌پوشان از طریق from/to انجام می‌شود.
+- intervalهای ثابت 1s، 10s، 1m، 5m، 15m، 30m، 1h، 4h، 8h، 1d و 7d پشتیبانی می‌شوند؛ 30d رد می‌شود چون ماه تقویمی است.
+- نکته داده‌ای مهم: مستندات رسمی Gate در نمونه پاسخ، quote volume و closed flag را نشان می‌دهد، اما schema توصیفی شکل دیگری با base volume هم ارائه می‌کند. adapter هر دو شکل را تشخیص می‌دهد و `volume_unit` را در GateFetchResult ثبت می‌کند؛ اگر واحد volume در یک batch مخلوط شود، نتیجه رد می‌شود تا indicatorهای حجم بر داده ناهمگون محاسبه نشوند.
+- closed=false کنار گذاشته می‌شود؛ اگر flag موجود نباشد، cutoff مشترک close_time را کنترل می‌کند. داده از normalizer/validator استاندارد عبور می‌کند.
+- retry محدود برای HTTP 429، 5xx و خطای شبکه؛ خطاهای client بدون retry.
+- ۱۷ تست fixture برای mapping، هر دو ساختار volume، pagination، cutoff، closed flag، malformed rows، اختلاط volume unit، retry، network و ورودی نامعتبر اضافه شد.
+- دو CI نخست روی assertionهای تست شکست خوردند: پنجره pagination در تست به‌اشتباه 59 ثانیه فرض شده بود و تست هفت‌روزه as_of را پیش از بسته‌شدن کندل قرار داده بود. پس از اصلاح fixtureها، اجرای بعدی یک cutoff دیگر را در تست pagination آشکار کرد و آن نیز اصلاح شد؛ هیچ فیلتر validator یا منطق production برای پنهان‌کردن این شکست‌ها شل نشد.
+- GitHub Actions run `46826736101`، job `143273555923`، commit `4146708fd7374d77dc193291af496b3297561c43`: **موفق — 323 passed در 0.91s**.
+- تست واقعی شبکه Gate.io انجام نشده؛ adapter هنوز به Runner وصل نیست و fallback چندمنبعی پیاده‌سازی نشده است.
