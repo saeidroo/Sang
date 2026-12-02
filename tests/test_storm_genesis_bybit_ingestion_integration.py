@@ -1,0 +1,131 @@
+"""Synthetic end-to-end contract test for the offline Bybit -> Genesis pipeline."""
+import csv
+import gzip
+import sqlite3
+
+from backend.learning.storm_genesis_archive_adapters import normalize_bybit_public_trades
+from backend.learning.storm_genesis_bybit_aggregation import aggregate_bybit_trades_to_bars
+from backend.learning.storm_genesis_import import import_csv
+from backend.learning.storm_genesis_availability_migration import attach_availability_from_csv
+
+
+DERIVATIVE_HEADERS = [
+    "timestamp", "symbol", "side", "size", "price", "tickDirection",
+    "trdMatchID", "grossValue", "homeNotional", "foreignNotional", "RPI",
+]
+
+
+def _write_derivative_archive(path, symbol, records):
+    with gzip.open(path, "wt", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=DERIVATIVE_HEADERS)
+        writer.writeheader()
+        for row in records:
+            writer.writerow({
+                "timestamp": row[0],
+                "symbol": symbol,
+                "side": row[1],
+                "size": row[2],
+                "price": row[3],
+                "tickDirection": "PlusTick",
+                "trdMatchID": row[4],
+                "grossValue": "",
+                "homeNotional": "",
+                "foreignNotional": "",
+                "RPI": 0,
+            })
+
+
+def _run_pipeline(tmp_path, *, market_type, symbol, quote, records):
+    raw = tmp_path / f"{symbol}.csv.gz"
+    normalized = tmp_path / f"{symbol}.trades.csv"
+    bars = tmp_path / f"{symbol}.1m.csv"
+    db = tmp_path / f"{symbol}.genesis.sqlite3"
+    _write_derivative_archive(raw, symbol, records)
+
+    normalized_report = normalize_bybit_public_trades(
+        raw, normalized, asset_id="bitcoin", symbol=symbol,
+        quote=quote, market_type=market_type,
+    )
+    assert normalized_report["rows_read"] == len(records)
+    assert normalized_report["rows_written"] == len(records)
+    assert normalized_report["rows_rejected"] == 0
+    assert normalized_report["receive_time_available"] is False
+    assert normalized_report["live_network_used"] is False
+
+    aggregation_report = aggregate_bybit_trades_to_bars(
+        normalized, bars, timeframe="1m", expected_market_type=market_type,
+    )
+    assert aggregation_report["trades_accepted"] == len(records)
+    assert aggregation_report["trades_rejected"] == 0
+    assert aggregation_report["bars_written"] == 1
+    assert aggregation_report["pipeline_ready"] is True
+
+    import_report = import_csv(
+        bars, db_path=db, source="bybit_public_trade_archive",
+        timeframe="1m", market_type=market_type, venue="BYBIT", quote=quote,
+    )
+    assert import_report["rows_inserted"] == 1
+    assert import_report["rows_rejected"] == 0
+
+    metadata_report = attach_availability_from_csv(db, bars)
+    assert metadata_report["rows_attached"] == 1
+    assert metadata_report["receive_time_available"] is False
+
+    with sqlite3.connect(db) as connection:
+        row = connection.execute(
+            """SELECT candle_ts, open, high, low, close, volume, source, venue,
+                      market_type, quote, trade_count, available_at,
+                      availability_model, buy_volume, sell_volume,
+                      buy_quantity, sell_quantity, buy_trade_count,
+                      sell_trade_count, quantity_unit
+               FROM genesis_ohlcv"""
+        ).fetchone()
+    assert row is not None
+    return row
+
+
+def test_bybit_linear_archive_reaches_genesis_sqlite_with_counts_and_base_volumes(tmp_path):
+    row = _run_pipeline(
+        tmp_path, market_type="linear", symbol="BTCUSDT", quote="USDT",
+        records=[
+            ("1590710399.365", "Buy", "0.5", "9572.0", "linear-1"),
+            ("1590710399.875", "Sell", "0.25", "9573.0", "linear-2"),
+            ("1590710399.950", "Buy", "0.1", "9571.0", "linear-3"),
+        ],
+    )
+    (
+        candle_ts, open_price, high, low, close, volume, source, venue,
+        market_type, quote, trade_count, available_at, availability_model,
+        buy_volume, sell_volume, buy_quantity, sell_quantity, buy_count,
+        sell_count, quantity_unit,
+    ) = row
+    assert candle_ts == 1590710340
+    assert (open_price, high, low, close) == (9572.0, 9573.0, 9571.0, 9571.0)
+    assert volume == 0.85
+    assert (source, venue, market_type, quote) == (
+        "bybit_public_trade_archive", "BYBIT", "linear", "USDT"
+    )
+    assert trade_count == 3
+    assert available_at == 1590710400
+    assert availability_model == "bar_close_from_execution_timestamp_proxy"
+    assert (buy_volume, sell_volume) == (0.6, 0.25)
+    assert (buy_quantity, sell_quantity) == (0.6, 0.25)
+    assert (buy_count, sell_count) == (2, 1)
+    assert quantity_unit == "base_asset"
+
+
+def test_bybit_inverse_archive_keeps_contract_units_and_nulls_base_volume(tmp_path):
+    row = _run_pipeline(
+        tmp_path, market_type="inverse", symbol="BTCUSD", quote="USD",
+        records=[
+            ("1590710399.365", "Buy", "100", "9572.0", "inverse-1"),
+            ("1590710399.875", "Sell", "50", "9573.0", "inverse-2"),
+        ],
+    )
+    assert row[5] is None  # genesis_ohlcv.volume must not imply BTC/base volume
+    assert row[10] == 2
+    assert row[13] is None and row[14] is None
+    assert row[15] == 100
+    assert row[16] == 50
+    assert row[17] == 1 and row[18] == 1
+    assert row[19] == "quote_contract_units"
