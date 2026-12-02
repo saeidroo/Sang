@@ -1,0 +1,63 @@
+name: Storm Genesis Lesson 33 Historical Replay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_lessons_31_35.py"
+      - "tests/test_storm_genesis_lessons_31_35.py"
+      - "tests/test_storm_genesis_lesson33_historical.py"
+      - ".github/workflows/storm-genesis-lesson33-historical.yml"
+  pull_request:
+    paths:
+      - "backend/learning/storm_genesis_lessons_31_35.py"
+      - "tests/test_storm_genesis_lessons_31_35.py"
+      - "tests/test_storm_genesis_lesson33_historical.py"
+      - ".github/workflows/storm-genesis-lesson33-historical.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lesson33-historical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependency
+        run: python -m pip install --upgrade pytest
+      - name: Download Binance Spot USDCUSDT daily aggregate-trades archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://data.binance.vision/data/spot/daily/aggTrades/USDCUSDT"
+          file="USDCUSDT-aggTrades-2024-03-01.zip"
+          curl --fail --location --retry 3 --dump-header "/tmp/$file.headers" "$base/$file" -o "/tmp/$file"
+          curl --fail --location --retry 3 "$base/$file.CHECKSUM" -o "/tmp/$file.CHECKSUM"
+          (cd /tmp && sha256sum -c "$file.CHECKSUM")
+          last_modified="$(awk 'BEGIN{IGNORECASE=1} /^Last-Modified:/ {sub("\r$", ""); sub(/^[^:]*:[[:space:]]*/, ""); value=$0} END{print value}' "/tmp/$file.headers")"
+          test -n "$last_modified"
+          available_ms="$(python -c 'import sys; from datetime import timezone; from email.utils import parsedate_to_datetime; d=parsedate_to_datetime(sys.argv[1]); d=d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d; print(int(d.timestamp()*1000))' "$last_modified")"
+          echo "STORM_GENESIS_L33_BINANCE_ZIP=/tmp/$file" >> "$GITHUB_ENV"
+          echo "STORM_GENESIS_L33_BINANCE_AVAILABLE_AT_MS=$available_ms" >> "$GITHUB_ENV"
+      - name: Download Bybit Spot USDCUSDT daily trades archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="USDCUSDT_2024-03-01.csv.gz"
+          url="https://public.bybit.com/spot/USDCUSDT/$file"
+          curl --fail --location --retry 3 --dump-header "/tmp/$file.headers" "$url" -o "/tmp/$file"
+          gzip -t "/tmp/$file"
+          last_modified="$(awk 'BEGIN{IGNORECASE=1} /^Last-Modified:/ {sub("\r$", ""); sub(/^[^:]*:[[:space:]]*/, ""); value=$0} END{print value}' "/tmp/$file.headers")"
+          test -n "$last_modified"
+          available_ms="$(python -c 'import sys; from datetime import timezone; from email.utils import parsedate_to_datetime; d=parsedate_to_datetime(sys.argv[1]); d=d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d; print(int(d.timestamp()*1000))' "$last_modified")"
+          echo "STORM_GENESIS_L33_BYBIT_GZ=/tmp/$file" >> "$GITHUB_ENV"
+          echo "STORM_GENESIS_L33_BYBIT_AVAILABLE_AT_MS=$available_ms" >> "$GITHUB_ENV"
+      - name: Run Lesson 33 unit and historical replay tests
+        run: |
+          python -m pytest -q -s             tests/test_storm_genesis_lessons_31_35.py             tests/test_storm_genesis_lesson33_historical.py
