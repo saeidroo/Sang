@@ -214,7 +214,13 @@ def test_bitget_enforces_90_day_maximum_request_window():
 
 def test_bitget_response_with_more_rows_than_limit_does_not_corrupt_result():
     rows = [row(BASE + i * 60_000) for i in range(3)]
-    result = call(limit=2, transport=lambda *_: envelope(rows))
+    calls = []
+
+    def transport(*_):
+        calls.append(1)
+        return envelope(rows) if len(calls) == 1 else envelope([])
+
+    result = call(limit=2, transport=transport)
     assert result.request is not None
     assert result.accepted_rows == 2
     assert any("BITGET_ROW_OUTSIDE_PAGE_WINDOW" in item for item in result.warnings)
