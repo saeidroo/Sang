@@ -76,7 +76,7 @@ def fetch_mexc_spot_ohlcv(*, symbol: str, timeframe: str, start_time_ms: int,
     effective_end = min(end_time_ms, as_of_ms)
     if effective_end < start_time_ms:
         return _failure(sym, timeframe, start_time_ms, effective_end, "AS_OF_BEFORE_WINDOW_START")
-    canonical, _duration = _INTERVALS[timeframe]
+    canonical, duration = _INTERVALS[timeframe]
     get = transport or _http_get
     cursor = start_time_ms
     raw, received, pages, warnings = [], 0, 0, []
@@ -123,7 +123,14 @@ def fetch_mexc_spot_ohlcv(*, symbol: str, timeframe: str, start_time_ms: int,
                 opened = int(raw_ts)
                 if opened < 0: raise ValueError
                 page_times.append(opened)
-                raw.append({"open_time": opened, "close_time": row[6],
+                raw_close = row[6]
+                close_ms = int(raw_close) if isinstance(raw_close, (int, str)) and not isinstance(raw_close, bool) else None
+                expected_inclusive = opened + duration - 1
+                expected_exclusive = opened + duration
+                if close_ms == expected_exclusive:
+                    close_ms = expected_inclusive
+                    warnings.append(f"MEXC_EXCLUSIVE_CLOSE_TIME_NORMALIZED:{opened}")
+                raw.append({"open_time": opened, "close_time": close_ms,
                     "open": row[1], "high": row[2], "low": row[3],
                     "close": row[4], "volume": row[5]})
             except (TypeError, ValueError, OverflowError):
