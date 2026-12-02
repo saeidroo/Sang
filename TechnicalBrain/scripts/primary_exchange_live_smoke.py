@@ -92,7 +92,7 @@ def run_smoke_test() -> dict:
             **{**common, "symbol": "BTC-USD"}
         )),
         ("htx", lambda: fetch_htx_spot_ohlcv(
-            **{key: value for key, value in common.items() if key != "limit"},
+            **{key: value for key, value in common.items() if key not in {"limit", "symbol"}},
             symbol="btcusdt", size=5,
         )),
     ]
