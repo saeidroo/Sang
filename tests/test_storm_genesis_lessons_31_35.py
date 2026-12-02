@@ -38,6 +38,10 @@ def test_lesson32_downside_expected_shortfall_is_historical_and_fail_closed():
     out = analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["historical_expected_shortfall_pct"] < -2
+    assert out["risk_limit_exceeded"] is True
+    assert out["risk_context_only"] is True
+    assert out["directional_vote"] is False
+    assert out["stance"] == "neutral"
     assert out["forecast_generated"] is False
     rows[-1]["close_time_ms"] = rows[-2]["close_time_ms"]
     assert analyze_downside_tail_risk(rows, observed_at_ms=NOW, policy=policy)["status"] == "invalid_data"
