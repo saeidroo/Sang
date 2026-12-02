@@ -148,3 +148,46 @@ def test_four_correlated_structure_engines_do_not_inflate_coverage_as_four_group
     assert result.coverage == 0.2
     assert result.direction == Direction.UNAVAILABLE
     assert result.score is None
+
+
+def test_long_short_results_include_directional_confirmation_badges():
+    long_result = aggregate_results(
+        "SOLUSDT", "1h", 10000,
+        [EngineResult("trend", "0.1", EngineStatus.VALID, 9.0, 2.0)],
+    )
+    short_result = aggregate_results(
+        "SOLUSDT", "1h", 10000,
+        [EngineResult("trend", "0.1", EngineStatus.VALID, 2.0, 9.0)],
+    )
+
+    long_badge = long_result.to_dict()["signal_confirmation"]
+    short_badge = short_result.to_dict()["signal_confirmation"]
+
+    assert long_badge == {
+        "confirmed": True,
+        "direction": "LONG",
+        "mark": "✓",
+        "color": "green",
+        "label": "تأیید لانگ",
+    }
+    assert short_badge == {
+        "confirmed": True,
+        "direction": "SHORT",
+        "mark": "✓",
+        "color": "red",
+        "label": "تأیید شورت",
+    }
+
+
+def test_neutral_and_unavailable_results_do_not_show_confirmation_tick():
+    neutral = aggregate_results(
+        "SOLUSDT", "1h", 10000,
+        [EngineResult("trend", "0.1", EngineStatus.VALID, 5.0, 5.0)],
+    )
+    unavailable = aggregate_results("SOLUSDT", "1h", 10000, [])
+
+    for result in (neutral, unavailable):
+        badge = result.to_dict()["signal_confirmation"]
+        assert badge["confirmed"] is False
+        assert badge["mark"] is None
+        assert badge["color"] == "neutral"
