@@ -116,7 +116,10 @@ class FVGEngine:
                         invalidated = index
                     elif candle.high >= zone.upper and filled is None:
                         filled = index
-                if filled is not None and invalidated is not None:
+                # The first terminal event owns the zone lifecycle. A later
+                # close-through cannot retroactively invalidate an already
+                # completed fill (and vice versa).
+                if filled is not None or invalidated is not None:
                     break
             tracked.append(FVGZone(
                 zone.direction, zone.lower, zone.upper, zone.gap_fraction,
