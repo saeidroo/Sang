@@ -9,6 +9,7 @@ from technical_brain.adapters.bybit import fetch_bybit_ohlcv
 from technical_brain.adapters.okx import fetch_okx_history_ohlcv
 from technical_brain.adapters.mexc import fetch_mexc_spot_ohlcv
 from technical_brain.adapters.kucoin import fetch_kucoin_spot_ohlcv
+from technical_brain.adapters.gate import fetch_gate_spot_ohlcv
 
 
 def _check_result(provider: str, result, *, now_ms: int) -> dict:
@@ -72,6 +73,9 @@ def run_smoke_test() -> dict:
         ("mexc", lambda: fetch_mexc_spot_ohlcv(**common)),
         ("kucoin", lambda: fetch_kucoin_spot_ohlcv(
             **{**common, "symbol": "BTC-USDT"}
+        )),
+        ("gate", lambda: fetch_gate_spot_ohlcv(
+            **{**common, "symbol": "BTC_USDT"}
         )),
     ]
     outcomes = []
