@@ -182,3 +182,5 @@
 - commit تست: c63815105fa60171bd09254e673ce7176c267196.
 - CI push run 46989699456، job 143852996746، موفق؛ log همان job: 502 passed in 0.88s.
 - نتیجه این دور: مرز neutral threshold و overflow مسیر خروجی امن دارند؛ با این حال آزمون جامع sensitivity و walk-forward تاریخی هنوز انجام نشده و Stage 3 همچنان باز است.
+
+- CI مستندات این دور روی SHA `b6c63f4b5ff0562403b9a8dcb8d988f5572d1a9b` نیز موفق شد: run `46989760335`، job `143853212013`، log **502 passed in 1.30s**؛ checkout همان SHA را تأیید کرد.
