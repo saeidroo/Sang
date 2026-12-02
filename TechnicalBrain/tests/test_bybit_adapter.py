@@ -10,8 +10,8 @@ def _row(open_ms, *, close="11", volume="100"):
     return [str(open_ms), "10", "12", "9", close, volume, "1000"]
 
 
-def _response(rows, code=0, message="OK"):
-    return {"retCode": code, "retMsg": message, "result": {"category": "spot", "symbol": "BTCUSDT", "list": rows}}
+def _response(rows, code=0, message="OK", category="spot", symbol="BTCUSDT"):
+    return {"retCode": code, "retMsg": message, "result": {"category": category, "symbol": symbol, "list": rows}}
 
 
 def test_bybit_maps_descending_spot_rows_to_ascending_standard_candles():
@@ -43,8 +43,8 @@ def test_bybit_pagination_moves_backward_from_oldest_open_time():
     def transport(url, params, timeout):
         calls.append(dict(params))
         if len(calls) == 1:
-            return _response([_row(BASE + 120_000), _row(BASE + 60_000)])
-        return _response([_row(BASE)])
+            return _response([_row(BASE + 120_000), _row(BASE + 60_000)], category="linear")
+        return _response([_row(BASE)], category="linear")
 
     result = fetch_bybit_ohlcv(
         symbol="BTCUSDT", timeframe="1", category="linear",
@@ -74,7 +74,7 @@ def test_bybit_inverse_category_is_preserved_not_mixed():
         symbol="BTCUSD", timeframe="60", category="inverse",
         start_time_ms=BASE, end_time_ms=BASE + 3_600_000,
         as_of_ms=BASE + 3_600_000,
-        transport=lambda *_: _response([_row(BASE)]),
+        transport=lambda *_: _response([_row(BASE)], category="inverse", symbol="BTCUSD"),
     )
     assert result.request is not None
     assert result.market_type == "inverse"
@@ -199,3 +199,53 @@ def test_bybit_real_transport_timeout_is_reported():
         adapter.urlopen = original
     assert result.request is None
     assert "BYBIT_NETWORK_ERROR:TimeoutError" in result.errors[0]
+
+
+
+def test_bybit_api_rate_limit_code_uses_bounded_retry():
+    calls = []
+    delays = []
+
+    def transport(*_):
+        calls.append(1)
+        if len(calls) == 1:
+            return _response([], code=10006, message="rate limit")
+        return _response([_row(BASE)])
+
+    result = fetch_bybit_ohlcv(
+        symbol="BTCUSDT", timeframe="1", category="spot",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000, transport=transport,
+        sleep=delays.append, backoff_seconds=0.3,
+    )
+    assert result.request is not None
+    assert len(calls) == 2
+    assert delays == [0.3]
+
+
+def test_bybit_response_category_or_symbol_mismatch_is_rejected():
+    wrong_symbol = fetch_bybit_ohlcv(
+        symbol="BTCUSDT", timeframe="1", category="spot",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000,
+        transport=lambda *_: _response([_row(BASE)], symbol="ETHUSDT"),
+    )
+    wrong_category = fetch_bybit_ohlcv(
+        symbol="BTCUSDT", timeframe="1", category="linear",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000,
+        transport=lambda *_: _response([_row(BASE)], category="spot"),
+    )
+    assert wrong_symbol.errors == ("BYBIT_RESPONSE_SYMBOL_MISMATCH",)
+    assert wrong_category.errors == ("BYBIT_RESPONSE_CATEGORY_MISMATCH",)
+
+
+def test_bybit_fractional_open_timestamp_is_not_truncated():
+    result = fetch_bybit_ohlcv(
+        symbol="BTCUSDT", timeframe="1", category="spot",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000,
+        transport=lambda *_: _response([["1704067200000.5", "10", "12", "9", "11", "100"]]),
+    )
+    assert result.request is None
+    assert result.errors == ("BYBIT_PAGE_HAS_NO_VALID_OPEN_TIMES",)
