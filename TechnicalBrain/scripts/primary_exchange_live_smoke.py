@@ -325,6 +325,66 @@ def _run_bingx_diagnostics(
     }
 
 
+
+def _run_bingx_adapter_history_probe(now_ms: int, *, fetcher=None) -> dict:
+    """Exercise the actual adapter against a small historical BTC-USDT window."""
+    adapter = fetcher or fetch_bingx_spot_ohlcv
+    minute_open = (now_ms // 60_000) * 60_000
+    end_ms = minute_open - 30 * 86_400_000
+    start_ms = end_ms - 4 * 60_000
+    try:
+        result = adapter(
+            symbol="BTC-USDT",
+            timeframe="1m",
+            start_time_ms=start_ms,
+            end_time_ms=end_ms,
+            as_of_ms=now_ms,
+            limit=5,
+            max_pages=4,
+            max_retries=1,
+        )
+    except Exception as exc:
+        return {
+            "status": "REQUEST_ERROR",
+            "reason": f"{type(exc).__name__}:{str(exc)[:180]}",
+            "symbol": "BTC-USDT",
+            "market_type": "spot",
+            "timeframe": "1m",
+            "window_start_ms": start_ms,
+            "window_end_ms": end_ms,
+            "credentials_used": False,
+            "trading_actions": 0,
+        }
+
+    request = getattr(result, "request", None)
+    candles = tuple(getattr(request, "candles", ())) if request is not None else ()
+    accepted = bool(
+        request is not None
+        and getattr(request, "symbol", None) == "BTC-USDT"
+        and getattr(request, "timeframe", None) == "1m"
+        and candles
+        and all(start_ms <= candle.open_time_ms <= end_ms for candle in candles)
+        and [candle.open_time_ms for candle in candles]
+        == sorted({candle.open_time_ms for candle in candles})
+    )
+    return {
+        "status": "PASS" if accepted else "FAILED",
+        "provider": getattr(result, "provider", "bingx"),
+        "market_type": getattr(result, "market_type", "spot"),
+        "symbol": getattr(result, "symbol", "BTC-USDT"),
+        "timeframe": getattr(result, "timeframe", "1m"),
+        "accepted_candles": len(candles),
+        "pages": getattr(result, "pages", 0),
+        "source_endpoints": list(getattr(result, "source_endpoints", ())),
+        "warnings": list(getattr(result, "warnings", ())),
+        "errors": list(getattr(result, "errors", ())),
+        "window_start_ms": start_ms,
+        "window_end_ms": end_ms,
+        "credentials_used": False,
+        "trading_actions": 0,
+    }
+
+
 def run_smoke_test() -> dict:
     now_ms = int(time.time() * 1000)
     # Align the lower bound to the 1m candle grid; Kraken's OHLC endpoint
@@ -403,6 +463,7 @@ def run_smoke_test() -> dict:
         "providers_failed": failed,
         "providers": outcomes,
         "bingx_diagnostics": _run_bingx_diagnostics(now_ms),
+        "bingx_adapter_historical_fallback": _run_bingx_adapter_history_probe(now_ms),
         "credentials_used": False,
         "websocket_connections": 0,
         "trading_actions": 0,
