@@ -101,7 +101,13 @@ def run_smoke_test() -> dict:
             **{**common, "symbol": "tBTCUSD"}
         )),
         ("bingx", lambda: fetch_bingx_spot_ohlcv(
-            **{**common, "symbol": "BTC-USDT"}
+            **{
+                **common,
+                "symbol": "BTC-USDT",
+                "start_time_ms": common["start_time_ms"] - 15 * 60_000,
+                "end_time_ms": common["end_time_ms"] - 60_000,
+                "limit": 20,
+            }
         )),
     ]
     outcomes = []
