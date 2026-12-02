@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import gzip
 import io
 import json
 import math
@@ -285,3 +286,146 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def normalize_bybit_public_trades(
+    input_path, output_csv, *, symbol: str, quote: str,
+    market_type: str, start_date: str = "2015-01-01",
+) -> dict:
+    """Normalize a manually acquired Bybit public trade archive (CSV or CSV.GZ).
+
+    Linear/inverse archives use decimal Unix seconds and the 10-column trade
+    schema; spot archives use Unix milliseconds and the 5-column spot schema.
+    The adapter never downloads data and never assumes receive-time timestamps.
+    """
+    source_path, output_path = Path(input_path), Path(output_csv)
+    if not source_path.is_file():
+        raise FileNotFoundError(str(source_path))
+    if market_type not in {"spot", "linear", "inverse"}:
+        raise ValueError("unsupported_market_type")
+    for key, value in (("symbol", symbol), ("quote", quote)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{key}_required")
+    try:
+        start = datetime.fromisoformat(start_date.replace("Z", "+00:00"))
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        start_ts = start.astimezone(timezone.utc).timestamp()
+    except ValueError as exc:
+        raise ValueError("invalid_start_date") from exc
+
+    opener = gzip.open if source_path.name.lower().endswith(".gz") else open
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    read = written = skipped = rejected = 0
+    issues = []
+    first_ts = last_ts = None
+    expected_symbol = symbol.strip().upper()
+
+    with opener(source_path, "rt", encoding="utf-8-sig", newline="") as stream, \
+            output_path.open("w", encoding="utf-8", newline="") as out:
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames:
+            raise ValueError("bybit_header_required")
+        original_headers = reader.fieldnames
+        header_map = {name.strip().lower(): name for name in original_headers if name}
+        if market_type in {"linear", "inverse"}:
+            required = {"timestamp", "symbol", "side", "size", "price", "trdmatchid"}
+            if not required.issubset(header_map):
+                raise ValueError("invalid_bybit_derivatives_trade_header")
+            timestamp_unit = "seconds"
+        else:
+            required = {"id", "timestamp", "price", "volume", "side"}
+            if not required.issubset(header_map):
+                raise ValueError("invalid_bybit_spot_trade_header")
+            timestamp_unit = "milliseconds"
+
+        fields = [
+            "trade_id", "asset_id", "symbol", "timestamp", "available_at",
+            "price", "quantity", "quantity_unit", "side", "source", "venue",
+            "market_type", "quote", "availability_model", "source_row_number",
+        ]
+        writer = csv.DictWriter(out, fieldnames=fields)
+        writer.writeheader()
+        for line, raw in enumerate(reader, 2):
+            read += 1
+            try:
+                row = {key: (raw.get(column) or "").strip()
+                       for key, column in header_map.items()}
+                row_symbol = expected_symbol if market_type == "spot" else row["symbol"].upper()
+                if row_symbol != expected_symbol:
+                    raise ValueError("symbol_mismatch")
+                side = row["side"].lower()
+                if side not in {"buy", "sell"}:
+                    raise ValueError("invalid_taker_side")
+                price = float(row["price"])
+                quantity = float(row["volume"] if market_type == "spot" else row["size"])
+                raw_time = float(row["timestamp"])
+                if not all(math.isfinite(v) for v in (price, quantity, raw_time)):
+                    raise ValueError("non_finite_trade_value")
+                if price <= 0 or quantity <= 0 or raw_time <= 0:
+                    raise ValueError("non_positive_trade_value")
+                timestamp = raw_time / 1000.0 if timestamp_unit == "milliseconds" else raw_time
+                if timestamp < start_ts:
+                    skipped += 1
+                    continue
+                trade_id = row["id"] if market_type == "spot" else row["trdmatchid"]
+                if not trade_id:
+                    raise ValueError("trade_id_required")
+                quantity_unit = (
+                    "base_asset" if market_type in {"spot", "linear"}
+                    else "quote_contract_units"
+                )
+                writer.writerow({
+                    "trade_id": trade_id,
+                    "asset_id": "",
+                    "symbol": expected_symbol,
+                    "timestamp": timestamp,
+                    "available_at": timestamp,
+                    "price": price,
+                    "quantity": quantity,
+                    "quantity_unit": quantity_unit,
+                    "side": side,
+                    "source": "bybit_public_trade_archive",
+                    "venue": "BYBIT",
+                    "market_type": market_type,
+                    "quote": quote.strip().upper(),
+                    "availability_model": "execution_timestamp_proxy_not_receive_time",
+                    "source_row_number": line,
+                })
+                written += 1
+                first_ts = timestamp if first_ts is None else min(first_ts, timestamp)
+                last_ts = timestamp if last_ts is None else max(last_ts, timestamp)
+            except (ValueError, TypeError, KeyError, OverflowError) as exc:
+                rejected += 1
+                if len(issues) < 100:
+                    issues.append({"line": line, "issue": str(exc)})
+
+    report = {
+        "schema_version": "storm-genesis-normalized-trades-v1",
+        "provider": "bybit_public_archive",
+        "dataset": f"{market_type}_trades",
+        "input_file": source_path.name,
+        "input_sha256": _sha256(source_path),
+        "output_file": output_path.name,
+        "output_sha256": _sha256(output_path),
+        "symbol": expected_symbol,
+        "quote": quote.strip().upper(),
+        "venue": "BYBIT",
+        "market_type": market_type,
+        "timestamp_unit_in_source": timestamp_unit,
+        "rows_read": read,
+        "rows_written": written,
+        "rows_skipped_before_start": skipped,
+        "rows_rejected": rejected,
+        "coverage_start_ts": first_ts,
+        "coverage_end_ts": last_ts,
+        "availability_model": "execution_timestamp_proxy_not_receive_time",
+        "receive_time_available": False,
+        "deduplication_performed": False,
+        "live_network_used": False,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "issues_sample": issues,
+    }
+    manifest = output_path.with_suffix(output_path.suffix + ".manifest.json")
+    manifest.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report
