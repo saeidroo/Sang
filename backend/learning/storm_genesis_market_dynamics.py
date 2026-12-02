@@ -138,6 +138,63 @@ def train_previous_day_candle_rules(
             "evidence_ids": [x["evidence_id"] for x in normalized]}
 
 
+def build_lesson26_inputs_from_history(
+    history: Any, *, observed_at_ms: int, training_cutoff_time_ms: int,
+    evaluation_start_time_ms: int,
+) -> dict:
+    """Split a clean history-reader 1d stream into point-in-time train/eval inputs."""
+    now = _int(observed_at_ms)
+    cutoff = _int(training_cutoff_time_ms)
+    evaluation_start = _int(evaluation_start_time_ms)
+    if (now is None or cutoff is None or evaluation_start is None
+            or cutoff >= evaluation_start or evaluation_start > now
+            or not isinstance(history, dict)):
+        return {"status": "invalid_request", "reason": "invalid_lesson26_history_split_policy"}
+    if (history.get("status") != "available" or history.get("timeframe") != "1d"
+            or history.get("live_network_used") is True
+            or history.get("source_venue_mixing") is True):
+        return {"status": "partial", "reason": "clean_historical_daily_reader_result_required"}
+    source = _str(history.get("source_id"))
+    bars = history.get("bars")
+    if source is None or not isinstance(bars, (list, tuple)):
+        return {"status": "partial", "reason": "daily_history_source_or_bars_missing"}
+    training_rows, evaluation_rows = [], []
+    for row in bars:
+        if not isinstance(row, dict):
+            return {"status": "invalid_data", "reason": "history_reader_bar_must_be_object"}
+        opened, closed, available = (_int(row.get(k)) for k in ("open_time_ms", "close_time_ms", "available_at_ms"))
+        if None in (opened, closed, available) or closed <= opened:
+            return {"status": "invalid_data", "reason": "history_reader_bar_time_invalid"}
+        normalized = {key: row.get(key) for key in (
+            "open_time_ms", "close_time_ms", "available_at_ms", "open", "high", "low", "close", "evidence_id")}
+        if closed <= cutoff and available <= cutoff:
+            training_rows.append(normalized)
+        elif opened >= evaluation_start and closed <= now and available <= now:
+            evaluation_rows.append(normalized)
+    training_rows.sort(key=lambda x: x["open_time_ms"])
+    evaluation_rows.sort(key=lambda x: x["open_time_ms"])
+    if not training_rows or not evaluation_rows:
+        return {"status": "partial", "reason": "historical_train_or_evaluation_window_empty",
+                "training_rows": len(training_rows), "evaluation_rows": len(evaluation_rows)}
+    if (any(a["open_time_ms"] >= b["open_time_ms"] or a["close_time_ms"] > b["open_time_ms"]
+            for a, b in zip(training_rows, training_rows[1:]))
+            or any(a["open_time_ms"] >= b["open_time_ms"] or a["close_time_ms"] > b["open_time_ms"]
+                   for a, b in zip(evaluation_rows, evaluation_rows[1:]))
+            or training_rows[-1]["close_time_ms"] >= evaluation_rows[0]["open_time_ms"]):
+        return {"status": "invalid_data", "reason": "lesson26_train_evaluation_windows_overlap_or_duplicate"}
+    training = {"status": "available", "source_id": source,
+                "available_at_ms": max(row["available_at_ms"] for row in training_rows),
+                "training_cutoff_time_ms": cutoff, "bars": training_rows}
+    daily = {"status": "available", "source_id": source,
+             "available_at_ms": max(row["available_at_ms"] for row in evaluation_rows),
+             "as_of_ms": now, "timezone": "UTC", "fully_closed": True,
+             "bars": evaluation_rows}
+    return {"status": "available", "training": training, "daily_candles": daily,
+            "training_bar_count": len(training_rows), "evaluation_bar_count": len(evaluation_rows),
+            "source_id": source, "point_in_time_split_verified": True,
+            "live_network_used": False}
+
+
 def evaluate_previous_day_candle_learning(
     training: Any, daily_candles: Any, *, observed_at_ms: int,
 ) -> dict:
@@ -1016,6 +1073,13 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
         return {"version": VERSION, "status": "invalid_request", "mode": "SHADOW_ONLY",
                 "lessons": {}, "genesis_score": None, "verdict": "UNKNOWN"}
     first_input, second_input = payload.get("previous_day_training"), payload.get("daily_candles")
+    if first_input is None and second_input is None and isinstance(payload.get("lesson26_daily_history"), dict):
+        split = build_lesson26_inputs_from_history(
+            payload.get("lesson26_daily_history"), observed_at_ms=now,
+            training_cutoff_time_ms=payload.get("lesson26_training_cutoff_time_ms"),
+            evaluation_start_time_ms=payload.get("lesson26_evaluation_start_time_ms"))
+        if split.get("status") == "available":
+            first_input, second_input = split["training"], split["daily_candles"]
     if isinstance(first_input, dict) and "trained_rules" not in first_input and isinstance(first_input.get("bars"), (list, tuple)):
         first_input = train_previous_day_candle_rules(
             first_input, observed_at_ms=now, policy=payload.get("previous_day_training_policy", {}))
