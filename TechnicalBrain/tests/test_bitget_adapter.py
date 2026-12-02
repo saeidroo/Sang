@@ -218,3 +218,23 @@ def test_bitget_response_with_more_rows_than_limit_does_not_corrupt_result():
     assert result.request is not None
     assert result.accepted_rows == 2
     assert any("BITGET_ROW_OUTSIDE_PAGE_WINDOW" in item for item in result.warnings)
+
+
+def test_bitget_continues_after_empty_early_window_for_later_listed_symbol_data():
+    calls = []
+
+    def transport(url, params, timeout):
+        calls.append(dict(params))
+        if len(calls) == 1:
+            return envelope([])
+        return envelope([row(BASE + 90 * 86_400_000)])
+
+    result = call(
+        timeframe="1d", end_time_ms=BASE + 180 * 86_400_000,
+        as_of_ms=BASE + 180 * 86_400_000, transport=transport,
+    )
+    assert result.request is not None
+    assert result.accepted_rows == 1
+    assert result.request.candles[0].open_time_ms == BASE + 90 * 86_400_000
+    assert result.pages == 2
+    assert any("BITGET_EMPTY_PAGE_CONTINUED" in item for item in result.warnings)
