@@ -295,12 +295,18 @@ def analyze_stablecoin_peg_integrity(
                                          ("source_id", "venue_id", "asset_id", "quote_currency"))
         ts, av, price = _int(row.get("snapshot_time_ms")), _int(row.get("available_at_ms")), _num(row.get("price"))
         key = (src, venue, ts)
+        evidence_raw = row.get("evidence_id")
+        evidence_id = _text(evidence_raw)
         if (None in (src, venue, row_asset, quote, ts, av, price) or row_asset != asset
                 or quote != peg or price <= 0 or ts > now or av > now or av < ts or key in seen):
             return {**_base(33, "invalid_data", now), "reason": "invalid_or_duplicate_peg_observation"}
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(33, "invalid_data", now), "reason": "invalid_peg_evidence_id"}
         seen.add(key); sources.add(src); venues.add(venue); prices.append(price)
         row_availability.append(av)
-        ids.append(_text(row.get("evidence_id")) or f"peg:{src}:{venue}:{ts}")
+        ids.append(evidence_id or f"peg:{src}:{venue}:{ts}")
+    if len(ids) != len(set(ids)):
+        return {**_base(33, "invalid_data", now), "reason": "duplicate_peg_evidence_id"}
     if available < max(row_availability, default=0):
         return {**_base(33, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if (len(sources) < min_sources or len(venues) < min_venues or not prices
@@ -315,7 +321,7 @@ def analyze_stablecoin_peg_integrity(
         return {**_base(33, "invalid_data", now), "reason": "non_finite_peg_statistic"}
     stressed = deviation_bps > max_dev or dispersion_bps > max_disp
     return {
-        **_base(33, "available", now), "stance": "contradicts" if stressed else "neutral",
+        **_base(33, "available", now), "stance": "neutral",
         "source_id": "multi_source_peg_observations", "source_ids": sorted(sources),
         "available_at_ms": available, "evidence_ids": sorted(set(ids)),
         "asset_id": asset, "peg_currency": peg, "target_price": target,
@@ -324,6 +330,15 @@ def analyze_stablecoin_peg_integrity(
         "source_count": len(sources), "venue_count": len(venues),
         "peg_state": "depeg_or_dispersion_stress" if stressed else "within_policy",
         "max_deviation_bps": max_dev, "max_dispersion_bps": max_disp,
+        "risk_context_only": True, "directional_vote": False,
+        "independent_source_count": len(sources),
+        "independence_cryptographically_verified": False,
+        "evidence_identity_mode": "mixed_explicit_and_derived" if any(
+            row.get("evidence_id") is None for row in observations
+        ) and any(row.get("evidence_id") is not None for row in observations) else (
+            "derived" if all(row.get("evidence_id") is None for row in observations) else "explicit"
+        ),
+        "derived_evidence_id_count": sum(row.get("evidence_id") is None for row in observations),
     }
 
 
