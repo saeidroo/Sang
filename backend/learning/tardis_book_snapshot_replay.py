@@ -74,10 +74,15 @@ def parse_book_snapshot_rows(rows: Iterable[dict], *, expected_exchange=None, ex
     if not math.isfinite(band_bps) or band_bps <= 0 or max_local_exchange_lag_ms < 0:
         raise ValueError("invalid_parser_policy")
     result = []
+    archive_exchange = archive_symbol = None
     for row_index, row in enumerate(rows):
         exchange, symbol = (row.get("exchange") or "").strip(), (row.get("symbol") or "").strip()
         if not exchange or not symbol:
             raise ValueError("missing_exchange_or_symbol")
+        if archive_exchange is None:
+            archive_exchange, archive_symbol = exchange, symbol
+        elif exchange != archive_exchange or symbol != archive_symbol:
+            raise ValueError("mixed_exchange_or_symbol_in_archive")
         if expected_exchange and exchange != expected_exchange:
             raise ValueError("unexpected_exchange")
         if expected_symbol and symbol != expected_symbol:
@@ -146,7 +151,11 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
     for i, shock in enumerate(eligible):
         if i < min_baseline_snapshots or shock.exchange_time_ms - last_event < refractory_ms:
             continue
-        prior = eligible[max(0, i - baseline_window):i]
+        # A prior exchange-time row that arrived after this shock was not knowable
+        # at decision time and must not enter the baseline.
+        prior = [s for s in eligible[max(0, i - baseline_window * 3):i]
+                 if s.available_time_ms <= shock.available_time_ms]
+        prior = prior[-baseline_window:]
         if len(prior) < min_baseline_snapshots:
             continue
         baseline = median(s.depth_quote_notional for s in prior)
@@ -169,7 +178,7 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
             "shock_time_ms": shock.exchange_time_ms,
             "post_shock_snapshot_time_ms": post.exchange_time_ms,
             "pre_shock_depth": baseline, "post_shock_depth": post.depth_quote_notional,
-            "available_at_ms": max(shock.available_time_ms, post.available_time_ms),
+            "available_at_ms": max(pre.available_time_ms, shock.available_time_ms, post.available_time_ms),
             "evidence_id": "|".join((pre.evidence_id, shock.evidence_id, post.evidence_id)),
         })
         last_event = shock.exchange_time_ms
