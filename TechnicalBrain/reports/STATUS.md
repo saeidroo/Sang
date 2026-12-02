@@ -298,3 +298,16 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - CI اولیه روی SHA `2d1a4a8f83cace5511cef993e63a3324a605128b`: **410 passed، 1 failed**؛ شکست، ناهماهنگی fixture با مرز پنجره pagination را نشان داد. پس از اصلاح cursor و fixture، CI روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`، run `46846289848`، job `143339315580`: **موفق — 411 passed در 1.09s**.
 - فقط fixture/unit tests تأیید شده‌اند؛ هیچ درخواست واقعی شبکه BingX اجرا نشده و adapter به Runner متصل نیست. fallback چندمنبعی و provenance end-to-end همچنان باز هستند.
 - منابع: مخزن رسمی BingX-API برای Historical Klines و اطلاعیه رسمی BingX درباره rate limit بازار: `https://github.com/BingX-API/api-ai-skills/blob/main/skills/spot-market/api-reference.md` و `https://bingx.com/en/support/articles/31103871611289`.
+
+
+## نتیجه پیاده‌سازی و CI آداپتور LBank V3 Spot — 2026-12-02
+
+- فایل `src/technical_brain/adapters/lbank.py` و تست `tests/test_lbank_adapter.py` اضافه شدند؛ exports در `adapters/__init__.py` به‌روزرسانی شد.
+- endpoint رسمی عمومی: `POST https://openapi.lbank.com/api/v3/market/kline`؛ category صریح `spot`، symbol در قالب `base_quote` و سقف مستند 1000 ردیف.
+- پاسخ `data.list` شامل timestamp(ms)، OHLC، qty و amount است. qty حجم Base است و amount turnover؛ adapter فقط qty را به حجم داخلی نگاشت می‌کند.
+- مستندات رسمی timestamp را فقط به‌صورت ms معرفی کرده و مرز open/close را مشخص نمی‌کنند. به همین دلیل ورودی `timestamp_semantics="open"` اجباری است و بدون آن adapter fail-closed می‌شود. این تأیید قراردادی caller است، نه ادعای مستندبودن این semantics.
+- برای جلوگیری از حدس timezone، فعلاً فقط intervalهای ثابت intraday از 1m تا 12h فعال‌اند؛ 1d/1w و تقویمی‌ها رد می‌شوند.
+- pagination پنجره‌ای، empty-page continuation، max_pages guard، validation پاسخ، cutoff کندل باز و retry محدود اضافه شده‌اند.
+- CI روی SHA `8bd126914e63eb53b54dbb62296ea4e8a48feb4f`: run `46846942686`، job `143341527608`: **موفق — 423 passed در 0.64s**.
+- فقط fixture/unit tests تأیید شده‌اند؛ هنوز network smoke test واقعی انجام نشده، timestamp convention با پاسخ زنده تطبیق داده نشده و adapter به Runner وصل نیست.
+- مرجع رسمی: `https://www.lbank.com/apidocs/api-reference/market-data/get-klines/` و `https://www.lbank.com/apidocs/api-reference/market-data/`.
