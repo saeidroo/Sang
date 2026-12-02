@@ -44,6 +44,12 @@ _LESSON_SUMMARY_FIELDS = (
     "risk_context_only", "evidence_gate", "validation_gate",
     "validation_ready", "audit_ready", "source_id", "bar_count",
     "valid_bars", "gap_count", "lesson",
+    "latest_buy_trade_count", "latest_sell_trade_count",
+    "buy_sell_trade_count_coverage", "buy_trade_share",
+    "buy_sell_trade_imbalance", "buy_sell_trade_count_component_status",
+    "taker_sell_volume_source", "explicit_taker_sell_volume_coverage",
+    "invalid_taker_sell_count", "invalid_side_volume_count",
+    "invalid_side_trade_count_count",
 )
 
 
@@ -151,6 +157,12 @@ def _genesis_diagnostics(genesis: dict) -> dict:
                     for field in (
                         "latest_base_volume", "latest_trade_count",
                         "latest_taker_buy_base_volume", "latest_taker_sell_base_volume",
+                        "latest_buy_trade_count", "latest_sell_trade_count",
+                        "buy_sell_trade_count_coverage", "buy_trade_share",
+                        "buy_sell_trade_imbalance", "buy_sell_trade_count_component_status",
+                        "taker_sell_volume_source", "explicit_taker_sell_volume_coverage",
+                        "invalid_taker_sell_count", "invalid_side_volume_count",
+                        "invalid_side_trade_count_count",
                         "taker_buy_ratio", "taker_buy_imbalance",
                         "trade_count_component_status", "taker_flow_component_status",
                         "baseline_sample_count", "baseline_complete",
