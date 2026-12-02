@@ -1,0 +1,205 @@
+"""Offline Tardis book_snapshot_25 adapter for Storm Genesis Lesson 38."""
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import hashlib
+import json
+import math
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from statistics import median
+from typing import Iterable
+
+DEPTH_METRIC_ID = "top25_min_side_quote_notional_within_50bps_v1"
+
+
+@dataclass(frozen=True)
+class BookSnapshot:
+    exchange: str
+    symbol: str
+    exchange_time_ms: int
+    available_time_ms: int
+    row_index: int
+    mid_price: float
+    depth_quote_notional: float
+    evidence_id: str
+
+
+def _positive(value, code):
+    try:
+        n = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(code) from exc
+    if not math.isfinite(n) or n <= 0:
+        raise ValueError(code)
+    return n
+
+
+def _time_ms(value):
+    try:
+        n = int(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("invalid_tardis_timestamp_us") from exc
+    if n <= 0:
+        raise ValueError("invalid_tardis_timestamp_us")
+    return n // 1000
+
+
+def _level(row, side, index):
+    p, a = row.get(f"{side}[{index}].price", ""), row.get(f"{side}[{index}].amount", "")
+    if p in ("", None) and a in ("", None):
+        return None
+    if p in ("", None) or a in ("", None):
+        raise ValueError("partial_book_level")
+    return _positive(p, "invalid_level_price"), _positive(a, "invalid_level_amount")
+
+
+def parse_book_snapshot_rows(rows: Iterable[dict], *, expected_exchange=None, expected_symbol=None,
+                             band_bps=50.0, max_local_exchange_lag_ms=60_000):
+    """Parse in original file order; invalid records fail closed."""
+    if not math.isfinite(band_bps) or band_bps <= 0 or max_local_exchange_lag_ms < 0:
+        raise ValueError("invalid_parser_policy")
+    result = []
+    for row_index, row in enumerate(rows):
+        exchange, symbol = (row.get("exchange") or "").strip(), (row.get("symbol") or "").strip()
+        if not exchange or not symbol:
+            raise ValueError("missing_exchange_or_symbol")
+        if expected_exchange and exchange != expected_exchange:
+            raise ValueError("unexpected_exchange")
+        if expected_symbol and symbol != expected_symbol:
+            raise ValueError("unexpected_symbol")
+        ts, available = _time_ms(row.get("timestamp")), _time_ms(row.get("local_timestamp"))
+        if available < ts or available - ts > max_local_exchange_lag_ms:
+            raise ValueError("invalid_local_exchange_timestamp_order_or_lag")
+        asks, bids = [], []
+        for i in range(25):
+            ask, bid = _level(row, "asks", i), _level(row, "bids", i)
+            if ask:
+                asks.append(ask)
+            if bid:
+                bids.append(bid)
+        if not asks or not bids:
+            raise ValueError("empty_book_side")
+        asks.sort()
+        bids.sort(key=lambda x: x[0], reverse=True)
+        best_ask, best_bid = asks[0][0], bids[0][0]
+        if best_ask <= best_bid:
+            raise ValueError("crossed_or_locked_book")
+        mid = (best_ask + best_bid) / 2.0
+        band = band_bps / 10_000.0
+        ask_depth = sum(p * a for p, a in asks if p <= mid * (1 + band))
+        bid_depth = sum(p * a for p, a in bids if p >= mid * (1 - band))
+        depth = min(ask_depth, bid_depth)
+        if not math.isfinite(depth) or depth <= 0:
+            raise ValueError("zero_or_invalid_depth")
+        identity = f"{exchange}|{symbol}|{ts}|{available}|{row_index}"
+        evidence = "tardis-book25:" + hashlib.sha256(identity.encode()).hexdigest()
+        result.append(BookSnapshot(exchange, symbol, ts, available, row_index, mid, depth, evidence))
+    return result
+
+
+def read_tardis_book_snapshot_csv(path, **kwargs):
+    """Read an existing local CSV/CSV.GZ; never downloads or connects to a service."""
+    path = Path(path)
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8-sig", newline="") as stream:
+        return parse_book_snapshot_rows(csv.DictReader(stream), **kwargs)
+
+
+def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, baseline_window=20,
+                                  min_baseline_snapshots=10, shock_drop_pct=35.0,
+                                  target_post_shock_delay_ms=5000, post_shock_delay_tolerance_ms=1000,
+                                  refractory_ms=30000, max_pre_shock_gap_ms=2000,
+                                  source_id="tardis_book_snapshot_25"):
+    """Detect drops against trailing-only median and sample one fixed post-shock horizon."""
+    if not instrument_id or not source_id or observed_at_ms <= 0:
+        raise ValueError("invalid_replay_identity_or_cutoff")
+    if min_baseline_snapshots < 2 or baseline_window < min_baseline_snapshots:
+        raise ValueError("invalid_baseline_window")
+    if not 0 < shock_drop_pct < 100 or target_post_shock_delay_ms <= 0:
+        raise ValueError("invalid_shock_or_horizon_policy")
+    if min(post_shock_delay_tolerance_ms, refractory_ms, max_pre_shock_gap_ms) < 0:
+        raise ValueError("invalid_replay_tolerance")
+    for prev, cur in zip(snapshots, snapshots[1:]):
+        if cur.row_index <= prev.row_index or cur.exchange_time_ms < prev.exchange_time_ms:
+            raise ValueError("snapshot_order_not_monotonic")
+    eligible = [s for s in snapshots if s.available_time_ms <= observed_at_ms]
+    output, last_event = [], -10**30
+    for i, shock in enumerate(eligible):
+        if i < min_baseline_snapshots or shock.exchange_time_ms - last_event < refractory_ms:
+            continue
+        prior = eligible[max(0, i - baseline_window):i]
+        if len(prior) < min_baseline_snapshots:
+            continue
+        baseline = median(s.depth_quote_notional for s in prior)
+        pre = prior[-1]
+        if shock.exchange_time_ms - pre.exchange_time_ms > max_pre_shock_gap_ms:
+            continue
+        if shock.depth_quote_notional > baseline * (1 - shock_drop_pct / 100):
+            continue
+        target = shock.exchange_time_ms + target_post_shock_delay_ms
+        candidates = [s for s in eligible[i + 1:]
+                      if abs(s.exchange_time_ms - target) <= post_shock_delay_tolerance_ms]
+        if not candidates:
+            continue
+        post = min(candidates, key=lambda s: (abs(s.exchange_time_ms - target), s.row_index))
+        output.append({
+            "source_id": source_id, "instrument_id": instrument_id,
+            "event_id": f"{source_id}:{instrument_id}:{shock.exchange_time_ms}:{shock.row_index}",
+            "depth_metric_id": DEPTH_METRIC_ID,
+            "pre_shock_snapshot_time_ms": pre.exchange_time_ms,
+            "shock_time_ms": shock.exchange_time_ms,
+            "post_shock_snapshot_time_ms": post.exchange_time_ms,
+            "pre_shock_depth": baseline, "post_shock_depth": post.depth_quote_notional,
+            "available_at_ms": max(shock.available_time_ms, post.available_time_ms),
+            "evidence_id": "|".join((pre.evidence_id, shock.evidence_id, post.evidence_id)),
+        })
+        last_event = shock.exchange_time_ms
+    return output
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Offline Tardis book_snapshot_25 Lesson 38 replay")
+    parser.add_argument("archive")
+    parser.add_argument("--exchange")
+    parser.add_argument("--symbol", required=True)
+    parser.add_argument("--instrument-id", required=True)
+    parser.add_argument("--observed-at-ms", required=True, type=int)
+    parser.add_argument("--output", default="-")
+    parser.add_argument("--baseline-window", type=int, default=20)
+    parser.add_argument("--min-baseline-snapshots", type=int, default=10)
+    parser.add_argument("--shock-drop-pct", type=float, default=35.0)
+    parser.add_argument("--target-post-shock-delay-ms", type=int, default=5000)
+    parser.add_argument("--post-shock-delay-tolerance-ms", type=int, default=1000)
+    parser.add_argument("--refractory-ms", type=int, default=30000)
+    parser.add_argument("--max-pre-shock-gap-ms", type=int, default=2000)
+    args = parser.parse_args(argv)
+    path = Path(args.archive)
+    snapshots = read_tardis_book_snapshot_csv(path, expected_exchange=args.exchange, expected_symbol=args.symbol)
+    observations = extract_lesson38_observations(
+        snapshots, instrument_id=args.instrument_id, observed_at_ms=args.observed_at_ms,
+        baseline_window=args.baseline_window, min_baseline_snapshots=args.min_baseline_snapshots,
+        shock_drop_pct=args.shock_drop_pct, target_post_shock_delay_ms=args.target_post_shock_delay_ms,
+        post_shock_delay_tolerance_ms=args.post_shock_delay_tolerance_ms,
+        refractory_ms=args.refractory_ms, max_pre_shock_gap_ms=args.max_pre_shock_gap_ms)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    report = {
+        "adapter_version": "tardis-book-snapshot-25-replay-v1", "mode": "offline_historical_only",
+        "archive_name": path.name, "archive_sha256": digest, "exchange": args.exchange,
+        "symbol": args.symbol, "instrument_id": args.instrument_id, "depth_metric_id": DEPTH_METRIC_ID,
+        "depth_metric_definition": "minimum bid/ask quote-notional within 50 bps of mid, at most 25 levels per side",
+        "snapshot_count": len(snapshots), "observation_count": len(observations),
+        "observed_at_ms": args.observed_at_ms, "score": None, "verdict": "UNKNOWN",
+        "observations": observations}
+    rendered = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
+    if args.output == "-":
+        print(rendered)
+    else:
+        Path(args.output).write_text(rendered + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
