@@ -170,7 +170,8 @@ def test_normalizes_bybit_spot_millisecond_trades_and_rejects_bad_rows(tmp_path)
         "id,timestamp,price,volume,side\n"
         "spot-1,1668038400123,16000,0.01,buy\n"
         "spot-2,1668038401123,0,0.02,sell\n"
-        "spot-3,1668038402123,16001,0.03,hold\n",
+        "spot-3,1668038402123,16001,0.03,hold\n"
+        "spot-4,1668038403123.5,16002,0.04,buy\n",
         encoding="utf-8",
     )
     output = tmp_path / "spot-normalized.csv"
@@ -181,7 +182,7 @@ def test_normalizes_bybit_spot_millisecond_trades_and_rejects_bad_rows(tmp_path)
     with output.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     assert report["rows_written"] == 1
-    assert report["rows_rejected"] == 2
+    assert report["rows_rejected"] == 3
     assert rows[0]["timestamp"] == "1668038400.123"
     assert rows[0]["quantity_unit"] == "base_asset"
 
@@ -197,4 +198,18 @@ def test_bybit_archive_rejects_wrong_symbol_or_schema(tmp_path):
         normalize_bybit_public_trades(
             source, tmp_path / "out.csv", asset_id="ethereum",
             symbol="ETHUSDT", quote="USDT", market_type="linear",
+        )
+
+
+
+def test_bybit_archive_rejects_duplicate_header_names(tmp_path):
+    source = tmp_path / "duplicate.csv"
+    source.write_text(
+        "id,timestamp,price,volume,side,side\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="duplicate_or_empty_bybit_header"):
+        normalize_bybit_public_trades(
+            source, tmp_path / "out.csv", asset_id="bitcoin",
+            symbol="BTCUSDT", quote="USDT", market_type="spot",
         )
