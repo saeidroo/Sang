@@ -1156,3 +1156,24 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - تست Runner واقعی درس ۳۶ اضافه شد: Funding دو venue به `run_lessons_36_to_40` داده می‌شود و بررسی می‌شود که درس ۳۶ خروجی available و context متناقض با LONG تولید کند، اما score، verdict معاملاتی یا سفارش فعال نشود.
 - CI روی commit `ae987a1038cd67aeb6b3afa3c7f875615bfdfd09`: Genesis Tests **627 passed / 24 skipped**؛ ZIP Audit موفق.
 - این نتیجه تست نرم‌افزاری و اتصال در runner همین بسته را تأیید می‌کند؛ هنوز replay تاریخی Funding با آرشیو چندمنبعی و ارزیابی خارج از نمونه انجام نشده است. نمرهٔ رسمی و ادعای پیش‌بینی برای درس ۳۶ ثبت نمی‌شود.
+
+
+## ادامهٔ درس ۳۷ و شروع درس ۳۸ — ۲ دسامبر ۲۰۲۶
+
+### درس ۳۷ — سخت‌سازی سطح اختیار
+- اشکال جفت‌سازی بین sourceها اصلاح شد: Call و Put فقط از یک source و یک expiry جفت می‌شوند؛ برای هر tenor حداقل تعداد sourceهای معتبر اعمال می‌شود.
+- شناسهٔ contract اجباری شد تا چند strike در یک chain پشتیبانی شود و نزدیک‌ترین قرارداد به |delta|=0.25 انتخاب شود. قرارداد تکراری در یک source رد می‌شود.
+- واحد IV صریحاً percent شد؛ decimal یا واحد نامشخص رد می‌شود و سقف قابل‌تنظیم `max_implied_vol_pct` با پیش‌فرض ۱۰۰۰ درصد اضافه شد.
+- منبع بالقوهٔ replay تاریخی مشخص شد: Tardis options_chain برای Deribit و OKX فیلدهای timestamp، expiry، IVهای bid/ask/mark و delta را مستند کرده و برای روز اول ماه نمونهٔ CSV بدون API key دارد. با این حال فایل خام در محیط دریافت و checksum نشده و replay واقعی اجرا نشده است.
+- Lesson 37 همچنان risk-only است: `stance=neutral`، `directional_vote=false`، بدون Genesis score و بدون رأی در Lesson 40.
+
+### درس ۳۸ — تاب‌آوری عمق پس از شوک
+- Freshness اکنون بر اساس قدیمی‌ترین زمان بازیابی سنجیده می‌شود؛ وجود یک شوک تازه دیگر نمونه‌های قدیمی را پنهان نمی‌کند.
+- evidence ID صریح خالی/malformed و تکراری رد می‌شود؛ ID مشتق‌شده و حالت identity گزارش می‌شوند.
+- ایراد معنایی رأی نیز اصلاح شد: `poor_resilience` فقط context ریسک اجرا است؛ خروجی `stance=neutral`، `risk_context_only=true` و `directional_vote=false` دارد و Lesson 38 از domain voteهای Lesson 40 حذف شده است.
+- تست Runner برای اطمینان از دسترسی Lesson 38 از مسیر `run_lessons_36_to_40` اضافه شده است؛ CI نهایی این تغییر تازه هنوز باید تأیید شود.
+- بازپخش تاریخی معتبر نیازمند L2/book snapshot با تعریف ثابت عمق و پنجرهٔ شوک از پیش تعیین‌شده است؛ هنوز فایل خام و checksum موجود نیست.
+
+### سیاست مشترک
+- هیچ درس جدید یا قابلیت معاملاتی اضافه نشده؛ اصلاحات فقط برای صحت محاسبه، provenance و جلوگیری از رأی جهت‌دار اشتباه بوده‌اند.
+- حالت `SHADOW_ONLY`، `genesis_score=null`، `verdict=UNKNOWN`، بدون side-effect در Radar و سفارش واقعی غیرفعال حفظ شده است.
