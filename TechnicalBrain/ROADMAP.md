@@ -223,3 +223,9 @@
 - [x] intervalهای ثابت intraday، سقف 1000 ردیف، pagination پنجره‌ای، empty-page continuation، cutoff و retry محدود.
 - [x] ۱۱ تست اختصاصی؛ CI run `46846942686`، job `143341527608`: **423 passed در 0.64s** روی SHA `8bd126914e63eb53b54dbb62296ea4e8a48feb4f`.
 - [ ] تأیید timestamp semantics با public network response، network smoke test، اتصال به Runner و fallback end-to-end.
+
+
+### بررسی اولیه KCEX — 2026-12-02
+- [ ] آداپتور KCEX عمداً شروع نشد: در منابع رسمی عمومی KCEX، endpoint مشخص OHLCV، schema timestamp/volume، pagination و rate limit قابل تأیید پیدا نشد.
+- [ ] نتیجه جست‌وجوی یک دامنه ثالث با مسیرهای مشابه API به‌عنوان مستند رسمی KCEX پذیرفته نشد؛ قبل از کدنویسی باید مالکیت دامنه/مستندات و قرارداد واقعی endpoint از منبع رسمی KCEX تأیید شود.
+- [ ] تا زمان تأیید، هیچ endpoint حدسی، scraping وب‌سایت یا تقلید از API صرافی دیگر به‌عنوان KCEX اضافه نمی‌شود.
