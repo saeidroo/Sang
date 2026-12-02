@@ -28,6 +28,7 @@ class SpotProvider:
     symbol_style: str
     fetcher: Callable[..., Any]
     extra_kwargs: tuple[tuple[str, Any], ...] = ()
+    timeframe_map: tuple[tuple[str, str], ...] = ()
     volume_unit_field: str | None = None
     required_volume_unit: str = "base"
 
@@ -94,15 +95,38 @@ def _default_providers() -> tuple[SpotProvider, ...]:
     # against the response-specific volume_unit and admitted only for "base".
     return (
         SpotProvider("binance", "concat", fetch_binance_spot_ohlcv),
-        SpotProvider("bybit", "concat", fetch_bybit_ohlcv, extra_kwargs=(("category", "spot"),)),
-        SpotProvider("okx", "dash", fetch_okx_history_ohlcv, extra_kwargs=(("market_type", "spot"),)),
-        SpotProvider("mexc", "concat", fetch_mexc_spot_ohlcv),
+        SpotProvider(
+            "bybit", "concat", fetch_bybit_ohlcv,
+            extra_kwargs=(("category", "spot"),),
+            timeframe_map=(("1m", "1"), ("3m", "3"), ("5m", "5"), ("15m", "15"),
+                           ("30m", "30"), ("1h", "60"), ("2h", "120"), ("4h", "240"),
+                           ("6h", "360"), ("12h", "720"), ("1d", "D"), ("1w", "W")),
+        ),
+        SpotProvider(
+            "okx", "dash", fetch_okx_history_ohlcv,
+            extra_kwargs=(("market_type", "spot"),),
+            timeframe_map=(("1h", "1H"), ("2h", "2H"), ("4h", "4H"),
+                           ("6h", "6Hutc"), ("12h", "12Hutc"),
+                           ("1d", "1Dutc"), ("1w", "1Wutc")),
+        ),
+        SpotProvider(
+            "mexc", "concat", fetch_mexc_spot_ohlcv,
+            timeframe_map=(("1h", "60m"), ("1w", "1W")),
+        ),
         SpotProvider("kucoin", "dash", fetch_kucoin_spot_ohlcv),
         SpotProvider("gate", "underscore", fetch_gate_spot_ohlcv,
                      volume_unit_field="volume_unit", required_volume_unit="base"),
-        SpotProvider("bitget", "concat", fetch_bitget_spot_history_ohlcv),
+        SpotProvider(
+            "bitget", "concat", fetch_bitget_spot_history_ohlcv,
+            timeframe_map=(("1h", "1H"), ("4h", "4H"), ("6h", "6H"),
+                           ("12h", "12H"), ("1d", "1D")),
+        ),
         SpotProvider("htx", "lower_concat", fetch_htx_spot_ohlcv),
     )
+
+
+def _provider_timeframe(spec: SpotProvider, timeframe: str) -> str:
+    return dict(spec.timeframe_map).get(timeframe, timeframe)
 
 
 def _provider_symbol(spec: SpotProvider, base: str, quote: str) -> str:
@@ -209,7 +233,7 @@ def fetch_spot_ohlcv_with_fallback(
         symbol = _provider_symbol(spec, base, quote)
         kwargs = {
             "symbol": symbol,
-            "timeframe": safe_timeframe,
+            "timeframe": _provider_timeframe(spec, safe_timeframe),
             "start_time_ms": start_time_ms,
             "end_time_ms": end_time_ms,
             "as_of_ms": as_of_ms,
