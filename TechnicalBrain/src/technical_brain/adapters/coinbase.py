@@ -210,7 +210,7 @@ def fetch_coinbase_spot_ohlcv(
                     raise ValueError("timestamp")
                 opened_ms = opened_sec * 1000
                 page_timestamps.append(opened_ms)
-                if opened_ms < cursor_ms or opened_ms > page_end_ms:
+                if opened_ms < max(cursor_ms, start_time_ms) or opened_ms > min(page_end_ms, effective_end):
                     warnings.append(f"COINBASE_ROW_OUTSIDE_PAGE_WINDOW:{opened_sec}")
                     continue
                 # Coinbase order: timestamp, low, high, open, close, volume.
