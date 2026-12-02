@@ -203,25 +203,29 @@ def test_distinct_fresh_liquidity_sweeps_accumulate_and_cap_at_ten():
     points = []
     for event_index in range(6):
         level = 99.0 - event_index
-        pivot_index = event_index * 2
-        rows.append((100.0, 101.0, level, 100.0))
-        rows.append((100.0, 101.0, level - 1.0, level + 1.0))
+        pivot_index = event_index * 3
+        rows.extend([
+            (100.0, 101.0, level, 100.0),
+            (100.0, 101.0, level + 0.5, 100.5),
+            (100.0, 101.0, level - 1.0, level + 1.0),
+        ])
     request = make_request(rows)
     for event_index in range(6):
-        pivot_index = event_index * 2
-        candle = request.candles[pivot_index]
+        pivot_index = event_index * 3
+        pivot = request.candles[pivot_index]
+        confirming = request.candles[pivot_index + 1]
         points.append(SwingPoint(
             index=pivot_index,
             price=99.0 - event_index,
             kind="LOW",
-            formed_at_ms=candle.close_time_ms,
-            confirmed_at_index=pivot_index,
-            confirmed_at_ms=candle.close_time_ms,
+            formed_at_ms=pivot.close_time_ms,
+            confirmed_at_index=pivot_index + 1,
+            confirmed_at_ms=confirming.close_time_ms,
         ))
     detection = SwingDetection(
         status=EngineStatus.VALID,
         swings=tuple(points),
-        required_candles=1,
+        required_candles=3,
         available_candles=len(request.candles),
     )
     engine = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2)
@@ -231,5 +235,6 @@ def test_distinct_fresh_liquidity_sweeps_accumulate_and_cap_at_ten():
 
     assert result.status == EngineStatus.VALID
     assert len(result.sweeps) == 6
+    assert [event.sweep_index for event in result.sweeps] == [2, 5, 8, 11, 14, 17]
     assert result.long_strength == 10.0
     assert result.short_strength == 0.0
