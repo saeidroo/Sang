@@ -1,6 +1,6 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9` با **۴۵۱ تست موفق در ۱٫۰۵ ثانیه** پایان یافت. یک smoke test کنترل‌شده واقعی Nobitex نیز روی همین SHA دو درخواست عمومی موفق اجرا کرد؛ این نتیجه فقط اتصال همان endpoint را تأیید می‌کند، نه همه providerها یا دقت معاملاتی.
+**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA کد `3b3261e12f6401524751c3d9242906ebd2799646` با **۴۵۱ تست موفق در ۰٫۶۷ ثانیه** پایان یافت. smoke test واقعی: Nobitex موفق؛ Binance و OKX موفق؛ Bybit از منطقه Runner با HTTP 403 مسدود شد. این نتایج فقط اتصال همان endpointها را تأیید می‌کنند، نه همه providerها یا دقت معاملاتی.
 
 ## مأموریت و مرز استقلال
 
@@ -97,8 +97,9 @@ technical-brain --help
 - [x] چارچوب ارزیابی تاریخی
 - [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot، HTX Spot، Bitfinex Spot، BingX Spot، LBank V3 Spot و Nobitex Spot با fixture tests
 - [x] CI کل پروژه پس از اصلاح واحد قیمت Nobitex و smoke probe: ۴۵۱ تست موفق در ۱٫۰۵ ثانیه (SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`)
-- [x] Smoke test واقعی و کنترل‌شده Nobitex BTCIRT: دو درخواست GET عمومی؛ کندل ۱ دقیقه‌ای UDF و اردربوک، آخرین کندل ۴۵ ثانیه عمر داشت و نسبت قیمت اردربوک به UDF برابر ۱۰٫۰ بود؛ مقیاس UDF تومان و اردربوک ریال تشخیص داده شد (run `46849850172`).
-- [ ] smoke test واقعی سایر providerها و ثبت داده واقعی SOL/ICP با provenance
+- [x] Smoke test واقعی Nobitex BTCIRT: دو GET عمومی؛ نسبت UDF تومان به اردربوک ریال ۱۰٫۰ تأیید شد (run `46849850172`).
+- [x] Smoke test واقعی Binance Spot و OKX Spot روی BTC/USDT: هر دو چهار کندل بسته معتبر برگرداندند؛ Bybit به‌دلیل HTTP 403/محدودیت جغرافیایی Runner قابل آزمون شبکه‌ای نبود (run `46850447272`).
+- [ ] smoke test واقعی سایر providerها و تکرار Bybit از محیط مجاز/منطقه دیگر؛ ثبت داده واقعی SOL/ICP با provenance
 - [ ] آداپتورهای سایر providerها، fallback و provenance کامل
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
 - [ ] walk-forward، out-of-sample و کالیبراسیون
