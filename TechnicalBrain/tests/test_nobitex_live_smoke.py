@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.nobitex_live_smoke import (
+from technical_brain.adapters.nobitex_smoke import (
     classify_price_scale,
     parse_latest_udf_close,
 )
