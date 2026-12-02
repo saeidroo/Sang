@@ -30,5 +30,5 @@ python -m backend.learning.storm_genesis_bybit_aggregation normalized_trades.csv
 python -m backend.learning.storm_genesis_import genesis_bybit_1m.csv --db data/historical/storm_genesis_history.sqlite3 --source bybit_public_trade_archive --timeframe 1m --market-type linear --venue BYBIT --quote USDT
 python -m backend.learning.storm_genesis_availability_migration --db data/historical/storm_genesis_history.sqlite3 --csv genesis_bybit_1m.csv
 ```
-Migration اکنون ستون‌های trade_count، available_at، availability_model، buy_volume، sell_volume، buy_trade_count، sell_trade_count و quantity_unit را به‌صورت افزایشی اضافه می‌کند و metadata را فقط با تطبیق دقیق کلید کندل متصل می‌کند. این مرحله هنوز به runner درس‌ها وصل نیست؛ importer فقط OHLCV را وارد می‌کند و migration داده‌های جانبی را الصاق می‌کند.
+Migration اکنون ستون‌های trade_count، available_at، availability_model، buy_volume، sell_volume، buy_quantity، sell_quantity، buy_trade_count، sell_trade_count و quantity_unit را به‌صورت افزایشی اضافه می‌کند و metadata را فقط با تطبیق دقیق کلید کندل متصل می‌کند. این مرحله هنوز به runner درس‌ها وصل نیست؛ importer فقط OHLCV را وارد می‌کند و migration داده‌های جانبی را الصاق می‌کند.
 برای inverse، importer حجم خالی را به NULL تبدیل می‌کند و migration مقدار خام قرارداد و تفکیک آن را در quantity_unit/quantity fields حفظ می‌کند؛ هرگز آن را base volume نمی‌نامیم.
