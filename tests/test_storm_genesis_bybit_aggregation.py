@@ -49,3 +49,22 @@ def test_duplicate_counter_is_not_limited_by_issue_sample(tmp_path):
     assert report["trades_rejected"]==125
     assert report["duplicate_trade_ids_rejected"]==125
     assert len(report["issues_sample"])==100
+
+
+def test_rejected_mixed_instrument_row_does_not_reserve_its_trade_id(tmp_path):
+    src = tmp_path / "mixed_then_valid.csv"
+    rows = [
+        tick("first", 1600000001, 100, 1, "buy"),
+        {**tick("recoverable", 1600000002, 101, 2, "sell"), "symbol": "ETHUSDT"},
+        tick("recoverable", 1600000003, 102, 3, "buy"),
+    ]
+    write(src, rows)
+    report = aggregate_bybit_trades_to_bars(src, tmp_path / "bars.csv", timeframe="1m")
+    with (tmp_path / "bars.csv").open(newline="", encoding="utf-8") as stream:
+        bars = list(csv.DictReader(stream))
+    assert report["trades_accepted"] == 2
+    assert report["trades_rejected"] == 1
+    assert report["duplicate_trade_ids_rejected"] == 0
+    assert len(bars) == 1
+    assert bars[0]["trade_count"] == "2"
+    assert float(bars[0]["volume"]) == 4
