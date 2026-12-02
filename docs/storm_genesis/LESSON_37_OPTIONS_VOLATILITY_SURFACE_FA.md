@@ -1,63 +1,50 @@
 # درس ۳۷ — سطح نوسان ضمنی اختیار معامله
 
 ## هدف
-اندازه‌گیری وضعیت مشاهده‌شدهٔ نوسان ضمنی در قراردادهای اختیار معامله، با تمرکز بر اختلاف Put/Call در دلتا نزدیک ۲۵ و تغییر نوسان ضمنی بین سررسیدها. خروجی توصیف سطح اختیار است؛ نه پیش‌بینی قیمت، جهت بازار یا احتمال سود.
+اندازه‌گیری skew و ساختار زمانی نوسان ضمنی اختیارها، با استفاده از جفت‌های هم‌منبع Call/Put نزدیک دلتا ۲۵. خروجی فقط توصیف بازار مشتقه و context ریسک است؛ نه پیش‌بینی قیمت، رأی LONG/SHORT یا احتمال سود.
 
-## تابع و قرارداد ورودی
+## قرارداد ورودی
 تابع: `analyze_options_volatility_surface(observations, observed_at_ms, policy)`
 
-هر ردیف شامل:
-- `source_id`، `instrument_id` و شناسهٔ یکتای قرارداد `contract_id`
-- `implied_vol_unit="percent"` به‌صورت صریح؛ مقدار `implied_vol_pct` در مقیاس درصد است و دادهٔ اعشاری با واحد `decimal` پذیرفته نمی‌شود.
-- حداکثر IV با `max_implied_vol_pct` (پیش‌فرض ۱۰۰۰ درصد) کنترل می‌شود.
-- `source_id` و `instrument_id`
+هر ردیف باید شامل موارد زیر باشد:
+- `source_id`، `instrument_id` و شناسه یکتای قرارداد `contract_id`
 - `option_type`: فقط `call|put`
 - `snapshot_time_ms` و `available_at_ms`
 - `expiry_time_ms`
 - `delta`: دلتا علامت‌دار؛ Call مثبت و Put منفی
-- `implied_vol_pct`: نوسان ضمنی در واحد درصد، نه اعشار
+- `implied_vol_pct` همراه با `implied_vol_unit="percent"`
 - `evidence_id` اختیاری؛ اگر ارسال شود باید معتبر و یکتا باشد.
 
-Policy شامل instrument، زمان دسترسی، `max_age_ms`، حداقل source و tenor، حداکثر skew و inversion است. `max_25d_delta_distance` به‌صورت پیش‌فرض 0.05 است و قابل تنظیم در بازهٔ 0 تا 0.25 است. `max_snapshot_skew_ms` فاصلهٔ زمانی مجاز بین snapshot جفت Call/Put است و در صورت حذف، برابر `max_age_ms` خواهد بود.
+واحد IV در ورودی صریح است؛ داده‌ای که واحد آن مفقود یا `decimal` باشد رد می‌شود. `max_implied_vol_pct` به‌صورت پیش‌فرض ۱۰۰۰ درصد است و از مقادیر نامعقول/overflow محافظت می‌کند. Policy همچنین شامل instrument، زمان دسترسی، `max_age_ms`، حداقل source و tenor، حداکثر skew و inversion، `max_25d_delta_distance` (پیش‌فرض 0.05) و `max_snapshot_skew_ms` است.
 
-## الگوریتم
-1. ردیف‌ها از نظر نوع قرارداد، instrument، علامت دلتا، زمان snapshot/availability و سررسید آینده اعتبارسنجی می‌شوند.
-2. شناسه‌های evidence خالی/نامعتبر و تکراری باعث `invalid_data` می‌شوند. شناسهٔ مشتق‌شده با حالت identity در خروجی گزارش می‌شود.
-3. قراردادها با کلید `(source_id, contract_id)` یکتا می‌شوند؛ چند قرارداد در یک source و سررسید مجاز است تا موتور بتواند نزدیک‌ترین قرارداد به |delta|=0.25 را انتخاب کند.
-4. جفت Call/Put باید از همان source و همان سررسید باشد. جفت‌کردن Call از یک صرافی با Put از صرافی دیگر ممنوع است. برای هر source جفت، نزدیک‌ترین Call و Put به |delta|=0.25 انتخاب می‌شود؛ اگر فاصله از حد policy بیشتر باشد، جفت کنار گذاشته می‌شود.
-5. در هر سررسید باید حداقل `min_sources` جفت معتبر هم‌منبع وجود داشته باشد؛ سپس IV و skew بین sourceهای واجد شرایط با میانه تجمیع می‌شود.
-6. زمان snapshot Call و Put از یک source کنترل می‌شود؛ جفت خارج از حد زمانی کنار گذاشته و دلیل آن گزارش می‌شود.
-7. freshness بر اساس قدیمی‌ترین snapshot مشارکت‌کننده در جفت‌های معتبر سنجیده می‌شود؛ ردیف‌های orphan در freshness و شمارش source مشارکت نمی‌کنند.
-8. فقط sourceهایی در شمارش می‌آیند که دست‌کم یک جفت کامل و معتبر ساخته باشند.
+## الگوریتم و کنترل کیفیت
+1. instrument، نوع اختیار، علامت دلتا، زمان‌ها، سررسید آینده، واحد و بازه IV اعتبارسنجی می‌شوند.
+2. شناسهٔ قرارداد با کلید `(source_id, contract_id)` یکتا است؛ چند strike در یک source و سررسید مجاز است، اما قرارداد تکراری رد می‌شود.
+3. در هر سررسید، جفت Call/Put فقط از همان source انتخاب می‌شود. جفت‌کردن Call یک صرافی با Put صرافی دیگر ممنوع است.
+4. برای هر source، نزدیک‌ترین Call و Put به `|delta|=0.25` انتخاب می‌شود. هر دو باید از حد `max_25d_delta_distance` عبور کنند.
+5. snapshot دو سمت یک جفت باید در محدودهٔ `max_snapshot_skew_ms` باشد؛ جفت خارج از محدوده حذف و علت آن در `excluded_source_pairs` ثبت می‌شود.
+6. هر tenor باید حداقل `min_sources` جفت هم‌منبع معتبر داشته باشد. IV و skew هر tenor از جفت‌های آن tenor با میانه تجمیع می‌شوند.
+7. تازگی فقط با قدیمی‌ترین snapshot جفت‌های مشارکت‌کننده سنجیده می‌شود؛ ردیف orphan در شمارش source و freshness مؤثر نیست.
+8. evidence ID صریح malformed یا تکراری رد می‌شود. ID مشتق‌شده از source، قرارداد و timestamp فقط هویت محلی می‌دهد و اصالت یا استقلال منبع را اثبات نمی‌کند.
 
 ## معنای خروجی
-- `median_put_call_skew_pct`: میانهٔ skew سررسیدهای واجد شرایط؛ ابتدا skew هر source از جفت هم‌منبع Put منهای Call محاسبه و سپس تجمیع می‌شود.
-- `front_back_call_iv_inversion_pct`: IV کوتاه‌ترین سررسید منهای IV بلندترین سررسید؛ مقدار مثبت بالاتر بودن IV کوتاه‌مدت را نشان می‌دهد.
-- عبور از آستانه فقط در `options_state=surface_stress` ثبت می‌شود؛ `stance=neutral`، `risk_context_only=true` و `directional_vote=false` است. این درس در coordinator هیچ رأی جهت‌داری ندارد.
-- `source_independence=not_verified`: چند source لزوماً مستقل نیستند.
-- در نبود پوشش/تازگی/tenor کافی، وضعیت partial و بدون رأی معتبر است.
+- `median_put_call_skew_pct`: میانهٔ skew سررسیدهای معتبر؛ skew هر source برابر IV Put منهای IV Call است.
+- `front_back_call_iv_inversion_pct`: IV کوتاه‌ترین سررسید منهای IV بلندترین سررسید؛ مقدار مثبت یعنی IV کوتاه‌مدت بالاتر است.
+- عبور از آستانه فقط در `options_state=surface_stress` ثبت می‌شود.
+- خروجی همواره `stance=neutral`، `risk_context_only=true` و `directional_vote=false` است و Lesson 37 از حوزه‌های رأی‌دهندهٔ Lesson 40 حذف شده است.
+- `source_independence=not_verified`: چند source لزوماً مستقل یا دارای مالکیت متفاوت نیستند.
+
+## امکان بازپخش تاریخی
+منبع دادهٔ مناسب برای آزمایش انتخاب شد: Tardis گزینه‌های Deribit و OKX را در قالب `options_chain` عرضه می‌کند. مستندات آن برای هر ردیف symbol، exchange، timestamp و local_timestamp به میکروثانیه UTC، نوع اختیار، strike، expiry، bid/ask/mark IV، underlying price و delta را شرح می‌دهد. دادهٔ options_chain برای روز اول ماه نمونهٔ قابل دریافت بدون API key دارد؛ نمونهٔ مستند Deribit و OKX هر دو برای 2020-03-01 معرفی شده‌اند.
+
+- [مستندات options_chain و schema](https://docs.tardis.dev/downloadable-csv-files/data-types.md#options_chain)
+- [جزئیات پوشش تاریخی Deribit](https://docs.tardis.dev/historical-data-details/deribit.md)
+- [راهنمای دانلود CSV تاریخی](https://docs.tardis.dev/downloadable-csv-files/overview.md)
+
+روش بازپخش پیشنهادی: دریافت checksum/اندازه و نگهداری raw CSV؛ تبدیل microsecond به millisecond؛ ساخت snapshot as-of با آخرین رکورد هر قرارداد تا زمان هدف؛ انتخاب IV basis ثابت (ترجیحاً mark_iv، یا bid/ask IV فقط با قاعدهٔ از پیش ثبت‌شده)؛ حفظ timestamp و source؛ سپس ساخت قراردادهای ورودی این درس. چون فایل خام در این اجرا دریافت و checksum آن ثبت نشده، **هنوز replay تاریخی اجرا نشده است** و هیچ عدد ساختگی وارد نتایج نمی‌شود. نمونهٔ tradeهای تاریخی به‌تنهایی جایگزین surface هم‌زمان نیست.
 
 ## تست و وضعیت
-- تست‌های جفت Call/Put، چند سررسید، IV غیرمتناهی، evidence ID نامعتبر/تکراری/مشتق‌شده، اتصال Runner، freshness قدیمی‌ترین ورودی، فاصلهٔ دلتا از 25 و اختلاف timestamp جفت اضافه شدند.
-- CI روی commit `807dc261c7e6bd0fad4588d3d4c39b426e14cdab`: **633 passed, 24 skipped**.
-- ZIP Audit روی همان commit موفق شد.
-- تست‌ها synthetic هستند و اثبات‌کنندهٔ دقت بازار نیستند. بازپخش تاریخی واقعی با آرشیو option chain معتبر، قراردادهای هم‌زمان، timestamp قابل ردیابی و checksum هنوز لازم است.
-- امتیاز درس، نمرهٔ Genesis و verdict معاملاتی همچنان null/UNKNOWN هستند؛ `SHADOW_ONLY` و عدم سفارش واقعی حفظ می‌شوند.
-
-
-## اصلاح ممیزی معنایی — ۲ دسامبر ۲۰۲۶
-
-- ممیزی مسیر coordinator نشان داد که مقدار قبلی `stance=contradicts` با وجود توضیح «بدون پیش‌بینی جهت» می‌توانست توسط Lesson 40 به‌عنوان رأی حوزه‌ای شمرده شود. این تناقض معنایی اصلاح شد.
-- Lesson 37 اکنون همیشه `stance=neutral` و `directional_vote=false` می‌دهد؛ عبور از آستانه فقط در `options_state=surface_stress` باقی می‌ماند و `risk_context_only=true` ثبت می‌شود.
-- Lesson 37 از نگاشت حوزه‌های رأی‌دهندهٔ Lesson 40 حذف شد؛ بنابراین فشار skew یا ساختار زمانی IV نمی‌تواند به‌تنهایی یا غیرمستقیم رأی LONG/SHORT ایجاد کند.
-- این اصلاح جهت‌گیری جدید یا feature تازه نیست؛ اصلاح ناسازگاری معنایی خروجی موجود است. نیاز به اجرای CI و تست رگرسیون coordinator دارد.
-
-
-## ممیزی تکمیلی و اصلاح مدل داده — ۲ دسامبر ۲۰۲۶
-
-- کشف شد که انتخاب قبلی Call و Put از کل مجموعهٔ منابع می‌توانست Call یک venue را با Put یک venue دیگر مقایسه کند. اکنون هر جفت باید از همان source و همان expiry باشد؛ حداقل تعداد source در هر tenor اعمال می‌شود.
-- شناسهٔ قرارداد `contract_id` اجباری شد تا چند strike/contract از یک سررسید و source قابل دریافت باشد و فقط نزدیک‌ترین قرارداد به 25-delta انتخاب شود. قرارداد تکراری در یک source رد می‌شود.
-- واحد IV باید صریحاً `implied_vol_unit=percent` باشد؛ دادهٔ اعشاری یا واحد نامشخص رد می‌شود. سقف پیش‌فرض ۱۰۰۰ درصد نیز برای حذف اعداد غیرواقعی و overflowهای مخرب اعمال شده و قابل تنظیم در policy است.
-- source-pairهای ناقص، دور از 25-delta یا ناهم‌زمان از سطح محاسبه کنار گذاشته می‌شوند و علت حذف در `excluded_source_pairs` گزارش می‌شود.
-- freshness فقط بر اساس قدیمی‌ترین snapshot جفت‌های واقعاً مشارکت‌کننده کنترل می‌شود.
-- این اصلاحات کد هنوز نیازمند نتیجهٔ CI پس از همین commit و بازپخش تاریخی با snapshots/quotes واقعی هستند. معامله، forecast، Genesis score و رأی جهت‌دار تولید نمی‌شود.
+- تست‌ها شامل paired surface چندمنبعی و چندسررسید، انتخاب نزدیک‌ترین 25-delta، رد واحد IV نامشخص/اعشاری، contract/evidence ID تکراری، freshness و جفت ناهم‌زمان، Runner و عدم رأی جهت‌دار هستند.
+- آخرین CI تأییدشده برای اصلاحات Lesson 37: commit `29823fc6589d9d4232864e143ca7d4a2c52539c7` با **638 passed, 24 skipped**؛ ZIP Audit موفق. تغییرات تازهٔ Lesson 38 و تست Runner بعدی نیازمند CI جدید هستند.
+- درس ۳۷ از نظر کد و تست نرم‌افزاری سخت‌سازی شده؛ بازپخش تاریخی و ارزیابی خارج از نمونه باز است. نمرهٔ رسمی و ادعای پیش‌بینی/سودآوری ثبت نشده است.
+- `SHADOW_ONLY`، `score=null`، `genesis_score=null`، `verdict=UNKNOWN` و سفارش واقعی غیرفعال باقی می‌مانند.
