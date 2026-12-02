@@ -93,3 +93,11 @@
 - تست regression جدید: تزریق رشته به ATR fraction کندل شکست؛ موتور باید بدون crash، رویداد معتبر را با `buffer_atr=None` و هشدار fallback تولید کند.
 - CI روی SHA `f942230e19c4896083c6f1d9a9af93da6242070b` موفق شد: **478 passed in 1.02s**؛ run `46962369037`، job `143753689604`.
 - این تست ورودی نامعتبر dependency را پوشش می‌دهد؛ مرحله ۲ همچنان باز است و ممیزی تقارن چندسطحی، chronology، gap، warm-up و Runner هنوز تکمیل نشده است.
+
+
+### وضعیت ممیزی BOS/CHOCH — ورودی ساختار ABSTAIN — 2026-12-02
+- ایراد قراردادی در مرز dependency پیدا شد: موتور BOS در صورت دریافت `MarketStructureAnalysis` با وضعیت `ABSTAIN` همچنان آرایه `labels` را می‌خواند. اگر مصرف‌کننده/تزریق‌کننده داده stale را همراه ABSTAIN قرار دهد، یک برچسب HH/HL/LH/LL می‌تواند جهت prior bias را به‌اشتباه تعیین کند و BREAKOUT را به BOS یا CHOCH تبدیل کند.
+- اصلاح حداقلی: فقط برچسب‌های خروجی با وضعیت `VALID` برای محاسبه prior bias مصرف می‌شوند. در وضعیت ABSTAIN، برچسب‌ها نادیده گرفته می‌شوند، prior bias برابر NEUTRAL می‌ماند و هشدار `STRUCTURE_CONTEXT_ABSTAINED_PRIOR_BIAS_UNAVAILABLE` افزوده می‌شود. تشخیص خود شکست همچنان مستقل ادامه دارد.
+- تست regression: تزریق برچسب HH قدیمی همراه با وضعیت ABSTAIN؛ نتیجه باید BREAKOUT با prior bias خنثی باشد.
+- CI روی SHA `78c43715813cfd152c42dd6b8e57e2e2526c852a` موفق: **479 passed in 1.31s**؛ run `46962882571`، job `143755572918`.
+- با وجود این اصلاح، Stage 2 هنوز باز است؛ تست‌های چندسطحی، ترتیب زمانی و اجرای Runner باید تکمیل شوند.
