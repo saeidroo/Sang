@@ -47,7 +47,7 @@ def test_htx_maps_official_kline_schema_and_base_volume():
     assert (first.open, first.high, first.low, first.close, first.volume) == (10, 12, 9, 11, 100)
     assert first.close_time_ms == BASE + 59_999
     assert calls[0][0].endswith("/market/history/kline")
-    assert calls[0][1] == {"symbol": "btcusdt", "period": "1min", "size": "2000"}
+    assert calls[0][1] == {"symbol": "btcusdt", "period": "1min", "size": 2000}
 
 
 def test_htx_uses_amount_base_volume_not_quote_turnover():
