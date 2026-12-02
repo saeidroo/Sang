@@ -40,6 +40,9 @@ def test_nobitex_maps_udf_parallel_arrays_and_second_timestamps():
     result = call(transport=transport)
     assert result.request is not None
     assert (result.provider, result.market_type, result.symbol) == ("nobitex", "spot", "BTCIRT")
+    assert result.price_unit == "TOMAN"
+    assert result.volume_unit == "BASE_ASSET"
+    assert "NOBITEX_IRT_UDF_PRICE_UNIT_TOMAN_ORDERBOOK_RIAL_10X_LIVE_VERIFIED" in result.warnings
     assert result.received_rows == result.accepted_rows == 2
     first = result.request.candles[0]
     assert (first.open, first.high, first.low, first.close, first.volume) == (10, 12, 9, 11, 100)
@@ -217,3 +220,14 @@ def test_nobitex_daily_history_is_not_subject_to_minute_history_floor():
         transport=lambda *_: payload([before_floor // 1000]),
     )
     assert result.request is not None
+
+
+def test_nobitex_non_irt_pairs_keep_native_quote_unit_unassumed():
+    result = call(
+        symbol="BTCUSDT",
+        transport=lambda *_: payload([BASE]),
+    )
+    assert result.request is not None
+    assert result.price_unit == "QUOTE_ASSET_NATIVE"
+    assert result.volume_unit == "BASE_ASSET"
+    assert not any("PRICE_UNIT_TOMAN" in warning for warning in result.warnings)
