@@ -69,7 +69,7 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - TradingView فقط نمودار و بازبینی بصری است؛ scraping یا اتکای خودکار به endpoint غیررسمی انجام نمی‌شود.
 - fallback باید فقط بین منابع هم‌ارز از نظر نماد، نوع بازار، قرارداد، تایم‌فریم و بازه زمانی باشد. داده چند صرافی در یک کندل مصنوعی ادغام نمی‌شود.
 - هر منبع باید provenance، mapping نماد، محدوده پوشش، زمان دریافت و خطاهای خودش را ثبت کند.
-- **وضعیت واقعی کد در بازبینی 2026-12-02:** آداپتور تاریخی Binance Spot در کد پیاده‌سازی شده و fixture/CI آن موفق است؛ هنوز اتصال واقعی همین کد به endpoint عمومی تأیید نشده است. سایر providerها هنوز پیاده‌سازی نشده‌اند.
+- **وضعیت واقعی کد در بازبینی 2026-12-02:** آداپتور تاریخی Binance Spot در کد پیاده‌سازی شده و fixture/CI آن موفق است؛ آخرین CI روی commit 77455af12f24d2b7d9276753e357d04c14368395 با 239 تست موفق شد؛ هنوز اتصال واقعی همین کد به endpoint عمومی تأیید نشده است. سایر providerها هنوز پیاده‌سازی نشده‌اند.
 - مرحله بعد: پیاده‌سازی آداپتور تاریخی providerها به‌صورت مرحله‌ای، با fixture و تست timeout/rate-limit/pagination/خرابی پاسخ؛ سپس ارزیابی SOL و ICP با provenance. هیچ اتصال زنده یا اتصال به برنامه اصلی فعال نمی‌شود.
 
 ## محدودیت‌های قطعی
@@ -121,8 +121,8 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - فایل جدید adapters/binance.py: دریافت تاریخی کندل Spot از endpoint عمومی Binance با استفاده از کتابخانه استاندارد Python و بدون API key.
 - قرارداد خروجی: AnalysisRequest/Candle استاندارد؛ provider=binance و market_type=spot همراه symbol، timeframe، بازه درخواستی، تعداد ردیف، تعداد صفحه، warning و error در نتیجه آداپتور.
 - کنترل‌ها: تایم‌فریم‌های رسمی پشتیبانی‌شده، symbol normalization، UTC milliseconds، start/end محدود، pagination با cursor بر اساس آخرین open time، حذف کندل باز/آینده از طریق cutoff مشترک، retry محدود برای 429/5xx و خطای شبکه، توقف امن روی پاسخ ناقص/نامعتبر.
-- تست‌های جدید: ۹ fixture test برای mapping، pagination، cutoff کندل باز، retry 429، پایان retry، خطای شبکه، ردیف malformed، پاسخ غیرلیستی و ورودی نامعتبر.
-- آخرین CI برای commit 33e7c543b2914b923a478c0d227d148fdef15486: run 46819470402، job 143249282934، موفق؛ 237 passed در 0.60s.
+- تست‌های جدید: ۱۱ fixture test برای mapping، pagination، cutoff کندل باز، retry 429، پایان retry، خطای شبکه، ردیف malformed، پاسخ غیرلیستی و ورودی نامعتبر.
+- آخرین CI برای commit 77455af12f24d2b7d9276753e357d04c14368395: run 46819609546، job 143249753857، موفق؛ 239 passed در 0.59s.
 - CI قبلی پیش از adapter روی commit bea82fde2d5a794b7e53730c49c47b6cbd0ae20f: 228 passed در 0.50s.
 - هنوز انجام نشده: تست شبکه واقعی adapter با endpoint Binance، تست timeout مستقل با transport واقعی، ثبت داده واقعی SOL/ICP، fallback به provider دوم، cache، مقایسه بین‌منبعی و آداپتورهای Bybit/OKX/MEXC/KuCoin/Gate/Bitget و منابع ایرانی.
 - هیچ WebSocket، stream زنده، سفارش، Genesis/Radar integration یا اتصال به برنامه اصلی فعال نشده است. PR #11 همچنان باز و ادغام‌نشده است.
