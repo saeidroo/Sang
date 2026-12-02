@@ -13,6 +13,11 @@ from typing import Any
 
 HISTORY_START_TS = 1420070400
 TIMEFRAME_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
+SUPPORTED_AVAILABILITY_MODELS = {
+    "candle_close_utc",
+    "exchange_candle_close_timestamp",
+    "bar_close_from_execution_timestamp_proxy",
+}
 REQUIRED_COLUMNS = {
     "asset_id", "symbol", "timeframe", "candle_ts", "open", "high", "low",
     "close", "volume", "source", "venue", "market_type", "quote",
@@ -191,7 +196,7 @@ def load_historical_lesson_payload(
         stream_key = (row_source, row_venue)
         available = _finite(row["available_at"])
         model = str(row["availability_model"] or "").strip().lower()
-        if available is None or not model or model in {"unknown", "none", "unspecified"}:
+        if available is None or model not in SUPPORTED_AVAILABILITY_MODELS:
             missing_by_stream[stream_key] = missing_by_stream.get(stream_key, 0) + 1
             continue
         if available > cutoff_seconds:
