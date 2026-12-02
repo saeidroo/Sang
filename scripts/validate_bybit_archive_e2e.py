@@ -281,7 +281,7 @@ def validate(args) -> dict:
                       MIN(candle_ts), MAX(available_at),
                       COUNT(DISTINCT source), COUNT(DISTINCT venue),
                       COUNT(DISTINCT market_type), COUNT(DISTINCT quote),
-                      COUNT(DISTINCT quantity_unit),
+                      COUNT(DISTINCT quantity_unit), MIN(quantity_unit), MAX(quantity_unit),
                       SUM(CASE WHEN volume IS NULL THEN 1 ELSE 0 END)
                FROM genesis_ohlcv
                WHERE asset_id=? AND timeframe='1m' AND source=?
@@ -292,7 +292,7 @@ def validate(args) -> dict:
         raise RuntimeError(f"sqlite_integrity_failure:{integrity}")
     (db_bars, db_trades, db_buys, db_sells, db_buy_qty, db_sell_qty,
      first_candle, last_available, source_count, venue_count, market_count,
-     quote_count, unit_count, null_volume_rows) = row
+     quote_count, unit_count, unit_min, unit_max, null_volume_rows) = row
     if db_bars != aggregation_report["bars_written"]:
         raise RuntimeError("sqlite_bar_count_mismatch")
     if db_trades != aggregation_report["trades_accepted"]:
@@ -303,6 +303,9 @@ def validate(args) -> dict:
         raise RuntimeError("sqlite_identity_mixing_detected")
 
     inverse = args.market_type == "inverse"
+    expected_quantity_unit = "quote_contract_units" if inverse else "base_asset"
+    if (unit_count != 1 or unit_min != expected_quantity_unit or unit_max != expected_quantity_unit):
+        raise RuntimeError(f"sqlite_quantity_unit_mismatch:{unit_min}:{unit_max}")
     if inverse and null_volume_rows != db_bars:
         raise RuntimeError("inverse_volume_was_mislabeled")
     if not inverse and null_volume_rows:
@@ -382,6 +385,7 @@ def validate(args) -> dict:
             "first_candle_ts": first_candle,
             "last_available_at": last_available,
             "single_source_venue_market_quote_unit": True,
+            "quantity_unit": unit_min,
             "inverse_null_base_volume_rows": null_volume_rows,
         },
         "history_reader": {
