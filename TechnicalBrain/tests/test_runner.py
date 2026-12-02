@@ -114,3 +114,55 @@ def test_future_candles_cannot_change_a_historical_as_of_result():
     assert actual.abstentions == expected.abstentions
     assert actual.errors == expected.errors
     assert actual.evidence == expected.evidence
+
+def test_engine_exception_is_isolated_and_other_engine_still_contributes():
+    request = AnalysisRequest(
+        "SOLUSDT", "1h", 2000,
+        (Candle(0, 999, 10, 11, 9, 10.5, 100),),
+    )
+
+    def broken_engine(_request):
+        raise RuntimeError("synthetic failure")
+
+    def healthy_engine(_request):
+        return EngineResult(
+            engine="healthy",
+            version="test",
+            status=EngineStatus.VALID,
+            long_strength=8.0,
+            short_strength=2.0,
+        )
+
+    result = run_analysis(request, [broken_engine, healthy_engine])
+
+    assert result.direction == Direction.LONG
+    assert result.score == 8.0
+    assert result.valid_engines == ("healthy",)
+    assert result.errors == {"broken_engine": "ENGINE_ERROR"}
+    assert "ENGINE_EXCEPTION:RuntimeError" in result.warnings
+
+
+def test_engine_returning_wrong_type_is_reported_without_stopping_pipeline():
+    request = AnalysisRequest(
+        "SOLUSDT", "1h", 2000,
+        (Candle(0, 999, 10, 11, 9, 10.5, 100),),
+    )
+
+    def malformed_engine(_request):
+        return {"direction": "LONG", "score": 10}
+
+    def healthy_engine(_request):
+        return EngineResult(
+            engine="healthy",
+            version="test",
+            status=EngineStatus.VALID,
+            long_strength=7.0,
+            short_strength=3.0,
+        )
+
+    result = run_analysis(request, [malformed_engine, healthy_engine])
+
+    assert result.direction == Direction.LONG
+    assert result.score == 7.0
+    assert result.errors == {"malformed_engine": "ENGINE_ERROR"}
+    assert "ENGINE_EXCEPTION:TypeError" in result.warnings
