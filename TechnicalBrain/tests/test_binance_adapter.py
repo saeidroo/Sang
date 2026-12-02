@@ -60,16 +60,17 @@ def test_pagination_advances_from_last_open_time_without_duplicates():
 def test_open_candle_is_excluded_by_as_of_cutoff():
     result = fetch_binance_spot_ohlcv(
         symbol="BTCUSDT", timeframe="1m",
-        start_time_ms=BASE, end_time_ms=BASE + 120_000,
+        start_time_ms=BASE - 60_000, end_time_ms=BASE + 120_000,
         as_of_ms=BASE + 30_000,
-        transport=lambda *_: [_kline(BASE), _kline(BASE + 60_000)],
+        transport=lambda *_: [
+            _kline(BASE - 60_000, close_ms=BASE - 1),
+            _kline(BASE),
+        ],
     )
     assert result.request is not None
-    assert result.accepted_rows == 0 or all(
-        candle.close_time_ms <= BASE + 30_000
-        for candle in result.request.candles
-    )
-    assert result.request.candles == ()
+    assert result.accepted_rows == 1
+    assert result.request.candles[0].open_time_ms == BASE - 60_000
+    assert all(c.close_time_ms <= BASE + 30_000 for c in result.request.candles)
 
 
 def test_rate_limit_is_retried_then_succeeds():
@@ -112,7 +113,7 @@ def test_network_failure_is_bounded_and_reported():
 
     def transport(*_):
         calls.append(1)
-        raise BinanceProviderError("offline")
+        raise BinanceProviderError("BINANCE_NETWORK_ERROR:offline")
 
     result = fetch_binance_spot_ohlcv(
         symbol="BTCUSDT", timeframe="1m",
