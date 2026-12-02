@@ -194,6 +194,29 @@ def test_lesson34_runner_exposes_degradation_without_direction_or_score():
     assert out["real_orders_enabled"] is False
 
 
+
+def test_lesson35_rejects_malformed_or_repeated_identity_entries_and_bad_availability_order():
+    data = _all_34()
+    data["1"]["evidence_ids"] = ["valid-evidence", "   "]
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert 1 in out["partial_lessons"]
+    assert out["consensus_vote"] == "ABSTAIN"
+
+    data = _all_34()
+    data["1"]["event_ids"] = ["same-event", "same-event"]
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert 1 in out["partial_lessons"]
+
+    data = _all_34()
+    data["1"]["available_at_ms"] = NOW-200
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+    assert out["vote_ready"] is False
+    assert 1 in out["time_invalid_lessons"]
+    assert out["consensus_vote"] == "ABSTAIN"
+
+
 def test_lesson35_domain_balanced_vote_requires_all_lessons_and_audit():
     out = coordinate_lessons_1_to_34(_all_34(), observed_at_ms=NOW)
     assert out["status"] == "available"
