@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from math import isfinite
+import re
 
 from ..contracts import AnalysisRequest, Direction, EngineResult, EngineStatus, Evidence
 from ..validation import validate_request
@@ -47,16 +48,39 @@ class VolumeEngine:
 
         signed = 0.0
         total = 0.0
+        valid_transitions = 0
+        skipped_gap_transitions = 0
+        interval_match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", request.timeframe)
+        interval_ms = None
+        if interval_match:
+            unit_ms = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
+            interval_ms = int(interval_match.group(1)) * unit_ms[interval_match.group(2)]
+
         for index in range(last - self.lookback + 1, last + 1):
             candle = candles[index]
-            previous_close = candles[index - 1].close
+            previous = candles[index - 1]
+            if interval_ms is not None and candle.open_time_ms - previous.open_time_ms != interval_ms:
+                skipped_gap_transitions += 1
+                continue
+            previous_close = previous.close
             if candle.close > previous_close:
                 signed += candle.volume
             elif candle.close < previous_close:
                 signed -= candle.volume
             total += candle.volume
+            valid_transitions += 1
+
+        if skipped_gap_transitions:
+            warnings = tuple(dict.fromkeys((
+                *validation.warnings,
+                f"VOLUME_FLOW_GAP_TRANSITIONS_SKIPPED:{skipped_gap_transitions}",
+            )))
+        else:
+            warnings = validation.warnings
+        if valid_transitions == 0:
+            return self._abstain("VOLUME_FLOW_NO_CONTIGUOUS_TRANSITIONS", warnings)
         if total <= 0:
-            return self._abstain("VOLUME_WINDOW_TOTAL_ZERO", validation.warnings)
+            return self._abstain("VOLUME_WINDOW_TOTAL_ZERO", warnings)
         imbalance = signed / total
         if not isfinite(imbalance):
             return self._error(("NON_FINITE_VOLUME_IMBALANCE",), validation.warnings)
@@ -68,7 +92,7 @@ class VolumeEngine:
             atr_period=1,
         )
         relative = context.relative_volume[last] if last < len(context.relative_volume) else None
-        warnings = list(validation.warnings)
+        warnings = list(warnings)
         warnings.extend(context.warnings)
         if relative is None:
             warnings.append("RELATIVE_VOLUME_UNAVAILABLE_FLOW_ONLY")
@@ -86,6 +110,8 @@ class VolumeEngine:
                 "signed_volume_imbalance": imbalance,
                 "relative_volume": relative,
                 "lookback": self.lookback,
+                "valid_transitions": valid_transitions,
+                "skipped_gap_transitions": skipped_gap_transitions,
             },
         ),)
         return VolumeAnalysis(
