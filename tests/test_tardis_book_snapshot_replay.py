@@ -7,6 +7,7 @@ from backend.learning.tardis_book_snapshot_replay import (
     DEPTH_METRIC_ID, parse_book_snapshot_rows, read_tardis_book_snapshot_csv,
     extract_lesson38_observations,
 )
+from backend.learning.storm_genesis_lessons_36_40 import analyze_liquidity_resilience
 
 
 def make_row(ts, depth=1000.0, local_lag_us=1000, symbol="BTCUSDT"):
@@ -112,3 +113,29 @@ def test_replay_validates_policy_and_never_assigns_score():
     with pytest.raises(ValueError, match="invalid_baseline_window"):
         extract_lesson38_observations([], instrument_id="BTCUSDT", observed_at_ms=1,
                                       baseline_window=2, min_baseline_snapshots=3)
+
+
+def test_replay_observation_is_accepted_by_lesson38_as_risk_only_context():
+    base = 1_700_000_000_000
+    snapshots = parse_book_snapshot_rows(
+        [make_row(base + i * 1000) for i in range(12)]
+        + [make_row(base + 12_000, depth=500), make_row(base + 17_000, depth=700)]
+    )
+    observations = extract_lesson38_observations(
+        snapshots, instrument_id="BTCUSDT", observed_at_ms=base + 20_000,
+        baseline_window=10, min_baseline_snapshots=10, shock_drop_pct=35,
+        target_post_shock_delay_ms=5000, post_shock_delay_tolerance_ms=0,
+        refractory_ms=30000, max_pre_shock_gap_ms=2000)
+    result = analyze_liquidity_resilience(
+        observations, observed_at_ms=base + 20_000,
+        policy={"instrument_id": "BTCUSDT", "depth_metric_id": DEPTH_METRIC_ID,
+                "available_at_ms": base + 18_000, "max_age_ms": 100_000,
+                "min_shocks": 1, "min_recovery_ratio": 0.8,
+                "target_post_shock_delay_ms": 5000,
+                "post_shock_delay_tolerance_ms": 0, "max_pre_shock_gap_ms": 2000})
+    assert result["status"] == "available"
+    assert result["shock_count"] == 1
+    assert result["stance"] == "neutral"
+    assert result["risk_context_only"] is True
+    assert result["directional_vote"] is False
+    assert result["score"] is None
