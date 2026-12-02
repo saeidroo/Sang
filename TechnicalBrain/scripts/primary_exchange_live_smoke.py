@@ -93,7 +93,7 @@ def run_smoke_test() -> dict:
         )),
         ("htx", lambda: fetch_htx_spot_ohlcv(
             **{key: value for key, value in common.items() if key not in {"limit", "symbol"}},
-            symbol="btcusdt", size=5,
+            symbol="btcusdt", size=10,
         )),
     ]
     outcomes = []
