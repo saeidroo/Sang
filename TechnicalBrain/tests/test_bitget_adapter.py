@@ -208,8 +208,11 @@ def test_bitget_enforces_90_day_maximum_request_window():
         transport=transport,
     )
     assert result.request is None
-    assert len(calls) == 1
-    assert int(calls[0]["endTime"]) - int(calls[0]["startTime"]) <= 90 * 86_400_000
+    assert len(calls) == 3
+    assert all(
+        int(item["endTime"]) - int(item["startTime"]) <= 90 * 86_400_000
+        for item in calls
+    )
 
 
 def test_bitget_response_with_more_rows_than_limit_does_not_corrupt_result():
@@ -242,5 +245,5 @@ def test_bitget_continues_after_empty_early_window_for_later_listed_symbol_data(
     assert result.request is not None
     assert result.accepted_rows == 1
     assert result.request.candles[0].open_time_ms == BASE + 90 * 86_400_000
-    assert result.pages == 2
+    assert result.pages == 3
     assert any("BITGET_EMPTY_PAGE_CONTINUED" in item for item in result.warnings)
