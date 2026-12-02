@@ -290,7 +290,8 @@ def analyze_cross_sectional_strength(
         return {**_base(28, "invalid_data", now),
                 "reason": "universe_manifest_member_count_mismatch"}
     if (manifest_snapshot != snapshot or manifest_snapshot > now
-            or manifest_available > now or now - manifest_snapshot > max_age):
+            or manifest_available < manifest_snapshot or manifest_available > now
+            or now - manifest_snapshot > max_age):
         return {**_base(28, "partial", now),
                 "reason": "universe_manifest_snapshot_or_availability_invalid",
                 "survivorship_control_status": "manifest_time_unverified"}
@@ -456,7 +457,9 @@ def analyze_cross_sectional_strength(
         "manifest_membership_consistent": True,
         "source_completeness_attested": True,
         "survivorship_bias_controlled": True,
+        "survivorship_control_level": "source_attested_archive_cohort_consistency",
         "survivorship_control_status": "source_attested_manifest_and_full_member_coverage",
+        "full_historical_listing_universe_independently_proven": False,
         "attestation_type": attestation_type,
         "source_attestation_cryptographically_authenticated": False,
         "independent_source_authentication": False,
