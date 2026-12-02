@@ -148,6 +148,7 @@
 - [x] Gate.io Spot — کد و fixture/CI؛ run `46826736101`: 323 passed در 0.91s
 - [x] Bitget Spot — کد و fixture/CI؛ run `46827331910`: 341 passed در 0.68s
 - [x] Kraken Spot OHLC — کد و fixture/CI؛ run `46827977487`: 356 passed در 0.66s؛ محدود به 720 کندل اخیر
+- [x] Coinbase Exchange Spot — کد و fixture/CI؛ run `46828419337`: 372 passed در 0.72s؛ حداکثر 300 کندل در هر درخواست
 - [ ] منابع بعدی
 - [ ] Network smoke test کنترل‌شده برای providerهای پیاده‌سازی‌شده؛ هنوز برای هیچ‌یک ثبت نشده است.
 
@@ -176,3 +177,12 @@
 - [x] retry محدود HTTP 429، 5xx، network و JSON rate-limit؛ ۱۵ fixture test.
 - [x] GitHub Actions run `46827977487`، job `143277701493`: **356 passed در 0.66s** روی commit `9a5ac2e514a06e1d70736c7c2bf8bc6ac8f78b2f`.
 - [ ] Kraken Trades-to-OHLC برای تاریخچه قدیمی، network smoke test، اتصال به Runner و fallback بین providerها هنوز انجام نشده‌اند.
+
+
+### ثبت Coinbase Exchange Spot — 2026-12-02
+- [x] پیاده‌سازی endpoint عمومی `GET /products/{product_id}/candles` با product id صریح BASE-QUOTE.
+- [x] نگاشت schema خاص Coinbase: `[time, low, high, open, close, volume]`؛ زمان ثانیه‌ای و close_time محاسبه‌شده از granularity ثابت.
+- [x] pagination با پنجره‌های متوالی حداکثر 300 bucket؛ empty window باعث توقف نمی‌شود؛ max_pages guard از دریافت ناخواسته بازه بسیار بزرگ جلوگیری می‌کند.
+- [x] فیلتر ردیف‌های قبل از start/خارج از صفحه، cutoff کندل باز و عدم ساخت candle مصنوعی برای بازه‌های بدون معامله.
+- [x] ۱۶ fixture test؛ GitHub Actions run `46828419337`، job `143279164436`: **372 passed در 0.72s** روی commit `437825fa9a10c39b1008b185d2246794885d6932`.
+- [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
