@@ -201,8 +201,8 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
             "pre_shock_depth": baseline, "post_shock_depth": post.depth_quote_notional,
             "baseline_snapshot_count": len(prior),
             "baseline_evidence_ids": baseline_evidence_ids,
-            "baseline_window_start_ms": prior[0].exchange_time_ms,
-            "baseline_window_end_ms": pre.exchange_time_ms,
+            "baseline_window_start_ms": min(s.exchange_time_ms for s in prior),
+            "baseline_window_end_ms": max(s.exchange_time_ms for s in prior),
             "available_at_ms": max(pre.available_time_ms, shock.available_time_ms, post.available_time_ms),
             "evidence_id": composite_evidence_id,
         })
