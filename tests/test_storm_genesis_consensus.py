@@ -686,3 +686,68 @@ def test_lesson27_flows_through_full_genesis_runner_as_neutral_risk_context():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+def test_full_runner_routes_attested_lesson28_into_market_dynamics_without_trade_activation():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    snapshot = NOW - 100
+    window_start = snapshot - 86_400_000
+    members = ["BTCUSDT", "ETHUSDT", "SOLUSDT"]
+    values = {"BTCUSDT": 4.0, "ETHUSDT": 1.0, "SOLUSDT": 2.0}
+    observations = [
+        {
+            "instrument_id": symbol,
+            "source_id": "historical-daily-return-feed",
+            "snapshot_time_ms": snapshot,
+            "available_at_ms": NOW - 50,
+            "return_pct": value,
+            "evidence_id": f"daily-return:{symbol}:{snapshot}",
+            "return_window_start_ms": window_start,
+            "return_window_end_ms": snapshot,
+        }
+        for symbol, value in values.items()
+    ]
+    manifest = {
+        "universe_id": "historical-spot-usdt-test",
+        "source_id": "binance-vision-historical-index",
+        "evidence_id": "universe-manifest:test",
+        "snapshot_time_ms": snapshot,
+        "available_at_ms": NOW - 40,
+        "member_instrument_ids": members,
+        "member_count": len(members),
+        "membership_rule": "all cohort symbols with both daily archive endpoints",
+        "completeness_attested": True,
+        "attestation_type": "historical_archive_index_scan",
+    }
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "market_dynamics_payload": {
+            "peer_observations": observations,
+            "peer_policy": {
+                "min_assets": 3,
+                "max_age_ms": 1_000,
+                "relative_strength_threshold_pct": 1.0,
+                "snapshot_time_ms": snapshot,
+                "candidate_instrument_id": "BTCUSDT",
+                "return_window_start_ms": window_start,
+                "return_window_end_ms": snapshot,
+                "return_window_ms": 86_400_000,
+                "universe_manifest": manifest,
+                # This legacy switch is intentionally irrelevant.
+                "survivorship_controlled": False,
+            },
+        },
+    })
+    lesson28 = out["lesson_26_to_29"]["lessons"]["28"]
+    assert lesson28["status"] == "available"
+    assert lesson28["stance"] == "supports"
+    assert lesson28["candidate_instrument_id"] == "BTCUSDT"
+    assert lesson28["return_window_verified"] is True
+    assert lesson28["survivorship_bias_controlled"] is True
+    assert lesson28["independent_source_authentication"] is False
+    # Genesis remains SHADOW_ONLY and this lesson is evidence, not an order.
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
+    assert out["affects_radar_order"] is False
