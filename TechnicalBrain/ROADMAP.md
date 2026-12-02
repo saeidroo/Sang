@@ -20,7 +20,7 @@
 - [x] الزام واحد صریح برای timestamp عددی (s/ms)، رد زمان محلی مبهم و دقت زیر میلی‌ثانیه.
 - [x] آداپتور آفلاین استاندارد OHLCV به timestamp normalizer متصل شد؛ timezone/واحد عددی صریح، close_time اجباری و ردیف معیوب قابل جداسازی است.
 - [x] آداپتور تاریخی Binance Spot با endpoint عمومی بدون کلید API؛ mapping به Candle استاندارد، pagination، cutoff کندل بسته، retry/backoff محدود و provenance پایه.
-- [x] fixture tests برای Binance: mapping، pagination، کندل باز، 429، خطای شبکه، malformed response و ورودی نامعتبر؛ CI روی commit 33e7c543b2914b923a478c0d227d148fdef15486 موفق با 237 تست.
+- [x] fixture tests برای Binance: mapping، pagination، کندل باز، 429، خطای شبکه، malformed response و ورودی نامعتبر؛ CI روی commit 77455af12f24d2b7d9276753e357d04c14368395 موفق با 239 تست (run 46819609546).
 - [ ] آزمون واقعی اتصال آداپتور Binance به endpoint عمومی و ثبت پاسخ/زمان دریافت/پوشش؛ fixture test معادل تست شبکه واقعی نیست.
 - [ ] ساخت adapter اختصاصی برای منابع OHLCV تاریخی با اولویت Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget؛ سپس Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
 - [ ] fallback ترتیبی و قابل‌ردیابی بین providerهای هم‌ارز برای همان symbol/market/timeframe/range؛ خرابی یک منبع نباید کل درخواست را متوقف کند.
