@@ -1,11 +1,11 @@
 # snapshot اجرایی منابع و Runner — 2026-12-02
 
-آخرین SHA کد تأییدشده: `545534aa79f67e44cc60f78a9680565c215d2e90`.
+آخرین کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA تست/شاخه: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
 
-- CI مستقل آخرین SHA: run `46935170111`، job `143654746305`، **467 passed در 0.96s**.
-- primary BTC Spot smoke: run `46935170100`، job `143654746456`؛ workflow success با وضعیت PARTIAL: 11 PASS، Bybit GEO_BLOCKED و صفر FAILED؛ BingX PASS شد.
+- CI مستقل آخرین SHA: run `46935536066`، job `143656081725`، **469 passed در 1.26s**.
+- primary BTC Spot smoke: run `46935534105`، job `143656074394`؛ workflow success با وضعیت PARTIAL: 11 PASS، Bybit GEO_BLOCKED و صفر FAILED؛ BingX هم در Spot v2 اخیر و هم در probe تاریخی adapter PASS شد.
 - end-to-end source fallback و Runner در همان run: **SOL و ICP هر دو PASS**؛ Bybit به‌علت CloudFront 403 رد شد؛ MEXC برای SOL و OKX برای ICP هر کدام 120 کندل بسته 1m Spot/USDT تأمین کردند.
-- آخرین snapshotها: SOL NEUTRAL/5.13 با 11 موتور VALID و coverage=1.0؛ ICP NEUTRAL/5.23 با 10 موتور VALID، یک Abstain در liquidity_sweep و coverage=0.8. خروجی snapshot متغیر است و ارزیابی سودآوری/احتمال برد نیست.
+- آخرین snapshotها: SOL NEUTRAL/5.03 با 11 موتور VALID و coverage=1.0؛ ICP LONG/6.25 با 9 موتور VALID، دو Abstain در liquidity_sweep و supply_demand و coverage=0.7333. خروجی snapshot متغیر است و ارزیابی سودآوری/احتمال برد نیست.
 - fallback v1 فقط Spot/USDT و 8 provider را پوشش می‌دهد: Binance، Bybit، OKX، MEXC، KuCoin، Gate، Bitget و HTX. quoteهای USD/USDC/IRT و بازارهای مشتقه جدا می‌مانند. Gate فقط base-volume را می‌پذیرد.
 - 14 adapter تاریخی همچنان در کد هستند؛ اما همه 14 عضو زنجیره fallback/Runner نیستند. BingX primary smoke اکنون PASS است، Bybit geo-blocked، LBank semantics-blocked، KCEX بدون API docs و Bit24 بدون adapter است.
 - PR #11 باز، Draft و merged=false است؛ merge نکن.
@@ -30,6 +30,7 @@
 - [x] fallback بین endpointهای هم‌صرافی و هم‌Spot؛ هیچ ترکیب کندلی بین endpointها یا venueها انجام نمی‌شود.
 - [x] fixture tests برای موفقیت مسیر اصلی، fallback به مسیر تاریخی و fail-closed در صورت شکست هر دو مسیر.
 - [x] primary network smoke: BingX، BTC-USDT/Spot/1m، 20 کندل؛ PASS با endpoint Spot v2.
+- [x] اجرای خود BingX adapter روی پنجره 5 دقیقه‌ای BTC-USDT در 30 روز قبل: PASS، 5 کندل از Historical Kline پس از 100204 از Spot v2؛ provenance endpoint و warning fallback ثبت شد.
 - [ ] پوشش گسترده چندنمادی/چندتایم‌فریمی و ارزیابی gapها/تاریخچه بلندمدت BingX؛ smoke محدود فعلی اثبات پوشش کامل نیست.
 
 ## مرحله ۱ — قرارداد و اعتبارسنجی مستقل
@@ -55,7 +56,7 @@
 - [ ] provenance کامل، symbol mapping، coverage window، cache و گزارش اختلاف قیمت/حجم/زمان بین منابع.
 - [ ] اتصال CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در حد دسترسی و محدودیت واقعی API؛ این منابع جایگزین خودکار OHLCV یک صرافی خاص نمی‌شوند.
 - [ ] TradingView فقط برای نمایش/بازبینی بصری؛ نه scraping و نه منبع خودکار کندل.
-- [x] fixture/CI برای adapterهای موجود اجرا شده است؛ آخرین کل مجموعه 467 passed است (run `46935170111`). primary live smoke محدود برای 11 provider PASS، یک GEO_BLOCKED و صفر FAILED دارد (run `46935170100`).
+- [x] fixture/CI برای adapterهای موجود اجرا شده است؛ آخرین کل مجموعه 469 passed است (run `46935536066`). primary live smoke محدود برای 11 provider PASS، یک GEO_BLOCKED و صفر FAILED دارد (run `46935534105`).
 - [ ] smoke واقعی Bybit از منطقه مجاز؛ LBank فقط پس از تأیید رسمی timestamp semantics.
 - [ ] آزمون تاریخچه گسترده و provenance برای همه providerهای قابل دسترس؛ smoke کوتاه جایگزین این مرحله نیست.
 
