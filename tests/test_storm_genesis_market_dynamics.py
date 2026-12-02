@@ -231,6 +231,11 @@ def test_lesson29_detects_concentration_as_risk_context_not_bearish_vote():
     ]
     assert out["snapshot_time_ms"] == NOW - 100
     assert out["time_valid"] is True
+    assert out["source_snapshot_cryptographically_authenticated"] is False
+    assert out["risk_bucket_classification_independently_verified"] is False
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
 
 
 def test_lesson29_allows_within_policy_snapshot_without_directional_vote():
