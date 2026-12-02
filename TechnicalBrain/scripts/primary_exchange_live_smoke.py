@@ -3,6 +3,13 @@ from __future__ import annotations
 
 import json
 import time
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+_BINGX_BASE_URL = "https://open-api.bingx.com"
+_BINGX_SYMBOL_PATH = "/openApi/spot/v1/common/symbols"
+_BINGX_HISTORICAL_PATH = "/openApi/market/his/v1/kline"
+_BINGX_CURRENT_KLINE_PATH = "/openApi/spot/v2/market/kline"
 
 from technical_brain.adapters.binance import fetch_binance_spot_ohlcv
 from technical_brain.adapters.bybit import fetch_bybit_ohlcv
@@ -50,6 +57,134 @@ def _check_result(provider: str, result, *, now_ms: int) -> dict:
         "accepted_candles": len(candles),
         "latest_candle_age_ms": age_ms,
         "pages": result.pages,
+        "credentials_used": False,
+        "trading_actions": 0,
+    }
+
+
+
+def _bingx_get_json(path: str, params: dict, *, timeout: float = 10.0):
+    """Issue one bounded, public read-only BingX GET request."""
+    url = f"{_BINGX_BASE_URL}{path}?{urlencode(params)}"
+    request = Request(
+        url,
+        headers={"Accept": "application/json", "User-Agent": "TechnicalBrain/0.1"},
+        method="GET",
+    )
+    with urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _summarize_bingx_diagnostic_response(probe: str, payload: object) -> dict:
+    """Reduce a public BingX response to auditable, non-price diagnostic fields."""
+    if not isinstance(payload, dict):
+        return {"probe": probe, "status": "RESPONSE_SHAPE_INVALID"}
+    code = payload.get("code")
+    if code not in (0, "0", None):
+        return {
+            "probe": probe,
+            "status": "API_ERROR",
+            "api_code": str(code),
+            "message": str(payload.get("msg", ""))[:200],
+        }
+    data = payload.get("data")
+    if probe == "symbol_listing":
+        rows = data.get("symbols") if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return {"probe": probe, "status": "RESPONSE_SHAPE_INVALID"}
+        matches = [
+            {
+                key: row.get(key)
+                for key in ("symbol", "status", "state")
+                if key in row
+            }
+            for row in rows
+            if isinstance(row, dict) and row.get("symbol") == "BTC-USDT"
+        ]
+        return {
+            "probe": probe,
+            "status": "MATCH" if matches else "NOT_LISTED",
+            "matches": matches,
+        }
+    if not isinstance(data, list):
+        return {"probe": probe, "status": "RESPONSE_SHAPE_INVALID"}
+    timestamps = []
+    for row in data:
+        if isinstance(row, (list, tuple)) and row:
+            try:
+                timestamps.append(int(row[0]))
+            except (TypeError, ValueError, OverflowError):
+                continue
+    return {
+        "probe": probe,
+        "status": "DATA" if data else "EMPTY_DATA",
+        "row_count": len(data),
+        "first_open_time_ms": min(timestamps) if timestamps else None,
+        "last_open_time_ms": max(timestamps) if timestamps else None,
+    }
+
+
+def _run_bingx_diagnostics(
+    now_ms: int, *, get_json=None, sleep=time.sleep
+) -> dict:
+    """Compare symbol listing, legacy historical, and current Spot kline routes.
+
+    The probes are deliberately small and read-only. Requests are spaced by at
+    least 1.05 seconds to stay conservative against per-endpoint rate limits.
+    """
+    getter = get_json or _bingx_get_json
+    minute_open = (now_ms // 60_000) * 60_000
+    latest_closed_open = minute_open - 60_000
+    window_start = latest_closed_open - 4 * 60_000
+    window_end = latest_closed_open
+    common_window = {
+        "symbol": "BTC-USDT",
+        "interval": "1m",
+        "startTime": window_start,
+        "endTime": window_end,
+        "limit": 5,
+    }
+    probes = [
+        (
+            "symbol_listing",
+            _BINGX_SYMBOL_PATH,
+            {"symbol": "BTC-USDT"},
+        ),
+        (
+            "historical_latest",
+            _BINGX_HISTORICAL_PATH,
+            {"symbol": "BTC-USDT", "interval": "1m", "limit": 5},
+        ),
+        (
+            "historical_window_5m",
+            _BINGX_HISTORICAL_PATH,
+            common_window,
+        ),
+        (
+            "current_spot_kline_window_5m",
+            _BINGX_CURRENT_KLINE_PATH,
+            common_window,
+        ),
+    ]
+    results = []
+    for name, path, params in probes:
+        sleep(1.05)
+        try:
+            payload = getter(path, dict(params))
+            results.append(_summarize_bingx_diagnostic_response(name, payload))
+        except Exception as exc:
+            results.append({
+                "probe": name,
+                "status": "REQUEST_ERROR",
+                "reason": f"{type(exc).__name__}:{str(exc)[:160]}",
+            })
+    return {
+        "symbol": "BTC-USDT",
+        "market_type": "spot",
+        "timeframe": "1m",
+        "window_start_ms": window_start,
+        "window_end_ms": window_end,
+        "probes": results,
         "credentials_used": False,
         "trading_actions": 0,
     }
@@ -132,6 +267,7 @@ def run_smoke_test() -> dict:
         "providers_geo_blocked": blocked,
         "providers_failed": failed,
         "providers": outcomes,
+        "bingx_diagnostics": _run_bingx_diagnostics(now_ms),
         "credentials_used": False,
         "websocket_connections": 0,
         "trading_actions": 0,
