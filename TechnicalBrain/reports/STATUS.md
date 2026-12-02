@@ -169,3 +169,15 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
   - run `46821898609`، job `143257412196`: **موفق — 274 passed در 0.63s**.
 - این نتیجه fixture/unit tests است؛ هیچ درخواست واقعی شبکه OKX اجرا نشده، adapter به Runner متصل نیست و fallback بین providerها هنوز وجود ندارد.
 - Binance و Bybit نیز همچنان فقط fixture/CI-tested هستند؛ اتصال واقعی هر سه provider باید در مرحله network smoke test کنترل‌شده انجام شود.
+
+
+## نتیجه CI آداپتور MEXC Spot — 2026-12-02
+
+- آداپتور: `src/technical_brain/adapters/mexc.py`; تست‌ها: `tests/test_mexc_adapter.py`; export در `adapters/__init__.py`.
+- endpoint رسمی: `GET /api/v3/klines`; Spot-only، pagination صعودی و limit حداکثر 1000.
+- اصلاح مهم closeTime: مثال رسمی MEXC timestamp بسته‌شدن را در مرز انتهای کندل نشان می‌دهد. برای جلوگیری از overlap با کندل بعدی، فقط در حالت closeTime برابر open+duration به open+duration-1 تبدیل می‌شود. حالت از قبل inclusive حفظ می‌شود. دو تست مرزی اضافه شد.
+- اجرای اول: 288 passed و دو تست شکست‌خورده به‌علت fixture/assertion نامتناسب؛ سپس تست‌ها اصلاح شدند.
+- CI نهایی روی commit `d68d3267e1e30856b5294e7417a30847b101e2e5`:
+  - run `46822206927`، job `143258437196`: **موفق — 291 passed در 0.82s**.
+  - run `46822210383`، job `143258447940`: **موفق — 291 passed در 0.87s**.
+- این نتیجه fixture/unit tests است؛ دریافت واقعی شبکه MEXC، اتصال به Runner و fallback بین providerها هنوز انجام نشده‌اند.
