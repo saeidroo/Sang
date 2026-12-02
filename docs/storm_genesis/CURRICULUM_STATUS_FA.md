@@ -1223,3 +1223,5 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - تست‌های جدید `tests/test_storm_genesis_source_catalog.py` پوشش ۶۴ درس، fallbackها، مسیرهای داخلی، manifest و guard تاریخی را بررسی می‌کنند. CI نهایی این commit هنوز باید تأیید شود.
 - این مرحله downloader یا ingestion واقعی جدیدی را متصل نکرده است؛ گام بعد adapter آفلاین و replay واقعی برای هر خانوادهٔ داده است.
 - سیاست ثابت: `HISTORICAL_DATA_ONLY / LIVE_GATEWAY_DEFERRED / SHADOW_ONLY`، بدون امتیاز و verdict تأییدنشده.
+
+- تکمیل تکمیلی: `resolve_historical_archive_fallback` اولین آرشیو معتبر را با ترتیب اولویت هر درس انتخاب می‌کند؛ coverage و زمان دسترسی در cutoff تصمیم را کنترل می‌کند و در صورت شکست provider بعدی را بررسی می‌کند. دامنه‌های کمکی capital-flow درس ۱۳ و news-event-context درس ۵۲ نیز از دادهٔ اصلی جدا شده‌اند.
