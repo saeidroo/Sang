@@ -1213,6 +1213,23 @@ def test_lesson4_reports_explicit_sell_volume_and_side_trade_counts():
     assert math.isclose(result["latest_taker_sell_base_volume"], last["taker_sell_base_volume"], rel_tol=0.0, abs_tol=1e-12)
 
 
+def test_lesson4_marks_partial_explicit_side_metadata_incomplete():
+    rows = make_bars(25)
+    for index, row in enumerate(rows):
+        row["taker_buy_base_volume"] = row["volume"] * 0.6
+        row["buy_trade_count"] = 2 + index
+        row["sell_trade_count"] = row["trade_count"] - row["buy_trade_count"]
+        if index > 0:
+            row["taker_sell_base_volume"] = row["volume"] * 0.4
+    normalized_rows = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    result = analyze_volume_quality(normalized_rows, baseline_window=20)
+    assert result["status"] == "partial"
+    assert result["taker_sell_volume_source"] == "provided"
+    assert result["explicit_taker_sell_volume_coverage"] < 1.0
+    assert result["taker_flow_component_status"] == "partial"
+    assert result["buy_sell_trade_count_component_status"] == "available"
+
+
 def test_normalizer_without_interval_is_partial_and_never_claims_spacing_verified():
     out = normalize_ohlcv(make_bars(4), observed_at_ms=NOW)
     assert out["status"] == "partial"
