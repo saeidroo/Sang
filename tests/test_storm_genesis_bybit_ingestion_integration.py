@@ -261,6 +261,25 @@ def test_bybit_spot_archive_reaches_the_full_genesis_lesson_engine_without_score
     assert genesis["lesson_1_to_5"]["normalization"]["status"] == "available"
     assert genesis["lesson_1_to_5"]["lesson_4_volume_quality"]["status"] == "available"
     diagnostics = _genesis_diagnostics(genesis)
+    expected_stage_lessons = {
+        "01_05": {str(i) for i in range(1, 6)},
+        "06_10": {str(i) for i in range(6, 11)},
+        "11_15": {str(i) for i in range(11, 16)},
+        "16_19": {str(i) for i in range(16, 20)},
+        "21_24": {str(i) for i in range(21, 25)},
+        "26_29": {str(i) for i in range(26, 30)},
+        "31_35": {str(i) for i in range(31, 36)},
+        "36_40": {str(i) for i in range(36, 41)},
+        "41_45": {str(i) for i in range(41, 46)},
+        "46_50": {str(i) for i in range(46, 51)},
+        "51_55": {str(i) for i in range(51, 56)},
+        "56_60": {str(i) for i in range(56, 61)},
+        "61_64": {str(i) for i in range(61, 65)},
+    }
+    for group, expected_ids in expected_stage_lessons.items():
+        assert set(diagnostics["lesson_groups"][group]["lessons"]) == expected_ids
+    assert diagnostics["lesson_20_checkpoint"]["status"] == "available"
+    assert diagnostics["lesson_30_integration_audit"]["status"] in {"available", "partial"}
     lesson_4 = diagnostics["lesson_groups"]["01_05"]["lesson_4_volume_flow"]
     assert lesson_4["latest_trade_count"] == 2
     assert lesson_4["latest_taker_buy_base_volume"] == 0.01
