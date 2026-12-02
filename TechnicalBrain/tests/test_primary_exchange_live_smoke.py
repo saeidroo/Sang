@@ -1,0 +1,72 @@
+from scripts.primary_exchange_live_smoke import _run_bingx_diagnostics
+
+
+def _candle(open_time):
+    return [open_time, "100", "102", "99", "101", "12", open_time + 59_999, "1212"]
+
+
+def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes():
+    now_ms = 1_704_067_200_000 + 20 * 60_000
+    calls = []
+    sleeps = []
+
+    def get_json(path, params):
+        calls.append((path, dict(params)))
+        if path.endswith("/common/symbols"):
+            return {
+                "code": 0,
+                "data": {"symbols": [{"symbol": "BTC-USDT", "status": 1}]},
+            }
+        if path.endswith("/his/v1/kline") and "startTime" not in params:
+            return {"code": 0, "data": [_candle(now_ms - 60_000)]}
+        if path.endswith("/his/v1/kline"):
+            return {"code": 100204, "msg": "no data found", "data": []}
+        if path.endswith("/spot/v2/market/kline"):
+            return {"code": 0, "data": [_candle(now_ms - 60_000)]}
+        raise AssertionError(f"Unexpected BingX route: {path}")
+
+    result = _run_bingx_diagnostics(
+        now_ms, get_json=get_json, sleep=sleeps.append
+    )
+    by_name = {item["probe"]: item for item in result["probes"]}
+
+    assert by_name["symbol_listing"]["status"] == "MATCH"
+    assert by_name["symbol_listing"]["matches"] == [
+        {"symbol": "BTC-USDT", "status": 1}
+    ]
+    assert by_name["historical_latest"]["status"] == "DATA"
+    assert by_name["historical_window_5m"]["status"] == "API_ERROR"
+    assert by_name["historical_window_5m"]["api_code"] == "100204"
+    assert by_name["current_spot_kline_window_5m"]["status"] == "DATA"
+    assert result["credentials_used"] is False
+    assert result["trading_actions"] == 0
+    assert result["window_end_ms"] - result["window_start_ms"] == 4 * 60_000
+    assert len(calls) == 4
+    assert len(sleeps) == 4 and all(delay == 1.05 for delay in sleeps)
+
+
+def test_bingx_diagnostic_reports_missing_symbol_and_malformed_payload():
+    from scripts.primary_exchange_live_smoke import (
+        _summarize_bingx_diagnostic_response,
+    )
+
+    missing = _summarize_bingx_diagnostic_response(
+        "symbol_listing", {"code": 0, "data": {"symbols": []}}
+    )
+    assert missing == {
+        "probe": "symbol_listing", "status": "NOT_LISTED", "matches": []
+    }
+
+    malformed = _summarize_bingx_diagnostic_response(
+        "historical_latest", {"code": 0, "data": {"unexpected": []}}
+    )
+    assert malformed == {
+        "probe": "historical_latest", "status": "RESPONSE_SHAPE_INVALID"
+    }
+
+    api_error = _summarize_bingx_diagnostic_response(
+        "historical_latest",
+        {"code": 100204, "msg": "no data found", "data": []},
+    )
+    assert api_error["status"] == "API_ERROR"
+    assert api_error["api_code"] == "100204"
