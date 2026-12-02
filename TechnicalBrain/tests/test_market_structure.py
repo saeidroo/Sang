@@ -228,3 +228,17 @@ def test_zero_atr_falls_back_to_exact_comparison_with_warning():
     )
     assert result.labels[0].label == "HH"
     assert "ATR_UNAVAILABLE_EXACT_STRUCTURE_COMPARISON" in result.warnings
+
+
+def test_swing_with_formed_timestamp_mismatch_is_not_used():
+    request = make_request()
+    points = (
+        make_point(request, 4, 110.0, "HIGH"),
+        make_point(request, 10, 111.0, "HIGH"),
+    )
+    points = (replace(points[0], formed_at_ms=points[0].formed_at_ms - 1), points[1])
+    result = MarketStructureEngine(atr_period=3).analyze(
+        request, swings=make_detection(points), context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "INSUFFICIENT_CONFIRMED_SWING_COMPARISONS"
