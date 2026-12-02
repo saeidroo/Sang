@@ -372,29 +372,133 @@ def test_lesson29_rejects_empty_payload_and_invalid_limits():
     out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_request"
 
+def _lesson30_complete_results():
+    results = {}
+    for i in range(1, 30):
+        results[str(i)] = {
+            "result": {
+                "status": "available",
+                "source_id": f"provider-{i}",
+                "observed_at_ms": NOW - 2_000,
+                "available_at_ms": NOW - 1_000,
+                "evidence_ids": [f"e{i}"],
+                "event_ids": [f"v{i}"],
+            },
+            "status": "available",
+            "source_id": f"provider-{i}",
+            "observed_at_ms": NOW - 2_000,
+            "available_at_ms": NOW - 1_000,
+            "evidence_ids": [f"e{i}"],
+            "event_ids": [f"v{i}"],
+        }
+    results["20"]["independent_vote"] = False
+    results["20"]["role"] = "non_voting_coordination_checkpoint"
+    return results
+
+
 def test_lesson30_is_non_voting_and_fails_closed_on_missing_lessons():
-    results={str(i):{"status":"available","evidence_ids":[f"e{i}"],"event_ids":[f"v{i}"]}
-             for i in range(1,30)}
-    out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
-        previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
-    assert out["status"]=="available" and out["independent_vote"] is False
+    results = _lesson30_complete_results()
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert out["status"] == "available"
+    assert out["independent_vote"] is False
+    assert out["integration_gate"] == "pass"
+    assert out["provenance_unverified_lessons"] == []
+    assert out["genesis_score"] is None
+
     del results["13"]
-    out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
-        previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
-    assert out["integration_gate"]=="blocked" and out["verdict"]=="UNKNOWN"
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert out["integration_gate"] == "blocked"
+    assert out["verdict"] == "UNKNOWN"
+    assert 13 in out["missing_lessons"]
 
 
 def test_lesson30_detects_duplicate_evidence_and_never_scores():
-    results={str(i):{"status":"available","evidence_ids":[f"e{i}"],"event_ids":[f"v{i}"]}
-             for i in range(1,30)}
-    results["4"]["evidence_ids"]=["shared"]
-    results["8"]["evidence_ids"]=["shared"]
-    out=coordinate_lessons_1_to_29(results,observed_at_ms=NOW,
-        previous_day_candle_training=_training(),previous_day_candle_observations=_daily())
+    results = _lesson30_complete_results()
+    results["4"]["evidence_ids"] = ["shared"]
+    results["8"]["evidence_ids"] = ["shared"]
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
     assert out["cross_lesson_overlap"]["deduplication_required"] is True
-    assert out["integration_gate"]=="blocked"
-    assert out["genesis_score"] is None and out["verdict"]=="UNKNOWN"
+    assert out["integration_gate"] == "blocked"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
 
+
+def test_lesson30_blocks_missing_or_conflicting_point_in_time_provenance():
+    results = _lesson30_complete_results()
+    results["7"]["available_at_ms"] = None
+    results["7"]["result"]["available_at_ms"] = None
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert out["integration_gate"] == "blocked"
+    assert 7 in out["provenance_unverified_lessons"]
+    assert "LESSON_SOURCE_OR_POINT_IN_TIME_PROVENANCE_UNVERIFIED" in out["reason_codes"]
+
+    results = _lesson30_complete_results()
+    results["9"]["result"]["available_at_ms"] = NOW + 1
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 9 in out["provenance_unverified_lessons"]
+
+
+def test_lesson30_rejects_status_conflicts_and_malformed_evidence_ids():
+    results = _lesson30_complete_results()
+    results["5"]["status"] = "partial"
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 5 in out["invalid_lessons"]
+    assert out["integration_gate"] == "blocked"
+
+    results = _lesson30_complete_results()
+    results["6"]["evidence_ids"] = "not-a-list"
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 6 in out["invalid_lessons"]
+    assert out["integration_gate"] == "blocked"
+
+
+def test_lesson30_rejects_duplicate_ids_within_one_lesson_and_voting_checkpoint():
+    results = _lesson30_complete_results()
+    results["3"]["evidence_ids"] = ["same", "same"]
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 3 in out["invalid_lessons"]
+
+    results = _lesson30_complete_results()
+    results["20"]["independent_vote"] = True
+    out = coordinate_lessons_1_to_29(
+        results, observed_at_ms=NOW,
+        previous_day_candle_training=_training(),
+        previous_day_candle_observations=_daily(),
+    )
+    assert 20 in out["invalid_lessons"]
+    assert out["integration_gate"] == "blocked"
 
 def test_runner_exposes_lessons_26_to_30_and_shadow_only():
     out=run_lessons_26_to_30({"previous_day_training":_training(),"daily_candles":_daily(),
