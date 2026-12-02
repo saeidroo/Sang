@@ -181,3 +181,16 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
   - run `46822206927`، job `143258437196`: **موفق — 291 passed در 0.82s**.
   - run `46822210383`، job `143258447940`: **موفق — 291 passed در 0.87s**.
 - این نتیجه fixture/unit tests است؛ دریافت واقعی شبکه MEXC، اتصال به Runner و fallback بین providerها هنوز انجام نشده‌اند.
+
+
+## نتیجه CI آداپتور تاریخی KuCoin Spot — 2026-12-02
+
+- فایل `src/technical_brain/adapters/kucoin.py` و تست `tests/test_kucoin_adapter.py` اضافه شدند؛ export عمومی در `adapters/__init__.py` برقرار است.
+- endpoint: `GET /api/v1/market/candles`، بدون API key؛ فقط Spot و نمادهای قالب `BASE-QUOTE`.
+- schema پاسخ به‌صورت دقیق نگاشت شده: زمان ثانیه‌ای، open، close، high، low و base volume. تبدیل timestamp به میلی‌ثانیه و close_time inclusive با duration ثابت انجام می‌شود.
+- pagination نزولی است؛ startAt ثابت و endAt با قدیمی‌ترین timestamp صفحه منهای یک ثانیه به عقب می‌رود. سقف رسمی endpoint برابر 1500 ردیف است. کندل‌های بدون tick ممکن است در پاسخ وجود نداشته باشند و نباید به‌صورت مصنوعی ساخته شوند.
+- retry محدود برای HTTP 429، API code `429000`، 5xx و خطای شبکه پیاده‌سازی شده؛ خطاهای client غیرقابل retry هستند.
+- ۱۵ تست fixture برای schema mapping، pagination، cutoff، close boundary، malformed rows، response envelope، rate limit، retry، network، empty response و ورودی نامعتبر اضافه شد.
+- GitHub Actions run `46826205330`، job `143271787487` روی commit `7b8d0f0c07ce39b86f52aca22e58f02be95948a9`: **موفق — 306 passed در 0.57s**.
+- تغییرات مستندات پس از این CI در commitهای `647f150da50688751578c11379176517b392fabb` و `aeffbbbee5c1d46b9371e8fbd5b2cd2346260363` ثبت شدند؛ اجرای CI روی SHA نهایی مستندات هنوز باید بررسی شود.
+- هیچ network smoke test واقعی KuCoin، اتصال به Runner، fallback بین providerها یا اتصال به برنامه اصلی انجام نشده است. PR #11 همچنان Draft، باز و ادغام‌نشده باقی می‌ماند.
