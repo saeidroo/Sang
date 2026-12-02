@@ -6,6 +6,7 @@ orders, or connection to the parent trading application are involved.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -105,7 +106,13 @@ def fetch_binance_spot_ohlcv(
         return _failure(normalized_symbol, timeframe, start_time_ms, end_time_ms, "REQUEST_PARAMETERS_INVALID")
     if start_time_ms <= 0 or end_time_ms < start_time_ms or as_of_ms <= 0:
         return _failure(normalized_symbol, timeframe, start_time_ms, end_time_ms, "TIME_WINDOW_INVALID")
-    if not 1 <= limit <= 1000 or max_retries < 0 or timeout <= 0 or backoff_seconds < 0:
+    if (
+        not 1 <= limit <= 1000 or max_retries < 0
+        or isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout) or timeout <= 0
+        or isinstance(backoff_seconds, bool) or not isinstance(backoff_seconds, (int, float))
+        or not math.isfinite(backoff_seconds) or backoff_seconds < 0
+    ):
         return _failure(normalized_symbol, timeframe, start_time_ms, end_time_ms, "REQUEST_LIMITS_INVALID")
 
     # Never request data beyond the analysis cut-off. Binance endTime is inclusive.
@@ -115,6 +122,7 @@ def fetch_binance_spot_ohlcv(
     get = transport or _http_get
     cursor = start_time_ms
     raw_rows = []
+    received_rows = 0
     warnings = []
     pages = 0
 
@@ -138,7 +146,7 @@ def fetch_binance_spot_ohlcv(
                 if not retryable or attempt >= max_retries:
                     return _failure(
                         normalized_symbol, timeframe, start_time_ms, effective_end,
-                        str(exc), received_rows=len(raw_rows), pages=pages,
+                        str(exc), received_rows=received_rows, pages=pages,
                         warnings=warnings,
                     )
                 retry_after = getattr(exc, "retry_after", None)
@@ -161,6 +169,7 @@ def fetch_binance_spot_ohlcv(
                 pages=pages, warnings=warnings,
             )
         pages += 1
+        received_rows += len(payload)
         if not payload:
             break
 
@@ -214,12 +223,12 @@ def fetch_binance_spot_ohlcv(
     if adapted.request is None:
         return BinanceFetchResult(
             None, "binance", "spot", normalized_symbol, timeframe,
-            start_time_ms, effective_end, len(raw_rows), 0, pages,
+            start_time_ms, effective_end, received_rows, 0, pages,
             errors=adapted.errors, warnings=tuple(dict.fromkeys(warnings)),
         )
     return BinanceFetchResult(
         adapted.request, "binance", "spot", normalized_symbol, timeframe,
-        start_time_ms, effective_end, len(raw_rows), adapted.accepted_rows,
+        start_time_ms, effective_end, received_rows, adapted.accepted_rows,
         pages, warnings=tuple(dict.fromkeys(warnings)),
     )
 
