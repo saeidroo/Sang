@@ -79,7 +79,7 @@ def normalize_kraken_ohlcvt(
     try:
         with source, output_path.open("w", encoding="utf-8", newline="") as out:
             fields = ["asset_id", "symbol", "timestamp", "open", "high", "low",
-                      "close", "volume", "source", "venue", "market_type",
+                      "close", "volume", "trade_count", "source", "venue", "market_type",
                       "quote", "timeframe", "available_at", "availability_model"]
             writer = csv.DictWriter(out, fieldnames=fields)
             writer.writeheader()
@@ -91,7 +91,7 @@ def normalize_kraken_ohlcvt(
                     if len(row) != 7:
                         raise ValueError("expected_7_columns")
                     raw_ts = float(row[0])
-                    o, h, low, close, volume = (float(row[i]) for i in (1, 2, 3, 4, 5))
+                    o, h, low, close, volume = (float(row[i]) for i in (1, 2, 3, 4, 5))\n                    trades = float(row[6])
                     if not math.isfinite(raw_ts) or raw_ts <= 0 or not all(
                         math.isfinite(v) for v in (o, h, low, close, volume)
                     ):
@@ -213,7 +213,7 @@ def normalize_binance_vision_klines(
                         raise ValueError("non_finite_ohlcv")
                     if min(o, h, low, close) <= 0 or h < max(o, close, low) or low > min(o, close, h):
                         raise ValueError("invalid_ohlc")
-                    if volume < 0 or close_ts < ts or close_ts - ts >= interval:
+                    if volume < 0 or not math.isfinite(trades) or trades < 0 or not trades.is_integer() or close_ts < ts or close_ts - ts >= interval:
                         raise ValueError("invalid_volume_or_candle_bounds")
                     if ts < start_ts:
                         skipped += 1
