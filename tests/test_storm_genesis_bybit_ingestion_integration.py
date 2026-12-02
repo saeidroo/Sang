@@ -284,6 +284,12 @@ def test_bybit_spot_archive_reaches_the_full_genesis_lesson_engine_without_score
     assert lesson_4["latest_trade_count"] == 2
     assert lesson_4["latest_taker_buy_base_volume"] == 0.01
     assert math.isclose(lesson_4["latest_taker_sell_base_volume"], 0.02, rel_tol=0.0, abs_tol=1e-12)
+    assert lesson_4["taker_sell_volume_source"] == "provided"
+    assert lesson_4["explicit_taker_sell_volume_coverage"] == 1.0
+    assert lesson_4["latest_buy_trade_count"] == 1
+    assert lesson_4["latest_sell_trade_count"] == 1
+    assert lesson_4["buy_sell_trade_count_coverage"] == 1.0
+    assert lesson_4["buy_sell_trade_count_component_status"] == "available"
     assert lesson_4["trade_count_component_status"] == "available"
     assert lesson_4["taker_flow_component_status"] == "available"
     score_gate = diagnostics["lesson_25_consensus_gate"]
