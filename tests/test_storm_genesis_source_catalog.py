@@ -1,5 +1,3 @@
-import re
-
 from backend.learning.storm_genesis_source_catalog import (
     LESSON_SOURCES,
     LESSON_AUXILIARY_SOURCES,
@@ -33,10 +31,13 @@ def test_catalog_covers_all_64_lessons_and_provider_references_resolve():
     assert set(LESSON_SOURCES) == set(range(1, 65))
     for _, provider_ids in LESSON_SOURCES.values():
         assert all(provider_id in PROVIDERS for provider_id in provider_ids)
+    for auxiliary in LESSON_AUXILIARY_SOURCES.values():
+        assert all(provider_id in PROVIDERS
+                   for _, provider_ids in auxiliary for provider_id in provider_ids)
 
 
 def test_plan_exposes_multiple_historical_fallbacks_without_claiming_connection():
-    plan = build_historical_source_plan([2, 8, 9, 23, 37])
+    plan = build_historical_source_plan([2, 8, 9, 13, 23, 37, 52])
     assert plan["mode"] == "HISTORICAL_DATA_ONLY"
     assert plan["live_fetch_enabled"] is False
     by_id = {row["lesson_id"]: row for row in plan["lessons"]}
