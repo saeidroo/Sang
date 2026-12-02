@@ -86,6 +86,7 @@ class HistoricalEvaluation:
 def evaluate_history(
     request: AnalysisRequest,
     config: EvaluationConfig = EvaluationConfig(),
+    engines=None,
 ) -> HistoricalEvaluation:
     """Evaluate only prefix-known signals; enter next open, exit at horizon close.
 
@@ -128,7 +129,11 @@ def evaluate_history(
             as_of_ms=prefix[-1].close_time_ms,
             candles=prefix,
         )
-        result = run_analysis(point_in_time)
+        result = (
+            run_analysis(point_in_time)
+            if engines is None
+            else run_analysis(point_in_time, engines=engines)
+        )
         if result.direction == Direction.UNAVAILABLE:
             unavailable += 1
             abstained += 1
