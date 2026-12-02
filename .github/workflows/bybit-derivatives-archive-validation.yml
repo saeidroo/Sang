@@ -104,14 +104,7 @@ jobs:
           unzip -q "$RAW_DIR/$BOOKDEPTH_NAME" -d "$RAW_DIR/extracted"
           mapfile -t CSV_FILES < <(find "$RAW_DIR/extracted" -maxdepth 2 -type f -name '*.csv' | sort)
           [[ ${#CSV_FILES[@]} -eq 1 ]]
-          AVAILABLE_AT_MS=$(python - "$ARCHIVE_DATE" <<'PY'
-          from datetime import date, datetime, time, timedelta, timezone
-          import sys
-          next_day = date.fromisoformat(sys.argv[1]) + timedelta(days=1)
-          boundary = datetime.combine(next_day, time.max, tzinfo=timezone.utc)
-          print(int(boundary.timestamp() * 1000))
-          PY
-          )
+          AVAILABLE_AT_MS=$(python -c 'from datetime import date, datetime, time, timedelta, timezone; import sys; d=date.fromisoformat(sys.argv[1])+timedelta(days=1); print(int(datetime.combine(d, time.max, tzinfo=timezone.utc).timestamp()*1000))' "$ARCHIVE_DATE")
           echo "csv_path=${CSV_FILES[0]}" >> "$GITHUB_OUTPUT"
           echo "zip_path=$RAW_DIR/$BOOKDEPTH_NAME" >> "$GITHUB_OUTPUT"
           echo "available_at_ms=$AVAILABLE_AT_MS" >> "$GITHUB_OUTPUT"
