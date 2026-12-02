@@ -55,14 +55,32 @@ report = normalize_binance_vision_klines(
 - برای Binance، زمان دسترسی از close_time فایل و دقت timestamp همان فایل محاسبه می‌شود.
 - برای هر خروجی یک manifest شامل SHA-256 ورودی/خروجی، پوشش زمانی، شمارندهٔ رد/قبول و مدل زمان دسترسی ساخته می‌شود.
 
-## محدودیت اتصال به پایگاه داده
+## ورود به SQLite و ثبت زمان دسترسی
 
-این adapterها CSV استاندارد و manifest می‌سازند؛ به‌تنهایی چیزی را به SQLite یا اجرای Genesis وارد نمی‌کنند. نسخهٔ importer موجود در ZIP برنامهٔ V23.0.334 ستون‌های available_at و availability_model را در جدول OHLCV ذخیره نمی‌کند. بنابراین تا زمان مهاجرت schema و importer، این CSVها باید در مرحلهٔ staging بمانند و نباید به‌عنوان دادهٔ point-in-time کامل برای replay بدون نشت زمانی استفاده شوند.
+Adapterها ابتدا CSV و manifest می‌سازند. پس از بررسی manifest، فایل را با importer نسخهٔ V23.0.334 وارد کن و سپس migration افزوده را اجرا کن تا زمان دسترسی هر ردیف در همان جدول OHLCV ذخیره شود.
+
+نمونه برای Kraken:
+
+```bash
+python -m backend.learning.storm_genesis_import normalized_kraken.csv --db data/historical/storm_genesis_history.sqlite3 --source kraken_ohlcvt_archive --timeframe 1m --market-type spot --venue KRAKEN --quote USD
+python -m backend.learning.storm_genesis_availability_migration --db data/historical/storm_genesis_history.sqlite3 --csv normalized_kraken.csv
+```
+
+نمونه برای Binance:
+
+```bash
+python -m backend.learning.storm_genesis_import normalized_binance.csv --db data/historical/storm_genesis_history.sqlite3 --source binance_vision --timeframe 1m --market-type spot --venue BINANCE --quote USDT
+python -m backend.learning.storm_genesis_availability_migration --db data/historical/storm_genesis_history.sqlite3 --csv normalized_binance.csv
+```
+
+Migration فقط دو ستون nullable به جدول موجود اضافه می‌کند و index زمان دسترسی می‌سازد؛ دیتابیس جدیدی ایجاد نمی‌کند. اجرا تکرارپذیر است. اگر حتی یک ردیف CSV دقیقاً با یک کندل واردشده در SQLite تطبیق نکند، کل مرحلهٔ الصاق metadata rollback می‌شود.
+
+نکته: importer اصلی داخل ZIP برنامه است و در این مخزن GitHub وجود ندارد؛ فرمان import بالا فقط در محیطی اجرا می‌شود که آن فایل برنامه حاضر باشد. migration جدید در این مخزن قرار دارد. هیچ ادعایی مبنی بر اتصال خودکار به اجرای کامل Genesis یا Radar وجود ندارد.
 
 ## تست
 
 ```bash
-python -m pytest -q tests/test_storm_genesis_free_sources.py tests/test_storm_genesis_archive_adapters.py
+python -m pytest -q tests/test_storm_genesis_free_sources.py tests/test_storm_genesis_archive_adapters.py tests/test_storm_genesis_availability_migration.py
 ```
 
 نتیجهٔ CI باید قبل از اعلام قبولی تست‌ها بررسی شود.
