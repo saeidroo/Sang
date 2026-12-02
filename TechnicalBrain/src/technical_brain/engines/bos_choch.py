@@ -148,7 +148,7 @@ class BOSCHOCHEngine:
 
         labels = [
             label for label in structure_result.labels
-            if 0 <= label.confirmed_at_index < len(request.candles)
+            if 0 <= label.pivot_index <= label.confirmed_at_index < len(request.candles)
             and label.confirmed_at_ms == request.candles[label.confirmed_at_index].close_time_ms
             and label.confirmed_at_ms <= request.as_of_ms
         ]
