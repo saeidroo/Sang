@@ -196,3 +196,12 @@
 - [x] ثبت هشدار Singapore timezone برای daily/weekly؛ تبدیل id ثانیه‌ای به epoch ms بدون جابه‌جایی دستی +8h.
 - [x] ۱۷ fixture test؛ GitHub Actions run `46828947332`، job `143280936682`: **389 passed در 1.06s** روی commit `57eae6255afef82918268882d91c8a8de4080586`.
 - [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
+
+
+### ثبت Bitfinex Spot Candles — 2026-12-02
+- [x] پیاده‌سازی REST v2 historical candles با market type صریح Spot و رد funding/derivatives.
+- [x] نگاشت MTS میلی‌ثانیه‌ای و schema رسمی OHLCV؛ تایم‌فریم‌های ثابت تا 14D.
+- [x] pagination پنجره‌ای حداکثر 10,000 ردیف، ادامه از صفحه خالی، pacing حداقل 2.1 ثانیه و retry محدود HTTP/JSON rate-limit.
+- [x] اصلاح symbol normalization و جلوگیری از retry نامحدود پاسخ JSON rate-limit.
+- [x] ۱۱ تست اختصاصی؛ CI run `46845862596`، job `143337840606`: **400 passed در 0.82s** روی SHA `55295ab1f6de3e60b731c9871ef059e03d5d7d12`.
+- [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
