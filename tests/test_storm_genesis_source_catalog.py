@@ -57,6 +57,8 @@ def test_manifest_accepts_local_checksum_verified_historical_archive():
     assert result["status"] == "available"
     assert result["historical_only"] is True
     assert result["sha256"] == "a" * 64
+    windows_path = validate_archive_manifest(valid_manifest(local_path="C:/Genesis/archives/BTCUSDT.zip"))
+    assert windows_path["status"] == "available"
 
 
 def test_manifest_rejects_unknown_provider_or_unsupported_dataset():
