@@ -17,7 +17,7 @@ REQUIRED_COLUMNS = {
     "asset_id", "symbol", "timeframe", "candle_ts", "open", "high", "low",
     "close", "volume", "source", "venue", "market_type", "quote",
     "available_at", "availability_model", "trade_count", "buy_volume",
-    "sell_volume", "buy_trade_count", "sell_trade_count", "quantity_unit",
+    "sell_volume", "buy_quantity", "sell_quantity", "buy_trade_count", "sell_trade_count", "quantity_unit",
 }
 
 
@@ -276,6 +276,26 @@ def load_historical_lesson_payload(
             issues.append({"open_time_ms": open_ms, "reason": "side_volume_mismatch"})
             continue
 
+        buy_quantity = _finite(row["buy_quantity"]) if row["buy_quantity"] is not None else None
+        sell_quantity = _finite(row["sell_quantity"]) if row["sell_quantity"] is not None else None
+        side_quantity_present = row["buy_quantity"] is not None or row["sell_quantity"] is not None
+        if side_quantity_present and (
+            buy_quantity is None or sell_quantity is None
+            or buy_quantity < 0 or sell_quantity < 0
+            or not math.isclose(
+                buy_quantity + sell_quantity, volume,
+                rel_tol=1e-10, abs_tol=1e-12,
+            )
+        ):
+            issues.append({"open_time_ms": open_ms, "reason": "side_quantity_mismatch"})
+            continue
+        if side_quantity_present and side_volume_present and (
+            not math.isclose(buy_quantity, buy_volume, rel_tol=1e-10, abs_tol=1e-12)
+            or not math.isclose(sell_quantity, sell_volume, rel_tol=1e-10, abs_tol=1e-12)
+        ):
+            issues.append({"open_time_ms": open_ms, "reason": "side_volume_quantity_mismatch"})
+            continue
+
         side_count_present = row["buy_trade_count"] is not None or row["sell_trade_count"] is not None
         if side_count_present and (
             buy_count is None or sell_count is None or trade_count is None
@@ -287,6 +307,7 @@ def load_historical_lesson_payload(
             issues.append({"open_time_ms": open_ms, "reason": "invalid_trade_count"})
             continue
 
+        symbols.add(symbol)
         seen_open_times.add(open_ms)
         bars.append({
             "open_time_ms": open_ms, "close_time_ms": close_ms,
@@ -383,7 +404,7 @@ def load_historical_lesson_payload(
             "live_network_used": False,
         },
     }
-    status = "available" if not gaps and not issues else "partial"
+    status = "available" if not gaps and not issues and not missing_availability else "partial"
     return {
         **base, "status": status, "bars": bars,
         "payload": engine_payload,
