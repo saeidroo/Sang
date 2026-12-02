@@ -53,7 +53,9 @@ def _check_result(provider: str, result, *, now_ms: int) -> dict:
 
 def run_smoke_test() -> dict:
     now_ms = int(time.time() * 1000)
-    start_ms = now_ms - 5 * 60_000
+    # Align the lower bound to the 1m candle grid; Kraken's OHLC endpoint
+    # returns candle-open timestamps, not arbitrary millisecond boundaries.
+    start_ms = (now_ms // 60_000) * 60_000 - 5 * 60_000
     common = {
         "symbol": "BTCUSDT",
         "timeframe": "1m",
