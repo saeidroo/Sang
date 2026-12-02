@@ -437,3 +437,26 @@ def test_appending_post_cutoff_candles_does_not_rewrite_prior_bos_event():
 
     assert prefix_result.status == EngineStatus.VALID
     assert prior_events(prefix_result) == prior_events(full_result)
+
+def test_malformed_injected_swing_points_are_ignored_without_poisoning_valid_points():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    valid_point = make_swing(request, "HIGH", 105.0)
+    malformed_price = replace(valid_point, price=float("nan"))
+    malformed_index = replace(valid_point, index=3.5)
+    detection = replace(
+        make_detection(valid_point),
+        swings=(malformed_price, malformed_index, valid_point),
+    )
+
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request,
+        swings=detection,
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.events) == 1
+    assert result.events[0].level_price == 105.0
+    assert "INVALID_SWING_POINT_IGNORED" in result.warnings
+
