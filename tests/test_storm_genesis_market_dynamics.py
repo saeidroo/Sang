@@ -759,3 +759,37 @@ def test_lesson26_excludes_candles_not_available_at_training_cutoff():
     assert out["training_sample_count"] == 29
     assert out["rejected_samples"] == 1
     assert out["training_end_time_ms"] <= cutoff
+
+
+def test_lesson26_history_reader_bridge_splits_training_from_evaluation():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+    bars = []
+    start = NOW - 40 * 86_400_000
+    cutoff = NOW - 10 * 86_400_000
+    for i in range(35):
+        opened = start + i * 86_400_000
+        bars.append({"open_time_ms": opened, "close_time_ms": opened + 86_399_999,
+                     "available_at_ms": opened + 86_399_999, "open": 100,
+                     "high": 104, "low": 99, "close": 103,
+                     "evidence_id": f"history:{i}"})
+    history = {"status": "available", "timeframe": "1d", "source_id": "binance-vision",
+               "bars": bars, "live_network_used": False, "source_venue_mixing": False}
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW, training_cutoff_time_ms=cutoff,
+        evaluation_start_time_ms=cutoff + 1)
+    assert out["status"] == "available"
+    assert out["point_in_time_split_verified"] is True
+    assert out["training"]["bars"][-1]["close_time_ms"] <= cutoff
+    assert out["training"]["bars"][-1]["close_time_ms"] < out["daily_candles"]["bars"][0]["open_time_ms"]
+    assert out["source_id"] == "binance-vision"
+
+
+def test_lesson26_history_reader_bridge_rejects_mixed_or_live_streams():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+    history = {"status": "available", "timeframe": "1d", "source_id": "mixed",
+               "bars": [], "live_network_used": True}
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW, training_cutoff_time_ms=NOW - 10_000,
+        evaluation_start_time_ms=NOW - 5_000)
+    assert out["status"] == "partial"
+    assert out["reason"] == "clean_historical_daily_reader_result_required"
