@@ -417,3 +417,27 @@ def test_approved_lesson_14_grade_is_included_in_curriculum_mean():
     assert result["coverage"]["graded_lesson_count"] == 14
     assert result["coverage"]["ungraded_lesson_count"] == 50
 
+def test_approved_lesson_28_grade_is_included_in_curriculum_mean():
+    registry = load_lesson_grade_registry()
+    lesson28 = registry["lessons"]["28"]
+
+    assert lesson28["grade_status"] == "approved"
+    assert lesson28["grade_0_to_10"] == 9
+    assert lesson28["information_complete"] is True
+    assert lesson28["known_bug_count"] == 0
+    assert lesson28["open_blocker_count"] == 0
+    assert lesson28["verification_status"] == "passed"
+    assert all(
+        lesson28["verification_runs"][key]["status"] == "success"
+        for key in ("foundation", "genesis", "zip_audit")
+    )
+
+    result = build_curriculum_grading()
+    assert result["consensus_grade_0_to_10"] == 9.07
+    assert result["eligible_lesson_ids"] == [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 27, 28
+    ]
+    assert 28 not in result["ungraded_lesson_ids"]
+    assert result["lesson_grades"]["28"]["grade_0_to_10"] == 9.0
+    assert result["coverage"]["graded_lesson_count"] == 14
+    assert result["coverage"]["ungraded_lesson_count"] == 50
