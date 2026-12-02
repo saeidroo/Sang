@@ -48,3 +48,15 @@
 - Bybit فهرست کندل‌ها را نزولی برمی‌گرداند؛ pagination با حرکت end به `oldest_open_time - 1ms` به عقب انجام می‌شود.
 - close_time از طول ثابت interval محاسبه و سپس تمام داده از مسیر `adapt_standard_rows` و `prepare_request` عبور می‌کند.
 - ۱۵ تست fixture برای adapter Bybit در CI اجرا شدند. GitHub Actions run `46821189035`، job `143255063774` روی commit `f47f7e9560ecae1524ec67df89a511d9ca8b18fd` موفق شد؛ کل مجموعه **256 passed در 0.55s**. دریافت واقعی از شبکه هنوز انجام نشده و adapter به Runner متصل نیست.
+
+
+## آداپتور تاریخی OKX V5 — 2026-12-02
+
+- `okx.py` از endpoint عمومی `GET /api/v5/market/history-candles` استفاده می‌کند؛ از endpoint کوتاه‌تاریخچه `market/candles` استفاده نشده است.
+- `market_type` اجباری است: spot، margin، swap یا futures. نماد OKX مانند `BTC-USDT` یا `BTC-USDT-SWAP` عیناً به provider ارسال می‌شود.
+- پاسخ نزولی است؛ pagination با `after` و timestamp قدیمی‌ترین ردیف انجام می‌شود. limit حداکثر 100 است.
+- فقط ردیف‌های confirm=1 پذیرفته می‌شوند؛ confirm=0 به‌عنوان کندل ناتمام کنار گذاشته می‌شود. حجم از فیلد vol (ستون 5) گرفته می‌شود؛ volCcy/volCcyQuote جایگزین نمی‌شوند.
+- برای روز/هفته از barهای UTC صریح مانند `1Dutc` و `1Wutc` استفاده می‌شود؛ barهای ماهانه فعلاً رد می‌شوند.
+- ۱۸ تست fixture اضافه شد. CI روی commit `708b1cb043c4323af25293e1d8c5c60f0f3e2fe1`: run `46821902222` و run تکراری `46821898609` هر دو موفق؛ به‌ترتیب 274 passed در 0.66s و 274 passed در 0.63s.
+- محدودیت منبع: مستندات OKX اعلام می‌کند history کندل 1s فقط برای سه ماه اخیر در دسترس است؛ کد این endpoint را پشتیبانی می‌کند اما بازه‌های قدیمی‌تر 1s ممکن است از خود provider داده ندهند.
+- دریافت واقعی شبکه هنوز انجام نشده و adapter به Runner وصل نیست.
