@@ -850,3 +850,27 @@ def test_lesson26_runner_automatically_uses_history_bridge_and_trains_rules():
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+def test_lesson27_runner_forwards_historical_returns_and_policy():
+    rows = _volatility_rows(source="returns-feed", instrument="BTC-USDT")
+    out = run_lessons_26_to_30(
+        {
+            "returns": rows,
+            "volatility_policy": _volatility_policy(),
+        },
+        observed_at_ms=NOW,
+    )
+
+    lesson27 = out["lessons"]["27"]
+    assert lesson27["status"] == "available"
+    assert lesson27["sample_count"] == len(rows)
+    assert lesson27["source_id"] == "returns-feed"
+    assert lesson27["instrument_id"] == "BTC-USDT"
+    assert lesson27["row_identity_verified"] is True
+    assert lesson27["stance"] == "neutral"
+    assert lesson27["risk_context_only"] is True
+    assert lesson27["directional_interpretation"] is False
+    assert lesson27["forecast_generated"] is False
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["genesis_score"] is None
+    assert out["real_orders_enabled"] is False
