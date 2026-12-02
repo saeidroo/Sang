@@ -5,6 +5,7 @@ from technical_brain.contracts import (
     AnalysisRequest, BrainResult, Candle, Direction, EngineStatus,
 )
 from technical_brain.historical_eval import EvaluationConfig, evaluate_history
+from technical_brain.engines.trend import TrendEngine
 
 
 def make_request(count=8):
@@ -198,3 +199,17 @@ def test_evaluator_skips_trade_horizons_crossing_missing_candle_intervals(monkey
         trade.entry_time_ms - trade.signal_time_ms == 1
         for trade in result.trades
     )
+
+
+
+def test_evaluator_can_measure_trend_engine_without_other_brain_engines():
+    request = make_request(12)
+    result = evaluate_history(
+        request,
+        EvaluationConfig(min_history=4, horizon_bars=1),
+        engines=[TrendEngine(fast_period=2, slow_period=3, slope_lookback=1)],
+    )
+    assert result.status == EngineStatus.VALID
+    assert result.trades
+    assert all(trade.direction == Direction.LONG for trade in result.trades)
+    assert result.candidate_bars == 8
