@@ -365,3 +365,35 @@ def test_lesson37_rejects_malformed_and_duplicate_evidence_ids_and_reports_deriv
     assert out["evidence_identity_mode"] == "derived"
     assert out["derived_evidence_id_count"] == 4
     assert out["source_independence"] == "not_verified"
+
+
+def test_lesson37_options_surface_flows_through_runner_without_directional_or_trade_approval():
+    rows = []
+    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
+        rows.extend([
+            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv,
+             "evidence_id":f"runner-call-{expiry}"},
+            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv,
+             "evidence_id":f"runner-put-{expiry}"},
+        ])
+    payload = {
+        "options_observations": rows,
+        "options_policy": {
+            "instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
+            "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
+            "max_front_back_inversion_pct":5,
+        },
+    }
+    out = run_lessons_36_to_40(payload, observed_at_ms=NOW)
+    lesson = out["lessons"]["37"]
+    assert lesson["status"] == "available"
+    assert lesson["stance"] == "contradicts"
+    assert lesson["score"] is None
+    assert lesson["no_directional_price_forecast"] is True
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
