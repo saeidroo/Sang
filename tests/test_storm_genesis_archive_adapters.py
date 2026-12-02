@@ -218,8 +218,8 @@ def test_bybit_archive_rejects_duplicate_header_names(tmp_path):
 def test_bybit_archive_cli_dispatches_to_bybit_normalizer(tmp_path, monkeypatch, capsys):
     source = tmp_path / "BTCUSDT.csv"
     source.write_text(
-        "timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,foreignNotional,RPI\\n"
-        "1590710399.365,BTCUSDT,Buy,0.5,9572,PlusTick,cli-trade,4786,0.5,4786,0\\n",
+        "timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,foreignNotional,RPI\n"
+        "1590710399.365,BTCUSDT,Buy,0.5,9572,PlusTick,cli-trade,4786,0.5,4786,0\n",
         encoding="utf-8",
     )
     output = tmp_path / "normalized.csv"
