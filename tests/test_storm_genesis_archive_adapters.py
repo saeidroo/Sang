@@ -28,7 +28,7 @@ def test_normalizes_kraken_headerless_ohlcvt_and_sets_availability(tmp_path):
     assert report["rows_rejected"] == 0
     assert rows[0]["source"] == "kraken_ohlcvt_archive"
     assert rows[0]["available_at"] == str(1420070460)
-    assert rows[0]["availability_model"] == "candle_close_utc"
+    assert rows[0]["availability_model"] == "candle_close_utc"\n    assert rows[0]["trade_count"] == "100"
     manifest = json.loads((tmp_path / "normalized.csv.manifest.json").read_text())
     assert manifest["input_sha256"]
     assert manifest["output_sha256"]
@@ -111,7 +111,7 @@ def test_normalizes_binance_millisecond_and_microsecond_klines(tmp_path):
     assert rows[0]["timestamp"] == "1420070400.0"
     assert rows[0]["available_at"] == "1420070460.0"
     assert rows[1]["available_at"] == "1420070520.0"
-    assert rows[0]["source"] == "binance_vision"
+    assert rows[0]["source"] == "binance_vision"\n    assert rows[0]["trade_count"] == "100"
 
 
 def test_rejects_bad_binance_kline_shape_and_market_type(tmp_path):
