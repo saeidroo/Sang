@@ -1,6 +1,6 @@
 # snapshot اجرایی منابع و Runner — 2026-12-02
 
-آخرین کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA تست/شاخه: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
+آخرین کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA کد و تست CI‌شده: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
 
 - CI مستقل آخرین SHA: run `46935536066`، job `143656081725`، **469 passed در 1.26s**.
 - primary BTC Spot smoke: run `46935534105`، job `143656074394`؛ workflow success با وضعیت PARTIAL: 11 PASS، Bybit GEO_BLOCKED و صفر FAILED؛ BingX هم در Spot v2 اخیر و هم در probe تاریخی adapter PASS شد.
