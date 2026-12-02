@@ -3,9 +3,9 @@
 ## شناسه و تکرارپذیری
 - Repository: saeidroo/Sang
 - Branch: technicalbrain/standalone-foundation
-- کد اجرای end-to-end: 9e88e41a9ed76e792251e08c6d6efc3c0715ebac
-- CI: run 46901405452، job 143531700491؛ **463 passed in 0.69s**.
-- Live end-to-end workflow: run 46901405536، job 143531701455؛ success.
+- آخرین SHA کد تأییدشده: `545534aa79f67e44cc60f78a9680565c215d2e90`
+- CI: run `46935170111`، job `143654746305`؛ **467 passed in 0.96s**.
+- Live end-to-end workflow: run `46935170100`، job `143654746456`؛ success.
 - PR #11: open، draft، not merged.
 
 ## روش
@@ -24,10 +24,10 @@
 | SOLUSDT | Bybit: GEO_BLOCKED | MEXC Spot | 120 | PASS |
 | ICPUSDT | Bybit: GEO_BLOCKED | OKX Spot | 120 | PASS |
 
-- هر 11 engine برای هر دو asset وضعیت VALID داشتند.
-- coverage برابر 1.0؛ errors و abstentions خالی.
-- SOL: direction=SHORT، score=5.58، long_score=4.42، short_score=5.58.
-- ICP: direction=SHORT، score=5.70، long_score=4.30، short_score=5.70.
+- SOL: هر 11 engine وضعیت VALID، coverage=1.0، errors/abstentions خالی.
+- ICP: 10 engine وضعیت VALID و `liquidity_sweep` به‌علت `NO_CONFIRMED_LIQUIDITY_SWEEP` abstain کرد؛ coverage=0.8؛ errors خالی.
+- SOL: direction=NEUTRAL، score=5.13، long_score=5.13، short_score=4.87.
+- ICP: direction=NEUTRAL، score=5.23، long_score=5.23، short_score=4.77.
 
 ## آزمون‌های تکراری قبلی
 | اجرا | SOLUSDT | ICPUSDT | fallback |
@@ -35,8 +35,18 @@
 | run 46898888245 | NEUTRAL، 5.07 | LONG، 5.34 | Bybit GEO_BLOCKED → Binance |
 | run 46899963526 | SHORT، 5.44 | SHORT، 5.31 | Bybit GEO_BLOCKED → Binance |
 | run 46901405536 | SHORT، 5.58 | SHORT، 5.70 | Bybit GEO_BLOCKED → MEXC برای SOL، OKX برای ICP |
+| run 46935170100 | NEUTRAL، 5.13 | NEUTRAL، 5.23 | Bybit GEO_BLOCKED → MEXC برای SOL، OKX برای ICP |
 
 تغییر جهت و score بین snapshotها به پنجره داده حساس است. این اعداد احتمال برد، توصیه معامله یا تضمین عملکرد نیستند.
+
+
+## وضعیت مستقل BingX در همان روز
+- Primary BTC/Spot/1m smoke: run `46935170100`، job `143654746456`، SHA `545534aa79f67e44cc60f78a9680565c215d2e90`.
+- BingX موفق شد 20 کندل بسته BTC-USDT را از endpoint عمومی `/openApi/spot/v2/market/kline` دریافت کند؛ `source_endpoints` در خروجی smoke همین مسیر را ثبت کرد.
+- Adapter ابتدا Spot v2 را امتحان می‌کند و تنها در پاسخ API code `100204` به `/openApi/market/his/v1/kline` منتقل می‌شود. در این انتقال symbol/Spot/interval/start/end/limit ثابت می‌ماند؛ داده‌های دو endpoint با هم merge نمی‌شوند.
+- Diagnostics محدود نشان داد Spot v2 برای بازه‌های اخیر و تا دو روز قبل داده داد اما پنجره‌های 30/365 روزه را با سقف 7 روز رد کرد؛ Historical endpoint برای 2، 7، 30 و 365 روز داده داد، ولی برخی پنجره‌های نزدیک را با 100204 رد کرد. این رفتار route basis را برای درخواست اخیر در مقابل backfill تاریخی مستند می‌کند.
+- Primary smoke مجموعاً 11 PASS، یک GEO_BLOCKED (Bybit) و صفر FAILED داشت؛ overall=PARTIAL فقط به‌خاطر Bybit.
+- کلید API، WebSocket، سفارش و معامله‌ای استفاده نشد.
 
 ## آنچه با این آزمون ثابت شد
 1. provider failure یا geo-block، درخواست را متوقف نمی‌کند؛ source manager به منبع بعدی هم‌quote و هم-market می‌رود.
@@ -49,5 +59,5 @@
 - fallback v1 فقط Spot/USDT با Binance، Bybit، OKX، MEXC، KuCoin، Gate، Bitget و HTX را پوشش می‌دهد؛ بازارهای USD، USDC، IRT و derivatives گروه‌های مستقل لازم دارند.
 - در این اجرای زنده، بعد از رد Bybit فقط MEXC و OKX برای SOL/ICP انتخاب شدند؛ providerهای باقی‌مانده زنجیره هنوز در این دو درخواست end-to-end انتخاب نشده‌اند. Fixture CI ترتیب و نگاشت آن‌ها را پوشش می‌دهد.
 - Gate فقط در حالت پاسخ base-volume مجاز است؛ quote-volume از زنجیره حذف می‌شود.
-- Bybit باید از منطقه مجاز دوباره آزمایش شود. BingX همچنان API code 100204 می‌دهد. LBank تا روشن‌شدن رسمی timestamp semantics غیرفعال می‌ماند.
+- Bybit باید از منطقه مجاز دوباره آزمایش شود. BingX در primary smoke جدید PASS شد: Spot v2 مسیر اول با 20 کندل BTC-USDT/1m؛ fallback تاریخی فقط برای 100204 و با همان query parameters فعال است. LBank تا روشن‌شدن رسمی timestamp semantics غیرفعال می‌ماند.
 - این smoke بک‌تست یا ارزیابی out-of-sample نیست؛ cache، اختلاف چندمنبعی، coverage تاریخچه بلندمدت، checksum داده و walk-forward باقی است.
