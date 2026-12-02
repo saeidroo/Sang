@@ -2,11 +2,12 @@
 
 - شاخه فعال: `technicalbrain/standalone-foundation`؛ PR #11 باز، Draft و ادغام‌نشده است.
 - ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی مستقل ثبت شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex.
-- آخرین CI روی HEAD شاخه SHA `4324c2f4ef38032129fef77eadebb9390a01a9e8`: PR run `46848220734`، job `143345880645`، **440 passed در 0.83s**.
-- Nobitex فقط fixture/unit-tested است؛ هیچ network smoke test واقعی انجام نشده و هنوز به Runner وصل نیست.
+- آخرین CI کد/تست روی SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`: run `46849850230`، job `143351456133`، **451 passed در 1.05s**.
+- smoke test واقعی Nobitex روی همان SHA: run `46849850172`، job `143351455446`، موفق؛ دو GET عمومی، آخرین کندل 1m با عمر 45 ثانیه و نسبت orderbook/UDF برابر 10.0.
+- آداپتور Nobitex fixture-tested و probe عمومی شبکه‌ای شده است؛ فقط همان BTCIRT endpointها بررسی شده‌اند و آداپتور هنوز به Runner وصل نیست.
 - KCEX رسمیِ موردنظر دامنه `kcex.com` است. مستندات عمومی رسمی برای OHLCV و قرارداد API قابل تأیید پیدا نشد؛ مخزن قدیمی `kkcex/api-docs` مربوط به دامنه متفاوت `kkcex.com` است و به‌اشتباه به KCEX نسبت داده نمی‌شود.
 - محدودیت تاریخی Nobitex: مستندات رسمی می‌گویند کندل‌های دقیقه‌ای از آغاز سال 1401 در دسترس‌اند؛ adapter یک کف محافظه‌کارانه UTC در 2022-03-21 00:00 اعمال می‌کند و درخواست intraday قدیمی‌تر را رد می‌کند تا تاریخچه ناقص را کامل جا نزند.
-- هیچ اتصال به TradingSignalAIPro، Genesis یا Radar و هیچ داده زنده/سفارش معاملاتی فعال نشده است.
+- هیچ اتصال به TradingSignalAIPro، Genesis یا Radar و هیچ سفارش/معامله‌ای فعال نشده است. Smoke probe فقط دو درخواست عمومی read-only داشت و جریان داده زنده ایجاد نکرد.
 
 ---
 
@@ -329,12 +330,14 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 
 - فایل `src/technical_brain/adapters/nobitex.py` و تست `tests/test_nobitex_adapter.py` اضافه شدند؛ export عمومی در `adapters/__init__.py` برقرار است.
 - endpoint عمومی مستندشده: `GET https://apiv2.nobitex.ir/market/udf/history`. ورودی‌ها شامل `symbol`، `resolution`، `from` و `to` بر حسب Unix seconds و `page` هستند.
-- پاسخ TradingView UDF دارای آرایه‌های موازی `t/o/h/l/c/v` است. `t` زمان شروع کندل بر حسب ثانیه و `v` حجم گزارش‌شده بازار است؛ زمان close در ms با duration تایم‌فریم محاسبه می‌شود.
+- پاسخ TradingView UDF دارای آرایه‌های موازی `t/o/h/l/c/v` است. `t` زمان شروع کندل بر حسب ثانیه و `v` حجم Base Asset است؛ زمان close در ms با duration تایم‌فریم محاسبه می‌شود.
+- **واحد قیمت کشف و با داده واقعی تأیید شد:** در `BTCIRT`، قیمت کندل UDF بر حسب تومان است، درحالی‌که `lastTradePrice` اردربوک بر حسب ریال است. دو درخواست GET عمومی در یک smoke run، با کندل 1m به‌روز (45 ثانیه عمر)، نسبت `orderbook/UDF = 10.0` را نشان دادند. `NobitexFetchResult.price_unit` اکنون برای نمادهای IRT برابر `TOMAN` و `volume_unit` برابر `BASE_ASSET` است؛ هیچ تبدیل پنهانی انجام نمی‌شود. برای سایر quote assetها واحد قیمت به‌صورت `QUOTE_ASSET_NATIVE` باقی می‌ماند تا مستقل تأیید شوند.
 - سقف رسمی 500 کندل در هر صفحه است؛ pagination با شماره صفحه انجام می‌شود. `no_data` به‌عنوان پاسخ طبیعی بدون کندل در نظر گرفته می‌شود؛ طول نامساوی آرایه‌ها رد می‌شود تا OHLCV بین ستون‌ها جابه‌جا نشود.
 - بازار این adapter فقط Spot نوبیتکس است. نمادها به‌صورت دقیق مانند `BTCIRT` یا `BTCUSDT` ارسال می‌شوند و با Spot صرافی‌های دیگر یا quote currency متفاوت ادغام نمی‌شوند.
 - Resolutionهای پشتیبانی‌شده: 1، 5، 15، 30 دقیقه؛ 1، 3، 4، 6، 12 ساعت؛ D، 2D و 3D. برای daily multi-day به‌علت مشخص‌نبودن timezone مرز روز در مستندات، warning provenance ثبت می‌شود.
 - مستندات رسمی اعلام می‌کند کندل‌های دقیقه‌ای از آغاز سال 1401 موجودند؛ timestamp دقیق UTC برای آن کف مشخص نشده. برای جلوگیری از ادعای پوشش ناقص، adapter به‌صورت محافظه‌کارانه درخواست‌های intraday با start پیش از `2022-03-21T00:00:00Z` را رد می‌کند. Daily و بالاتر از این guard مستثنا هستند.
 - retry محدود برای HTTP 429/5xx/network، اعتبارسنجی envelope، جداسازی row معیوب، cutoff کندل باز و max_pages guard اضافه شده‌اند. rate limit اختصاصی این endpoint در مستند بررسی‌شده مشخص نبود؛ عددی به‌عنوان limit رسمی ادعا نشده است.
-- CI نهایی روی SHA `12b0a6852953fcb655acea6093c84b8c223bc71a`: PR run `46847888670`، job `143344740774`: **موفق — 440 passed در 1.11s**؛ push run `46847883762` نیز 440 passed در 1.22s.
-- فقط fixture/unit tests تأیید شده‌اند؛ هیچ درخواست واقعی شبکه Nobitex اجرا نشده و adapter به Runner وصل نیست.
+- CI پس از افزودن probe و متادیتای واحد قیمت روی SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`: run `46849850230`، job `143351456133`: **موفق — 451 passed در 1.05s**.
+- Live smoke test روی همان SHA: run `46849850172`، job `143351455446`: **موفق — 2 درخواست عمومی read-only، نسبت قیمت 10.0، مقیاس UDF=TOMAN و orderbook=RIAL**.
+- درخواست واقعی شبکه فقط برای BTCIRT و دو endpoint مشخص‌شده انجام شد؛ سایر نمادها/تایم‌فریم‌ها و سایر providerها network-tested نیستند. آداپتور Nobitex همچنان به Runner وصل نشده است.
 - منابع رسمی: `https://apidocs.nobitex.ir/` و مخزن رسمی مستندات `https://github.com/nobitex/docs-api` (بخش Market Data / OHLC UDF History).
