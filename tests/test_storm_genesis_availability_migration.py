@@ -31,7 +31,7 @@ def _make_csv(path, *, asset_id="bitcoin"):
         writer.writerow({
             "asset_id": asset_id, "symbol": "BTCUSDT", "timestamp": 1420070400,
             "timeframe": "1m", "source": "binance_vision", "venue": "BINANCE",
-            "market_type": "spot", "quote": "USDT",
+            "market_type": "spot", "quote": "USDT", "trade_count": 100,
             "available_at": 1420070460, "availability_model": "exchange_candle_close_timestamp",
         })
 
@@ -45,7 +45,7 @@ def test_migration_is_additive_and_idempotent(tmp_path):
     assert second["columns_added"] == []
     with sqlite3.connect(db) as con:
         columns = {row[1] for row in con.execute("PRAGMA table_info(genesis_ohlcv)")}
-    assert {"available_at", "availability_model"} <= columns
+    assert {"trade_count", "available_at", "availability_model"} <= columns
 
 
 def test_attaches_row_level_availability_to_exact_imported_candle(tmp_path):
@@ -69,7 +69,7 @@ def test_unmatched_candle_fails_without_partial_updates(tmp_path):
         attach_availability_from_csv(db, csv_path)
     with sqlite3.connect(db) as con:
         row = con.execute(
-            "SELECT available_at, availability_model FROM genesis_ohlcv"
+            "SELECT trade_count, available_at, availability_model FROM genesis_ohlcv"
         ).fetchone()
     assert row == (None, None, None)
 
