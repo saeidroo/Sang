@@ -190,7 +190,20 @@ def analyze_auction_value(
         "candidate_side": side,
         "bar_count": len(valid),
         "total_volume": total_volume,
+        # The supplied bars may cover a day, month, or another explicit window.
+        # Keep the legacy field for compatibility, but never imply an exchange
+        # session boundary that the caller did not provide.
+        "window_vwap": vwap,
+        "window_volume_weighted_sigma": sigma,
+        "aggregation_window_kind": "supplied_closed_bar_window",
+        "aggregation_window_start_time_ms": valid[0]["open_time_ms"],
+        "aggregation_window_end_time_ms": valid[-1]["close_time_ms"],
+        "aggregation_window_duration_ms": (
+            valid[-1]["close_time_ms"] - valid[0]["open_time_ms"]
+        ),
+        "vwap_semantics": "volume_weighted_typical_price_across_supplied_closed_bars",
         "session_vwap": vwap,
+        "session_vwap_is_legacy_alias": True,
         "volume_weighted_sigma": sigma,
         "last_close": last,
         "vwap_deviation_pct": deviation,
