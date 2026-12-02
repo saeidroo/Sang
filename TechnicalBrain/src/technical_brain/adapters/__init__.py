@@ -1,6 +1,7 @@
 """Historical source adapters for the independent TechnicalBrain."""
 from .binance import BinanceFetchResult, BinanceProviderError, fetch_binance_spot_ohlcv
 from .bybit import BybitFetchResult, BybitProviderError, fetch_bybit_ohlcv
+from .mexc import MEXCFetchResult, MEXCProviderError, fetch_mexc_spot_ohlcv
 from .okx import OKXFetchResult, OKXProviderError, fetch_okx_history_ohlcv
 from .standard import AdaptationResult, adapt_standard_rows
 
@@ -10,10 +11,13 @@ __all__ = [
     "BinanceProviderError",
     "BybitFetchResult",
     "BybitProviderError",
+    "MEXCFetchResult",
+    "MEXCProviderError",
     "OKXFetchResult",
     "OKXProviderError",
     "adapt_standard_rows",
     "fetch_binance_spot_ohlcv",
     "fetch_bybit_ohlcv",
+    "fetch_mexc_spot_ohlcv",
     "fetch_okx_history_ohlcv",
 ]
