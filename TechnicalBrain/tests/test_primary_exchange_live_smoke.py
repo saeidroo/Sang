@@ -1,4 +1,24 @@
-from scripts.primary_exchange_live_smoke import _run_bingx_diagnostics
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import sys
+
+
+_SCRIPT_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "scripts"
+    / "primary_exchange_live_smoke.py"
+)
+_SPEC = spec_from_file_location("technical_brain_primary_smoke", _SCRIPT_PATH)
+if _SPEC is None or _SPEC.loader is None:
+    raise ImportError(f"Unable to load primary smoke script from {_SCRIPT_PATH}")
+_SMOKE_MODULE = module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = _SMOKE_MODULE
+_SPEC.loader.exec_module(_SMOKE_MODULE)
+
+_run_bingx_diagnostics = _SMOKE_MODULE._run_bingx_diagnostics
+_summarize_bingx_diagnostic_response = (
+    _SMOKE_MODULE._summarize_bingx_diagnostic_response
+)
 
 
 def _candle(open_time):
@@ -46,10 +66,6 @@ def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes()
 
 
 def test_bingx_diagnostic_reports_missing_symbol_and_malformed_payload():
-    from scripts.primary_exchange_live_smoke import (
-        _summarize_bingx_diagnostic_response,
-    )
-
     missing = _summarize_bingx_diagnostic_response(
         "symbol_listing", {"code": 0, "data": {"symbols": []}}
     )
