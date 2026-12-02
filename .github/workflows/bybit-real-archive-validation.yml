@@ -99,6 +99,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m py_compile scripts/validate_bybit_archive_e2e.py
+          python scripts/validate_bybit_archive_e2e.py --help >/dev/null
           python scripts/validate_bybit_archive_e2e.py \
             --input "artifacts/raw/$FILE_NAME" \
             --output-dir artifacts/output \
