@@ -10,6 +10,7 @@ on:
       - "backend/learning/storm_genesis_bybit_aggregation.py"
       - "backend/learning/storm_genesis_import.py"
       - "backend/learning/storm_genesis_history_reader.py"
+      - "scripts/validate_bybit_archive_e2e.py"
       - "tests/test_storm_genesis_free_sources.py"
       - "tests/test_storm_genesis_source_catalog.py"
       - "tests/test_storm_genesis_archive_adapters.py"
@@ -17,6 +18,7 @@ on:
       - "tests/test_storm_genesis_bybit_aggregation.py"
       - "tests/test_storm_genesis_bybit_ingestion_integration.py"
       - "tests/test_storm_genesis_history_reader.py"
+      - ".github/workflows/bybit-real-archive-validation.yml"
       - ".github/workflows/genesis-source-tests.yml"
   workflow_dispatch:
 
