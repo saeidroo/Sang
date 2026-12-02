@@ -50,7 +50,11 @@ def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes()
                 }
             return {"code": 100204, "msg": "no data found", "data": []}
         if path.endswith("/spot/v2/market/kline"):
-            return {"code": 0, "data": [_candle(now_ms - 60_000)]}
+            start = params["startTime"]
+            return {
+                "code": 0,
+                "data": [_candle(start + index * 60_000) for index in range(5)],
+            }
         raise AssertionError(f"Unexpected BingX route: {path}")
 
     result = _run_bingx_diagnostics(
@@ -70,11 +74,13 @@ def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes()
     assert by_name["historical_window_2d_ago"]["status"] == "DATA"
     assert by_name["historical_window_7d_ago"]["status"] == "DATA"
     assert by_name["current_spot_kline_window_5m"]["status"] == "DATA"
+    assert by_name["current_spot_kline_window_24h_ago"]["status"] == "DATA"
+    assert by_name["current_spot_kline_window_2d_ago"]["status"] == "DATA"
     assert result["credentials_used"] is False
     assert result["trading_actions"] == 0
     assert result["window_end_ms"] - result["window_start_ms"] == 4 * 60_000
-    assert len(calls) == 8
-    assert len(sleeps) == 8 and all(delay == 1.05 for delay in sleeps)
+    assert len(calls) == 10
+    assert len(sleeps) == 10 and all(delay == 1.05 for delay in sleeps)
 
 
 def test_bingx_diagnostic_reports_missing_symbol_and_malformed_payload():
