@@ -106,12 +106,32 @@ def test_replay_excludes_post_snapshot_not_available_at_asof_cutoff():
     assert result == []
 
 
-def test_replay_rejects_non_monotonic_exchange_order():
+def test_replay_preserves_capture_order_when_exchange_timestamps_regress():
+    base = 1_700_000_000_000
+    rows = [make_row(base + i * 1000) for i in range(12)]
+    # A late exchange-clock correction/regression must not invalidate the file
+    # or cause sorting; later capture row still remains later in causal order.
+    rows += [make_row(base + 11_500, depth=500),
+             make_row(base + 16_500, depth=700)]
+    snapshots = parse_book_snapshot_rows(rows)
+    result = extract_lesson38_observations(
+        snapshots, instrument_id="BTCUSDT", observed_at_ms=base + 20_000,
+        baseline_window=10, min_baseline_snapshots=10, shock_drop_pct=35,
+        target_post_shock_delay_ms=5000, post_shock_delay_tolerance_ms=0,
+        refractory_ms=30000, max_pre_shock_gap_ms=2000)
+    assert len(result) == 1
+    assert result[0]["pre_shock_snapshot_time_ms"] < result[0]["shock_time_ms"]
+    assert result[0]["shock_time_ms"] < result[0]["post_shock_snapshot_time_ms"]
+    assert result[0]["shock_time_ms"] == base + 11_500
+
+def test_replay_rejects_invalid_capture_row_order():
     snapshots = parse_book_snapshot_rows([
-        make_row(1_700_000_000_100), make_row(1_700_000_000_000)])
-    with pytest.raises(ValueError, match="snapshot_order_not_monotonic"):
+        make_row(1_700_000_000_000), make_row(1_700_000_000_100)])
+    from dataclasses import replace
+    corrupted = [snapshots[0], replace(snapshots[1], row_index=snapshots[0].row_index)]
+    with pytest.raises(ValueError, match="snapshot_capture_order_not_monotonic"):
         extract_lesson38_observations(
-            snapshots, instrument_id="BTCUSDT", observed_at_ms=2_000_000_000_000)
+            corrupted, instrument_id="BTCUSDT", observed_at_ms=2_000_000_000_000)
 
 
 def test_replay_validates_policy_and_never_assigns_score():
