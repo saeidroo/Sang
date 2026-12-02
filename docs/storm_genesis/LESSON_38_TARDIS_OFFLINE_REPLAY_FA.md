@@ -20,7 +20,7 @@ timestamp و local_timestamp آرشیو Tardis به میکروثانیه UTC ه�
 - شوک وقتی ثبت می‌شود که عمق snapshot جاری حداقل shock_drop_pct درصد از baseline کمتر باشد.
 - timestamp baseline متعلق به آخرین snapshot قبل از شوک است؛ مقدار baseline میانه پنجره قبلی است.
 - post-shock فقط از snapshot واقع‌شده در افق ثابت target_post_shock_delay_ms و تلورانس تعیین‌شده انتخاب می‌شود.
-- فقط داده‌ای مجاز است که local_timestamp آن از observed_at_ms عبور نکرده باشد.
+- فقط داده‌ای مجاز است که local_timestamp آن از observed_at_ms عبور نکرده باشد. مهم‌تر اینکه برای baseline هر شوک، snapshotهای قبلی باید در زمان در دسترس‌شدن خود شوک نیز قبلاً دریافت شده باشند؛ داده‌ای که بعداً رسیده—even اگر timestamp صرافی قدیمی‌تری داشته باشد—وارد baseline آن شوک نمی‌شود.
 - refractory period از شمارش چندباره شوک‌های نزدیک جلوگیری می‌کند.
 - خروجی با قرارداد Lesson 38 سازگار است و صرفاً context ریسک نقدشوندگی است؛ رأی جهت‌دار یا سفارش تولید نمی‌کند.
 
