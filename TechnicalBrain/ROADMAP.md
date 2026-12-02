@@ -259,3 +259,12 @@
 - [x] تست‌های parser و classifier برای پاسخ معتبر، no_data، آرایه نامتوازن، timestamp نامعتبر/کهنه/آینده، OHLC/volume ناسالم و طبقه‌بندی واحد اضافه شدند.
 - [x] CI روی SHA کد `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`: run `46849850230`، job `143351456133`: **451 passed در 1.05s**.
 - [ ] smoke test سایر providerها، بررسی واحد قیمت سایر نمادهای Nobitex، اتصال adapter به Runner و fallback/provenance end-to-end همچنان باز هستند. این smoke test فقط یک snapshot محدود BTCIRT را ثابت می‌کند.
+
+
+### Smoke test شبکه‌ای Binance / Bybit / OKX — 2026-12-02
+- [x] اسکریپت probe از توابع adapter واقعی استفاده می‌کند و برای Spot BTC/USDT، تایم‌فریم 1m، پنجره کوتاه و حداکثر چند صفحه درخواست می‌فرستد.
+- [x] Binance: چهار کندل بسته معتبر از دو صفحه؛ PASS.
+- [x] OKX: چهار کندل بسته معتبر از دو صفحه؛ PASS.
+- [x] Bybit: HTTP 403 با پیام مسدودبودن CloudFront از منطقه Runner؛ GEO_BLOCKED، نه PASS و نه خطای schema/fixture.
+- [x] workflow run `46850447272`، job `143353485813`، SHA `3b3261e12f6401524751c3d9242906ebd2799646`: دو provider موفق، یک provider جغرافیایی مسدود، صفر خطای داده در دو provider موفق.
+- [ ] آزمون Bybit از runner/منطقه مجاز و سپس ادامه smoke test برای providerهای باقی‌مانده.
