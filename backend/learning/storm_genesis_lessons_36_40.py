@@ -266,7 +266,7 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
     }
 
 def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, policy: dict) -> dict:
-    """Lesson 38: depth recovery after unique shocks; event-level, risk-only evidence."""
+    """Lesson 38: depth resilience measured at a fixed post-shock observation horizon."""
     now = _positive_int(observed_at_ms)
     if now is None or not isinstance(observations, (list, tuple)) or not isinstance(policy, dict):
         return {**_base(38, "invalid_request", now), "reason": "observations_policy_and_time_required"}
@@ -276,10 +276,13 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
     max_age = _positive_int(policy.get("max_age_ms"))
     minimum = _positive_int(policy.get("min_shocks"))
     min_recovery = _number(policy.get("min_recovery_ratio"))
-    max_recovery_ms = _positive_int(policy.get("max_recovery_time_ms"))
+    target_delay = _positive_int(policy.get("target_post_shock_delay_ms"))
+    delay_tolerance_raw = policy.get("post_shock_delay_tolerance_ms", 0)
+    delay_tolerance = (delay_tolerance_raw if isinstance(delay_tolerance_raw, int)
+                       and not isinstance(delay_tolerance_raw, bool) and delay_tolerance_raw >= 0 else None)
     max_pre_shock_gap = _positive_int(policy.get("max_pre_shock_gap_ms", max_age))
     if (None in (instrument, metric_id, available, max_age, minimum, min_recovery,
-                 max_recovery_ms, max_pre_shock_gap)
+                 target_delay, delay_tolerance, max_pre_shock_gap)
             or available > now or min_recovery < 0):
         return {**_base(38, "invalid_request", now), "reason": "invalid_resilience_policy"}
 
@@ -292,14 +295,15 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
             return {**_base(38, "invalid_data", now), "reason": "shock_row_must_be_object"}
         src, inst, event = (_string(row.get(k)) for k in ("source_id", "instrument_id", "event_id"))
         row_metric = _string(row.get("depth_metric_id"))
-        pre_snapshot, shock, recovered, av = (_positive_int(row.get(k)) for k in
-            ("pre_shock_snapshot_time_ms", "shock_time_ms", "recovered_time_ms", "available_at_ms"))
-        before, after = _number(row.get("pre_shock_depth")), _number(row.get("recovered_depth"))
+        pre_snapshot, shock, post_snapshot, av = (_positive_int(row.get(k)) for k in
+            ("pre_shock_snapshot_time_ms", "shock_time_ms", "post_shock_snapshot_time_ms", "available_at_ms"))
+        before, after = _number(row.get("pre_shock_depth")), _number(row.get("post_shock_depth"))
         key = (src, event)
-        if (None in (src, inst, event, row_metric, pre_snapshot, shock, recovered, av, before, after)
+        if (None in (src, inst, event, row_metric, pre_snapshot, shock, post_snapshot, av, before, after)
                 or inst != instrument or row_metric != metric_id
-                or not pre_snapshot < shock <= recovered <= av <= now
+                or not pre_snapshot < shock < post_snapshot <= av <= now
                 or shock - pre_snapshot > max_pre_shock_gap
+                or abs((post_snapshot - shock) - target_delay) > delay_tolerance
                 or before <= 0 or after < 0 or key in seen_pairs):
             return {**_base(38, "invalid_data", now), "reason": "invalid_or_duplicate_liquidity_shock"}
         evidence_raw = row.get("evidence_id")
@@ -308,7 +312,7 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
             return {**_base(38, "invalid_data", now), "reason": "invalid_liquidity_evidence_id"}
         derived = evidence_id is None
         if derived:
-            evidence_id = f"resilience:{src}:{event}:{pre_snapshot}:{recovered}"
+            evidence_id = f"resilience:{src}:{event}:{pre_snapshot}:{post_snapshot}"
         if evidence_id in seen_ids:
             return {**_base(38, "invalid_data", now), "reason": "duplicate_liquidity_evidence_id"}
         ratio = after / before
@@ -318,10 +322,10 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
         seen_ids.add(evidence_id)
         sources.add(src)
         row_av.append(av)
-        input_times.extend((pre_snapshot, recovered))
+        input_times.extend((pre_snapshot, post_snapshot))
         event_ids.add(event)
         event_rows.setdefault(event, []).append({
-            "ratio": ratio, "duration_ms": recovered - shock,
+            "ratio": ratio, "observation_delay_ms": post_snapshot - shock,
             "source_id": src, "evidence_id": evidence_id,
         })
         ids.append(evidence_id)
@@ -335,21 +339,21 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
         return {
             **_base(38, "partial", now), "reason": "shock_sample_or_freshness_failed",
             "shock_count": len(event_rows), "observation_count": observation_count,
-            "freshness_basis": "oldest_pre_or_recovery_snapshot",
+            "freshness_basis": "oldest_pre_or_post_shock_snapshot",
         }
 
     # Multiple feeds observing one canonical shock are corroborating measurements,
     # not independent shock events. Aggregate within event before aggregating events.
-    event_ratios, event_durations, event_source_counts = [], [], {}
+    event_ratios, event_delays, event_source_counts = [], [], {}
     for event_id, rows in sorted(event_rows.items()):
         event_ratios.append(float(median([x["ratio"] for x in rows])))
-        event_durations.append(float(median([x["duration_ms"] for x in rows])))
+        event_delays.append(float(median([x["observation_delay_ms"] for x in rows])))
         event_source_counts[event_id] = len({x["source_id"] for x in rows})
     recovery = float(median(event_ratios))
-    recovery_time = int(round(median(event_durations)))
-    if not math.isfinite(recovery) or not math.isfinite(recovery_time):
+    observation_delay = int(round(median(event_delays)))
+    if not math.isfinite(recovery) or not math.isfinite(observation_delay):
         return {**_base(38, "invalid_data", now), "reason": "non_finite_liquidity_recovery_median"}
-    stressed = recovery < min_recovery or recovery_time > max_recovery_ms
+    stressed = recovery < min_recovery
     return {
         **_base(38, "available", now), "stance": "neutral",
         "source_id": "liquidity_shock_recovery", "source_ids": sorted(sources),
@@ -358,15 +362,18 @@ def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, poli
         "depth_metric_id": metric_id,
         "shock_count": len(event_rows), "observation_count": observation_count,
         "source_count": len(sources), "event_source_counts": event_source_counts,
-        "median_depth_recovery_ratio": recovery, "median_recovery_time_ms": recovery_time,
+        "median_depth_recovery_ratio": recovery,
+        "median_post_shock_observation_delay_ms": observation_delay,
+        "target_post_shock_delay_ms": target_delay,
+        "post_shock_delay_tolerance_ms": delay_tolerance,
         "evidence_identity_mode": "derived" if derived_count == len(ids) else
             "mixed_explicit_and_derived" if derived_count else "explicit",
         "derived_evidence_id_count": derived_count, "source_independence": "not_verified",
         "max_pre_shock_gap_ms": max_pre_shock_gap,
-        "freshness_basis": "oldest_pre_or_recovery_snapshot",
+        "freshness_basis": "oldest_pre_or_post_shock_snapshot",
         "liquidity_state": "poor_resilience" if stressed else "within_policy",
         "risk_context_only": True, "directional_vote": False,
-        "measured_after_shocks_only": True,
+        "measured_at_fixed_post_shock_horizon": True,
     }
 
 def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, policy: dict) -> dict:
