@@ -1123,3 +1123,12 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - CI روی commit `efedb18fcbe9697b426e0b029810325c9ccbaa72`: Genesis Tests برابر **۶۲۲ passed / ۲۴ skipped**؛ Foundation Regression برابر **۴۵۹ passed / ۲ skipped**؛ ZIP Audit موفق؛ replay تاریخی Lesson 33 برابر **۳۵ passed** و replayهای Lesson 31 و 32 موفق.
 - **وضعیت Lesson 34:** اصلاحات کد، قرارداد evidence، تست‌های منفی و Runner integration انجام شد؛ replay تاریخی اختصاصی چند venue برای operational heartbeat هنوز اجرا نشده و نمرهٔ رسمی ندارد.
 - سیاست کلی حفظ است: `SHADOW_ONLY`، `genesis_score=null`، `verdict=UNKNOWN`، بدون سفارش واقعی و بدون اثر جانبی روی Radar.
+
+
+
+### تکمیل ممیزی مرزی Lesson 34 — ۲ دسامبر ۲۰۲۶
+
+- مشخص شد صفر برای حد آستانهٔ عملیاتی یک مقدار معتبر و معنادار است (مثلاً تحمل صفر sequence gap یا صفر پیام ردشده). parser اختصاصی `_nonnegative_int` اضافه شد تا آستانهٔ صفر پذیرفته شود، در حالی که مقدار منفی، bool و مقدار غیرصحیح رد می‌شود.
+- تست مرزی با هر سه حد برابر صفر اجرا شد؛ venueهای سالم با heartbeat دقیقاً در زمان مشاهده، بدون gap و بدون پیام ردشده، وضعیت healthy گرفتند.
+- CI نهایی روی commit `f099e33d9ea1cbb223d6757e63e900004b872848`: Genesis Tests برابر **۶۲۳ passed / ۲۴ skipped**؛ Foundation Regression برابر **۴۶۰ passed / ۲ skipped**؛ ZIP Audit موفق؛ replay تاریخی Lesson 33 برابر **۳۶ passed**؛ replayهای Lesson 31 و 32 نیز موفق.
+- این اصلاحات فقط parser آستانه و تست‌ها را گسترش دادند؛ سیاست `SHADOW_ONLY`، عدم رأی جهت‌دار Lesson 34، score=null و غیرفعال‌بودن سفارش واقعی حفظ شده است.
