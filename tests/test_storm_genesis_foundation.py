@@ -1144,6 +1144,75 @@ def test_volume_quality_validates_normalizer_rejection_metadata_and_quote_baseli
 
 
 
+def test_normalizer_preserves_and_checks_explicit_buy_sell_volumes_and_counts():
+    row = make_bars(1)[0]
+    row.update({
+        "taker_buy_base_volume": 6.0,
+        "taker_sell_base_volume": 4.0,
+        "buy_trade_count": 3,
+        "sell_trade_count": 2,
+    })
+    normalized_rows = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert normalized_rows["bars"][0]["taker_sell_base_volume"] == 4.0
+    assert normalized_rows["bars"][0]["buy_trade_count"] == 3
+    assert normalized_rows["bars"][0]["sell_trade_count"] == 2
+
+    bad_volume = dict(row, taker_sell_base_volume=3.0)
+    rejected_volume = normalize_ohlcv([bad_volume], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert rejected_volume["status"] == "partial"
+    assert rejected_volume["quality"]["rejected"]["invalid_side_volume"] == 1
+    assert "taker_sell_base_volume" not in rejected_volume["bars"][0]
+
+    bad_counts = dict(row, sell_trade_count=1)
+    rejected_counts = normalize_ohlcv([bad_counts], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert rejected_counts["status"] == "partial"
+    assert rejected_counts["quality"]["rejected"]["invalid_side_trade_count"] == 1
+    assert "buy_trade_count" not in rejected_counts["bars"][0]
+    assert "sell_trade_count" not in rejected_counts["bars"][0]
+
+
+def test_resample_preserves_and_aggregates_explicit_side_volumes_and_counts():
+    rows = make_bars(6, start=NOW - 6 * MINUTE)
+    for index, row in enumerate(rows):
+        row["taker_buy_base_volume"] = row["volume"] * 0.6
+        row["taker_sell_base_volume"] = row["volume"] * 0.4
+        row["buy_trade_count"] = 2 + index
+        row["sell_trade_count"] = row["trade_count"] - row["buy_trade_count"]
+    normalized_rows = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert normalized_rows["status"] == "available"
+    resampled = resample_ohlcv(normalized_rows, base_interval_ms=MINUTE, target_interval_ms=3 * MINUTE)
+    assert resampled["status"] == "available"
+    first = resampled["bars"][0]
+    expected_buy = sum(row["taker_buy_base_volume"] for row in rows[:3])
+    expected_sell = sum(row["taker_sell_base_volume"] for row in rows[:3])
+    assert math.isclose(first["taker_buy_base_volume"], expected_buy, rel_tol=0.0, abs_tol=1e-12)
+    assert math.isclose(first["taker_sell_base_volume"], expected_sell, rel_tol=0.0, abs_tol=1e-12)
+    assert first["buy_trade_count"] == sum(row["buy_trade_count"] for row in rows[:3])
+    assert first["sell_trade_count"] == sum(row["sell_trade_count"] for row in rows[:3])
+    assert first["buy_trade_count"] + first["sell_trade_count"] == first["trade_count"]
+    assert math.isclose(first["taker_buy_base_volume"] + first["taker_sell_base_volume"], first["volume"], rel_tol=1e-10)
+
+
+def test_lesson4_reports_explicit_sell_volume_and_side_trade_counts():
+    rows = make_bars(25)
+    for index, row in enumerate(rows):
+        row["taker_buy_base_volume"] = row["volume"] * 0.6
+        row["taker_sell_base_volume"] = row["volume"] * 0.4
+        row["buy_trade_count"] = 2 + index
+        row["sell_trade_count"] = row["trade_count"] - row["buy_trade_count"]
+    normalized_rows = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    result = analyze_volume_quality(normalized_rows, baseline_window=20)
+    last = rows[-1]
+    assert result["status"] == "available"
+    assert result["latest_buy_trade_count"] == last["buy_trade_count"]
+    assert result["latest_sell_trade_count"] == last["sell_trade_count"]
+    assert result["buy_sell_trade_count_component_status"] == "available"
+    assert result["buy_sell_trade_count_coverage"] == 1.0
+    assert result["taker_sell_volume_source"] == "provided"
+    assert result["explicit_taker_sell_volume_coverage"] == 1.0
+    assert math.isclose(result["latest_taker_sell_base_volume"], last["taker_sell_base_volume"], rel_tol=0.0, abs_tol=1e-12)
+
+
 def test_normalizer_without_interval_is_partial_and_never_claims_spacing_verified():
     out = normalize_ohlcv(make_bars(4), observed_at_ms=NOW)
     assert out["status"] == "partial"
