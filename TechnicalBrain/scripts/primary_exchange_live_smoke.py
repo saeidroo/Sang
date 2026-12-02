@@ -170,6 +170,15 @@ def _run_bingx_diagnostics(
             },
         ),
         (
+            "historical_window_2d_ago",
+            _BINGX_HISTORICAL_PATH,
+            {
+                **common_window,
+                "startTime": window_start - 2 * 86_400_000,
+                "endTime": window_end - 2 * 86_400_000,
+            },
+        ),
+        (
             "historical_window_7d_ago",
             _BINGX_HISTORICAL_PATH,
             {
