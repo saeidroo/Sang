@@ -81,7 +81,8 @@ def run_smoke_test() -> dict:
         )),
         ("bitget", lambda: fetch_bitget_spot_history_ohlcv(**common)),
         ("kraken", lambda: fetch_kraken_spot_ohlcv(
-            **{**common, "symbol": "XBTUSDT"}
+            **{key: value for key, value in common.items() if key != "limit"},
+            symbol="XBTUSDT",
         )),
     ]
     outcomes = []
