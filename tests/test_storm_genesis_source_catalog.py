@@ -2,6 +2,7 @@ import re
 
 from backend.learning.storm_genesis_source_catalog import (
     LESSON_SOURCES,
+    LESSON_AUXILIARY_SOURCES,
     PROVIDERS,
     build_historical_source_plan,
     validate_archive_manifest,
@@ -42,6 +43,10 @@ def test_plan_exposes_multiple_historical_fallbacks_without_claiming_connection(
     assert by_id[2]["provider_count"] >= 3
     assert by_id[8]["provider_ids"] == ["tardis_csv", "cryptostruct_archive", "binance_vision"]
     assert by_id[37]["provider_ids"] == ["tardis_csv"]
+    assert by_id[13]["provider_ids"] == ["binance_vision", "tardis_csv", "cryptostruct_archive"]
+    assert by_id[13]["auxiliary_sources"][0]["domain"] == "capital_flow"
+    assert by_id[13]["auxiliary_sources"][0]["provider_ids"] == ["offline_chain_transfer_archive"]
+    assert by_id[52]["auxiliary_sources"][0]["provider_ids"] == ["gdelt_archive"]
     assert all(row["merge_policy"] == "never_merge_incompatible_sources_into_one_series"
                for row in plan["lessons"])
 
