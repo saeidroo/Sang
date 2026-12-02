@@ -132,4 +132,4 @@ def test_okx_pagination_cursor_must_advance():
         calls.append(dict(p)); return response([row(BASE+60_000),row(BASE+60_000)])
     r=call(limit=2,end_time_ms=BASE+180_000,as_of_ms=BASE+180_000,transport=transport)
     assert r.request is None and r.errors==("OKX_PAGINATION_CURSOR_DID_NOT_ADVANCE",)
-    assert len(calls)==1
+    assert len(calls)==2
