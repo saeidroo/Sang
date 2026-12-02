@@ -129,3 +129,58 @@ def test_bybit_inverse_archive_keeps_contract_units_and_nulls_base_volume(tmp_pa
     assert row[16] == 50
     assert row[17] == 1 and row[18] == 1
     assert row[19] == "quote_contract_units"
+
+
+def test_bybit_spot_archive_ms_timestamps_reach_genesis_with_base_volumes(tmp_path):
+    raw = tmp_path / "BTCUSDT_spot.csv.gz"
+    normalized = tmp_path / "BTCUSDT_spot.trades.csv"
+    bars = tmp_path / "BTCUSDT_spot.1m.csv"
+    db = tmp_path / "BTCUSDT_spot.genesis.sqlite3"
+    with gzip.open(raw, "wt", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(
+            stream, fieldnames=["id", "timestamp", "price", "volume", "side", "rpi"]
+        )
+        writer.writeheader()
+        writer.writerows([
+            {"id": "spot-1", "timestamp": 1668038400123, "price": 16000,
+             "volume": 0.01, "side": "buy", "rpi": 0},
+            {"id": "spot-2", "timestamp": 1668038401123, "price": 16001,
+             "volume": 0.02, "side": "sell", "rpi": 1},
+        ])
+
+    normalized_report = normalize_bybit_public_trades(
+        raw, normalized, asset_id="bitcoin", symbol="BTCUSDT",
+        quote="USDT", market_type="spot",
+    )
+    assert normalized_report["timestamp_unit_in_source"] == "milliseconds"
+    assert normalized_report["rows_written"] == 2
+
+    aggregation_report = aggregate_bybit_trades_to_bars(
+        normalized, bars, timeframe="1m", expected_market_type="spot",
+    )
+    assert aggregation_report["trades_accepted"] == 2
+    assert aggregation_report["bars_written"] == 1
+
+    import_report = import_csv(
+        bars, db_path=db, source="bybit_public_trade_archive",
+        timeframe="1m", market_type="spot", venue="BYBIT", quote="USDT",
+    )
+    assert import_report["rows_inserted"] == 1
+    assert import_report["rows_rejected"] == 0
+    metadata_report = attach_availability_from_csv(db, bars)
+    assert metadata_report["rows_attached"] == 1
+
+    with sqlite3.connect(db) as connection:
+        row = connection.execute(
+            """SELECT candle_ts, volume, trade_count, available_at,
+                      buy_volume, sell_volume, buy_trade_count,
+                      sell_trade_count, quantity_unit
+               FROM genesis_ohlcv"""
+        ).fetchone()
+    assert row[0] == int(1668038400 // 60 * 60)
+    assert row[1] == 0.03
+    assert row[2] == 2
+    assert row[3] == row[0] + 60
+    assert (row[4], row[5]) == (0.01, 0.02)
+    assert (row[6], row[7]) == (1, 1)
+    assert row[8] == "base_asset"
