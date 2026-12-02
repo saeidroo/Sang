@@ -374,6 +374,9 @@ def load_historical_lesson_payload(
             "low": item["low"], "close": item["close"],
             "volume": item["volume"], "trade_count": item["trade_count"],
             "taker_buy_base_volume": item["taker_buy_base_volume"],
+            "taker_sell_base_volume": item["taker_sell_base_volume"],
+            "buy_trade_count": item["buy_trade_count"],
+            "sell_trade_count": item["sell_trade_count"],
         }
         for item in bars
     ]
