@@ -65,7 +65,11 @@ def test_lesson33_requires_multiple_independent_venues_and_detects_peg_stress():
     out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["peg_state"] == "depeg_or_dispersion_stress"
-    assert out["stance"] == "contradicts"
+    # Depeg stress is a risk context, never a market-direction vote.
+    assert out["stance"] == "neutral"
+    assert out["risk_context_only"] is True
+    assert out["directional_vote"] is False
+    assert out["independence_cryptographically_verified"] is False
 
 
 def test_lesson34_operational_health_is_separate_from_quote_price_checks():
@@ -495,6 +499,59 @@ def test_runner_executes_lesson32_and_keeps_tail_risk_non_directional():
     lesson = out["lessons"]["32"]
     assert lesson["status"] == "available"
     assert lesson["instrument_id"] == "SOL-USDT"
+    assert lesson["risk_context_only"] is True
+    assert lesson["directional_vote"] is False
+    assert lesson["stance"] == "neutral"
+    assert lesson["score"] is None
+    assert out["genesis_score"] is None
+    assert out["real_orders_enabled"] is False
+
+
+
+def _lesson33_inputs():
+    rows = [
+        {"source_id":f"source-{i}", "venue_id":f"venue-{i}", "asset_id":"USDC",
+         "quote_currency":"USD", "snapshot_time_ms":NOW-100,
+         "available_at_ms":NOW-50, "price":price, "evidence_id":f"peg-id-{i}"}
+        for i,price in enumerate([0.9998, 1.0001, 0.9999])
+    ]
+    policy = {"asset_id":"USDC", "peg_currency":"USD", "target_price":1.0,
+              "max_deviation_bps":10, "max_dispersion_bps":20,
+              "available_at_ms":NOW-50, "max_age_ms":1_000,
+              "min_sources":2, "min_venues":2}
+    return rows, policy
+
+
+def test_lesson33_rejects_duplicate_and_malformed_evidence_ids():
+    rows, policy = _lesson33_inputs()
+    rows[2]["evidence_id"] = rows[1]["evidence_id"]
+    out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_peg_evidence_id"
+
+    rows, policy = _lesson33_inputs()
+    rows[0]["evidence_id"] = "   "
+    out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_peg_evidence_id"
+
+
+def test_lesson33_requires_policy_availability_to_cover_every_observation():
+    rows, policy = _lesson33_inputs()
+    rows[-1]["available_at_ms"] = NOW-10
+    policy["available_at_ms"] = NOW-20
+    out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "policy_availability_predates_observations"
+
+
+def test_lesson33_runner_exposes_peg_risk_without_direction_or_score():
+    rows, policy = _lesson33_inputs()
+    out = run_lessons_31_to_35({"peg_observations":rows,"peg_policy":policy},
+                              observed_at_ms=NOW)
+    lesson = out["lessons"]["33"]
+    assert lesson["status"] == "available"
+    assert lesson["asset_id"] == "USDC"
     assert lesson["risk_context_only"] is True
     assert lesson["directional_vote"] is False
     assert lesson["stance"] == "neutral"
