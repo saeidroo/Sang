@@ -189,3 +189,18 @@ def test_reader_rejects_base_quantity_disagreement_even_after_metadata_attachmen
     assert result["status"] == "invalid_history"
     assert result["rejected_rows"] == 1
     assert result["issues_sample"][0]["reason"] == "side_quantity_mismatch"
+
+
+def test_reader_rejects_unregistered_availability_model_even_with_plausible_timestamp(tmp_path):
+    db = _db(tmp_path / "history.sqlite3")
+    with sqlite3.connect(db) as con:
+        _insert(
+            con, availability_model="some_unverified_timestamp_claim",
+        )
+    result = load_historical_lesson_payload(
+        db, asset_id="bitcoin", timeframe="1m",
+        observed_at_ms=(START + 120) * 1000, quote="USDT",
+    )
+    assert result["status"] == "no_point_in_time_rows"
+    assert result["rows_missing_availability"] == 1
+    assert result["payload"] is None
