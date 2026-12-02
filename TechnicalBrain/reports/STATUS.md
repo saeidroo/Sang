@@ -1,9 +1,9 @@
 # وضعیت اجرایی جاری مغز تکنیکال — 2026-12-02
 
 ## نسخه، تست‌ها و PR
-- آخرین SHA کد تأییدشده: `545534aa79f67e44cc60f78a9680565c215d2e90`.
-- CI مستقل آخرین SHA: run `46935170111`، job `143654746305`، **467 passed در 0.96s**؛ success.
-- آخرین primary smoke و SOL/ICP end-to-end: run `46935170100`، job `143654746456`؛ success.
+- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA تست/شاخه: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
+- CI مستقل آخرین SHA: run `46935536066`، job `143656081725`، **469 passed در 1.26s**؛ success.
+- آخرین primary smoke و SOL/ICP end-to-end: run `46935534105`، job `143656074394`، SHA کد smoke `bfbe910...`؛ success.
 - PR #11 باز، Draft و merged=false است. Merge انجام نشود.
 
 ## وضعیت آزمون عمومی providerها
@@ -11,6 +11,7 @@
 - **11 PASS:** Binance، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase Exchange، HTX، Bitfinex و BingX.
 - **1 GEO_BLOCKED:** Bybit؛ پاسخ HTTP 403 از CloudFront به‌علت منطقه Runner.
 - **0 FAILED:** BingX پس از تغییر مسیر Kline به PASS رسید؛ جزئیات endpoint در بخش BingX پایین‌تر آمده است.
+- Probe جداگانه adapter در همان run: پنجره 5 دقیقه‌ای BTC-USDT در 30 روز قبل، `accepted_candles=5`، `source_endpoints=["/openApi/market/his/v1/kline"]` و warning `BINGX_SPOT_V2_KLINE_100204_FALLBACK_TO_HISTORICAL_KLINE`؛ بدون credential یا معامله.
 - **Nobitex:** آزمون مستقل قبلی PASS شده؛ محدود به BTCIRT UDF و orderbook.
 - **LBank:** به‌علت نامشخص‌بودن رسمی معنای timestamp، smoke زنده اجرا نشده و adapter همچنان fail-closed است.
 
@@ -18,8 +19,8 @@
 در دو smoke واقعی با اولویت‌های متفاوت provider:
 - run 46898888245: Bybit GEO_BLOCKED شد و Binance برای SOL و ICP هر کدام 120 کندل 1m Spot/USDT تأمین کرد؛ هر 11 موتور VALID و coverage=1.0 بود.
 - run 46899963526: همان مسیر Bybit→Binance تکرار شد؛ خروجی snapshot هر دو SHORT بود.
-- **آخرین اجرا، run `46935170100`:** پس از GEO_BLOCKED شدن Bybit، SOL از MEXC و ICP از OKX دریافت شد؛ هر دو 120 کندل بسته 1m. SOL هر 11 موتور VALID و coverage=1.0 داشت؛ ICP ده موتور VALID و یک Abstain در `liquidity_sweep` داشت و coverage=0.8 بود. هر دو خروجی NEUTRAL شدند.
-- خروجی آخرین snapshot: SOL برابر NEUTRAL با score=5.13 (long=5.13، short=4.87)؛ ICP برابر NEUTRAL با score=5.23 (long=5.23، short=4.77). اینها امتیاز heuristic هستند، نه احتمال برد.
+- **آخرین اجرا، run `46935534105`:** پس از GEO_BLOCKED شدن Bybit، SOL از MEXC و ICP از OKX دریافت شد؛ هر دو 120 کندل بسته 1m. SOL هر 11 موتور VALID و coverage=1.0 داشت؛ ICP 9 موتور VALID و دو Abstain در `liquidity_sweep` و `supply_demand` داشت و coverage=0.7333 بود. SOL NEUTRAL و ICP LONG شد.
+- خروجی آخرین snapshot: SOL برابر NEUTRAL با score=5.03 (long=4.97، short=5.03)؛ ICP برابر LONG با score=6.25 (long=6.25، short=3.75). اینها امتیاز heuristic هستند، نه احتمال برد.
 - تغییر score/direction بین اجراها وابستگی خروجی به پنجره داده را نشان می‌دهد؛ این اعداد احتمال برد، توصیه معامله یا اثبات عملکرد آینده نیستند.
 
 ## معماری fallback فعلی و محدودیت‌ها
@@ -31,7 +32,7 @@
 - Gate فقط وقتی وارد fallback می‌شود که پاسخ واقعی volume_unit=base داشته باشد؛ quote-volume جایگزین base-volume نمی‌شود.
 
 ## موارد مسدود یا باقی‌مانده
-- BingX: مشکل 100204 برای درخواست‌های نزدیک/بعضی پنجره‌ها با hybrid same-market route حل شد؛ Spot v2 مسیر اول و Historical Kline فقط در صورت 100204 مسیر پشتیبان است. در live smoke آخر، 20 کندل BTC-USDT/1m با Spot v2 دریافت شد؛ 100204 تاریخی همچنان برای بعضی بازه‌های نزدیک گزارش می‌شود.
+- BingX: مسیر اصلی Spot v2 و fallback Historical Kline روی 100204 برقرار است. run `46935534105` هم 20 کندل اخیر BTC-USDT/1m را با Spot v2 گرفت و هم با فراخوانی خود adapter برای پنجره 30 روز قبل، 5 کندل تاریخی را از `/openApi/market/his/v1/kline` دریافت کرد؛ status=PASS و warning صریح fallback ثبت شد. برخی پنجره‌های نزدیک Historical همچنان 100204 می‌دهند.
 - Bybit: تکرار آزمون از منطقه مجاز؛ خطای فعلی محدودیت جغرافیایی Runner است.
 - LBank: تعیین رسمی timestamp semantics پیش از هر smoke/فعال‌سازی.
 - KCEX: API رسمی OHLCV قابل اتکا پیدا نشده؛ endpoint حدسی اضافه نمی‌شود.
@@ -43,7 +44,7 @@
 - 11 موتور رأی‌دهنده و 14 adapter تاریخی در کد ثبت شده‌اند.
 - تمام دریافت‌های آزمایش‌شده bounded historical REST هستند؛ هیچ stream، polling پس‌زمینه، WebSocket، کلید خصوصی، سفارش یا معامله‌ای فعال نیست.
 - هیچ اتصال به TradingSignalAIPro، Genesis یا Radar ایجاد نشده است؛ اتصال به برنامه اصلی فقط با اجازه نهایی انجام می‌شود.
-- نتیجه 463 تست، صحت قراردادهای تست‌شده را نشان می‌دهد، نه دقت معاملاتی یا سودآوری.
+- نتیجه 469 تست، صحت قراردادهای تست‌شده را نشان می‌دهد، نه دقت معاملاتی یا سودآوری.
 
 ---
 
