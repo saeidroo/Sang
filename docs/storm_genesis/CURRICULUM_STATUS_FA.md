@@ -1195,3 +1195,6 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - تست‌ها در `tests/test_tardis_book_snapshot_replay.py` هستند و فقط fixture مصنوعی را پوشش می‌دهند؛ این تست‌ها replay واقعی بازار نیستند.
 - راهنمای فارسی: `docs/storm_genesis/LESSON_38_TARDIS_OFFLINE_REPLAY_FA.md`.
 - آرشیو واقعی هنوز دریافت نشده؛ بنابراین replay تاریخی، نمره رسمی و verdict معتبر نداریم. `score=null` و `verdict=UNKNOWN` حفظ می‌شوند.
+
+
+- آزمون CI آداپتور Lesson 38 روی commit کد `dd25b1ba2abfbf8b0754ca7635493dd1aa3aed50` موفق شد: **655 passed, 24 skipped** (run `46877119403`). این تأیید نرم‌افزاری است، نه replay تاریخی واقعی.
