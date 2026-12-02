@@ -37,6 +37,23 @@ def _int(value: Any) -> int | None:
     return result if result > 0 else None
 
 
+def _nonnegative_int(value: Any) -> int | None:
+    """Parse an integer policy limit where zero is a valid strict threshold."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value) if value >= 0 else None
+    if isinstance(value, str):
+        try:
+            result = int(value.strip(), 10)
+            return result if result >= 0 else None
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return None
+
+
 def _num(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
@@ -352,9 +369,9 @@ def analyze_venue_operational_health(
         return {**_base(34, "invalid_request", now), "reason": "observations_policy_and_time_required"}
     available, max_age, min_venues = (_int(policy.get(k)) for k in
                                       ("available_at_ms", "max_age_ms", "min_venues"))
-    heartbeat_limit = _int(policy.get("max_heartbeat_age_ms"))
-    gap_limit = _int(policy.get("max_sequence_gaps"))
-    reject_limit = _int(policy.get("max_rejected_messages"))
+    heartbeat_limit = _nonnegative_int(policy.get("max_heartbeat_age_ms"))
+    gap_limit = _nonnegative_int(policy.get("max_sequence_gaps"))
+    reject_limit = _nonnegative_int(policy.get("max_rejected_messages"))
     if (None in (available, max_age, min_venues, heartbeat_limit, gap_limit, reject_limit)
             or available > now or min_venues < 1):
         return {**_base(34, "invalid_request", now), "reason": "explicit_operational_limits_required"}
