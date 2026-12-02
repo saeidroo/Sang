@@ -166,3 +166,31 @@ def test_engine_returning_wrong_type_is_reported_without_stopping_pipeline():
     assert result.score == 7.0
     assert result.errors == {"malformed_engine": "ENGINE_ERROR"}
     assert "ENGINE_EXCEPTION:TypeError" in result.warnings
+
+def test_default_brain_result_is_json_serializable_with_stable_output_fields():
+    import json
+
+    candles = tuple(
+        Candle(
+            open_time_ms=i * 60_000,
+            close_time_ms=(i + 1) * 60_000 - 1,
+            open=100.0 + i * 0.3,
+            high=101.0 + i * 0.3,
+            low=99.0 + i * 0.3,
+            close=100.0 + i * 0.3,
+            volume=100.0 + i,
+        )
+        for i in range(120)
+    )
+    request = AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, candles)
+    result = run_analysis(request)
+
+    payload = result.to_dict()
+    encoded = json.dumps(payload, allow_nan=False)
+
+    assert encoded
+    assert payload["direction"] in {"LONG", "SHORT", "NEUTRAL", "UNAVAILABLE"}
+    assert isinstance(payload["evidence"], list)
+    assert set(payload["signal_confirmation"]) == {
+        "confirmed", "direction", "mark", "color", "label"
+    }
