@@ -66,7 +66,7 @@ def test_bybit_open_candle_is_removed_by_shared_cutoff():
         transport=lambda *_: _response([_row(BASE)]),
     )
     assert result.request is None
-    assert result.errors == ("NO_ADAPTABLE_ROWS",)
+    assert result.errors == ("NO_USABLE_CLOSED_CANDLES",)
 
 
 def test_bybit_inverse_category_is_preserved_not_mixed():
@@ -141,7 +141,7 @@ def test_bybit_network_failure_retries_are_bounded():
     )
     assert result.request is None
     assert len(attempts) == 2
-    assert "BYBIT_NETWORK_ERROR" in result.errors[0]
+    assert result.errors == ("offline",)
 
 
 def test_bybit_invalid_category_interval_and_monthly_interval_are_rejected():
