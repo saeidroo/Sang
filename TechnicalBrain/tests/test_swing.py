@@ -167,3 +167,22 @@ def test_malformed_none_candle_collection_returns_error_without_crashing():
     result = SwingEngine(2, 2).analyze(request)
     assert result.status == EngineStatus.ERROR
     assert "CANDLES_INVALID" in result.errors
+
+
+def test_pivot_window_crossing_a_timeframe_gap_is_skipped_without_rejecting_batch():
+    highs = [3, 4, 8, 5, 4, 5, 6]
+    lows = [1, 2, 3, 2, 1, 2, 3]
+    base = make_request(highs, lows)
+    shifted = tuple(
+        Candle(
+            open_time_ms=c.open_time_ms + (60_000 if i >= 3 else 0),
+            close_time_ms=c.close_time_ms + (60_000 if i >= 3 else 0),
+            open=c.open, high=c.high, low=c.low, close=c.close, volume=c.volume,
+        )
+        for i, c in enumerate(base.candles)
+    )
+    request = AnalysisRequest("TEST", "1m", shifted[-1].close_time_ms, shifted)
+    result = SwingEngine(2, 2).analyze(request)
+    assert result.status == EngineStatus.VALID
+    assert not [point for point in result.swings if point.index == 2]
+    assert "SWING_WINDOW_CROSSES_DATA_GAP_SKIPPED" in result.warnings
