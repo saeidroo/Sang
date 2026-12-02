@@ -52,3 +52,44 @@ python -m backend.learning.storm_genesis_availability_migration --db data/histor
 - هیچ دانلود خودکار، API زنده، WebSocket یا polling اضافه نشده است.
 - هنوز ورودی Bybit به runner درس‌های Genesis، امتیاز نهایی یا Radar وصل نشده است.
 - پیش از اتصال runner باید یک آرشیو واقعی انتخاب‌شده از Bybit پردازش و شمارش و حجم آن با فایل خام تطبیق داده شود.
+
+
+## اتصال کنترل‌شده به ورودی درس‌های Genesis
+
+ماژول `backend/learning/storm_genesis_history_reader.py` مسیر خواندن از همان جدول فعلی `genesis_ohlcv` را به ورودی درس‌های Genesis اضافه می‌کند؛ پایگاه‌داده یا موتور جدیدی ساخته نمی‌شود.
+
+نمونه استفاده پس از ورود داده و اجرای migration:
+
+```python
+from backend.learning.storm_genesis_history_reader import load_historical_lesson_payload
+from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+loaded = load_historical_lesson_payload(
+    "data/historical/storm_genesis_history.sqlite3",
+    asset_id="bitcoin",
+    timeframe="1m",
+    observed_at_ms=OBSERVATION_TIME_UTC_MS,
+    quote="USDT",
+    market_type="spot",
+    source="bybit_public_trade_archive",
+    venue="BYBIT",
+)
+
+if loaded["status"] == "available" and loaded["lesson_execution_allowed"]:
+    genesis_result = run_full_genesis_evidence(loaded["payload"])
+```
+
+قفل اجرای درس‌ها عمدی است: اگر حتی یک شکاف زمانی، ردیف نامعتبر، یا سابقهٔ فاقد metadata معتبر در مسیر انتخاب‌شده وجود داشته باشد، reader وضعیت `partial` می‌دهد و `payload=None` برمی‌گرداند. ردیف‌های خارج از زمان مشاهده حذف می‌شوند؛ هیچ کندلی ساخته یا gap پر نمی‌شود. انتخاب منبع و venue نیز جداگانه است و ردیف‌های دو منبع یا دو صرافی در یک سری زمانی ادغام نمی‌شوند.
+
+در حال حاضر reader فقط OHLCV با واحد حجم `base_asset` از بازارهای Spot و Linear را به payload کندل‌های درس‌های 1 تا 15 نگاشت می‌کند. بازار Inverse با واحد `quote_contract_units` عمداً از این ورودی کنار گذاشته می‌شود؛ بدون مشخصات رسمی multiplier تبدیل قرارداد به دارایی پایه مجاز نیست. معامله‌های Bybit به‌تنهایی order book، عمق بازار، funding، open interest یا liquidation history تولید نمی‌کنند؛ بنابراین درس‌هایی که این شواهد مستقل را لازم دارند از این مسیر تغذیه نمی‌شوند.
+
+`available_at` خروجی فعلی برابر پایان کندل ساخته‌شده از timestamp اجرای معامله است. این مقدار زمان دریافت واقعی از سرور صرافی نیست؛ `receive_time_available=false` حفظ می‌شود و دقت بازپخش تاریخی به همین proxy محدود است. برای اثبات point-in-time با دقت دریافت/انتشار واقعی، آرشیوی لازم است که timestamp انتشار یا دریافت هر رکورد را جداگانه نگه داشته باشد.
+
+## مرز آزمون‌ها و وضعیت اتصال
+
+CI اکنون سه سطح را آزمایش می‌کند:
+- آزمون ساختار نرمال‌سازی آرشیو Spot، Linear و Inverse و CLI مبدل.
+- آزمون کامل مصنوعی آرشیو → کندل → importer → SQLite → migration → history reader.
+- اجرای موتور واقعی `run_full_genesis_evidence` با payload ساخته‌شده از تاریخچهٔ مصنوعی Spot و بررسی قفل‌های `SHADOW_ONLY`، `genesis_score=null`، `verdict=UNKNOWN`، غیرفعال بودن سفارش واقعی و عدم تغییر Radar.
+
+این آزمون‌ها قرارداد اتصال کدها را اثبات می‌کنند، نه سازگاری یک فایل واقعی آرشیو Bybit. هنوز یک فایل واقعی انتخاب‌شده از آرشیو Bybit در این محیط پردازش نشده است. همچنین این پل، مدل نظارت‌شدهٔ قدیمی V23.0.332 را تغییر نمی‌دهد؛ آن مدل سیاست فیلتر تاریخی خودش را دارد و باید جداگانه بررسی شود، نه اینکه quote یا نوع بازار آن بی‌صدا تغییر کند.
