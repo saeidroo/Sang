@@ -15,13 +15,16 @@
 - [x] رد timestamp غیرصحیح، زمان بسته‌شدن نامرتب، کندل هم‌پوشان، OHLCV بولی و قیمت غیرمثبت.
 - [x] تشخیص gap و interval نامنظم برای تایم‌فریم‌های ثابت s/m/h/d/w؛ انتقال هشدارها تا خروجی مغز.
 - [x] پذیرش منعطف batch: حذف کندل باز/آینده و رکورد خراب به‌صورت جداگانه، مرتب‌سازی داده نامرتب، ادغام duplicateهای یکسان، حذف گروه duplicate متعارض و ثبت warning؛ داده بسته و سالم دیگر به‌خاطر یک رکورد معیوب از کل pipeline بیرون نمی‌ماند.
-- [x] اجرای CI برای سیاست پذیرش منعطف؛ GitHub Actions run #116 روی commit `bf476268c28c4c0c23dd5c86c09d1d24f3e40fa9`: 87 passed.
+- [x] اجرای CI برای سیاست پذیرش منعطف؛ GitHub Actions run #116 روی commit bf476268c28c4c0c23dd5c86c09d1d24f3e40fa9: 87 passed.
 - [x] تبدیل صریح ISO-8601 و datetime دارای timezone به UTC Unix milliseconds.
 - [x] الزام واحد صریح برای timestamp عددی (s/ms)، رد زمان محلی مبهم و دقت زیر میلی‌ثانیه.
 - [x] آداپتور آفلاین استاندارد OHLCV به timestamp normalizer متصل شد؛ timezone/واحد عددی صریح، close_time اجباری و ردیف معیوب قابل جداسازی است.
-- [ ] ساخت adapter اختصاصی برای منابع OHLCV تاریخی با اولویت Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget؛ سپس Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
+- [x] آداپتور تاریخی Binance Spot با endpoint عمومی بدون کلید API؛ mapping به Candle استاندارد، pagination، cutoff کندل بسته، retry/backoff محدود و provenance پایه.
+- [x] fixture tests برای Binance: mapping، pagination، کندل باز، 429، خطای شبکه، malformed response و ورودی نامعتبر؛ CI روی commit 33e7c543b2914b923a478c0d227d148fdef15486 موفق با 237 تست.
+- [ ] آزمون واقعی اتصال آداپتور Binance به endpoint عمومی و ثبت پاسخ/زمان دریافت/پوشش؛ fixture test معادل تست شبکه واقعی نیست.
+- [ ] ساخت adapter اختصاصی برای منابع OHLCV تاریخی با اولویت Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget؛ سپس Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
 - [ ] fallback ترتیبی و قابل‌ردیابی بین providerهای هم‌ارز برای همان symbol/market/timeframe/range؛ خرابی یک منبع نباید کل درخواست را متوقف کند.
-- [ ] provenance، symbol mapping، coverage window، cache، retry/backoff و گزارش اختلاف قیمت/حجم/زمان بین منابع.
+- [ ] provenance کامل، symbol mapping، coverage window، cache و گزارش اختلاف قیمت/حجم/زمان بین منابع.
 - [ ] اتصال CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در حد دسترسی و محدودیت واقعی API؛ این منابع جایگزین خودکار OHLCV یک صرافی خاص نمی‌شوند.
 - [ ] TradingView فقط برای نمایش/بازبینی بصری؛ نه scraping و نه منبع خودکار کندل.
 - [ ] تست adapterها با fixture ثبت‌شده، خطای شبکه، timeout، rate limit، پاسخ ناقص، pagination، duplicate و اختلاف timezone؛ سپس آزمون تاریخی واقعی با provenance.
@@ -32,7 +35,7 @@
 ## مرحله ۲ — نرمال‌سازی و context مشترک
 - [x] simple/log returns، rolling return volatility و relative volume با baseline فقط از N کندل قبلی؛ warm-up و timestamp alignment صریح.
 - [x] True Range و Wilder ATR با هم‌ترازی timestamp و warm-up صریح.
-- [ ] lineage و cache مشترک و تزریق context به موتورهای مصرف‌کننده.
+- [ ] lineage و cache مشترک و تزریق context به مصرف‌کنندگان مربوط.
 **قبولی:** scale invariance و فرمول‌های نسخه‌دار.
 
 ## مرحله ۳ — موتورهای پایه
