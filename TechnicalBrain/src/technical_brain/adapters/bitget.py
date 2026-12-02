@@ -212,8 +212,10 @@ def fetch_bitget_spot_history_ohlcv(
             except (TypeError, ValueError, OverflowError, IndexError):
                 warnings.append(f"BITGET_ROW_MALFORMED:PAGE_{pages}_ROW_{index}")
 
-        if not rows or page_end_ms >= effective_end:
+        if page_end_ms >= effective_end:
             break
+        if not rows:
+            warnings.append(f"BITGET_EMPTY_PAGE_CONTINUED:{cursor_ms}")
         next_cursor = page_end_ms + 1
         if next_cursor <= cursor_ms:
             return _failure(
