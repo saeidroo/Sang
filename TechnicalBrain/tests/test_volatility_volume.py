@@ -130,3 +130,63 @@ def test_volume_flow_abstains_if_every_transition_in_window_crosses_a_gap():
 
     assert result.status == EngineStatus.ABSTAIN
     assert result.abstain_reason == "VOLUME_FLOW_NO_CONTIGUOUS_TRANSITIONS"
+
+def test_volatility_scores_are_bounded_complementary_and_direction_consistent():
+    engine = VolatilityEngine(atr_period=3, baseline_period=5, return_lookback=2)
+    scenarios = (
+        ([100.0] * 30 + [101.0, 103.0, 106.0], [0.2] * 30 + [1.0, 2.0, 3.0], Direction.LONG),
+        ([100.0] * 30 + [99.0, 97.0, 94.0], [0.2] * 30 + [1.0, 2.0, 3.0], Direction.SHORT),
+        ([100.0] * 35, [0.2] * 35, Direction.NEUTRAL),
+    )
+    for closes, ranges, expected in scenarios:
+        result = engine.analyze(make_request(closes, ranges=ranges))
+        assert result.status == EngineStatus.VALID
+        assert result.direction == expected
+        assert 0.0 <= result.long_strength <= 10.0
+        assert 0.0 <= result.short_strength <= 10.0
+        assert result.long_strength + result.short_strength == 10.0
+        assert result.evidence[0].direction == expected.value
+
+
+def test_volatility_features_and_scores_are_price_scale_invariant():
+    closes = [100.0] * 30 + [101.0, 103.0, 106.0]
+    ranges = [0.2] * 30 + [1.0, 2.0, 3.0]
+    engine = VolatilityEngine(atr_period=3, baseline_period=5, return_lookback=2)
+    baseline = engine.analyze(make_request(closes, ranges=ranges))
+    scaled = engine.analyze(
+        make_request(
+            [value * 1000.0 for value in closes],
+            ranges=[value * 1000.0 for value in ranges],
+        )
+    )
+
+    assert baseline.status == scaled.status == EngineStatus.VALID
+    assert scaled.direction == baseline.direction
+    assert scaled.long_strength == baseline.long_strength
+    assert scaled.short_strength == baseline.short_strength
+    assert scaled.expansion_ratio == baseline.expansion_ratio
+    assert scaled.return_fraction == baseline.return_fraction
+
+
+def test_volatility_runner_excludes_future_candles_at_requested_cutoff():
+    from technical_brain.runner import run_analysis
+
+    closes = [100.0 + index * 0.2 for index in range(40)]
+    prefix = make_request(closes[:30], ranges=[0.5] * 30)
+    all_request = make_request(closes, ranges=[0.5] * 40)
+    with_future = AnalysisRequest(
+        prefix.symbol, prefix.timeframe, prefix.as_of_ms, all_request.candles
+    )
+    engine = VolatilityEngine(atr_period=3, baseline_period=5, return_lookback=2)
+
+    direct = engine.analyze(with_future)
+    assert direct.status == EngineStatus.ERROR
+    assert direct.long_strength is None
+
+    baseline = run_analysis(prefix, engines=[engine])
+    filtered = run_analysis(with_future, engines=[engine])
+    assert "volatility" in baseline.valid_engines
+    assert "volatility" in filtered.valid_engines
+    assert filtered.direction == baseline.direction
+    assert filtered.score == baseline.score
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
