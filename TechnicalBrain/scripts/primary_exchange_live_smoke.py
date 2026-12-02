@@ -188,6 +188,24 @@ def _run_bingx_diagnostics(
             },
         ),
         (
+            "historical_window_30d_ago",
+            _BINGX_HISTORICAL_PATH,
+            {
+                **common_window,
+                "startTime": window_start - 30 * 86_400_000,
+                "endTime": window_end - 30 * 86_400_000,
+            },
+        ),
+        (
+            "historical_window_365d_ago",
+            _BINGX_HISTORICAL_PATH,
+            {
+                **common_window,
+                "startTime": window_start - 365 * 86_400_000,
+                "endTime": window_end - 365 * 86_400_000,
+            },
+        ),
+        (
             "current_spot_kline_window_5m",
             _BINGX_CURRENT_KLINE_PATH,
             common_window,
@@ -208,6 +226,24 @@ def _run_bingx_diagnostics(
                 **common_window,
                 "startTime": window_start - 2 * 86_400_000,
                 "endTime": window_end - 2 * 86_400_000,
+            },
+        ),
+        (
+            "current_spot_kline_window_30d_ago",
+            _BINGX_CURRENT_KLINE_PATH,
+            {
+                **common_window,
+                "startTime": window_start - 30 * 86_400_000,
+                "endTime": window_end - 30 * 86_400_000,
+            },
+        ),
+        (
+            "current_spot_kline_window_365d_ago",
+            _BINGX_CURRENT_KLINE_PATH,
+            {
+                **common_window,
+                "startTime": window_start - 365 * 86_400_000,
+                "endTime": window_end - 365 * 86_400_000,
             },
         ),
     ]
