@@ -265,24 +265,38 @@ def normalize_binance_vision_klines(
     return report
 
 def main():
-    parser = argparse.ArgumentParser(description="Normalize offline Kraken historical OHLCVT archive")
+    parser = argparse.ArgumentParser(
+        description="Normalize offline Kraken OHLCVT or Bybit public trade archives"
+    )
     parser.add_argument("input")
     parser.add_argument("output")
+    parser.add_argument("--provider", choices=("kraken", "bybit"), default="kraken")
     parser.add_argument("--asset-id", required=True)
     parser.add_argument("--symbol", required=True)
     parser.add_argument("--quote", required=True)
-    parser.add_argument("--timeframe", required=True, choices=sorted(INTERVAL_SECONDS))
+    parser.add_argument("--timeframe", choices=sorted(INTERVAL_SECONDS))
+    parser.add_argument("--market-type", choices=("spot", "linear", "inverse"))
     parser.add_argument("--venue", default="KRAKEN")
     parser.add_argument("--zip-member")
     parser.add_argument("--start-date", default="2015-01-01")
     args = parser.parse_args()
-    report = normalize_kraken_ohlcvt(
-        args.input, args.output, asset_id=args.asset_id, symbol=args.symbol,
-        quote=args.quote, timeframe=args.timeframe, venue=args.venue,
-        zip_member=args.zip_member, start_date=args.start_date,
-    )
-    print(json.dumps(report, ensure_ascii=False, indent=2))
 
+    if args.provider == "bybit":
+        if not args.market_type:
+            parser.error("--market-type is required when --provider bybit")
+        report = normalize_bybit_public_trades(
+            args.input, args.output, asset_id=args.asset_id, symbol=args.symbol,
+            quote=args.quote, market_type=args.market_type, start_date=args.start_date,
+        )
+    else:
+        if not args.timeframe:
+            parser.error("--timeframe is required when --provider kraken")
+        report = normalize_kraken_ohlcvt(
+            args.input, args.output, asset_id=args.asset_id, symbol=args.symbol,
+            quote=args.quote, timeframe=args.timeframe, venue=args.venue,
+            zip_member=args.zip_member, start_date=args.start_date,
+        )
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 def normalize_bybit_public_trades(
     input_path, output_csv, *, asset_id: str, symbol: str, quote: str,
