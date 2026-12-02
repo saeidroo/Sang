@@ -772,18 +772,18 @@
           "evidence_scope": "Checksum-verified Binance Spot BTCUSDT and ETHUSDT daily kline archives, 2022-01 through 2024-12; 1,095 daily returns per instrument; prefix replay."
         },
         "genesis": {
-          "run_id": "46814048716",
+          "run_id": "46814340451",
           "status": "success",
-          "tests_passed": 592,
+          "tests_passed": 593,
           "tests_skipped": 24,
-          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
-          "note": "Full Storm Genesis suite on the same code commit after the lesson 28 validation and overflow regressions."
+          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
+          "note": "Final full Storm Genesis suite after both approved lesson records and curriculum aggregate consistency tests were committed."
         },
         "zip_audit": {
-          "run_id": "46814048718",
+          "run_id": "46814340763",
           "status": "success",
-          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
-          "note": "ZIP audit completed successfully on the verified lesson 27-28 code tree."
+          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
+          "note": "Final ZIP audit on the same tree as the 593-passed Genesis suite."
         },
         "foundation": {
           "run_id": "46814048675",
@@ -837,17 +837,18 @@
           "evidence_scope": "Foundation suite includes market-dynamics and full Genesis-runner regression tests for lessons 27-28."
         },
         "genesis": {
-          "run_id": "46814048716",
+          "run_id": "46814340451",
           "status": "success",
-          "tests_passed": 592,
+          "tests_passed": 593,
           "tests_skipped": 24,
-          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f",
-          "evidence_scope": "Full Storm Genesis unit/integration regression suite."
+          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
+          "note": "Final full Storm Genesis suite after both approved lesson records and curriculum aggregate consistency tests were committed."
         },
         "zip_audit": {
-          "run_id": "46814048718",
+          "run_id": "46814340763",
           "status": "success",
-          "commit": "7ac7a51ed08e0e977f97d038b61f1ac54039909f"
+          "commit": "578b3835e61d3812a92200d049f725dc020ea21f",
+          "note": "Final ZIP audit on the same tree as the 593-passed Genesis suite."
         },
         "real_historical_archive_replay": {
           "run_id": "46814048694",
