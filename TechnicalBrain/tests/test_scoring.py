@@ -81,3 +81,20 @@ def test_maximum_liquidity_score_cannot_override_four_opposing_engine_groups():
     assert result.short_score == 8.0
     assert result.score == 8.0
     assert result.coverage == 1.0
+
+def test_single_valid_liquidity_group_cannot_issue_direction_when_all_other_groups_abstain():
+    results = [
+        EngineResult("liquidity_sweep", "0.1", EngineStatus.VALID, 10.0, 0.0),
+        EngineResult("trend", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_trend"),
+        EngineResult("momentum", "0.1", EngineStatus.ABSTAIN, abstain_reason="warmup"),
+        EngineResult("fvg", "0.1", EngineStatus.ABSTAIN, abstain_reason="no_gap"),
+        EngineResult("volatility", "0.1", EngineStatus.ABSTAIN, abstain_reason="insufficient_history"),
+    ]
+
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+
+    assert result.direction == Direction.UNAVAILABLE
+    assert result.score is None
+    assert result.long_score is None
+    assert result.short_score is None
+    assert result.coverage == 0.2
