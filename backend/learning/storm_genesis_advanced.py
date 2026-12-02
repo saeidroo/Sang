@@ -1417,6 +1417,13 @@ def run_advanced(payload: dict) -> dict:
             max_gap_ms=payload.get("bookdepth_max_gap_ms", 60000),
         )
     liquidity = {**liquidity, "book_depth_archive": bookdepth}
+    if (not payload.get("liquidity_snapshots") and not payload.get("capital_flows")
+            and bookdepth.get("status") in ("available", "partial")
+            and liquidity.get("status") == "invalid_request"):
+        liquidity["status"] = "partial"
+        liquidity["reason"] = (
+            "bookdepth_component_available_other_lesson13_inputs_not_supplied"
+        )
     cascade = analyze_leverage_liquidation_cascade(
         payload.get("liquidation_events"), payload.get("open_interest"),
         payload.get("cascade_liquidity_snapshots"),
