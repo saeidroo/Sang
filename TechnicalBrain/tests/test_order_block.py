@@ -130,3 +130,18 @@ def test_bearish_order_block_invalidation_takes_precedence_over_same_candle_miti
     assert zone.touched_at_index == 2
     assert zone.invalidated_at_index == 2
     assert zone.mitigated_at_index is None
+
+
+def test_order_block_mitigation_is_terminal_and_later_close_through_does_not_rewrite_it():
+    request = make_request([
+        (101, 102, 99, 100),
+        (103, 105, 102, 104),
+        (100, 103, 98, 100),
+        (98, 100, 97, 98),
+    ])
+    result = OrderBlockEngine(
+        confirmation_window=2, atr_period=2, displacement_atr=0.2,
+    ).analyze(request)
+    zone = next(z for z in result.zones if z.direction == Direction.LONG and z.source_index == 0)
+    assert zone.mitigated_at_index == 2
+    assert zone.invalidated_at_index is None
