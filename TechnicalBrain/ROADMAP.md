@@ -149,6 +149,7 @@
 - [x] Bitget Spot — کد و fixture/CI؛ run `46827331910`: 341 passed در 0.68s
 - [x] Kraken Spot OHLC — کد و fixture/CI؛ run `46827977487`: 356 passed در 0.66s؛ محدود به 720 کندل اخیر
 - [x] Coinbase Exchange Spot — کد و fixture/CI؛ run `46828419337`: 372 passed در 0.72s؛ حداکثر 300 کندل در هر درخواست
+- [x] HTX Spot Kline — کد و fixture/CI؛ run `46828947332`: 389 passed در 1.06s؛ حداکثر 2000 کندل اخیر
 - [ ] منابع بعدی
 - [ ] Network smoke test کنترل‌شده برای providerهای پیاده‌سازی‌شده؛ هنوز برای هیچ‌یک ثبت نشده است.
 
@@ -185,4 +186,13 @@
 - [x] pagination با پنجره‌های متوالی حداکثر 300 bucket؛ empty window باعث توقف نمی‌شود؛ max_pages guard از دریافت ناخواسته بازه بسیار بزرگ جلوگیری می‌کند.
 - [x] فیلتر ردیف‌های قبل از start/خارج از صفحه، cutoff کندل باز و عدم ساخت candle مصنوعی برای بازه‌های بدون معامله.
 - [x] ۱۶ fixture test؛ GitHub Actions run `46828419337`، job `143279164436`: **372 passed در 0.72s** روی commit `437825fa9a10c39b1008b185d2246794885d6932`.
+- [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
+
+
+### ثبت HTX Spot Kline — 2026-12-02
+- [x] پیاده‌سازی endpoint عمومی `GET /market/history/kline`؛ Spot-only، query symbol lowercase و output symbol canonical uppercase.
+- [x] نگاشت `amount` به Base Volume؛ `vol` به‌عنوان quote turnover استفاده نمی‌شود.
+- [x] رعایت سقف 2000 ردیف؛ چون endpoint start/end دلخواه ندارد، اگر پنجره درخواستی بیرون از oldest available باشد رد می‌شود.
+- [x] ثبت هشدار Singapore timezone برای daily/weekly؛ تبدیل id ثانیه‌ای به epoch ms بدون جابه‌جایی دستی +8h.
+- [x] ۱۷ fixture test؛ GitHub Actions run `46828947332`، job `143280936682`: **389 passed در 1.06s** روی commit `57eae6255afef82918268882d91c8a8de4080586`.
 - [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
