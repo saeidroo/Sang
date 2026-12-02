@@ -86,3 +86,33 @@ python -m pytest -q tests/test_storm_genesis_free_sources.py tests/test_storm_ge
 ```
 
 نتیجهٔ CI باید قبل از اعلام قبولی تست‌ها بررسی شود.
+
+
+## Bybit public trade archive
+
+یک مسیر آرشیوی سوم نیز اضافه شد: فایل‌های تاریخی معاملات عمومی Bybit به‌صورت CSV یا CSV.GZ. این adapter فقط فایلِ از قبل تهیه‌شده را می‌خواند و هیچ دانلود یا اتصال زنده‌ای انجام نمی‌دهد.
+
+- بازارهای linear و inverse: ستون‌های timestamp، symbol، side، size، price و trdMatchID؛ زمان ورودی ثانیه با اعشار است.
+- بازار spot: ستون‌های id، timestamp، price، volume و side؛ زمان ورودی میلی‌ثانیه است.
+- نام ستون‌ها بررسی می‌شود؛ نماد باید دقیقاً با نماد درخواستی برابر باشد؛ قیمت و مقدار باید مثبت و محدود باشند؛ جهت معامله فقط buy یا sell پذیرفته می‌شود.
+- واحد مقدار برای spot و linear برابر دارایی پایه ثبت می‌شود. در inverse مقدار با عنوان quote_contract_units نگهداری می‌شود و نباید با حجم دارایی پایه اشتباه گرفته شود.
+- این خروجی «تیک معاملات» است، نه کندل OHLCV؛ بنابراین مستقیماً با importer کندل‌ها وارد جدول genesis_ohlcv نمی‌شود. ابتدا باید تجمیع تیک‌ها و قرارداد حجم هر بازار جداگانه پیاده‌سازی و آزموده شود.
+- آرشیو عمومی زمان دریافت/ورود داده به سیستم را ارائه نمی‌کند. available_at فعلاً فقط proxy زمان اجرای معامله است و با برچسب execution_timestamp_proxy_not_receive_time مشخص می‌شود؛ این زمان را نباید برای ادعای دسترسی واقعی در همان لحظه یا بک‌تست فوق‌دقیق استفاده کرد.
+- deduplication در این مرحله انجام نمی‌شود؛ trade_id و شماره ردیف مبدأ حفظ می‌شوند تا مرحلهٔ بعدی بتواند تکراری‌ها را با سیاست صریح بررسی کند.
+
+نمونه استفاده:
+
+```python
+from backend.learning.storm_genesis_archive_adapters import normalize_bybit_public_trades
+
+report = normalize_bybit_public_trades(
+    "BTCUSDT2020-03-25.csv.gz",
+    "bybit_btcusdt_trades.csv",
+    asset_id="bitcoin",
+    symbol="BTCUSDT",
+    quote="USDT",
+    market_type="linear",
+)
+```
+
+برای آرشیو spot مقدار market_type را spot و برای قرارداد معکوس inverse قرار بده. asset_id، symbol و quote باید صریح باشند.
