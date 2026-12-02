@@ -712,7 +712,7 @@ def test_lesson26_builds_descriptive_rules_from_past_closed_candles_only():
             "evidence_id": f"daily-training:{i}",
         })
     history = {"source_id": "verified-daily-archive", "available_at_ms": NOW - 1,
-               "training_cutoff_time_ms": NOW - 10 * 86_400_000, "bars": bars}
+               "training_cutoff_time_ms": NOW - 9 * 86_400_000, "bars": bars}
     out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
             policy={"min_samples": 20, "min_rule_samples": 3})
     assert out["status"] == "available"
@@ -725,10 +725,12 @@ def test_lesson26_builds_descriptive_rules_from_past_closed_candles_only():
 
 def test_lesson26_training_rejects_future_or_overlapping_history():
     from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
-    opened = NOW - 2 * 86_400_000
-    bars = [{"open_time_ms": opened, "close_time_ms": opened + 86_399_999,
-             "available_at_ms": opened + 86_399_999, "open": 10, "high": 12,
-             "low": 9, "close": 11, "evidence_id": f"bar:{i}"} for i in range(4)]
+    opened = NOW - 4 * 86_400_000
+    bars = [{"open_time_ms": opened + i * 43_200_000,
+             "close_time_ms": opened + i * 43_200_000 + 86_399_999,
+             "available_at_ms": opened + i * 43_200_000 + 86_399_999,
+             "open": 10, "high": 12, "low": 9, "close": 11,
+             "evidence_id": f"bar:{i}"} for i in range(4)]
     history = {"source_id": "archive", "available_at_ms": NOW - 1,
                "training_cutoff_time_ms": NOW - 86_400_000, "bars": bars}
     out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
