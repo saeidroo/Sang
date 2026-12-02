@@ -178,6 +178,10 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
         if not candidates:
             continue
         post = min(candidates, key=lambda s: (abs(s.exchange_time_ms - target), s.row_index))
+        baseline_evidence_ids = [s.evidence_id for s in prior]
+        evidence_material = "|".join((*baseline_evidence_ids, shock.evidence_id, post.evidence_id))
+        composite_evidence_id = "tardis-book25-event:" + hashlib.sha256(
+            evidence_material.encode("utf-8")).hexdigest()
         output.append({
             "source_id": source_id, "instrument_id": instrument_id,
             "event_id": f"{source_id}:{instrument_id}:{shock.exchange_time_ms}:{shock.row_index}",
@@ -186,8 +190,12 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
             "shock_time_ms": shock.exchange_time_ms,
             "post_shock_snapshot_time_ms": post.exchange_time_ms,
             "pre_shock_depth": baseline, "post_shock_depth": post.depth_quote_notional,
+            "baseline_snapshot_count": len(prior),
+            "baseline_evidence_ids": baseline_evidence_ids,
+            "baseline_window_start_ms": prior[0].exchange_time_ms,
+            "baseline_window_end_ms": pre.exchange_time_ms,
             "available_at_ms": max(pre.available_time_ms, shock.available_time_ms, post.available_time_ms),
-            "evidence_id": "|".join((pre.evidence_id, shock.evidence_id, post.evidence_id)),
+            "evidence_id": composite_evidence_id,
         })
         last_event = shock.exchange_time_ms
     return output
