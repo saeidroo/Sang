@@ -112,79 +112,135 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
 
 
 def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int, policy: dict) -> dict:
-    """Lesson 37: observed 25-delta risk reversal and term structure, not an option-price forecast."""
+    """Lesson 37: matched, same-source 25-delta option surface; risk context only."""
     now = _positive_int(observed_at_ms)
     if now is None or not isinstance(observations, (list, tuple)) or not isinstance(policy, dict):
         return {**_base(37, "invalid_request", now), "reason": "observations_policy_and_time_required"}
     instrument = _string(policy.get("instrument_id"))
-    available, max_age = _positive_int(policy.get("available_at_ms")), _positive_int(policy.get("max_age_ms"))
-    min_sources, min_tenors = _positive_int(policy.get("min_sources")), _positive_int(policy.get("min_tenors"))
+    available = _positive_int(policy.get("available_at_ms"))
+    max_age = _positive_int(policy.get("max_age_ms"))
+    min_sources = _positive_int(policy.get("min_sources"))
+    min_tenors = _positive_int(policy.get("min_tenors"))
     max_skew = _number(policy.get("max_abs_skew_pct"))
     max_inversion = _number(policy.get("max_front_back_inversion_pct"))
     max_delta_distance = _number(policy.get("max_25d_delta_distance", 0.05))
-    max_snapshot_skew = _positive_int(policy.get("max_snapshot_skew_ms", max_age))
-    if (None in (instrument, available, max_age, min_sources, min_tenors, max_skew, max_inversion,
-                 max_delta_distance, max_snapshot_skew)
+    max_snapshot_skew_raw = policy.get("max_snapshot_skew_ms", max_age)
+    max_snapshot_skew = (max_snapshot_skew_raw if isinstance(max_snapshot_skew_raw, int)
+                         and not isinstance(max_snapshot_skew_raw, bool) and max_snapshot_skew_raw >= 0 else None)
+    max_iv = _number(policy.get("max_implied_vol_pct", 1000.0))
+    if (None in (instrument, available, max_age, min_sources, min_tenors, max_skew,
+                 max_inversion, max_delta_distance, max_snapshot_skew, max_iv)
             or available > now or min_sources < 2 or min_tenors < 2
             or max_skew < 0 or max_inversion < 0
-            or not 0 <= max_delta_distance <= 0.25):
+            or not 0 <= max_delta_distance <= 0.25 or max_iv <= 0):
         return {**_base(37, "invalid_request", now), "reason": "invalid_options_surface_policy"}
-    grouped, sources, ids, seen, row_av, row_times = {}, set(), [], set(), [], []
-    derived_ids = 0
+
+    grouped, ids_seen, row_av = {}, set(), []
+    contracts_seen = set()
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(37, "invalid_data", now), "reason": "option_row_must_be_object"}
-        src, inst, typ = (_string(row.get(k)) for k in ("source_id", "instrument_id", "option_type"))
+        src, inst, typ, contract_id = (_string(row.get(k)) for k in
+                                       ("source_id", "instrument_id", "option_type", "contract_id"))
+        unit = _string(row.get("implied_vol_unit"))
         ts, av, expiry = (_positive_int(row.get(k)) for k in
                           ("snapshot_time_ms", "available_at_ms", "expiry_time_ms"))
         delta, iv = _number(row.get("delta")), _number(row.get("implied_vol_pct"))
-        if (None in (src, inst, typ, ts, av, expiry, delta, iv) or inst != instrument
-                or typ not in {"call", "put"} or ts > now or av > now or av < ts
-                or expiry <= now or iv <= 0 or not 0 < abs(delta) < 1):
-            return {**_base(37, "invalid_data", now), "reason": "invalid_option_observation"}
+        if (None in (src, inst, typ, contract_id, ts, av, expiry, delta, iv)
+                or inst != instrument or typ not in {"call", "put"}
+                or unit is None or unit.lower() != "percent"
+                or ts > now or av > now or av < ts or expiry <= now
+                or iv <= 0 or iv > max_iv or not 0 < abs(delta) < 1):
+            return {**_base(37, "invalid_data", now), "reason": "invalid_option_observation_or_iv_unit"}
         if (typ == "call" and delta < 0) or (typ == "put" and delta > 0):
             return {**_base(37, "invalid_data", now), "reason": "option_delta_sign_mismatch"}
-        key = (src, expiry, typ)
-        if key in seen:
+        contract_key = (src, contract_id)
+        if contract_key in contracts_seen:
             return {**_base(37, "invalid_data", now), "reason": "duplicate_option_contract"}
-        seen.add(key); sources.add(src); row_av.append(av); row_times.append(ts)
-        bucket = grouped.setdefault(expiry, {"call": [], "put": []})
-        bucket[typ].append((abs(delta), iv, src, ts))
+        contracts_seen.add(contract_key)
         evidence_raw = row.get("evidence_id")
         evidence_id = _string(evidence_raw)
         if evidence_raw is not None and evidence_id is None:
             return {**_base(37, "invalid_data", now), "reason": "invalid_options_evidence_id"}
-        if evidence_id is None:
-            derived_ids += 1
-            evidence_id = f"option:{src}:{expiry}:{typ}:{ts}"
-        ids.append(evidence_id)
-    if len(ids) != len(set(ids)):
-        return {**_base(37, "invalid_data", now), "reason": "duplicate_options_evidence_id"}
+        derived = evidence_id is None
+        if derived:
+            evidence_id = f"option:{src}:{contract_id}:{ts}"
+        if evidence_id in ids_seen:
+            return {**_base(37, "invalid_data", now), "reason": "duplicate_options_evidence_id"}
+        ids_seen.add(evidence_id)
+        row_av.append(av)
+        grouped.setdefault(expiry, {}).setdefault(src, {"call": [], "put": []})[typ].append({
+            "abs_delta": abs(delta), "iv": iv, "source_id": src,
+            "snapshot_time_ms": ts, "contract_id": contract_id,
+            "evidence_id": evidence_id, "derived_evidence_id": derived,
+        })
+
     if available < max(row_av, default=0):
         return {**_base(37, "invalid_data", now), "reason": "policy_availability_predates_observations"}
-    tenors, contributing_sources = [], set()
-    for expiry, sides in sorted(grouped.items()):
-        if not sides["call"] or not sides["put"]:
+
+    tenors, contributing_sources, used_ids, used_times = [], set(), [], []
+    derived_used = 0
+    excluded_pairs = []
+    for expiry, source_groups in sorted(grouped.items()):
+        source_pairs = []
+        for src, sides in sorted(source_groups.items()):
+            if not sides["call"] or not sides["put"]:
+                continue
+            call_row = min(sides["call"], key=lambda x: abs(x["abs_delta"] - 0.25))
+            put_row = min(sides["put"], key=lambda x: abs(x["abs_delta"] - 0.25))
+            if (abs(call_row["abs_delta"] - 0.25) > max_delta_distance
+                    or abs(put_row["abs_delta"] - 0.25) > max_delta_distance):
+                excluded_pairs.append({"expiry_time_ms": expiry, "source_id": src,
+                                       "reason": "25d_delta_out_of_policy"})
+                continue
+            if abs(call_row["snapshot_time_ms"] - put_row["snapshot_time_ms"]) > max_snapshot_skew:
+                excluded_pairs.append({"expiry_time_ms": expiry, "source_id": src,
+                                       "reason": "option_pair_snapshot_skew_exceeded"})
+                continue
+            source_pairs.append({
+                "source_id": src, "call_iv_pct": call_row["iv"],
+                "put_iv_pct": put_row["iv"],
+                "put_call_skew_pct": put_row["iv"] - call_row["iv"],
+                "call_contract_id": call_row["contract_id"],
+                "put_contract_id": put_row["contract_id"],
+                "call_delta_abs": call_row["abs_delta"],
+                "put_delta_abs": put_row["abs_delta"],
+                "call_snapshot_time_ms": call_row["snapshot_time_ms"],
+                "put_snapshot_time_ms": put_row["snapshot_time_ms"],
+                "call_evidence_id": call_row["evidence_id"],
+                "put_evidence_id": put_row["evidence_id"],
+                "call_derived_evidence_id": call_row["derived_evidence_id"],
+                "put_derived_evidence_id": put_row["derived_evidence_id"],
+            })
+        if len(source_pairs) < min_sources:
             continue
-        call_row = min(sides["call"], key=lambda x: abs(x[0]-0.25))
-        put_row = min(sides["put"], key=lambda x: abs(x[0]-0.25))
-        if (abs(call_row[0]-0.25) > max_delta_distance
-                or abs(put_row[0]-0.25) > max_delta_distance):
-            continue
-        if abs(call_row[3]-put_row[3]) > max_snapshot_skew:
-            return {**_base(37, "invalid_data", now), "reason": "option_pair_snapshot_skew_exceeded"}
-        call, put = call_row[1], put_row[1]
-        skew_value = put - call
-        if not math.isfinite(skew_value):
-            return {**_base(37, "invalid_data", now), "reason": "non_finite_option_skew"}
-        contributing_sources.update((call_row[2], put_row[2]))
-        tenors.append({"expiry_time_ms": expiry, "call_25d_iv_pct": call,
-                       "put_25d_iv_pct": put, "put_call_skew_pct": skew_value,
-                       "call_source_id": call_row[2], "put_source_id": put_row[2],
-                       "call_snapshot_time_ms": call_row[3], "put_snapshot_time_ms": put_row[3]})
+        tenor_call = float(median([x["call_iv_pct"] for x in source_pairs]))
+        tenor_put = float(median([x["put_iv_pct"] for x in source_pairs]))
+        tenor_skew = float(median([x["put_call_skew_pct"] for x in source_pairs]))
+        if not all(math.isfinite(x) for x in (tenor_call, tenor_put, tenor_skew)):
+            return {**_base(37, "invalid_data", now), "reason": "non_finite_options_surface_statistic"}
+        tenors.append({
+            "expiry_time_ms": expiry, "call_25d_iv_pct": tenor_call,
+            "put_25d_iv_pct": tenor_put, "put_call_skew_pct": tenor_skew,
+            "source_ids": sorted(x["source_id"] for x in source_pairs),
+            "source_pair_count": len(source_pairs), "source_pairs": source_pairs,
+        })
+        for pair in source_pairs:
+            contributing_sources.add(pair["source_id"])
+            used_ids.extend((pair["call_evidence_id"], pair["put_evidence_id"]))
+            used_times.extend((pair["call_snapshot_time_ms"], pair["put_snapshot_time_ms"]))
+            derived_used += int(pair["call_derived_evidence_id"]) + int(pair["put_derived_evidence_id"])
+
     if (len(contributing_sources) < min_sources or len(tenors) < min_tenors
-            or not row_times or now-min(row_times) > max_age):
-        return {**_base(37, "partial", now), "reason": "options_surface_coverage_or_freshness_failed"}
+            or not used_times or now - min(used_times) > max_age):
+        return {
+            **_base(37, "partial", now),
+            "reason": "options_surface_coverage_or_freshness_failed",
+            "qualified_tenor_count": len(tenors),
+            "contributing_source_count": len(contributing_sources),
+            "excluded_source_pairs": excluded_pairs,
+        }
+
     skew = float(median([x["put_call_skew_pct"] for x in tenors]))
     inversion = tenors[0]["call_25d_iv_pct"] - tenors[-1]["call_25d_iv_pct"]
     if not math.isfinite(skew) or not math.isfinite(inversion):
@@ -193,20 +249,21 @@ def analyze_options_volatility_surface(observations: Any, *, observed_at_ms: int
     return {
         **_base(37, "available", now), "stance": "neutral",
         "source_id": "multi_source_options_surface", "source_ids": sorted(contributing_sources),
-        "available_at_ms": available, "evidence_ids": sorted(ids),
+        "available_at_ms": available, "evidence_ids": sorted(set(used_ids)),
         "instrument_id": instrument, "tenor_count": len(tenors), "tenors": tenors,
         "median_put_call_skew_pct": skew, "front_back_call_iv_inversion_pct": inversion,
-        "evidence_identity_mode": "mixed_explicit_and_derived" if derived_ids and derived_ids < len(ids) else ("derived" if derived_ids else "explicit"),
-        "derived_evidence_id_count": derived_ids,
-        "source_independence": "not_verified",
+        "evidence_identity_mode": "derived" if derived_used == len(used_ids) else
+            "mixed_explicit_and_derived" if derived_used else "explicit",
+        "derived_evidence_id_count": derived_used, "source_independence": "not_verified",
         "max_25d_delta_distance": max_delta_distance,
         "max_snapshot_skew_ms": max_snapshot_skew,
-        "freshness_basis": "oldest_input_snapshot",
+        "max_implied_vol_pct": max_iv,
+        "freshness_basis": "oldest_contributing_option_snapshot",
+        "excluded_source_pairs": excluded_pairs,
         "options_state": "surface_stress" if stressed else "within_policy",
         "risk_context_only": True, "directional_vote": False,
         "no_directional_price_forecast": True,
     }
-
 
 def analyze_liquidity_resilience(observations: Any, *, observed_at_ms: int, policy: dict) -> dict:
     """Lesson 38: measured depth recovery after a uniquely identified liquidity shock."""
