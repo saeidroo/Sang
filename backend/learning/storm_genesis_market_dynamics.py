@@ -483,47 +483,210 @@ def analyze_cross_sectional_strength(
 def analyze_candidate_exposure_risk(
     exposures: Any, *, observed_at_ms: int, policy: dict,
 ) -> dict:
-    """Lesson 29: measure concentration and shared risk buckets; no portfolio orders."""
+    """Lesson 29: audit portfolio concentration as non-directional risk context.
+
+    The policy scopes one point-in-time exposure snapshot. Concentration never
+    becomes a bullish/bearish vote: it is a risk flag for a later risk layer.
+    """
     now = _int(observed_at_ms)
     if now is None or not isinstance(exposures, (list, tuple)) or not isinstance(policy, dict):
-        return {**_base(29, "invalid_request", now), "reason": "exposures_and_policy_required"}
+        return {**_base(29, "invalid_request", now),
+                "reason": "exposures_and_policy_required"}
+
     source = _str(policy.get("source_id"))
+    snapshot = _int(policy.get("snapshot_time_ms"))
     available = _int(policy.get("available_at_ms"))
+    max_age = _int(policy.get("max_age_ms"))
     max_weight = _num(policy.get("max_single_bucket_weight"), minimum=0.0)
     max_hhi = _num(policy.get("max_concentration_hhi"), minimum=0.0)
-    if (None in (source, available, max_weight, max_hhi) or max_weight > 1
-            or max_hhi > 1 or available > now):
-        return {**_base(29, "invalid_request", now), "reason": "explicit_exposure_limits_required"}
-    buckets, ids = {}, set()
-    total = 0.0
+    if (None in (source, snapshot, available, max_age, max_weight, max_hhi)
+            or max_weight > 1 or max_hhi > 1):
+        return {**_base(29, "invalid_request", now),
+                "reason": "explicit_exposure_provenance_and_limits_required"}
+
+    if (snapshot > now or available < snapshot or available > now
+            or now - snapshot > max_age):
+        return {
+            **_base(29, "partial", now),
+            "reason": "exposure_snapshot_stale_or_time_unverified",
+            "source_id": source, "source_ids": [source],
+            "snapshot_time_ms": snapshot, "available_at_ms": available,
+            "max_age_ms": max_age,
+            "time_valid": False,
+        }
+
+    if not exposures:
+        return {**_base(29, "insufficient_data", now),
+                "reason": "no_exposure_rows_supplied",
+                "source_id": source, "source_ids": [source],
+                "snapshot_time_ms": snapshot, "available_at_ms": available,
+                "time_valid": True}
+
+    bucket_weights: dict[str, list[float]] = {}
+    exposure_ids: set[str] = set()
+    evidence_ids: set[str] = set()
+    instrument_buckets: dict[str, str] = {}
+    row_available_times = []
+    row_sources = set()
+    normalized_rows = []
+
     for row in exposures:
         if not isinstance(row, dict):
-            return {**_base(29, "invalid_data", now), "reason": "exposure_row_must_be_object"}
-        bucket = _str(row.get("risk_bucket"))
+            return {**_base(29, "invalid_data", now),
+                    "reason": "exposure_row_must_be_object"}
+        bucket_raw = _str(row.get("risk_bucket"))
         exposure_id = _str(row.get("exposure_id"))
         weight = _num(row.get("weight"), minimum=0.0)
-        if bucket is None or exposure_id is None or weight is None or exposure_id in ids:
-            return {**_base(29, "invalid_data", now), "reason": "invalid_or_duplicate_exposure"}
-        ids.add(exposure_id); buckets[bucket] = buckets.get(bucket, 0.0) + weight
-        total += weight
-    if not buckets or total > 1.0 + 1e-9:
-        return {**_base(29, "invalid_data", now), "reason": "empty_or_overallocated_exposure"}
-    hhi = sum((weight/total)**2 for weight in buckets.values()) if total > 0 else None
-    largest = max(buckets.values())/total if total > 0 else None
-    if hhi is None or largest is None or not math.isfinite(hhi+largest):
-        return {**_base(29, "invalid_data", now), "reason": "non_finite_concentration"}
-    stressed = largest > max_weight or hhi > max_hhi
-    return {
-        **_base(29, "available", now), "stance": "contradicts" if stressed else "neutral",
-        "source_id": source, "source_ids": [source], "available_at_ms": available,
-        "evidence_ids": [f"exposure:{item}" for item in sorted(ids)],
-        "risk_bucket_weights": dict(sorted(buckets.items())),
-        "total_allocated_weight": total, "concentration_hhi": hhi,
-        "largest_bucket_weight": largest,
-        "concentration_state": "concentrated" if stressed else "within_policy",
-        "limits": {"max_single_bucket_weight": max_weight, "max_concentration_hhi": max_hhi},
+        instrument = _str(row.get("instrument_id"))
+        row_source = _str(row.get("source_id"))
+        row_snapshot = _int(row.get("snapshot_time_ms"))
+        row_available = _int(row.get("available_at_ms"))
+        evidence_id = _str(row.get("evidence_id"))
+
+        if (bucket_raw is None or exposure_id is None or weight is None
+                or exposure_id in exposure_ids or weight > 1.0):
+            return {**_base(29, "invalid_data", now),
+                    "reason": "invalid_or_duplicate_exposure"}
+        bucket = bucket_raw.casefold()
+        if row_source is not None and row_source != source:
+            return {**_base(29, "invalid_data", now),
+                    "reason": "exposure_source_mismatch",
+                    "exposure_id": exposure_id}
+        if row_snapshot is not None and row_snapshot != snapshot:
+            return {**_base(29, "invalid_data", now),
+                    "reason": "mixed_exposure_snapshots",
+                    "exposure_id": exposure_id}
+        if row_available is not None:
+            if row_available < snapshot or row_available > now:
+                return {**_base(29, "partial", now),
+                        "reason": "exposure_row_availability_unverified",
+                        "exposure_id": exposure_id}
+            row_available_times.append(row_available)
+        if instrument is not None:
+            previous_bucket = instrument_buckets.get(instrument)
+            if previous_bucket is not None and previous_bucket != bucket:
+                return {**_base(29, "invalid_data", now),
+                        "reason": "instrument_assigned_to_multiple_risk_buckets",
+                        "instrument_id": instrument}
+            instrument_buckets[instrument] = bucket
+
+        if evidence_id is None:
+            evidence_id = f"exposure:{source}:{snapshot}:{exposure_id}"
+        if evidence_id in evidence_ids:
+            return {**_base(29, "invalid_data", now),
+                    "reason": "duplicate_exposure_evidence_id",
+                    "exposure_id": exposure_id}
+
+        exposure_ids.add(exposure_id)
+        evidence_ids.add(evidence_id)
+        bucket_weights.setdefault(bucket, []).append(weight)
+        if row_source is not None:
+            row_sources.add(row_source)
+        normalized_rows.append({
+            "exposure_id": exposure_id,
+            "instrument_id": instrument,
+            "risk_bucket": bucket,
+            "weight": weight,
+            "evidence_id": evidence_id,
+        })
+
+    if available < max(row_available_times, default=snapshot):
+        return {**_base(29, "partial", now),
+                "reason": "policy_availability_precedes_exposure_rows",
+                "source_id": source, "source_ids": [source],
+                "snapshot_time_ms": snapshot, "available_at_ms": available}
+
+    total = math.fsum(row["weight"] for row in normalized_rows)
+    if not math.isfinite(total) or total > 1.0 + 1e-9:
+        return {**_base(29, "invalid_data", now),
+                "reason": "empty_or_overallocated_exposure",
+                "total_allocated_weight": total if math.isfinite(total) else None}
+
+    aggregated = {
+        bucket: math.fsum(weights)
+        for bucket, weights in sorted(bucket_weights.items())
+    }
+    if any(not math.isfinite(value) for value in aggregated.values()):
+        return {**_base(29, "invalid_data", now),
+                "reason": "risk_bucket_aggregation_overflow"}
+
+    evidence_common = {
+        "source_id": source,
+        "source_ids": [source],
+        "available_at_ms": available,
+        "snapshot_time_ms": snapshot,
+        "max_age_ms": max_age,
+        "time_valid": True,
+        "evidence_ids": sorted(evidence_ids),
+        "exposure_count": len(normalized_rows),
+        "instrument_count": len(instrument_buckets),
+        "risk_bucket_count": len(aggregated),
+        "risk_bucket_weights": aggregated,
+        "total_allocated_weight": total,
+        "unallocated_weight": max(0.0, 1.0 - total),
+        "limits": {
+            "max_single_bucket_weight": max_weight,
+            "max_concentration_hhi": max_hhi,
+        },
+        "stance": "neutral",
+        "directional_vote": False,
+        "risk_context_only": True,
     }
 
+    # A valid but fully unallocated portfolio has no concentration denominator.
+    # Keep the snapshot available, but do not manufacture a zero concentration.
+    if total <= 0.0:
+        return {
+            **_base(29, "available", now), **evidence_common,
+            "concentration_measurable": False,
+            "concentration_hhi": None,
+            "largest_bucket_weight": None,
+            "largest_bucket_portfolio_weight": None,
+            "effective_bucket_count": None,
+            "concentration_breaches": [],
+            "concentration_state": "no_allocated_exposure",
+            "high_concentration_risk_flag": False,
+            "risk_level": "not_measurable",
+        }
+
+    bucket_shares = {
+        bucket: weight / total for bucket, weight in aggregated.items()
+    }
+    hhi = math.fsum(share * share for share in bucket_shares.values())
+    largest_share = max(bucket_shares.values())
+    largest_bucket = min(
+        bucket for bucket, share in bucket_shares.items()
+        if share == largest_share
+    )
+    if (not math.isfinite(hhi) or not math.isfinite(largest_share)
+            or hhi < 0.0 or hhi > 1.0 + 1e-12
+            or largest_share < 0.0 or largest_share > 1.0 + 1e-12):
+        return {**_base(29, "invalid_data", now),
+                "reason": "non_finite_or_out_of_range_concentration"}
+
+    breaches = []
+    if largest_share > max_weight:
+        breaches.append("MAX_SINGLE_BUCKET_WEIGHT_EXCEEDED")
+    if hhi > max_hhi:
+        breaches.append("MAX_CONCENTRATION_HHI_EXCEEDED")
+    stressed = bool(breaches)
+
+    return {
+        **_base(29, "available", now), **evidence_common,
+        "risk_bucket_shares": bucket_shares,
+        "concentration_measurable": True,
+        "concentration_hhi": hhi,
+        "largest_bucket": largest_bucket,
+        "largest_bucket_weight": largest_share,
+        "largest_bucket_portfolio_weight": aggregated[largest_bucket],
+        "effective_bucket_count": 1.0 / hhi if hhi > 0 else None,
+        "concentration_breaches": breaches,
+        "concentration_state": "concentrated" if stressed else "within_policy",
+        "high_concentration_risk_flag": stressed,
+        "risk_level": "elevated" if stressed else "within_policy",
+        "directional_interpretation": False,
+        "forecast_generated": False,
+    }
 
 def coordinate_lessons_1_to_29(
     lesson_results: Any, *, observed_at_ms: int,
