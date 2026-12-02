@@ -357,3 +357,83 @@ def test_short_break_at_exact_level_without_buffer_is_not_confirmed():
     )
     assert result.status == EngineStatus.ABSTAIN
     assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
+
+
+
+def test_confirmed_break_is_invariant_to_positive_price_scaling():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    base_point = make_swing(request, "HIGH", 105.0)
+    base = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(base_point),
+        structure=make_structure(request, "HH"), context=make_context(request),
+    )
+
+    scaled_candles = tuple(
+        Candle(
+            open_time_ms=c.open_time_ms,
+            close_time_ms=c.close_time_ms,
+            open=c.open * 25.0,
+            high=c.high * 25.0,
+            low=c.low * 25.0,
+            close=c.close * 25.0,
+            volume=c.volume,
+        )
+        for c in request.candles
+    )
+    scaled_request = AnalysisRequest(
+        request.symbol, request.timeframe, request.as_of_ms, scaled_candles,
+    )
+    scaled_point = make_swing(scaled_request, "HIGH", 105.0 * 25.0)
+    scaled = BOSCHOCHEngine(atr_period=3).analyze(
+        scaled_request, swings=make_detection(scaled_point),
+        structure=make_structure(scaled_request, "HH"),
+        context=make_context(scaled_request),
+    )
+
+    assert base.status == scaled.status == EngineStatus.VALID
+    assert [
+        (event.event_type, event.direction, event.break_index)
+        for event in base.events
+    ] == [
+        (event.event_type, event.direction, event.break_index)
+        for event in scaled.events
+    ]
+
+
+def test_appending_post_cutoff_candles_does_not_rewrite_prior_bos_event():
+    full_request = make_request(
+        breakout_index=10, breakout_close=106.0, breakout_high=107.0,
+    )
+    prefix_candles = full_request.candles[:11]
+    prefix_request = AnalysisRequest(
+        full_request.symbol,
+        full_request.timeframe,
+        prefix_candles[-1].close_time_ms,
+        prefix_candles,
+    )
+
+    def analyze(request):
+        point = make_swing(request, "HIGH", 105.0)
+        return BOSCHOCHEngine(atr_period=3).analyze(
+            request,
+            swings=make_detection(point),
+            structure=make_structure(request, "HH"),
+            context=make_context(request),
+        )
+
+    prefix_result = analyze(prefix_request)
+    full_result = analyze(full_request)
+
+    def prior_events(result):
+        return [
+            (
+                event.event_type, event.direction, event.level_price,
+                event.break_close, event.swing_confirmed_at_ms,
+                event.break_index, event.break_at_ms, event.prior_bias,
+            )
+            for event in result.events
+            if event.break_at_ms <= prefix_request.as_of_ms
+        ]
+
+    assert prefix_result.status == EngineStatus.VALID
+    assert prior_events(prefix_result) == prior_events(full_result)
