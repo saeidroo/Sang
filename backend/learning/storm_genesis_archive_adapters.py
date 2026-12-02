@@ -265,7 +265,7 @@ def normalize_binance_vision_klines(
     return report
 
 def main():
-    parser = argparse.ArgumentParser(description="Normalize offline Kraken and Binance historical archives")
+    parser = argparse.ArgumentParser(description="Normalize offline Kraken historical OHLCVT archive")
     parser.add_argument("input")
     parser.add_argument("output")
     parser.add_argument("--asset-id", required=True)
@@ -282,10 +282,6 @@ def main():
         zip_member=args.zip_member, start_date=args.start_date,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
-
-
-if __name__ == "__main__":
-    main()
 
 
 def normalize_bybit_public_trades(
@@ -328,6 +324,8 @@ def normalize_bybit_public_trades(
             raise ValueError("bybit_header_required")
         original_headers = reader.fieldnames
         header_map = {name.strip().lower(): name for name in original_headers if name}
+        if len(header_map) != len(original_headers):
+            raise ValueError("duplicate_or_empty_bybit_header")
         if market_type in {"linear", "inverse"}:
             required = {"timestamp", "symbol", "side", "size", "price", "trdmatchid"}
             if not required.issubset(header_map):
@@ -364,6 +362,8 @@ def normalize_bybit_public_trades(
                     raise ValueError("non_finite_trade_value")
                 if price <= 0 or quantity <= 0 or raw_time <= 0:
                     raise ValueError("non_positive_trade_value")
+                if timestamp_unit == "milliseconds" and not raw_time.is_integer():
+                    raise ValueError("spot_timestamp_must_be_integer_milliseconds")
                 timestamp = raw_time / 1000.0 if timestamp_unit == "milliseconds" else raw_time
                 if timestamp < start_ts:
                     skipped += 1
@@ -430,3 +430,8 @@ def normalize_bybit_public_trades(
     manifest = output_path.with_suffix(output_path.suffix + ".manifest.json")
     manifest.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
+
+
+
+if __name__ == "__main__":
+    main()
