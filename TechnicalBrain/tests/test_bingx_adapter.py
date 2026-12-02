@@ -34,11 +34,52 @@ def test_bingx_maps_official_spot_schema_and_keeps_explicit_close_time():
     candle = result.request.candles[0]
     assert (candle.open, candle.high, candle.low, candle.close, candle.volume) == (10, 12, 9, 11, 100)
     assert candle.close_time_ms == BASE + 59_999
-    assert calls[0][0].endswith("/openApi/market/his/v1/kline")
+    assert calls[0][0].endswith("/openApi/spot/v2/market/kline")
+    assert result.source_endpoints == ("/openApi/spot/v2/market/kline",)
     assert calls[0][1] == {
         "symbol": "BTC-USDT", "interval": "1m",
         "startTime": BASE, "endTime": BASE + 120_000, "limit": 500,
     }
+
+
+def test_bingx_falls_back_to_historical_kline_for_same_spot_window():
+    calls = []
+
+    def transport(url, params, timeout):
+        calls.append((url, dict(params)))
+        if url.endswith("/openApi/spot/v2/market/kline"):
+            return envelope([], code=100204, msg="maximum current history window")
+        if url.endswith("/openApi/market/his/v1/kline"):
+            return envelope([row(BASE), row(BASE + 60_000)])
+        raise AssertionError(f"Unexpected BingX endpoint: {url}")
+
+    result = call(transport=transport)
+
+    assert result.request is not None
+    assert result.accepted_rows == 2
+    assert len(calls) == 2
+    assert calls[0][1] == calls[1][1]
+    assert calls[0][0].endswith("/openApi/spot/v2/market/kline")
+    assert calls[1][0].endswith("/openApi/market/his/v1/kline")
+    assert result.source_endpoints == ("/openApi/market/his/v1/kline",)
+    assert "BINGX_SPOT_V2_KLINE_100204_FALLBACK_TO_HISTORICAL_KLINE" in result.warnings
+
+
+def test_bingx_fails_closed_when_both_same_market_routes_have_no_data():
+    calls = []
+
+    def empty(url, params, timeout):
+        calls.append(url)
+        return envelope([], code=100204, msg="no data found")
+
+    result = call(transport=empty)
+
+    assert result.request is None
+    assert len(calls) == 2
+    assert calls[0].endswith("/openApi/spot/v2/market/kline")
+    assert calls[1].endswith("/openApi/market/his/v1/kline")
+    assert "BINGX_API_ERROR:100204:no data found" in result.errors[0]
+    assert "BINGX_SPOT_V2_KLINE_100204_FALLBACK_TO_HISTORICAL_KLINE" in result.warnings
 
 
 def test_bingx_paginates_by_time_window_and_continues_after_empty_page():
