@@ -238,3 +238,42 @@ def test_distinct_fresh_liquidity_sweeps_accumulate_and_cap_at_ten():
     assert [event.sweep_index for event in result.sweeps] == [2, 5, 8, 11, 14, 17]
     assert result.long_strength == 10.0
     assert result.short_strength == 0.0
+
+def test_multiple_same_direction_levels_swept_by_one_candle_count_once():
+    from technical_brain.engines.swing import SwingDetection, SwingPoint
+
+    request = make_request([
+        (100.0, 101.0, 99.0, 100.0),
+        (100.0, 101.0, 99.5, 100.5),
+        (100.0, 101.0, 99.0, 100.0),
+        (100.0, 102.0, 97.0, 99.5),
+    ])
+    points = (
+        SwingPoint(
+            index=0, price=99.0, kind="LOW",
+            formed_at_ms=request.candles[0].close_time_ms,
+            confirmed_at_index=1,
+            confirmed_at_ms=request.candles[1].close_time_ms,
+        ),
+        SwingPoint(
+            index=1, price=98.0, kind="LOW",
+            formed_at_ms=request.candles[1].close_time_ms,
+            confirmed_at_index=2,
+            confirmed_at_ms=request.candles[2].close_time_ms,
+        ),
+    )
+    detection = SwingDetection(
+        status=EngineStatus.VALID,
+        swings=points,
+        required_candles=3,
+        available_candles=len(request.candles),
+    )
+    engine = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2)
+    engine.swing_engine.analyze = lambda _request: detection
+
+    result = engine.analyze(request)
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.sweeps) == 1
+    assert result.sweeps[0].sweep_index == 3
+    assert result.sweeps[0].level_price == 99.0
