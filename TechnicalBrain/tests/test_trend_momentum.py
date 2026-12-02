@@ -195,3 +195,71 @@ def test_trend_score_remains_bounded_complementary_and_runner_consistent(closes)
     assert runner_result.long_strength == pytest.approx(analysis.long_strength)
     assert runner_result.short_strength == pytest.approx(analysis.short_strength)
     assert runner_result.status == analysis.status
+
+
+def test_trend_direction_is_symmetric_for_small_percentage_moves():
+    rising = TrendEngine(3, 8, 2).analyze(
+        make_request([100.0 * (1.001 ** i) for i in range(40)])
+    )
+    falling = TrendEngine(3, 8, 2).analyze(
+        make_request([100.0 * (0.999 ** i) for i in range(40)])
+    )
+    assert rising.status == falling.status == EngineStatus.VALID
+    assert rising.direction == Direction.LONG
+    assert falling.direction == Direction.SHORT
+    assert rising.long_strength > 5.0
+    assert falling.short_strength > 5.0
+
+
+def test_trend_remains_bounded_with_alternating_noise_and_single_price_spike():
+    closes = [100.0 * (1.0005 ** i) * (1.001 if i % 2 else 0.999) for i in range(39)]
+    closes.append(closes[-1] * 1.08)
+    result = TrendEngine(3, 8, 2).analyze(make_request(closes))
+    assert result.status == EngineStatus.VALID
+    assert 0.0 <= result.long_strength <= 10.0
+    assert 0.0 <= result.short_strength <= 10.0
+    assert result.long_strength + result.short_strength == pytest.approx(10.0)
+    assert result.evidence[0].strength <= 1.0
+
+
+def test_trend_candle_gap_changes_warning_not_bar_count_ema_semantics():
+    closes = [100.0 * (1.0007 ** i) for i in range(40)]
+    contiguous = make_request(closes)
+    shifted = tuple(
+        replace(candle,
+                open_time_ms=candle.open_time_ms + (180_000 if index >= 20 else 0),
+                close_time_ms=candle.close_time_ms + (180_000 if index >= 20 else 0))
+        for index, candle in enumerate(contiguous.candles)
+    )
+    with_gap = AnalysisRequest(contiguous.symbol, contiguous.timeframe,
+                               shifted[-1].close_time_ms, shifted)
+    engine = TrendEngine(3, 8, 2)
+    baseline = engine.analyze(contiguous)
+    gapped = engine.analyze(with_gap)
+    assert baseline.status == gapped.status == EngineStatus.VALID
+    assert gapped.long_strength == pytest.approx(baseline.long_strength)
+    assert gapped.short_strength == pytest.approx(baseline.short_strength)
+    assert any("GAP_DETECTED" in warning for warning in gapped.warnings)
+
+
+def test_trend_rejects_non_finite_market_data_without_fake_score():
+    request = make_request([100.0 + i for i in range(20)])
+    bad_last = replace(request.candles[-1], close=float("nan"))
+    bad = replace(request, candles=(*request.candles[:-1], bad_last))
+    result = TrendEngine(3, 8, 2).analyze(bad)
+    assert result.status == EngineStatus.ERROR
+    assert result.long_strength is None
+    assert result.short_strength is None
+
+
+def test_trend_runner_isolates_sibling_engine_exception():
+    from technical_brain.contracts import EngineResult
+
+    def broken_engine(_request):
+        raise RuntimeError("injected failure")
+
+    request = make_request([100.0 * (1.0005 ** i) for i in range(40)])
+    result = run_analysis(request, engines=[broken_engine, TrendEngine(3, 8, 2)])
+    assert "trend" in result.valid_engines
+    assert result.errors
+    assert result.direction == Direction.LONG
