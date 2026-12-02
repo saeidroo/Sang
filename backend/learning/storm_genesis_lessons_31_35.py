@@ -365,16 +365,22 @@ def analyze_venue_operational_health(
         venue, source = _text(row.get("venue_id")), _text(row.get("source_id"))
         heartbeat, av = _int(row.get("last_heartbeat_ms")), _int(row.get("available_at_ms"))
         gaps, rejected = row.get("sequence_gap_count"), row.get("rejected_message_count")
+        evidence_raw = row.get("evidence_id")
+        evidence_id = _text(evidence_raw)
         if (None in (venue, source, heartbeat, av) or isinstance(gaps, bool)
                 or not isinstance(gaps, int) or gaps < 0 or isinstance(rejected, bool)
                 or not isinstance(rejected, int) or rejected < 0
                 or heartbeat > now or av > now or av < heartbeat or venue in seen):
             return {**_base(34, "invalid_data", now), "reason": "invalid_or_duplicate_venue_health"}
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(34, "invalid_data", now), "reason": "invalid_venue_health_evidence_id"}
         seen.add(venue); venues.add(venue); row_availability.append(av)
         rows.append({"venue_id": venue, "source_id": source,
                      "heartbeat_age_ms": now-heartbeat,
                      "sequence_gap_count": gaps, "rejected_message_count": rejected})
-        ids.append(_text(row.get("evidence_id")) or f"venue-health:{venue}:{heartbeat}")
+        ids.append(evidence_id or f"venue-health:{venue}:{heartbeat}")
+    if len(ids) != len(set(ids)):
+        return {**_base(34, "invalid_data", now), "reason": "duplicate_venue_health_evidence_id"}
     if available < max(row_availability, default=0):
         return {**_base(34, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if len(rows) < min_venues or any(x["heartbeat_age_ms"] > max_age for x in rows):
@@ -385,12 +391,19 @@ def analyze_venue_operational_health(
                 x["rejected_message_count"] > reject_limit]
     sources = sorted({x["source_id"] for x in rows})
     return {
-        **_base(34, "available", now), "stance": "contradicts" if degraded else "neutral",
+        **_base(34, "available", now), "stance": "neutral",
         "source_id": "venue_operational_health", "source_ids": sources,
         "available_at_ms": available, "evidence_ids": sorted(set(ids)),
         "venue_count": len(venues), "venue_health": rows,
         "degraded_venues": sorted(degraded),
         "operational_state": "degraded" if degraded else "healthy",
+        "risk_context_only": True, "directional_vote": False,
+        "evidence_identity_mode": "mixed_explicit_and_derived" if any(
+            row.get("evidence_id") is None for row in observations
+        ) and any(row.get("evidence_id") is not None for row in observations) else (
+            "derived" if all(row.get("evidence_id") is None for row in observations) else "explicit"
+        ),
+        "derived_evidence_id_count": sum(row.get("evidence_id") is None for row in observations),
         "limits": {"max_heartbeat_age_ms": heartbeat_limit,
                    "max_sequence_gaps": gap_limit, "max_rejected_messages": reject_limit},
     }
