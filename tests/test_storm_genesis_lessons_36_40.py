@@ -329,3 +329,39 @@ def test_lesson39_rejects_overflowed_spot_perpetual_basis():
     out = analyze_spot_perpetual_basis(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["score"] is None
+
+
+def test_lesson37_rejects_malformed_and_duplicate_evidence_ids_and_reports_derivation():
+    rows = []
+    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
+        rows.extend([
+            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv,
+             "evidence_id":f"call-{expiry}"},
+            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv,
+             "evidence_id":f"put-{expiry}"},
+        ])
+    policy = {"instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
+              "max_front_back_inversion_pct":5}
+    rows[0]["evidence_id"] = "   "
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_options_evidence_id"
+
+    rows[0]["evidence_id"] = "duplicate"
+    rows[1]["evidence_id"] = "duplicate"
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_options_evidence_id"
+
+    for row in rows:
+        row.pop("evidence_id", None)
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["evidence_identity_mode"] == "derived"
+    assert out["derived_evidence_id_count"] == 4
+    assert out["source_independence"] == "not_verified"
