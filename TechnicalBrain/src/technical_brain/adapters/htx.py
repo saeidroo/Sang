@@ -97,7 +97,7 @@ def fetch_htx_spot_ohlcv(
     sym = symbol.strip().upper() if isinstance(symbol, str) else ""
     if not sym:
         return _failure(symbol, timeframe, start_time_ms, end_time_ms, "SYMBOL_EMPTY")
-    if not re.fullmatch(r"[a-z0-9]{2,32}", sym):
+    if not re.fullmatch(r"[A-Z0-9]{2,32}", sym):
         return _failure(sym, timeframe, start_time_ms, end_time_ms, "HTX_SYMBOL_FORMAT_INVALID")
     if timeframe not in _PERIODS:
         return _failure(sym, timeframe, start_time_ms, end_time_ms, "HTX_INTERVAL_UNSUPPORTED")
