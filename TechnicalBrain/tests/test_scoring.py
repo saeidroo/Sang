@@ -191,3 +191,31 @@ def test_neutral_and_unavailable_results_do_not_show_confirmation_tick():
         assert badge["confirmed"] is False
         assert badge["mark"] is None
         assert badge["color"] == "neutral"
+
+def test_engine_error_reduces_coverage_without_becoming_a_zero_vote():
+    results = [
+        EngineResult("trend", "0.1", EngineStatus.VALID, 8.0, 2.0, weight=1.0),
+        EngineResult("momentum", "0.1", EngineStatus.ERROR, weight=1.0),
+    ]
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+
+    assert result.direction == Direction.LONG
+    assert result.long_score == 8.0
+    assert result.short_score == 2.0
+    assert result.coverage == 0.5
+    assert result.errors == {"momentum": "ENGINE_ERROR"}
+    assert result.valid_engines == ("trend",)
+
+
+def test_non_finite_engine_score_is_rejected_without_fake_direction():
+    results = [
+        EngineResult("broken", "0.1", EngineStatus.VALID, float("nan"), 1.0),
+    ]
+    result = aggregate_results("SOLUSDT", "1h", 10000, results)
+
+    assert result.direction == Direction.UNAVAILABLE
+    assert result.score is None
+    assert result.long_score is None
+    assert result.short_score is None
+    assert result.errors == {"broken": "INVALID_SCORE_OR_WEIGHT"}
+    assert result.valid_engines == ()
