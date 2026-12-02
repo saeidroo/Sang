@@ -880,6 +880,23 @@ def run_lessons_21_to_24(payload: dict, *, observed_at_ms: int) -> dict:
     outcomes = payload.get("lesson_24_payload")
     if not isinstance(outcomes, dict):
         outcomes = {}
+    # Missing historical outcomes are a coverage gap, not a malformed API call.
+    # Do not fabricate labels from OHLCV or weaken the walk-forward gate.
+    if not isinstance(outcomes.get("samples"), (list, tuple)) or not outcomes.get("samples"):
+        lesson24 = {
+            **_base(24, "partial", now),
+            "reason": "historical_outcome_samples_not_supplied",
+            "validation_gate": "blocked",
+            "validation_ready": False,
+            "calibration_activated": False,
+            "score": None,
+        }
+    else:
+        lesson24 = evaluate_walk_forward_outcomes(
+            outcomes.get("samples"), observed_at_ms=now,
+            policy=outcomes.get("policy", {}),
+            dataset_metadata=outcomes.get("dataset_metadata", {}),
+        )
     lessons = {
         "21": analyze_multi_timeframe_structure(
             mtf.get("timeframes", []), observed_at_ms=now,
