@@ -309,7 +309,7 @@ def validate_archive_manifest(manifest: Any) -> dict:
     if dataset_id not in PROVIDERS[provider_id]["datasets"]:
         return {"status": "invalid_data", "reason": "unsupported_provider_dataset"}
     if (not isinstance(local_path, str) or not local_path.strip()
-            or "://" in local_path or local_path.startswith(("/", "\\"))):
+            or "://" in local_path):
         return {"status": "invalid_data", "reason": "local_archive_path_required"}
     if not isinstance(checksum, str) or not SHA256_RE.fullmatch(checksum.lower()):
         return {"status": "invalid_data", "reason": "valid_sha256_required"}
