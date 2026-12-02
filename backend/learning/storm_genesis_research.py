@@ -893,11 +893,7 @@ def run_lessons_21_to_24(payload: dict, *, observed_at_ms: int) -> dict:
             onchain.get("observations", []), observed_at_ms=now,
             policy=onchain.get("policy", {}),
         ),
-        "24": evaluate_walk_forward_outcomes(
-            outcomes.get("samples", []), observed_at_ms=now,
-            policy=outcomes.get("policy", {}),
-            dataset_metadata=outcomes.get("dataset_metadata", {}),
-        ),
+        "24": lesson24,
     }
     return {
         "version": VERSION, "status": "shadow_only", "mode": "SHADOW_ONLY",
