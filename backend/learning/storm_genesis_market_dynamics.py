@@ -723,63 +723,197 @@ def coordinate_lessons_1_to_29(
     lesson_results: Any, *, observed_at_ms: int,
     previous_day_candle_training: Any, previous_day_candle_observations: Any,
 ) -> dict:
-    """Lesson 30: non-voting completeness, provenance and overlap audit for lessons 1-29."""
+    """Lesson 30: non-voting completeness, point-in-time provenance and overlap audit."""
     now = _int(observed_at_ms)
     if now is None or not isinstance(lesson_results, dict):
-        return {**_base(30, "invalid_request", now), "reason": "lesson_results_and_time_required"}
-    statuses, missing, invalid, event_owners, evidence_owners = {}, [], [], {}, {}
+        return {**_base(30, "invalid_request", now),
+                "reason": "lesson_results_and_time_required"}
+
+    statuses, missing, invalid, unavailable = {}, [], [], []
+    provenance_unverified, event_owners, evidence_owners = [], {}, {}
+    source_ids_by_lesson, timestamps_by_lesson = {}, {}
+
+    def collect_ids(raw: Any, *, lesson_id: int, field: str) -> tuple[list[str], bool]:
+        if raw is None:
+            return [], True
+        if not isinstance(raw, (list, tuple)):
+            return [], False
+        values, seen = [], set()
+        for value in raw:
+            if not isinstance(value, str) or not value.strip():
+                return [], False
+            normalized = value.strip()
+            if normalized in seen:
+                return [], False
+            seen.add(normalized)
+            values.append(normalized)
+        return values, True
+
     for lesson_id in range(1, 30):
         item = lesson_results.get(str(lesson_id), lesson_results.get(lesson_id))
         if not isinstance(item, dict):
-            missing.append(lesson_id); statuses[str(lesson_id)] = "missing"; continue
+            missing.append(lesson_id)
+            statuses[str(lesson_id)] = "missing"
+            provenance_unverified.append(lesson_id)
+            continue
+
         result = item.get("result") if isinstance(item.get("result"), dict) else item
-        status = result.get("status", "not_evaluated")
-        if status not in {"available", "ok", "partial", "insufficient_data",
-                          "insufficient_history", "unavailable", "invalid_data",
-                          "invalid_input", "invalid_request", "not_evaluated"}:
-            invalid.append(lesson_id); status = "invalid_status"
+        wrapper_status = item.get("status")
+        result_status = result.get("status", "not_evaluated")
+        if wrapper_status is not None and wrapper_status != result_status:
+            invalid.append(lesson_id)
+            status = "status_conflict"
+        elif result_status not in {
+            "available", "ok", "partial", "insufficient_data",
+            "insufficient_history", "unavailable", "invalid_data",
+            "invalid_input", "invalid_request", "not_evaluated",
+        }:
+            invalid.append(lesson_id)
+            status = "invalid_status"
+        else:
+            status = result_status
         statuses[str(lesson_id)] = status
-        for field, owners in (("event_ids", event_owners), ("evidence_ids", evidence_owners)):
-            values = item.get(field, result.get(field, []))
-            if isinstance(values, (list, tuple)):
-                for value in values:
-                    if isinstance(value, str) and value.strip():
-                        owners.setdefault(value.strip(), []).append(lesson_id)
+        if status not in ("available", "ok"):
+            if lesson_id != 20:
+                unavailable.append(lesson_id)
+
+        # Source and time metadata may be supplied by the wrapper or result,
+        # but conflicting copies are never silently resolved.
+        wrapper_source = item.get("source_id")
+        result_source = result.get("source_id")
+        wrapper_source_ids = item.get("source_ids")
+        result_source_ids = result.get("source_ids")
+        if (wrapper_source is not None and result_source is not None
+                and wrapper_source != result_source):
+            provenance_unverified.append(lesson_id)
+        source_values = []
+        for raw_source in (wrapper_source, result_source):
+            if raw_source is not None:
+                if not isinstance(raw_source, str) or not raw_source.strip():
+                    provenance_unverified.append(lesson_id)
+                else:
+                    source_values.append(raw_source.strip())
+        for raw_sources in (wrapper_source_ids, result_source_ids):
+            if raw_sources is not None:
+                if (not isinstance(raw_sources, (list, tuple))
+                        or any(not isinstance(x, str) or not x.strip() for x in raw_sources)):
+                    provenance_unverified.append(lesson_id)
+                else:
+                    source_values.extend(x.strip() for x in raw_sources)
+        source_values = sorted(set(source_values))
+        source_ids_by_lesson[str(lesson_id)] = source_values
+
+        wrapper_observed = item.get("observed_at_ms")
+        result_observed = result.get("observed_at_ms")
+        wrapper_available = item.get("available_at_ms")
+        result_available = result.get("available_at_ms")
+        timestamp_conflict = (
+            wrapper_observed is not None and result_observed is not None
+            and wrapper_observed != result_observed
+        ) or (
+            wrapper_available is not None and result_available is not None
+            and wrapper_available != result_available
+        )
+        observed_raw = wrapper_observed if wrapper_observed is not None else result_observed
+        available_raw = wrapper_available if wrapper_available is not None else result_available
+        lesson_observed = _int(observed_raw)
+        lesson_available = _int(available_raw)
+        timestamps_by_lesson[str(lesson_id)] = {
+            "observed_at_ms": lesson_observed,
+            "available_at_ms": lesson_available,
+        }
+        if (timestamp_conflict or len(source_values) == 0
+                or lesson_observed is None or lesson_available is None
+                or lesson_observed > lesson_available
+                or lesson_available > now):
+            provenance_unverified.append(lesson_id)
+
+        for field, owners in (("event_ids", event_owners),
+                              ("evidence_ids", evidence_owners)):
+            wrapper_values, wrapper_valid = collect_ids(
+                item.get(field), lesson_id=lesson_id, field=field)
+            result_values, result_valid = collect_ids(
+                result.get(field), lesson_id=lesson_id, field=field)
+            if not wrapper_valid or not result_valid:
+                invalid.append(lesson_id)
+                continue
+            merged = sorted(set(wrapper_values) | set(result_values))
+            for value in merged:
+                owners.setdefault(value, []).append(lesson_id)
+
+        # Lesson 20 is only a checkpoint; it must never masquerade as a vote.
+        if lesson_id == 20:
+            if (item.get("independent_vote", result.get("independent_vote")) is not False
+                    or item.get("role", result.get("role"))
+                    not in (None, "non_voting_coordination_checkpoint")):
+                invalid.append(lesson_id)
+
     training = evaluate_previous_day_candle_learning(
         previous_day_candle_training, previous_day_candle_observations,
         observed_at_ms=now,
     )
-    event_overlap = [{"event_id": key, "lesson_ids": sorted(set(value))}
-                     for key, value in sorted(event_owners.items()) if len(set(value)) > 1]
-    evidence_overlap = [{"evidence_id": key, "lesson_ids": sorted(set(value))}
-                        for key, value in sorted(evidence_owners.items()) if len(set(value)) > 1]
-    unavailable = [int(key) for key, value in statuses.items()
-                   if value not in ("available", "ok") and int(key) != 20]
-    # Lesson 20 is a checkpoint, never an independent vote.
-    ready = not missing and not invalid and not unavailable and training["status"] == "available"
+    event_overlap = [
+        {"event_id": key, "lesson_ids": sorted(set(value))}
+        for key, value in sorted(event_owners.items()) if len(set(value)) > 1
+    ]
+    evidence_overlap = [
+        {"evidence_id": key, "lesson_ids": sorted(set(value))}
+        for key, value in sorted(evidence_owners.items()) if len(set(value)) > 1
+    ]
+    invalid = sorted(set(invalid))
+    provenance_unverified = sorted(set(provenance_unverified))
+    unavailable = sorted(set(unavailable))
+
+    ready = (
+        not missing and not invalid and not unavailable
+        and not provenance_unverified and training["status"] == "available"
+    )
     reasons = []
-    if missing: reasons.append("LESSON_1_TO_29_COVERAGE_INCOMPLETE")
-    if invalid: reasons.append("INVALID_LESSON_STATUS")
-    if unavailable: reasons.append("LESSON_EVIDENCE_NOT_COMPLETE")
-    if training["status"] != "available": reasons.append("PREVIOUS_DAY_CANDLE_LEARNING_GATE_BLOCKED")
-    if event_overlap or evidence_overlap: reasons.append("CROSS_LESSON_OVERLAP_REQUIRES_DEDUPLICATION")
+    if missing:
+        reasons.append("LESSON_1_TO_29_COVERAGE_INCOMPLETE")
+    if invalid:
+        reasons.append("INVALID_LESSON_STATUS_OR_EVIDENCE_ID")
+    if unavailable:
+        reasons.append("LESSON_EVIDENCE_NOT_COMPLETE")
+    if provenance_unverified:
+        reasons.append("LESSON_SOURCE_OR_POINT_IN_TIME_PROVENANCE_UNVERIFIED")
+    if training["status"] != "available":
+        reasons.append("PREVIOUS_DAY_CANDLE_LEARNING_GATE_BLOCKED")
+    if event_overlap or evidence_overlap:
+        reasons.append("CROSS_LESSON_OVERLAP_REQUIRES_DEDUPLICATION")
+
     return {
-        **_base(30, "available" if ready else "partial", now),
-        "role": "non_voting_final_integration_audit", "independent_vote": False,
-        "lesson_statuses": statuses, "missing_lessons": missing,
-        "invalid_lessons": invalid, "unavailable_lessons": unavailable,
+        **_base(30, "available" if ready and not event_overlap and not evidence_overlap
+                else "partial", now),
+        "role": "non_voting_final_integration_audit",
+        "independent_vote": False,
+        "lesson_statuses": statuses,
+        "missing_lessons": missing,
+        "invalid_lessons": invalid,
+        "unavailable_lessons": unavailable,
+        "provenance_unverified_lessons": provenance_unverified,
+        "source_ids_by_lesson": source_ids_by_lesson,
+        "timestamps_by_lesson": timestamps_by_lesson,
         "previous_day_candle_learning": training,
-        "cross_lesson_overlap": {"event_overlaps": event_overlap,
-                                 "evidence_overlaps": evidence_overlap,
-                                 "deduplication_required": bool(event_overlap or evidence_overlap)},
-        "integration_gate": "pass" if ready and not event_overlap and not evidence_overlap else "blocked",
+        "cross_lesson_overlap": {
+            "event_overlaps": event_overlap,
+            "evidence_overlaps": evidence_overlap,
+            "deduplication_required": bool(event_overlap or evidence_overlap),
+        },
+        "integration_gate": "pass" if (
+            ready and not event_overlap and not evidence_overlap
+        ) else "blocked",
         "reason_codes": reasons,
-        "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
-        "mode": "SHADOW_ONLY", "affects_radar_membership": False,
-        "affects_radar_order": False, "affects_radar_rank": False,
+        "genesis_score": None,
+        "verdict": "UNKNOWN",
+        "badge": "neutral",
+        "mode": "SHADOW_ONLY",
+        "read_only": True,
+        "affects_radar_membership": False,
+        "affects_radar_order": False,
+        "affects_radar_rank": False,
         "real_orders_enabled": False,
     }
-
 
 def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
     """Execute lessons 26-29 and lesson 30 audit; absent evidence stays unevaluated."""
