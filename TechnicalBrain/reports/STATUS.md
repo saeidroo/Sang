@@ -1,3 +1,15 @@
+## وضعیت جاری در 2026-12-02 — به‌روزرسانی پس از Nobitex
+
+- شاخه فعال: `technicalbrain/standalone-foundation`؛ PR #11 باز، Draft و ادغام‌نشده است.
+- ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی مستقل ثبت شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex.
+- آخرین CI کد/تست روی SHA `590e94210e26bc66884747a929d984ab0e421fb6`: run `46847722613`، job `143344186440`، **438 passed در 0.92s** (PR check). Push check همان SHA نیز 438 passed در 0.99s بود.
+- Nobitex فقط fixture/unit-tested است؛ هیچ network smoke test واقعی انجام نشده و هنوز به Runner وصل نیست.
+- KCEX رسمیِ موردنظر دامنه `kcex.com` است. مستندات عمومی رسمی برای OHLCV و قرارداد API قابل تأیید پیدا نشد؛ مخزن قدیمی `kkcex/api-docs` مربوط به دامنه متفاوت `kkcex.com` است و به‌اشتباه به KCEX نسبت داده نمی‌شود.
+- محدودیت تاریخی Nobitex: مستندات رسمی می‌گویند کندل‌های دقیقه‌ای از آغاز سال 1401 در دسترس‌اند؛ بازه‌های قدیمی‌تر دقیقه‌ای ممکن است پوشش کامل نداشته باشند. این محدودیت باید در گام بعد به کنترل صریح پنجره/هشدار تبدیل شود.
+- هیچ اتصال به TradingSignalAIPro، Genesis یا Radar و هیچ داده زنده/سفارش معاملاتی فعال نشده است.
+
+---
+
 # گزارش وضعیت رسمی TechnicalBrain
 
 تاریخ بازبینی: 2026-12-02
