@@ -84,3 +84,33 @@ def test_default_runner_executes_independent_engine_registry():
     assert result.errors == {}
     assert 1.0 <= result.score <= 10.0
     assert result.long_score > result.short_score
+
+
+def test_future_candles_cannot_change_a_historical_as_of_result():
+    candles = tuple(
+        Candle(
+            open_time_ms=i * 60_000,
+            close_time_ms=(i + 1) * 60_000 - 1,
+            open=100.0 + i * 0.1,
+            high=101.0 + i * 0.1,
+            low=99.0 + i * 0.1,
+            close=100.0 + i * 0.1,
+            volume=100.0 + i,
+        )
+        for i in range(120)
+    )
+    cutoff_index = 79
+    as_of_ms = candles[cutoff_index].close_time_ms
+    historical = AnalysisRequest("TESTUSDT", "1m", as_of_ms, candles[:cutoff_index + 1])
+    contaminated = AnalysisRequest("TESTUSDT", "1m", as_of_ms, candles)
+    expected = run_analysis(historical)
+    actual = run_analysis(contaminated)
+    assert actual.direction == expected.direction
+    assert actual.score == expected.score
+    assert actual.long_score == expected.long_score
+    assert actual.short_score == expected.short_score
+    assert actual.coverage == expected.coverage
+    assert actual.valid_engines == expected.valid_engines
+    assert actual.abstentions == expected.abstentions
+    assert actual.errors == expected.errors
+    assert actual.evidence == expected.evidence
