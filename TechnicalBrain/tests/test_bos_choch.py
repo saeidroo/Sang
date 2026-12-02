@@ -676,3 +676,62 @@ def test_conflicting_structure_labels_at_same_confirmation_time_are_order_indepe
     assert forward.events[0].prior_bias == reversed_order.events[0].prior_bias == Direction.NEUTRAL
     assert forward.events[0].event_type == reversed_order.events[0].event_type == "BREAKOUT"
     assert forward.direction == reversed_order.direction == Direction.LONG
+
+
+def test_duplicate_injected_swing_point_does_not_double_count_one_break():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    detection = replace(make_detection(point), swings=(point, point))
+
+    result = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.0).analyze(
+        request,
+        swings=detection,
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.events) == 1
+    assert result.events[0].swing_index == point.index
+    assert result.direction == Direction.LONG
+    assert result.long_strength == 6.0
+    assert result.short_strength == 4.0
+
+
+def test_multiple_historical_cutoffs_do_not_expose_or_rewrite_future_bos_events():
+    full_request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(full_request, "HIGH", 105.0)
+    engine = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.0)
+    full_result = engine.analyze(
+        full_request,
+        swings=make_detection(point),
+        structure=make_structure(full_request, "HH", confirmed_index=7),
+        context=make_context(full_request),
+    )
+    assert full_result.status == EngineStatus.VALID
+
+    for candle_count in (8, 10, 11, 12, 15):
+        candles = full_request.candles[:candle_count]
+        snapshot = AnalysisRequest(
+            full_request.symbol,
+            full_request.timeframe,
+            candles[-1].close_time_ms,
+            candles,
+        )
+        snapshot_point = make_swing(snapshot, "HIGH", 105.0)
+        snapshot_result = engine.analyze(
+            snapshot,
+            swings=make_detection(snapshot_point),
+            structure=make_structure(snapshot, "HH", confirmed_index=7),
+            context=make_context(snapshot),
+        )
+        visible_full_events = [
+            (event.event_type, event.direction, event.break_index, event.break_at_ms)
+            for event in full_result.events
+            if event.break_at_ms <= snapshot.as_of_ms
+        ]
+        snapshot_events = [
+            (event.event_type, event.direction, event.break_index, event.break_at_ms)
+            for event in snapshot_result.events
+        ]
+        assert snapshot_events == visible_full_events
