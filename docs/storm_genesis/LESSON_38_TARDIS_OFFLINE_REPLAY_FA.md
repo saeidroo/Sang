@@ -36,7 +36,7 @@ python -m backend.learning.tardis_book_snapshot_replay ./BTCUSDT.csv.gz --exchan
 
 
 ## آزمون خودکار کد
-- GitHub Actions run `46877119403` روی commit کد `dd25b1ba2abfbf8b0754ca7635493dd1aa3aed50`: **655 passed, 24 skipped**.
+- GitHub Actions run `46896890936` (commit `55033e8afd454a87f48ebb67d5ac4ef80854ec2b`) روی commit کد `dd25b1ba2abfbf8b0754ca7635493dd1aa3aed50`: **658 passed, 24 skipped**.
 - این نتیجه تست نرم‌افزاری parser، replay و اتصال قرارداد Lesson 38 را تأیید می‌کند؛ بازپخش واقعی بازار و ارزیابی خارج از نمونه همچنان انجام نشده است.
 
 
@@ -51,3 +51,6 @@ CLI علاوه بر استخراج observations، اکنون خود تابع `an
 - `--min-recovery-ratio` (پیش‌فرض ۰٫۸)
 
 حتی اگر ارزیاب به وضعیت available برسد، Lesson 38 صرفاً risk context است؛ CLI مقدار `genesis_score=null` و `verdict=UNKNOWN` را حفظ می‌کند. تست CLI نیز مسیر کامل parser → event extraction → Lesson 38 evaluator → گزارش Shadow-only را بررسی می‌کند.
+
+
+آخرین تست یکپارچهٔ CLI پس از اصلاح assertion: **658 passed, 24 skipped**؛ GitHub Actions run `46896890936` با وضعیت success.
