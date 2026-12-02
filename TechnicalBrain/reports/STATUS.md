@@ -284,3 +284,17 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - CI نهایی روی SHA `55295ab1f6de3e60b731c9871ef059e03d5d7d12`: run `46845862596`، job `143337840606`: **موفق — 400 passed در 0.82s**.
 - فقط fixture/unit tests تأیید شده‌اند؛ هیچ درخواست واقعی شبکه Bitfinex اجرا نشده و adapter به Runner متصل نیست. fallback چندمنبعی و provenance end-to-end همچنان باز هستند.
 - مرجع رسمی: `https://docs.bitfinex.com/reference/rest-public-candles` و `https://docs.bitfinex.com/docs/requirements-and-limitations`.
+
+
+## نتیجه پیاده‌سازی و CI آداپتور BingX Spot Historical Kline — 2026-12-02
+
+- فایل `src/technical_brain/adapters/bingx.py` و تست `tests/test_bingx_adapter.py` اضافه شدند؛ export عمومی در `adapters/__init__.py` برقرار است.
+- endpoint عمومی تاریخی: `GET https://open-api.bingx.com/openApi/market/his/v1/kline`. بازار فقط Spot است و هیچ credential یا API خصوصی استفاده نمی‌شود.
+- schema پاسخ `[openTime, open, high, low, close, baseVolume, closeTime, quoteVolume]` است؛ timestampها میلی‌ثانیه‌اند، closeTime واقعی provider حفظ می‌شود و فقط baseVolume به قرارداد داخلی می‌رود.
+- سقف مستند endpoint تاریخی 500 ردیف است. pagination با بازه‌های هم‌اندازه duration و cursorهای هم‌تراز با open کندل انجام می‌شود؛ صفحه خالی باعث توقف نمی‌شود. max_pages در صورت پوشش ناکافی کل درخواست را fail می‌کند.
+- اصلاح ممیزی pagination: نسخه اول cursor را با `page_end + 1ms` جلو می‌برد و صفحه بعدی را از مرز نامنطبق با open کندل شروع می‌کرد؛ fixture آشکار کرد یک بازه اضافه ایجاد می‌شود. cursor به `cursor + limit * duration` تغییر کرد تا پنجره‌ها candle-aligned باقی بمانند.
+- weekly boundary با دوشنبه 00:00 UTC هم‌تراز است. تایم‌فریم ماهانه به‌دلیل calendar duration متغیر رد می‌شود.
+- retry محدود برای HTTP 429، 5xx، network و API codeهای retryable (100410/100500) برقرار است؛ خطاهای client بدون retry. pacing محافظه‌کارانه 1.05 ثانیه بین درخواست‌هاست.
+- CI اولیه روی SHA `2d1a4a8f83cace5511cef993e63a3324a605128b`: **410 passed، 1 failed**؛ شکست، ناهماهنگی fixture با مرز پنجره pagination را نشان داد. پس از اصلاح cursor و fixture، CI روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`، run `46846289848`، job `143339315580`: **موفق — 411 passed در 1.09s**.
+- فقط fixture/unit tests تأیید شده‌اند؛ هیچ درخواست واقعی شبکه BingX اجرا نشده و adapter به Runner متصل نیست. fallback چندمنبعی و provenance end-to-end همچنان باز هستند.
+- منابع: مخزن رسمی BingX-API برای Historical Klines و اطلاعیه رسمی BingX درباره rate limit بازار: `https://github.com/BingX-API/api-ai-skills/blob/main/skills/spot-market/api-reference.md` و `https://bingx.com/en/support/articles/31103871611289`.
