@@ -291,7 +291,8 @@ DOMAIN_DATASET_ALLOWLIST = {
                          "series_observations"},
     "news_articles": {"rss_article_archive", "publisher_article_archive"},
     "data_quality": {"spot_klines", "usdm_klines", "daily_price", "ohlcv",
-                     "historical_ticker", "spot_agg_trades", "usdm_agg_trades"},
+                     "historical_ticker", "spot_agg_trades", "usdm_agg_trades",
+                     "spot_trades", "linear_trades", "inverse_trades"},
     "capital_flow": {"chain_transfers", "exchange_label_snapshots"},
     "news_event_context": {"events", "global_knowledge_graph", "document_metadata"},
 }
@@ -330,12 +331,20 @@ def build_historical_source_plan(lesson_ids: Any = None) -> dict:
             "provider_count": len(provider_ids),
             "status": "internal_only" if not provider_ids else "archive_sources_catalogued",
             "providers": [
-                {"provider_id": provider_id, **PROVIDERS[provider_id]}
+                {"provider_id": provider_id, **PROVIDERS[provider_id],
+                 "compatible_dataset_ids": sorted(
+                     set(PROVIDERS[provider_id]["datasets"])
+                     & DOMAIN_DATASET_ALLOWLIST.get(domain, set())
+                 )}
                 for provider_id in provider_ids
             ],
             "auxiliary_sources": [
                 {"domain": aux_domain, "provider_ids": list(aux_provider_ids),
-                 "providers": [{"provider_id": provider_id, **PROVIDERS[provider_id]}
+                 "providers": [{"provider_id": provider_id, **PROVIDERS[provider_id],
+                                "compatible_dataset_ids": sorted(
+                                    set(PROVIDERS[provider_id]["datasets"])
+                                    & DOMAIN_DATASET_ALLOWLIST.get(aux_domain, set())
+                                )}
                                for provider_id in aux_provider_ids]}
                 for aux_domain, aux_provider_ids in LESSON_AUXILIARY_SOURCES.get(lesson_id, ())
             ],
