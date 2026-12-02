@@ -34,15 +34,16 @@
 
 ## وضعیت اجرایی فعلی — 2026-12-02 (fallback و Runner تأییدشده)
 
-- آخرین SHA کد و smoke: ee968946d2343589e79251f5e844d123c184fafa.
-- CI مستقل: run 46898888326، job 143522687282، **463 passed در 1.26s**.
-- primary BTC/Spot/1m smoke: run 46898888245، job 143522687197. این job success شد اما summary provider-level برابر PARTIAL بود: 10 PASS، یک GEO_BLOCKED و یک FAILED.
+- آخرین کد/Runner تأییدشده: ee968946d2343589e79251f5e844d123c184fafa.
+- CI مستقل پس از snapshot اسناد: run 46899976277، job 143526570575، **463 passed در 1.27s**.
+- primary BTC/Spot/1m smoke: run 46899963526، job 143526528586. این job success شد اما summary provider-level برابر PARTIAL بود: 10 PASS، یک GEO_BLOCKED و یک FAILED.
 - end-to-end SOL/ICP و Runner در همان job success شد؛ جزئیات کامل در TechnicalBrain/reports/SOURCE_FALLBACK_2026-12-02.md آمده است.
 
 ### fallback واقعی SOL/ICP
 - تابع fetch_spot_ohlcv_with_fallback در fallback.py زنجیره محدود Spot/USDT را اجرا می‌کند؛ run_analysis_from_spot_source در source_runner.py نتیجه منبع را به Runner عادی تحویل می‌دهد.
 - آزمون واقعی عمداً Bybit را اولویت اول قرار داد. Bybit برای هر دو نماد SOLUSDT و ICPUSDT با خطای HTTP 403/CloudFront و وضعیت GEO_BLOCKED رد شد؛ fallback به Binance رفت و 120 کندل بسته 1m برای هر نماد دریافت کرد.
-- هر 11 موتور در هر دو اجرا VALID بودند؛ coverage=1.0 و errors خالی بود. خروجی snapshot: SOL NEUTRAL با score=5.07؛ ICP LONG با score=5.34. این اعداد فقط نتیجه یک پنجره تاریخی مشخص‌اند و احتمال برد یا تضمین عملکرد نیستند.
+- هر 11 موتور در هر دو اجرا VALID بودند؛ coverage=1.0 و errors خالی بود.
+- دو snapshot ثبت‌شده: run 46898888245 در ابتدا SOL=NEUTRAL/5.07 و ICP=LONG/5.34؛ run 46899963526 سپس SOL=SHORT/5.44 و ICP=SHORT/5.31. تغییر snapshotها به معنی احتمال یا تضمین عملکرد نیست.
 - Unit/fixture CI مسیر failover، رد quote ناسازگار، رد Gate quote-volume، کنترل symbol/timeframe/as_of، حذف کندل خارج از پنجره و تحویل Runner را پوشش می‌دهد.
 
 ### محدوده زنجیره fallback

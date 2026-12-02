@@ -2,10 +2,10 @@
 
 ## نسخه، تست‌ها و PR
 - مخزن: saeidroo/Sang؛ شاخه: technicalbrain/standalone-foundation.
-- آخرین SHA کد و smoke: ee968946d2343589e79251f5e844d123c184fafa.
-- CI مستقل: run 46898888326، job 143522687282، **463 passed در 1.26s**؛ success.
-- آزمون end-to-end منابع SOL/ICP و Runner: run 46898888245، job 143522687197؛ success.
-- PR #11 همچنان open و Draft و merged=false است. Merge انجام نشود.
+- آخرین کد/Runner تأییدشده: ee968946d2343589e79251f5e844d123c184fafa؛ snapshot اسناد در commit aa4a15adfa3b71e27fb5406766e68ed648b3e8dd ثبت شده بود.
+- CI مستقل روی کد و اسناد: run 46899976277، job 143526570575، **463 passed در 1.27s**؛ success.
+- آزمون end-to-end منابع SOL/ICP و Runner: run 46899963526، job 143526528586؛ success.
+- PR #11 باز، Draft و merged=false است. Merge انجام نشود.
 
 ## وضعیت آزمون عمومی providerها
 آزمون جداگانه BTC/Spot/1m فقط REST عمومی read-only بود؛ بدون کلید، WebSocket یا سفارش:
@@ -16,20 +16,20 @@
 - **LBank:** به‌علت نامشخص‌بودن رسمی معنای timestamp، smoke زنده اجرا نشده و adapter همچنان fail-closed است.
 
 ## اتصال واقعی fallback به Runner — SOL و ICP
-در آخرین اجرای end-to-end، Bybit عمداً منبع اول قرار گرفت تا مسیر fallback شبکه‌ای آزمایش شود:
-- SOLUSDT: Bybit با HTTP 403 و وضعیت GEO_BLOCKED رد شد؛ Binance همان Spot/USDT/1m را با 120 کندل بسته تأمین کرد.
-- ICPUSDT: همان مسیر؛ Bybit GEO_BLOCKED و Binance با 120 کندل بسته موفق شد.
+در دو اجرای end-to-end، Bybit عمداً منبع اول قرار گرفت تا مسیر fallback شبکه‌ای آزمایش شود:
+- هر دو بار Bybit با HTTP 403/CloudFront و وضعیت GEO_BLOCKED رد شد؛ Binance همان Spot/USDT/1m را با 120 کندل بسته برای هر دارایی تأمین کرد.
 - هر دو درخواست وارد Runner عادی شدند؛ هر 11 موتور معتبر، coverage برابر 1.0 و خطای ورودی/اجرایی صفر بود.
-- خروجی snapshot همان اجرا: SOL برابر NEUTRAL با score=5.07 (long=5.07، short=4.93)؛ ICP برابر LONG با score=5.34 (long=5.34، short=4.66).
-- این‌ها خروجی همان پنجره تاریخی هستند، نه احتمال برد، توصیه معامله یا اثبات عملکرد آینده.
+- اجرای اول run 46898888245: SOL برابر NEUTRAL با score=5.07 (long=5.07، short=4.93)؛ ICP برابر LONG با score=5.34 (long=5.34، short=4.66).
+- اجرای بعدی run 46899963526: SOL برابر SHORT با score=5.44 (long=4.56، short=5.44)؛ ICP برابر SHORT با score=5.31 (long=4.69، short=5.31).
+- تغییر جهت بین دو snapshot نشان می‌دهد این اعداد خروجی وابسته به پنجره داده‌اند؛ احتمال برد، توصیه معامله یا اثبات عملکرد آینده نیستند.
 
 ## معماری fallback فعلی و محدودیت‌ها
 - adapters/fallback.py و source_runner.py اضافه شده‌اند؛ تابع run_analysis_from_spot_source داده را از منبع انتخاب‌شده دریافت و به run_analysis تحویل می‌دهد.
 - نسخه اول fallback فقط گروه **Spot با quote دقیق USDT** را پشتیبانی می‌کند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget و HTX.
 - USD، USDC، IRT و مشتقات عمداً به این زنجیره وارد نمی‌شوند. کندل‌های venueها با هم ادغام نمی‌شوند؛ منبع برنده و تمام تلاش‌های قبلی در provenance جدا ثبت می‌شوند.
-- نماد ورودی موتور به شکل canonical مانند SOLUSDT نگه داشته می‌شود؛ نماد provider در metadata جداست. نگاشت تایم‌فریم هر provider نیز قبل از فراخوانی adapter انجام می‌شود.
+- نماد ورودی موتور به شکل canonical مانند SOLUSDT نگه داشته می‌شود؛ نماد provider در metadata جداست. نگاشت تایم‌فریم هر provider قبل از فراخوانی adapter انجام می‌شود.
 - Gate فقط وقتی وارد fallback می‌شود که پاسخ واقعی volume_unit=base داشته باشد؛ quote-volume جایگزین base-volume نمی‌شود.
-- این آزمون، مسیر failover واقعی Bybit→Binance را ثابت می‌کند؛ هنوز همه providerهای زنجیره در fallback واقعی SOL/ICP انتخاب نشده‌اند و تاریخچه بلندمدت/چندتایم‌فریم تأیید نشده است.
+- در اجرای واقعی، Bybit→Binance برای SOL و ICP failover شد. سایر providerهای زنجیره هنوز در این دو اجرای زنده انتخاب نشده‌اند.
 
 ## موارد مسدود یا باقی‌مانده
 - BingX: حل پاسخ 100204.

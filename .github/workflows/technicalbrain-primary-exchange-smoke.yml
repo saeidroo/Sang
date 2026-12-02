@@ -5,14 +5,10 @@ on:
     branches:
       - technicalbrain/standalone-foundation
     paths:
-      - ".github/workflows/technicalbrain-primary-exchange-smoke.yml"
       - "TechnicalBrain/scripts/primary_exchange_live_smoke.py"
-      - "TechnicalBrain/src/technical_brain/adapters/binance.py"
-      - "TechnicalBrain/src/technical_brain/adapters/bybit.py"
-      - "TechnicalBrain/src/technical_brain/adapters/okx.py"
-      - "TechnicalBrain/src/technical_brain/adapters/**"
-      - "TechnicalBrain/src/technical_brain/source_runner.py"
       - "TechnicalBrain/scripts/source_fallback_live_smoke.py"
+      - "TechnicalBrain/src/technical_brain/adapters/*.py"
+      - "TechnicalBrain/src/technical_brain/source_runner.py"
   workflow_dispatch:
 
 permissions:
