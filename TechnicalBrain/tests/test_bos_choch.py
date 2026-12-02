@@ -643,3 +643,36 @@ def test_opposite_breaks_across_consecutive_closes_preserve_conflict_as_neutral(
     ]
     assert result.direction == Direction.NEUTRAL
     assert result.long_strength == result.short_strength == 5.0
+
+
+def test_conflicting_structure_labels_at_same_confirmation_time_are_order_independent():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    base_structure = make_structure(request, "HH", confirmed_index=7)
+    bullish_label = base_structure.labels[0]
+    bearish_label = replace(
+        bullish_label,
+        kind="LOW",
+        label="LL",
+        price=90.0,
+        previous_price=91.0,
+    )
+    engine = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.0)
+
+    forward = engine.analyze(
+        request,
+        swings=make_detection(point),
+        structure=replace(base_structure, labels=(bullish_label, bearish_label)),
+        context=make_context(request),
+    )
+    reversed_order = engine.analyze(
+        request,
+        swings=make_detection(point),
+        structure=replace(base_structure, labels=(bearish_label, bullish_label)),
+        context=make_context(request),
+    )
+
+    assert forward.status == reversed_order.status == EngineStatus.VALID
+    assert forward.events[0].prior_bias == reversed_order.events[0].prior_bias == Direction.NEUTRAL
+    assert forward.events[0].event_type == reversed_order.events[0].event_type == "BREAKOUT"
+    assert forward.direction == reversed_order.direction == Direction.LONG
