@@ -1,6 +1,6 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA `4324c2f4ef38032129fef77eadebb9390a01a9e8` با **۴۴۰ تست موفق در ۰٫۸۳ ثانیه** پایان یافت. این نتیجه fixture/unit test است، نه اثبات دقت معاملاتی یا صحت اتصال شبکه‌ای به providerها.
+**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۴ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex. آخرین CI تأییدشده روی SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9` با **۴۵۱ تست موفق در ۱٫۰۵ ثانیه** پایان یافت. یک smoke test کنترل‌شده واقعی Nobitex نیز روی همین SHA دو درخواست عمومی موفق اجرا کرد؛ این نتیجه فقط اتصال همان endpoint را تأیید می‌کند، نه همه providerها یا دقت معاملاتی.
 
 ## مأموریت و مرز استقلال
 
@@ -9,7 +9,7 @@ TechnicalBrain یک پروژه مستقل است:
 - ورودی استاندارد OHLCV را می‌پذیرد و آداپتورهای دریافت تاریخی Binance Spot، Bybit V5، OKX V5 و MEXC Spot نیز به‌صورت مستقل در دسترس‌اند؛ هیچ‌کدام هنوز به Runner متصل نشده‌اند.
 - مسیر توسعه داده، چندمنبعی و دارای fallback خواهد بود.
 - خودش جهت تحلیل، نمره کیفیت ۱ تا ۱۰، پوشش، شواهد و هشدارها را تولید می‌کند.
-- هیچ سفارش یا معامله‌ای اجرا نمی‌کند و هیچ داده زنده‌ای دریافت نمی‌کند.
+- هیچ سفارش یا معامله‌ای اجرا نمی‌کند. دریافت تاریخی از APIها هنوز به Runner وصل نشده؛ تنها probe کنترل‌شده Nobitex برای بررسی endpoint عمومی و واحد قیمت اجرا شده است.
 - اتصال به برنامه اصلی فقط در مرحله نهایی و پس از تأیید صریح انجام می‌شود.
 
 ## خروجی مستقل
@@ -96,8 +96,9 @@ technical-brain --help
 - [x] MTF، سناریو و پایش outcome
 - [x] چارچوب ارزیابی تاریخی
 - [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot، HTX Spot، Bitfinex Spot، BingX Spot، LBank V3 Spot و Nobitex Spot با fixture tests
-- [x] CI کل پروژه پس از ثبت Nobitex: ۴۴۰ تست موفق در ۱٫۳۱ ثانیه
-- [ ] آزمون شبکه واقعی providerها و ثبت داده واقعی SOL/ICP با provenance
+- [x] CI کل پروژه پس از اصلاح واحد قیمت Nobitex و smoke probe: ۴۵۱ تست موفق در ۱٫۰۵ ثانیه (SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`)
+- [x] Smoke test واقعی و کنترل‌شده Nobitex BTCIRT: دو درخواست GET عمومی؛ کندل ۱ دقیقه‌ای UDF و اردربوک، آخرین کندل ۴۵ ثانیه عمر داشت و نسبت قیمت اردربوک به UDF برابر ۱۰٫۰ بود؛ مقیاس UDF تومان و اردربوک ریال تشخیص داده شد (run `46849850172`).
+- [ ] smoke test واقعی سایر providerها و ثبت داده واقعی SOL/ICP با provenance
 - [ ] آداپتورهای سایر providerها، fallback و provenance کامل
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
 - [ ] walk-forward، out-of-sample و کالیبراسیون
