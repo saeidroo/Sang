@@ -745,6 +745,10 @@ def test_full_runner_routes_attested_lesson28_into_market_dynamics_without_trade
     assert lesson28["return_window_verified"] is True
     assert lesson28["survivorship_bias_controlled"] is True
     assert lesson28["independent_source_authentication"] is False
+    assert lesson28["score"] is None  # no uncalibrated 1-10 trade score
+    consensus_domain = out["lesson_25_final_coordination"]["domains"]["cross_sectional_strength"]
+    assert consensus_domain["available_lessons"] == [28]
+    assert consensus_domain["stance_summary"]["supports"] == [28]
     # Genesis remains SHADOW_ONLY and this lesson is evidence, not an order.
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
