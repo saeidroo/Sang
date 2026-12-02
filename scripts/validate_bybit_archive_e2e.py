@@ -113,7 +113,7 @@ _LESSON_SUMMARY_FIELDS = (
     "buy_sell_trade_imbalance", "buy_sell_trade_count_component_status",
     "taker_sell_volume_source", "explicit_taker_sell_volume_coverage",
     "invalid_taker_sell_count", "invalid_side_volume_count",
-    "invalid_side_trade_count_count",
+    "invalid_side_trade_count_count", "book_depth_archive",
 )
 
 
@@ -399,6 +399,11 @@ def validate(args) -> dict:
             raise ValueError("bookdepth_archive_availability_cutoff_required")
         bookdepth_rows = _load_binance_bookdepth_rows(args.bookdepth_csv)
         bookdepth_archive_available_at_ms = int(args.bookdepth_archive_available_at_ms)
+        expected_archive_cutoff = _next_utc_day_end_ms(args.date)
+        if bookdepth_archive_available_at_ms != expected_archive_cutoff:
+            raise ValueError("bookdepth_availability_must_use_conservative_next_day_end_proxy")
+        if not Path(args.bookdepth_zip).is_file():
+            raise FileNotFoundError(args.bookdepth_zip)
         bookdepth_sha256 = hashlib.sha256(Path(args.bookdepth_zip).read_bytes()).hexdigest()
 
     observed_at_ms = int((last_available + 1) * 1000)
