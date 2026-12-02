@@ -87,7 +87,11 @@ def test_lesson34_operational_health_is_separate_from_quote_price_checks():
     out = analyze_venue_operational_health(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["degraded_venues"] == ["v2"]
-    assert out["stance"] == "contradicts"
+    # Venue degradation is a data-quality/risk context, not bearish market evidence.
+    assert out["stance"] == "neutral"
+    assert out["risk_context_only"] is True
+    assert out["directional_vote"] is False
+    assert out["operational_state"] == "degraded"
 
 
 def _all_34():
@@ -120,6 +124,54 @@ def _all_34():
             "event_ids":[],
         }
     return data
+
+
+def test_lesson34_rejects_malformed_and_duplicate_evidence_ids():
+    rows = [
+        {"venue_id":"v1", "source_id":"s1", "last_heartbeat_ms":NOW-100,
+         "available_at_ms":NOW-50, "sequence_gap_count":0,
+         "rejected_message_count":0, "evidence_id":"same-evidence"},
+        {"venue_id":"v2", "source_id":"s2", "last_heartbeat_ms":NOW-100,
+         "available_at_ms":NOW-50, "sequence_gap_count":0,
+         "rejected_message_count":0, "evidence_id":"same-evidence"},
+    ]
+    policy = {"available_at_ms":NOW-50, "max_age_ms":1_000, "min_venues":2,
+              "max_heartbeat_age_ms":500, "max_sequence_gaps":1,
+              "max_rejected_messages":1}
+    out = analyze_venue_operational_health(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_venue_health_evidence_id"
+
+    rows[1]["evidence_id"] = "   "
+    out = analyze_venue_operational_health(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_venue_health_evidence_id"
+
+
+def test_lesson34_runner_exposes_degradation_without_direction_or_score():
+    rows = [
+        {"venue_id":"v1", "source_id":"s1", "last_heartbeat_ms":NOW-100,
+         "available_at_ms":NOW-50, "sequence_gap_count":0,
+         "rejected_message_count":0, "evidence_id":"health-1"},
+        {"venue_id":"v2", "source_id":"s2", "last_heartbeat_ms":NOW-5_000,
+         "available_at_ms":NOW-50, "sequence_gap_count":3,
+         "rejected_message_count":2, "evidence_id":"health-2"},
+    ]
+    policy = {"available_at_ms":NOW-50, "max_age_ms":10_000, "min_venues":2,
+              "max_heartbeat_age_ms":1_000, "max_sequence_gaps":1,
+              "max_rejected_messages":1}
+    out = run_lessons_31_to_35(
+        {"venue_health":rows, "venue_health_policy":policy}, observed_at_ms=NOW
+    )
+    lesson = out["lessons"]["34"]
+    assert lesson["status"] == "available"
+    assert lesson["operational_state"] == "degraded"
+    assert lesson["risk_context_only"] is True
+    assert lesson["directional_vote"] is False
+    assert lesson["stance"] == "neutral"
+    assert lesson["score"] is None
+    assert out["genesis_score"] is None
+    assert out["real_orders_enabled"] is False
 
 
 def test_lesson35_domain_balanced_vote_requires_all_lessons_and_audit():
