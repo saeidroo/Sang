@@ -58,3 +58,10 @@ Policy شامل instrument، `depth_metric_id`، `available_at_ms`، `max_age_ms
 - CI روی commit `e4cc79d83a1d88c5a2a28bb8b40bbd18ea3f76c9`: **643 passed, 24 skipped**؛ ZIP Audit موفق. این فقط تست نرم‌افزاری است.
 - نمرهٔ رسمی Lesson 38 تا دریافت آرشیو واقعی، checksum، replay تکرارپذیر و بررسی provenance ثبت نمی‌شود.
 - `SHADOW_ONLY`، `score=null`، `genesis_score=null`، `verdict=UNKNOWN` و سفارش واقعی غیرفعال باقی می‌مانند.
+
+
+## آداپتور آفلاین Tardis
+
+پیاده‌سازی parser و replay در `backend/learning/tardis_book_snapshot_replay.py` و تست‌های آن در `tests/test_tardis_book_snapshot_replay.py` قرار دارد. فقط آرشیو محلی CSV/CSV.GZ پذیرفته می‌شود. سنجهٔ دقیق top-25 و روش استخراج baseline/افق ثابت در `LESSON_38_TARDIS_OFFLINE_REPLAY_FA.md` توضیح داده شده است.
+
+تست‌های parser/replay با fixture مصنوعی انجام می‌شوند و ادعای replay تاریخی واقعی نیستند. دریافت آرشیو واقعی هنوز مانع اصلی است؛ تا آن زمان نمره رسمی صادر نمی‌شود.
