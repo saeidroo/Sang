@@ -21,6 +21,7 @@ def run_smoke_test() -> dict:
             start_time_ms=start_ms,
             end_time_ms=end_ms,
             as_of_ms=now_ms,
+            provider_order=("bybit", "binance", "okx", "mexc", "kucoin", "gate", "bitget", "htx"),
             min_candles=80,
             timeout=10.0,
         )
