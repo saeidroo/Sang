@@ -36,7 +36,7 @@ PROVIDERS = {
     },
     "tardis_csv": {
         "label": "Tardis downloadable historical CSV",
-        "domains": ("ohlcv", "trades", "order_book_l2", "quotes", "derivatives", "options", "liquidations"),
+        "domains": ("trades", "order_book_l2", "quotes", "derivatives", "options", "liquidations"),
         "datasets": ("trades", "incremental_book_L2", "book_snapshot_25", "book_snapshot_5",
                      "quotes", "derivative_ticker", "options_chain", "liquidations"),
         "access": "monthly_sample_public_full_history_plan_dependent",
@@ -55,7 +55,7 @@ PROVIDERS = {
     },
     "coingecko_historical": {
         "label": "CoinGecko historical market data",
-        "domains": ("ohlcv", "market_cap", "market_breadth", "token_supply"),
+        "domains": ("ohlcv", "market_cap", "market_breadth"),
         "datasets": ("daily_price", "market_cap", "volume", "asset_metadata"),
         "access": "api_export_plan_dependent",
         "integrity": "local_sha256_required_after_export",
@@ -201,7 +201,7 @@ LESSON_SOURCES = {
     15: ("data_quality", ("binance_vision", "bybit_public_archive", "tardis_csv", "coingecko_historical")),
     16: ("news_events", ("gdelt_archive", "offline_news_archive")),
     17: ("market_sentiment", ("alternative_me_fng_archive", "offline_social_archive")),
-    18: ("token_supply", ("offline_tokenomics_archive", "coingecko_historical", "coinpaprika_historical", "coinmetrics_community")),
+    18: ("token_supply", ("offline_tokenomics_archive", "coinmetrics_community")),
     19: ("execution", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
     20: ("internal_coordination", ()),
     21: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
@@ -318,9 +318,9 @@ def validate_archive_manifest(manifest: Any) -> dict:
     start_ms, end_ms = manifest.get("coverage_start_ms"), manifest.get("coverage_end_ms")
     observed_ms, available_ms = manifest.get("observed_at_ms"), manifest.get("available_at_ms")
     record_count = manifest.get("record_count")
-    if provider_id not in PROVIDERS:
+    if not isinstance(provider_id, str) or provider_id not in PROVIDERS:
         return {"status": "invalid_data", "reason": "unknown_provider"}
-    if dataset_id not in PROVIDERS[provider_id]["datasets"]:
+    if not isinstance(dataset_id, str) or dataset_id not in PROVIDERS[provider_id]["datasets"]:
         return {"status": "invalid_data", "reason": "unsupported_provider_dataset"}
     if (not isinstance(local_path, str) or not local_path.strip()
             or "://" in local_path):
