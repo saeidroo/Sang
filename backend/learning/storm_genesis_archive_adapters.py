@@ -91,7 +91,8 @@ def normalize_kraken_ohlcvt(
                     if len(row) != 7:
                         raise ValueError("expected_7_columns")
                     raw_ts = float(row[0])
-                    o, h, low, close, volume = (float(row[i]) for i in (1, 2, 3, 4, 5))\n                    trades = float(row[6])
+                    o, h, low, close, volume = (float(row[i]) for i in (1, 2, 3, 4, 5))
+                    trades = float(row[6])
                     if not math.isfinite(raw_ts) or raw_ts <= 0 or not all(
                         math.isfinite(v) for v in (o, h, low, close, volume)
                     ):
@@ -100,8 +101,8 @@ def normalize_kraken_ohlcvt(
                         raise ValueError("timestamp_must_be_integer_epoch_seconds")
                     if min(o, h, low, close) <= 0 or h < max(o, close, low) or low > min(o, close, h):
                         raise ValueError("invalid_ohlc")
-                    if volume < 0:
-                        raise ValueError("negative_volume")
+                    if volume < 0 or not math.isfinite(trades) or trades < 0 or not trades.is_integer():
+                        raise ValueError("invalid_volume_or_trade_count")
                     ts = int(raw_ts)
                     if ts < start_ts:
                         skipped += 1
@@ -114,7 +115,7 @@ def normalize_kraken_ohlcvt(
                     writer.writerow({
                         "asset_id": asset_id.strip(), "symbol": symbol.strip().upper(),
                         "timestamp": ts, "open": o, "high": h, "low": low,
-                        "close": close, "volume": volume,
+                        "close": close, "volume": volume, "trade_count": int(trades),
                         "source": "kraken_ohlcvt_archive", "venue": venue.strip().upper(),
                         "market_type": "spot", "quote": quote.strip().upper(),
                         "timeframe": timeframe, "available_at": ts + interval,
@@ -195,7 +196,7 @@ def normalize_binance_vision_klines(
     try:
         with source, output_path.open("w", encoding="utf-8", newline="") as out:
             fields = ["asset_id", "symbol", "timestamp", "open", "high", "low",
-                      "close", "volume", "source", "venue", "market_type",
+                      "close", "volume", "trade_count", "source", "venue", "market_type",
                       "quote", "timeframe", "available_at", "availability_model"]
             writer = csv.DictWriter(out, fieldnames=fields)
             writer.writeheader()
@@ -209,6 +210,7 @@ def normalize_binance_vision_klines(
                     ts, _ = _binance_epoch_seconds(row[0])
                     close_ts, close_quantum = _binance_epoch_seconds(row[6])
                     o, h, low, close, volume = (float(row[i]) for i in (1, 2, 3, 4, 5))
+                    trades = float(row[8])
                     if not all(math.isfinite(v) for v in (o, h, low, close, volume)):
                         raise ValueError("non_finite_ohlcv")
                     if min(o, h, low, close) <= 0 or h < max(o, close, low) or low > min(o, close, h):
@@ -227,7 +229,7 @@ def normalize_binance_vision_klines(
                     writer.writerow({
                         "asset_id": asset_id.strip(), "symbol": symbol.strip().upper(),
                         "timestamp": ts, "open": o, "high": h, "low": low,
-                        "close": close, "volume": volume,
+                        "close": close, "volume": volume, "trade_count": int(trades),
                         "source": "binance_vision", "venue": "BINANCE",
                         "market_type": market_type, "quote": quote.strip().upper(),
                         "timeframe": timeframe, "available_at": close_ts + close_quantum,
