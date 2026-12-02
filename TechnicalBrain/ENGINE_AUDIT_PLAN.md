@@ -13,8 +13,8 @@
 | مرحله | محدوده | کار اجرایی | شرط عبور |
 |---:|---|---|---|
 | ۰ | تثبیت مبنا | ثبت SHA، وضعیت PR و اجرای baseline موجود | CI و SHA مبنا ثبت شده باشد |
-| ۱ | Swing + Market Structure | ممیزی pivot، confirmation، HH/HL/LH/LL، gap، ATR tolerance و ترتیب زمانی | تست مرزی، عدم look-ahead، invariance و integration سبز |
-| ۲ | BOS / CHOCH | ممیزی سطح مرجع، prior bias، close confirmation، buffer و چند شکست | wick-only، gap، confirmation و ترتیب رویدادها درست باشد |
+| ۱ | Swing + Market Structure | ممیزی pivot، confirmation، HH/HL/LH/LL، gap، ATR tolerance و ترتیب زمانی | **PASS اولیه**؛ تست‌های اختصاصی و integration سبز، بدون تغییر منطق به‌دلیل نبود باگ اثبات‌شده |
+| ۲ | BOS / CHOCH | ممیزی سطح مرجع، prior bias، close confirmation، buffer و چند شکست | در حال اجرا؛ تست مرزی برابری سطح LONG/SHORT اضافه و CI سبز شده؛ ممیزی عمیق هنوز ادامه دارد |
 | ۳ | Trend | ممیزی EMA/جهت، warm-up، مقیاس قیمت و داده گسسته | تست صعود/نزول/خنثی، warm-up و عدم نگاه به آینده |
 | ۴ | Momentum | ممیزی شتاب/بازگشت، اشباع، پنجره و تقارن LONG/SHORT | بازار صعودی/نزولی/خنثی و history کوتاه |
 | ۵ | Ichimoku | ممیزی Tenkan/Kijun/Senkou/Chikou، جابه‌جایی زمانی و cloud warm-up | هیچ جزء جابه‌جاشده به‌اشتباه در زمان جاری مصرف نشود |
@@ -51,5 +51,6 @@
 
 ## وضعیت شروع
 - مرحله ۰: baseline قبلی ثبت شده؛ PR #11 باز و Draft است و Merge ممنوع.
-- مرحله ۱: در حال ممیزی؛ کد فعلی Swing و Market Structure و تست‌های اختصاصی خوانده شده‌اند. هنوز PASS نهایی اعلام نشده است.
-- شمار تست‌های موجود در CI قبلی: 469؛ این عدد baseline کلی است و به‌تنهایی تأیید جداگانه همه موتورهای این برنامه نیست.
+- مرحله ۱: **PASS اولیه در SHA `5fd4dc369b658a993fd3de3fbdf205343afdcbc4`**؛ 471 تست کل در CI سبز. برای Market Structure دو تست تازه به ترتیب تأیید زمانی و ناوابستگی به مقیاس قیمت اضافه شد. بازبینی کد Swing/Market Structure انجام شد؛ باگ قطعی در این برش پیدا نشد، پس منطق موتور بی‌دلیل تغییر نکرد.
+- مرحله ۲: BOS/CHOCH آغاز شد. دو تست تازه برای رد شکست در برابری دقیق سطح به‌صورت متقارن LONG/SHORT اضافه شد؛ CI روی SHA `001abe4d75ab2fa980f5fbe958b12fc6e1fa9ae6` با **473 passed در 0.69s** سبز است.
+- عدد 473 مربوط به کل suite است؛ قبولی کل suite به‌تنهایی جای ممیزی و گزارش جداگانه هر موتور را نمی‌گیرد.
