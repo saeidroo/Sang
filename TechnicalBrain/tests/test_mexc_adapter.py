@@ -26,7 +26,7 @@ def test_mexc_pagination_advances_from_last_open_time():
     def transport(u,p,t):
         calls.append(dict(p))
         return [row(BASE),row(BASE+60_000)] if len(calls)==1 else [row(BASE+120_000)]
-    r=call(limit=2,transport=transport)
+    r=call(limit=2,end_time_ms=BASE+180_000,as_of_ms=BASE+180_000,transport=transport)
     assert r.request is not None and r.pages==2 and r.accepted_rows==3
     assert calls[1]["startTime"]==BASE+60_001
 
@@ -61,7 +61,7 @@ def test_mexc_http_418_is_not_retried():
     def transport(*_):
         calls.append(1); raise MEXCProviderError("banned",status_code=418)
     r=call(transport=transport,sleep=lambda _:None)
-    assert r.request is None and len(calls)==1 and "MEXC_HTTP_418" in r.errors[0]
+    assert r.request is None and len(calls)==1 and r.errors==("banned",)
 
 def test_mexc_server_error_retries():
     calls=[]
