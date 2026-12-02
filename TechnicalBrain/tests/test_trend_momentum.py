@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineStatus
@@ -127,3 +129,42 @@ def test_future_candles_do_not_change_same_cutoff_runner_result():
     assert full_runner.long_score == pytest.approx(prefix_runner.long_score)
     assert full_runner.short_score == pytest.approx(prefix_runner.short_score)
     assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in full_runner.warnings
+
+
+def test_trend_engine_is_neutral_on_flat_series_after_full_warmup():
+    result = TrendEngine(3, 6, 2).analyze(make_request([100.0] * 8))
+
+    assert result.status == EngineStatus.VALID
+    assert result.direction == Direction.NEUTRAL
+    assert result.long_strength == result.short_strength == 5.0
+
+
+def test_trend_engine_waits_for_slow_ema_at_slope_lookback_index():
+    engine = TrendEngine(3, 6, 2)
+    before_required_history = engine.analyze(make_request([100 + i for i in range(7)]))
+    first_valid_history = engine.analyze(make_request([100 + i for i in range(8)]))
+
+    assert before_required_history.status == EngineStatus.ABSTAIN
+    assert before_required_history.long_strength is None
+    assert first_valid_history.status == EngineStatus.VALID
+
+
+def test_trend_engine_keeps_usable_candles_across_a_gap_with_warning():
+    base = make_request([100 + i * 0.5 for i in range(40)])
+    candles = tuple(
+        replace(
+            candle,
+            open_time_ms=candle.open_time_ms + (60_000 if index >= 20 else 0),
+            close_time_ms=candle.close_time_ms + (60_000 if index >= 20 else 0),
+        )
+        for index, candle in enumerate(base.candles)
+    )
+    request = AnalysisRequest(base.symbol, base.timeframe, candles[-1].close_time_ms, candles)
+
+    result = TrendEngine(3, 8, 2).analyze(request)
+
+    assert result.status == EngineStatus.VALID
+    assert result.direction == Direction.LONG
+    assert any("GAP_DETECTED" in warning for warning in result.warnings)
+    assert 0.0 <= result.long_strength <= 10.0
+    assert 0.0 <= result.short_strength <= 10.0
