@@ -1,0 +1,87 @@
+import re
+
+from backend.learning.storm_genesis_source_catalog import (
+    LESSON_SOURCES,
+    PROVIDERS,
+    build_historical_source_plan,
+    validate_archive_manifest,
+)
+
+
+def valid_manifest(**overrides):
+    value = {
+        "provider_id": "binance_vision",
+        "dataset_id": "spot_klines",
+        "local_path": "archives/binance/BTCUSDT-1d-2024-01.zip",
+        "sha256": "a" * 64,
+        "coverage_start_ms": 1704067200000,
+        "coverage_end_ms": 1706745600000,
+        "observed_at_ms": 1706745601000,
+        "available_at_ms": 1706745602000,
+        "record_count": 31,
+        "data_mode": "historical_archive",
+        "timezone": "UTC",
+        "source_id": "binance_vision:spot:BTCUSDT:1d",
+    }
+    value.update(overrides)
+    return value
+
+
+def test_catalog_covers_all_64_lessons_and_provider_references_resolve():
+    assert set(LESSON_SOURCES) == set(range(1, 65))
+    for _, provider_ids in LESSON_SOURCES.values():
+        assert all(provider_id in PROVIDERS for provider_id in provider_ids)
+
+
+def test_plan_exposes_multiple_historical_fallbacks_without_claiming_connection():
+    plan = build_historical_source_plan([2, 8, 9, 23, 37])
+    assert plan["status"] if "status" in plan else True
+    assert plan["mode"] == "HISTORICAL_DATA_ONLY"
+    assert plan["live_fetch_enabled"] is False
+    by_id = {row["lesson_id"]: row for row in plan["lessons"]}
+    assert by_id[2]["provider_count"] >= 3
+    assert by_id[8]["provider_ids"] == ["tardis_csv", "cryptostruct_archive", "binance_vision"]
+    assert by_id[37]["provider_ids"] == ["tardis_csv"]
+    assert all(row["merge_policy"] == "never_merge_incompatible_sources_into_one_series"
+               for row in plan["lessons"])
+
+
+def test_internal_lessons_do_not_get_fake_external_sources():
+    plan = build_historical_source_plan([20, 25, 30, 35, 40, 45, 48, 50, 53, 55, 60])
+    assert all(row["status"] in {"internal_only", "archive_sources_catalogued"}
+               for row in plan["lessons"])
+    assert all(row["provider_count"] == 0 for row in plan["lessons"])
+
+
+def test_manifest_accepts_local_checksum_verified_historical_archive():
+    result = validate_archive_manifest(valid_manifest())
+    assert result["status"] == "available"
+    assert result["historical_only"] is True
+    assert result["sha256"] == "a" * 64
+
+
+def test_manifest_rejects_unknown_provider_or_unsupported_dataset():
+    assert validate_archive_manifest(valid_manifest(provider_id="unknown"))["reason"] == "unknown_provider"
+    assert validate_archive_manifest(valid_manifest(dataset_id="live_websocket"))["reason"] == "unsupported_provider_dataset"
+
+
+def test_manifest_rejects_remote_or_unchecksummed_archive():
+    assert validate_archive_manifest(valid_manifest(local_path="https://example.com/data.csv"))["reason"] == "local_archive_path_required"
+    assert validate_archive_manifest(valid_manifest(sha256="not-a-hash"))["reason"] == "valid_sha256_required"
+
+
+def test_manifest_rejects_live_data_and_future_or_inverted_timestamps():
+    assert validate_archive_manifest(valid_manifest(data_mode="live"))["reason"] == "historical_archive_only"
+    assert validate_archive_manifest(valid_manifest(available_at_ms=1706745600000))["reason"] == "manifest_chronology_invalid"
+    assert validate_archive_manifest(valid_manifest(coverage_start_ms=1706745600000))["reason"] == "manifest_chronology_invalid"
+
+
+def test_all_provider_entries_are_explicitly_archive_or_export_access():
+    allowed = {
+        "public_archive", "monthly_sample_public_full_history_plan_dependent",
+        "archive_or_user_supplied", "api_export_plan_dependent", "community_export",
+        "public_api_export_plan_dependent", "api_key_or_manual_csv_export",
+        "user_supplied_archive", "historical_export_required",
+    }
+    assert all(provider["access"] in allowed for provider in PROVIDERS.values())
+    assert all(provider["datasets"] for provider in PROVIDERS.values())
