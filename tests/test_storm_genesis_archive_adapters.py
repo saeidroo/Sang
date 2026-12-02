@@ -213,3 +213,28 @@ def test_bybit_archive_rejects_duplicate_header_names(tmp_path):
             source, tmp_path / "out.csv", asset_id="bitcoin",
             symbol="BTCUSDT", quote="USDT", market_type="spot",
         )
+
+
+def test_bybit_archive_cli_dispatches_to_bybit_normalizer(tmp_path, monkeypatch, capsys):
+    source = tmp_path / "BTCUSDT.csv"
+    source.write_text(
+        "timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,foreignNotional,RPI\\n"
+        "1590710399.365,BTCUSDT,Buy,0.5,9572,PlusTick,cli-trade,4786,0.5,4786,0\\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "normalized.csv"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "storm_genesis_archive_adapters", str(source), str(output),
+            "--provider", "bybit", "--asset-id", "bitcoin", "--symbol", "BTCUSDT",
+            "--quote", "USDT", "--market-type", "linear",
+        ],
+    )
+    from backend.learning.storm_genesis_archive_adapters import main
+    main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["provider"] == "bybit_public_archive"
+    assert report["rows_written"] == 1
+    assert report["live_network_used"] is False
+    assert output.exists()
