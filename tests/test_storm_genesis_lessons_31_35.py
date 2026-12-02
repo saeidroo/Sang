@@ -156,6 +156,7 @@ def test_runner_never_invents_missing_evidence_or_turns_on_scoring():
     out = run_lessons_31_to_35({}, observed_at_ms=NOW)
     assert out["status"] == "shadow_only"
     assert out["lessons"]["31"]["status"] == "invalid_request"
+    assert out["lessons"]["32"]["status"] == "invalid_request"
     assert out["lessons"]["35"]["vote_ready"] is False
     assert out["lessons"]["35"]["consensus_vote"] == "ABSTAIN"
     assert out["genesis_score"] is None
@@ -472,3 +473,31 @@ def test_lesson32_mixed_evidence_identity_is_reported_without_claiming_attestati
     assert out["evidence_identity_mode"] == "mixed_explicit_and_derived"
     assert out["derived_evidence_id_count"] == 5
     assert out["directional_vote"] is False
+
+
+def test_runner_executes_lesson32_and_keeps_tail_risk_non_directional():
+    rows = [
+        {"close_time_ms":NOW-6_000+i*1_000, "available_at_ms":NOW-6_000+i*1_000,
+         "return_pct":value, "evidence_id":f"runner-tail-{i}",
+         "source_id":"returns-feed", "instrument_id":"SOL-USDT"}
+        for i,value in enumerate([1, -1, 0, -2, 1, -6])
+    ]
+    payload = {
+        "tail_returns": rows,
+        "tail_policy": {
+            "source_id":"returns-feed", "instrument_id":"SOL-USDT",
+            "available_at_ms":NOW-1_000, "max_age_ms":10_000,
+            "min_samples":5, "confidence_level":0.8,
+            "max_expected_shortfall_pct":2,
+        },
+    }
+    out = run_lessons_31_to_35(payload, observed_at_ms=NOW)
+    lesson = out["lessons"]["32"]
+    assert lesson["status"] == "available"
+    assert lesson["instrument_id"] == "SOL-USDT"
+    assert lesson["risk_context_only"] is True
+    assert lesson["directional_vote"] is False
+    assert lesson["stance"] == "neutral"
+    assert lesson["score"] is None
+    assert out["genesis_score"] is None
+    assert out["real_orders_enabled"] is False
