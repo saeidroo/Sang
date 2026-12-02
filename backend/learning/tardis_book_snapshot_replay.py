@@ -12,6 +12,8 @@ from pathlib import Path
 from statistics import median
 from typing import Iterable
 
+from backend.learning.storm_genesis_lessons_36_40 import analyze_liquidity_resilience
+
 DEPTH_METRIC_ID = "top25_min_side_quote_notional_within_50bps_v1"
 
 
@@ -216,6 +218,9 @@ def main(argv=None):
     parser.add_argument("--post-shock-delay-tolerance-ms", type=int, default=1000)
     parser.add_argument("--refractory-ms", type=int, default=30000)
     parser.add_argument("--max-pre-shock-gap-ms", type=int, default=2000)
+    parser.add_argument("--max-age-ms", type=int, default=86_400_000)
+    parser.add_argument("--min-shocks", type=int, default=3)
+    parser.add_argument("--min-recovery-ratio", type=float, default=0.8)
     args = parser.parse_args(argv)
     path = Path(args.archive)
     snapshots = read_tardis_book_snapshot_csv(path, expected_exchange=args.exchange, expected_symbol=args.symbol)
@@ -225,6 +230,24 @@ def main(argv=None):
         shock_drop_pct=args.shock_drop_pct, target_post_shock_delay_ms=args.target_post_shock_delay_ms,
         post_shock_delay_tolerance_ms=args.post_shock_delay_tolerance_ms,
         refractory_ms=args.refractory_ms, max_pre_shock_gap_ms=args.max_pre_shock_gap_ms)
+    policy_available_at_ms = max(
+        (row["available_at_ms"] for row in observations),
+        default=args.observed_at_ms,
+    )
+    lesson38_result = analyze_liquidity_resilience(
+        observations, observed_at_ms=args.observed_at_ms,
+        policy={
+            "instrument_id": args.instrument_id,
+            "depth_metric_id": DEPTH_METRIC_ID,
+            "available_at_ms": policy_available_at_ms,
+            "max_age_ms": args.max_age_ms,
+            "min_shocks": args.min_shocks,
+            "min_recovery_ratio": args.min_recovery_ratio,
+            "target_post_shock_delay_ms": args.target_post_shock_delay_ms,
+            "post_shock_delay_tolerance_ms": args.post_shock_delay_tolerance_ms,
+            "max_pre_shock_gap_ms": args.max_pre_shock_gap_ms,
+        },
+    )
     digest = _sha256_file(path)
     report = {
         "adapter_version": "tardis-book-snapshot-25-replay-v1", "mode": "offline_historical_only",
@@ -232,7 +255,8 @@ def main(argv=None):
         "symbol": args.symbol, "instrument_id": args.instrument_id, "depth_metric_id": DEPTH_METRIC_ID,
         "depth_metric_definition": "minimum bid/ask quote-notional within 50 bps of mid, at most 25 levels per side",
         "snapshot_count": len(snapshots), "observation_count": len(observations),
-        "observed_at_ms": args.observed_at_ms, "score": None, "verdict": "UNKNOWN",
+        "observed_at_ms": args.observed_at_ms, "lesson38_result": lesson38_result,
+        "genesis_score": None, "verdict": "UNKNOWN", "mode_guard": "SHADOW_ONLY",
         "observations": observations}
     rendered = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True)
     if args.output == "-":
