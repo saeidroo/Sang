@@ -178,7 +178,7 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
             "shock_time_ms": shock.exchange_time_ms,
             "post_shock_snapshot_time_ms": post.exchange_time_ms,
             "pre_shock_depth": baseline, "post_shock_depth": post.depth_quote_notional,
-            "available_at_ms": max(baseline_snapshot.available_time_ms, shock.available_time_ms, post.available_time_ms),
+            "available_at_ms": max(pre.available_time_ms, shock.available_time_ms, post.available_time_ms),
             "evidence_id": "|".join((pre.evidence_id, shock.evidence_id, post.evidence_id)),
         })
         last_event = shock.exchange_time_ms
