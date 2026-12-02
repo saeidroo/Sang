@@ -755,3 +755,68 @@ def test_full_runner_routes_attested_lesson28_into_market_dynamics_without_trade
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
     assert out["affects_radar_order"] is False
+
+
+def test_lesson29_flows_through_full_genesis_as_non_directional_concentration_risk():
+    snapshot = NOW - 100
+    exposures = [
+        {
+            "exposure_id": "portfolio-btc",
+            "instrument_id": "BTCUSDT",
+            "risk_bucket": "crypto-majors",
+            "weight": 0.75,
+            "source_id": "historical-portfolio-snapshot",
+            "snapshot_time_ms": snapshot,
+            "available_at_ms": NOW - 10,
+            "evidence_id": "historical-exposure-btc",
+        },
+        {
+            "exposure_id": "portfolio-other",
+            "instrument_id": "OTHER",
+            "risk_bucket": "other",
+            "weight": 0.25,
+            "source_id": "historical-portfolio-snapshot",
+            "snapshot_time_ms": snapshot,
+            "available_at_ms": NOW - 10,
+            "evidence_id": "historical-exposure-other",
+        },
+    ]
+    output = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "market_dynamics_payload": {
+            "candidate_exposures": exposures,
+            "exposure_policy": {
+                "source_id": "historical-portfolio-snapshot",
+                "snapshot_time_ms": snapshot,
+                "available_at_ms": NOW - 5,
+                "max_age_ms": 1_000,
+                "max_single_bucket_weight": 0.60,
+                "max_concentration_hhi": 0.50,
+            },
+        },
+    })
+
+    lesson29 = output["lesson_26_to_29"]["lessons"]["29"]
+    assert lesson29["status"] == "available"
+    assert lesson29["concentration_hhi"] == 0.625
+    assert lesson29["high_concentration_risk_flag"] is True
+    assert lesson29["stance"] == "neutral"
+    assert lesson29["directional_vote"] is False
+    assert lesson29["risk_context_only"] is True
+
+    consensus = output["consensus"]
+    assert consensus["lesson_statuses"]["29"]["status"] == "available"
+    domain = consensus["domains"]["candidate_exposure_risk"]
+    assert domain["available_lessons"] == [29]
+    assert domain["stance_summary"]["neutral"] == [29]
+    assert domain["stance_summary"]["contradicts"] == []
+
+    lesson30 = output["lesson_30_final_integration_audit"]
+    assert lesson30["lesson_statuses"]["29"] == "available"
+    assert output["mode"] == "SHADOW_ONLY"
+    assert output["genesis_score"] is None
+    assert output["verdict"] == "UNKNOWN"
+    assert output["real_orders_enabled"] is False
+    assert output["affects_radar_membership"] is False
+    assert output["affects_radar_order"] is False
+    assert output["affects_radar_rank"] is False
