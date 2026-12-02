@@ -1261,6 +1261,8 @@ def test_advanced_runner_routes_lesson13_bookdepth_without_side_effects():
         "bookdepth_max_gap_ms": 2_000,
     })
     lesson = out["lessons"]["13"]
+    assert lesson["status"] == "partial"
+    assert lesson["reason"] == "bookdepth_component_available_other_lesson13_inputs_not_supplied"
     assert lesson["book_depth_archive"]["status"] == "available"
     assert lesson["book_depth_archive"]["spread_bps"] is None
     assert lesson["score"] is None
