@@ -1,0 +1,34 @@
+name: TechnicalBrain primary Spot providers public smoke test
+
+on:
+  push:
+    branches:
+      - technicalbrain/standalone-foundation
+    paths:
+      - ".github/workflows/technicalbrain-primary-exchange-smoke.yml"
+      - "TechnicalBrain/scripts/primary_exchange_live_smoke.py"
+      - "TechnicalBrain/src/technical_brain/adapters/binance.py"
+      - "TechnicalBrain/src/technical_brain/adapters/bybit.py"
+      - "TechnicalBrain/src/technical_brain/adapters/okx.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: technicalbrain-primary-spot-public-smoke
+  cancel-in-progress: false
+
+jobs:
+  public-ohlcv-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install independent TechnicalBrain package
+        run: python -m pip install -e TechnicalBrain
+      - name: Probe three public Spot OHLCV adapters
+        run: python TechnicalBrain/scripts/primary_exchange_live_smoke.py
