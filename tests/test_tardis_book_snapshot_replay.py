@@ -123,6 +123,8 @@ def test_replay_preserves_capture_order_when_exchange_timestamps_regress():
     assert result[0]["pre_shock_snapshot_time_ms"] < result[0]["shock_time_ms"]
     assert result[0]["shock_time_ms"] < result[0]["post_shock_snapshot_time_ms"]
     assert result[0]["shock_time_ms"] == base + 11_500
+    assert result[0]["baseline_window_start_ms"] == base + 2_000
+    assert result[0]["baseline_window_end_ms"] == base + 11_000
 
 def test_replay_rejects_invalid_capture_row_order():
     snapshots = parse_book_snapshot_rows([
