@@ -173,7 +173,15 @@ class BOSCHOCHEngine:
         ))
 
         labels = []
-        for label in structure_result.labels:
+        # An ABSTAIN result carries no usable structure vote. Ignore any
+        # stale/injected labels rather than deriving BOS/CHOCH bias from them.
+        structure_labels = (
+            structure_result.labels
+            if structure_result.status == EngineStatus.VALID else ()
+        )
+        if structure_result.status == EngineStatus.ABSTAIN:
+            warnings.append("STRUCTURE_CONTEXT_ABSTAINED_PRIOR_BIAS_UNAVAILABLE")
+        for label in structure_labels:
             valid_indices = (
                 isinstance(label.pivot_index, int) and not isinstance(label.pivot_index, bool)
                 and isinstance(label.confirmed_at_index, int)
