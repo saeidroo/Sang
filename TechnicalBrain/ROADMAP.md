@@ -111,3 +111,16 @@
 - GitHub Actions run `46821189035`، job `143255063774` روی commit شاخه `f47f7e9560ecae1524ec67df89a511d9ca8b18fd` موفق شد: **256 passed in 0.55s**.
 - در اجرای نخست، 2 assertion از 256 تست به‌دلیل انتظار نادرست تست‌ها نسبت به قرارداد validator شکست خوردند؛ هر دو assertion اصلاح شدند و اجرای بعدی کامل سبز شد. رفتار production code برای این دو مورد تغییر نکرد.
 - آداپتور Bybit اکنون از نظر fixture/unit tests تأیید شده است؛ تست شبکه واقعی، provenance شبکه‌ای و اتصال به Runner همچنان باز هستند.
+
+
+## ثبت آداپتور تاریخی OKX V5 — 2026-12-02
+
+- فایل `src/technical_brain/adapters/okx.py` برای endpoint عمومی `GET /api/v5/market/history-candles` اضافه شد.
+- instrument type در ورودی اجباری است و فقط `spot`، `margin`، `swap` یا `futures` می‌پذیرد؛ داده بازارهای مختلف خودکار مخلوط نمی‌شوند.
+- پاسخ OKX شامل timestamp، OHLC، volume و confirm است؛ فقط ردیف‌های `confirm=1` به normalizer مشترک می‌رسند. ردیف ناقص/تأییدنشده حذف و هشدار می‌گیرد.
+- صفحه‌بندی نزولی با پارامتر `after` و cursor بر اساس قدیمی‌ترین timestamp انجام می‌شود. cursor غیرپیش‌رونده خطا می‌دهد.
+- تایم‌فریم‌های روزانه/هفتگی با پسوند UTC صریح درخواست می‌شوند تا کندل UTC+8 ناخواسته با UTC مخلوط نشود. ماهانه پشتیبانی نمی‌شود چون validator فقط مدت ثابت را می‌پذیرد.
+- ۱۸ تست fixture اضافه شد؛ شامل pagination، confirm، cutoff، market type، UTC bars، malformed row، API/HTTP rate limit، retry، timeout و cursor stall.
+- اجرای نخست ۲۷۳ تست موفق و یک assertion نامناسب داشت؛ assertion اصلاح شد، نه منطق adapter.
+- GitHub Actions run `46821902222` job `143257422731`: **274 passed in 0.66s**؛ run تکراری `46821898609` job `143257412196`: **274 passed in 0.63s**. هر دو روی commit `708b1cb043c4323af25293e1d8c5c60f0f3e2fe1` موفق شدند.
+- fixture CI موفق است؛ تست واقعی شبکه، اتصال به Runner و provenance کامل هنوز انجام نشده‌اند.
