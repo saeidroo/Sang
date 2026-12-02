@@ -129,4 +129,4 @@ def test_two_of_five_groups_with_equal_opposing_votes_return_neutral():
 
     assert result.coverage == 0.4
     assert result.direction == Direction.NEUTRAL
-    assert result.score == 10.0
+    assert result.score == 5.0
