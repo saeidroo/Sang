@@ -1,0 +1,28 @@
+name: TechnicalBrain controlled Nobitex public smoke test
+
+on:
+  push:
+    branches:
+      - technicalbrain/standalone-foundation
+    paths:
+      - ".github/workflows/technicalbrain-live-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: technicalbrain-nobitex-public-smoke
+  cancel-in-progress: false
+
+jobs:
+  nobitex-public-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Probe public historical UDF and public order book
+        run: python TechnicalBrain/scripts/nobitex_live_smoke.py
