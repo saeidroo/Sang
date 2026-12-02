@@ -18,7 +18,8 @@ def _insert(
     con, *, asset="bitcoin", symbol="BTCUSDT", timestamp=START,
     source="bybit_public_trade_archive", venue="BYBIT", quote="USDT",
     market="spot", volume=0.03, trade_count=2, buy_volume=0.01,
-    sell_volume=0.02, buy_count=1, sell_count=1, unit="base_asset",
+    sell_volume=0.02, buy_quantity=None, sell_quantity=None,
+    buy_count=1, sell_count=1, unit="base_asset",
     available_at=None, availability_model="bar_close_from_execution_timestamp_proxy",
 ):
     step = 60
@@ -36,7 +37,9 @@ def _insert(
             close_price + 0.01, open_price - 0.01, close_price, volume,
             source, venue, market, quote, timestamp,
             trade_count, available_at if available_at is not None else timestamp + step,
-            availability_model, buy_volume, sell_volume, buy_volume, sell_volume,
+            availability_model, buy_volume, sell_volume,
+            buy_volume if buy_quantity is None else buy_quantity,
+            sell_volume if sell_quantity is None else sell_quantity,
             buy_count, sell_count, unit,
         ),
     )
