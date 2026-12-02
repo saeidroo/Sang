@@ -251,6 +251,50 @@ LESSON_SOURCES = {
 }
 
 
+
+# Dataset compatibility is checked separately from provider membership. A
+# provider can publish several data families; that does not make every family
+# valid evidence for every lesson.
+DOMAIN_DATASET_ALLOWLIST = {
+    "ohlcv": {"spot_klines", "usdm_klines", "daily_price", "ohlcv", "historical_ticker"},
+    "trades": {"spot_agg_trades", "usdm_agg_trades", "trades",
+               "spot_trades", "linear_trades", "inverse_trades"},
+    "order_book_l2": {"incremental_book_L2", "book_snapshot_25", "book_snapshot_5",
+                      "order_book_updates"},
+    "book_depth": {"bookdepth", "incremental_book_L2", "book_snapshot_25",
+                   "book_snapshot_5", "order_book_updates"},
+    "derivatives": {"usdm_funding", "usdm_metrics", "funding", "open_interest",
+                    "liquidations", "derivative_ticker"},
+    "market_breadth": {"dated_asset_membership", "delisted_asset_registry",
+                       "daily_price", "market_cap", "historical_ticker"},
+    "news_events": {"events", "global_knowledge_graph", "document_metadata"},
+    "market_sentiment": {"fear_greed_history", "timestamped_posts"},
+    "token_supply": {"supply_snapshots", "asset_metrics"},
+    "execution": {"execution_events", "trades", "spot_agg_trades", "usdm_agg_trades"},
+    "venue_integrity": {"trades", "incremental_book_L2", "book_snapshot_25",
+                        "book_snapshot_5", "spot_agg_trades", "usdm_agg_trades",
+                        "spot_trades", "linear_trades", "inverse_trades",
+                        "spot_klines", "usdm_klines", "bookdepth"},
+    "portfolio_exposure": {"portfolio_weights_snapshot"},
+    "onchain": {"asset_metrics", "protocol_historical_tvl", "chain_historical_tvl",
+                "stablecoin_historical_chart", "chain_transfers", "exchange_label_snapshots"},
+    "historical_validation": {"spot_klines", "usdm_klines", "daily_price", "ohlcv",
+                              "historical_ticker"},
+    "market_cap": {"market_cap", "historical_ticker"},
+    "options": {"options_chain"},
+    "liquidations": {"liquidations"},
+    "macro": {"series_observations", "release_vintages",
+              "economic_calendar_snapshots", "event_revision_history"},
+    "scheduled_events": {"economic_calendar_snapshots", "event_revision_history",
+                         "series_observations"},
+    "news_articles": {"rss_article_archive", "publisher_article_archive"},
+    "data_quality": {"spot_klines", "usdm_klines", "daily_price", "ohlcv",
+                     "historical_ticker", "spot_agg_trades", "usdm_agg_trades"},
+    "capital_flow": {"chain_transfers", "exchange_label_snapshots"},
+    "news_event_context": {"events", "global_knowledge_graph", "document_metadata"},
+}
+
+
 LESSON_AUXILIARY_SOURCES = {
     # Lesson 13 evaluates book depth and capital-flow evidence as separate inputs.
     13: (("capital_flow", ("offline_chain_transfer_archive",)),),
@@ -400,6 +444,11 @@ def resolve_historical_archive_fallback(
             if (allowed_dataset_ids is not None
                     and manifest.get("dataset_id") not in allowed_dataset_ids):
                 rejected.append({"provider_id": provider_id, "reason": "dataset_not_allowed"})
+                continue
+            compatible_datasets = DOMAIN_DATASET_ALLOWLIST.get(domain, set())
+            if manifest.get("dataset_id") not in compatible_datasets:
+                rejected.append({"provider_id": provider_id,
+                                 "reason": "dataset_not_compatible_with_lesson_domain"})
                 continue
             if (checked["coverage_start_ms"] > coverage_start_ms
                     or checked["coverage_end_ms"] < coverage_end_ms):
