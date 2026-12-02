@@ -13,7 +13,8 @@ from datetime import timezone
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 
-from backend.learning.storm_genesis_context import run_context\nfrom backend.learning.storm_genesis_market_dynamics import analyze_cross_sectional_strength
+from backend.learning.storm_genesis_context import run_context
+from backend.learning.storm_genesis_market_dynamics import analyze_cross_sectional_strength
 
 
 S3_ENDPOINT = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
