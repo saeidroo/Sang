@@ -36,7 +36,8 @@
 - binance.py اکنون آداپتور دریافت OHLCV تاریخی Binance Spot از endpoint عمومی و بدون کلید API است: pagination تا 1000 ردیف در هر درخواست، بازه UTC میلی‌ثانیه، retry محدود برای 429/5xx و خطای شبکه، ثبت provenance پایه و عبور از اعتبارسنجی مشترک.
 - ۱۱ تست fixture برای نگاشت ردیف، pagination، حذف کندل باز، rate limit، خطای شبکه و timeout، پاسخ نامعتبر، cutoff قبل از شروع بازه و ورودی نامعتبر اضافه شده‌اند. آخرین CI مربوط به commit 77455af12f24d2b7d9276753e357d04c14368395 موفق شد: **239 تست عبور کرده‌اند** (run 46819609546).
 - **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
-- هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست. سایر providerها هنوز پیاده‌سازی نشده‌اند.
+- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot و KuCoin Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. Gate.io و providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
+- هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست.
 - اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
 
 
@@ -70,3 +71,16 @@
 - ۱۷ تست fixture اضافه شده‌اند. اجرای نهایی روی commit `d68d3267e1e30856b5294e7417a30847b101e2e5`: run `46822206927` با 291 passed در 0.82s و run تکراری `46822210383` با 291 passed در 0.87s.
 - MEXC در مستندات برای 429، Retry-After و برای 418، محدودیت/ban IP را مشخص می‌کند؛ adapter برای 429 retry محدود می‌کند و 418 را retry نمی‌کند تا فشار روی IP افزایش نیابد.
 - دریافت واقعی شبکه هنوز انجام نشده و adapter به Runner وصل نیست.
+
+
+## آداپتور تاریخی KuCoin Spot — 2026-12-02
+
+- فایل `kucoin.py` از endpoint رسمی عمومی `GET /api/v1/market/candles` استفاده می‌کند؛ فقط بازار Spot پیاده‌سازی شده است.
+- فرمت نماد صریح KuCoin مانند `BTC-USDT` است؛ adapter نماد را uppercase می‌کند اما نمادهای بدون جداکننده را به‌صورت حدسی تبدیل نمی‌کند.
+- پاسخ classic Spot نزولی و با ستون‌های `[time, open, close, high, low, volume, turnover]` است؛ timestamp ثانیه‌ای به UTC milliseconds تبدیل می‌شود و close_time از مدت interval ثابت به‌صورت inclusive محاسبه می‌شود.
+- سقف رسمی 1500 ردیف در هر درخواست است؛ pagination با startAt ثابت و حرکت endAt به `oldest_timestamp - 1 second` انجام می‌شود. بازه تاریخی Spot طبق مستندات محدودیت کلی ندارد؛ فاصله‌های بدون معامله ممکن است اصلاً کندل نداشته باشند.
+- intervalهای ثابت 1m تا 1w پیاده‌سازی شده‌اند؛ 1month عمداً رد می‌شود چون مرز ماه تقویمی مدت ثابت ندارد و validator داخلی هم ماه را پشتیبانی نمی‌کند.
+- rate-limit HTTP 429 و کد API `429000` با retry/backoff محدود مدیریت می‌شوند؛ خطای شبکه و 5xx نیز retry محدود دارند.
+- ۱۵ تست fixture برای schema mapping، timestamp/close boundary، pagination، cutoff، malformed rows، پاسخ نامعتبر، 429 HTTP/API، 5xx، client error، network retry، empty data و ورودی نامعتبر اضافه شده‌اند.
+- GitHub Actions run `46826205330`، job `143271787487`، commit `7b8d0f0c07ce39b86f52aca22e58f02be95948a9`: **موفق — 306 passed در 0.57s**.
+- تست واقعی شبکه KuCoin انجام نشده و adapter به Runner متصل نیست؛ fixture/CI موفق به‌معنی live-tested بودن یا صحت کامل پوشش تاریخچه نیست.
