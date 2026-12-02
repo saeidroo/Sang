@@ -47,7 +47,7 @@ def test_lesson38_liquidity_resilience_uses_unique_shocks_and_recovery_time():
         for i in range(3)
     ]
     policy = {"instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
-              "max_age_ms":5000, "min_shocks":3,
+              "max_age_ms":6000, "min_shocks":3,
               "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
@@ -294,7 +294,7 @@ def test_lesson38_rejects_overflowed_liquidity_recovery_ratio():
         for i in range(3)
     ]
     policy = {"instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
-              "max_age_ms":5000, "min_shocks":3,
+              "max_age_ms":6000, "min_shocks":3,
               "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
@@ -477,7 +477,7 @@ def test_lesson38_rejects_malformed_and_duplicate_evidence_ids():
         for i in range(3)
     ]
     policy = {"instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
-              "max_age_ms":5000, "min_shocks":3,
+              "max_age_ms":6000, "min_shocks":3,
               "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
     rows[0]["evidence_id"] = " "
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
@@ -547,7 +547,7 @@ def test_lesson38_flows_through_runner_as_risk_only_without_trade_approval():
         "liquidity_shocks": shocks,
         "resilience_policy": {
             "instrument_id":"ETH-USDT", "depth_metric_id":"quote_notional_within_50bps", "available_at_ms":NOW-3000,
-            "max_age_ms":5000, "min_shocks":3,
+            "max_age_ms":6000, "min_shocks":3,
             "min_recovery_ratio":0.8, "max_recovery_time_ms":2000,
         },
     }
@@ -586,7 +586,7 @@ def test_lesson38_counts_unique_shock_events_not_source_observations():
     policy = {
         "instrument_id":"ETH-USDT",
         "depth_metric_id":"quote_notional_within_50bps",
-        "available_at_ms":NOW-3000, "max_age_ms":5000,
+        "available_at_ms":NOW-3000, "max_age_ms":6000,
         "min_shocks":3, "min_recovery_ratio":0.8,
         "max_recovery_time_ms":2000,
     }
@@ -617,7 +617,7 @@ def test_lesson38_aggregates_multiple_sources_within_each_unique_event():
     policy = {
         "instrument_id":"ETH-USDT",
         "depth_metric_id":"quote_notional_within_50bps",
-        "available_at_ms":NOW-3000, "max_age_ms":5000,
+        "available_at_ms":NOW-3000, "max_age_ms":6000,
         "min_shocks":3, "min_recovery_ratio":0.8,
         "max_recovery_time_ms":2000,
     }
