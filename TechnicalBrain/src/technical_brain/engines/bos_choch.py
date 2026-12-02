@@ -215,9 +215,15 @@ class BOSCHOCHEngine:
                     warnings.append("BOS_AFTER_DATA_GAP_UNVERIFIABLE")
                     break
                 atr_fraction = features.atr_fraction[index]
+                valid_atr_fraction = (
+                    isinstance(atr_fraction, (int, float))
+                    and not isinstance(atr_fraction, bool)
+                    and isfinite(atr_fraction)
+                    and atr_fraction > 0
+                )
                 atr_value = (
                     atr_fraction * candle.close
-                    if atr_fraction is not None else None
+                    if valid_atr_fraction else None
                 )
                 if atr_value is None or not isfinite(atr_value) or atr_value <= 0:
                     buffer = 0.0
