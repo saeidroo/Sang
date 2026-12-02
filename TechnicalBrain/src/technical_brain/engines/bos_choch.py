@@ -1,6 +1,7 @@
 """Causal BOS/CHOCH detection from confirmed swing levels."""
 
 from dataclasses import dataclass
+import re
 from math import isfinite
 
 from ..contracts import (
@@ -9,7 +10,17 @@ from ..contracts import (
 from ..validation import validate_request
 from .context import FeatureContext, build_feature_context
 from .market_structure import MarketStructureAnalysis, MarketStructureEngine
+
 from .swing import SwingDetection, SwingEngine, SwingPoint
+
+
+def _timeframe_interval_ms(timeframe: str) -> int | None:
+    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", timeframe)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit_ms = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
+    return amount * unit_ms[match.group(2)]
 
 
 @dataclass(frozen=True)
@@ -127,6 +138,7 @@ class BOSCHOCHEngine:
             if point.kind in ("HIGH", "LOW")
             and 0 <= point.index < len(request.candles)
             and point.index <= point.confirmed_at_index < len(request.candles)
+            and point.formed_at_ms == request.candles[point.index].close_time_ms
             and point.confirmed_at_ms == request.candles[point.confirmed_at_index].close_time_ms
             and point.confirmed_at_ms <= request.as_of_ms
         ]
@@ -148,8 +160,16 @@ class BOSCHOCHEngine:
         events: list[StructureBreak] = []
         for swing in confirmed:
             found = None
+            interval_ms = _timeframe_interval_ms(request.timeframe)
             for index in range(swing.confirmed_at_index + 1, len(request.candles)):
+                previous_candle = request.candles[index - 1]
                 candle = request.candles[index]
+                if (
+                    interval_ms is not None
+                    and candle.open_time_ms - previous_candle.open_time_ms != interval_ms
+                ):
+                    warnings.append("BOS_AFTER_DATA_GAP_UNVERIFIABLE")
+                    break
                 atr_fraction = features.atr_fraction[index]
                 atr_value = (
                     atr_fraction * candle.close
