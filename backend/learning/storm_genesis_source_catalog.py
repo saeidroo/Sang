@@ -1,0 +1,294 @@
+"""Historical-only source catalog and fallback planner for Storm Genesis.
+
+This module never fetches data. It identifies documented archive providers and
+builds a per-lesson acquisition plan while preserving source independence.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+VERSION = "storm-genesis-source-catalog-v1"
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+# Provider capabilities are deliberately conservative. A listed provider is a
+# possible historical source, not proof that a particular symbol/date exists.
+PROVIDERS = {
+    "binance_vision": {
+        "label": "Binance Vision",
+        "domains": ("ohlcv", "trades", "book_depth", "derivatives"),
+        "datasets": ("spot_klines", "spot_agg_trades", "usdm_klines",
+                     "usdm_agg_trades", "usdm_funding", "usdm_metrics",
+                     "bookdepth"),
+        "access": "public_archive",
+        "integrity": "publisher_checksum_available",
+        "coverage": "varies_by_market_symbol_interval_and_archive_start",
+        "limits": ("bookdepth_is_banded_not_raw_l2", "historical_universe_membership_not_guaranteed"),
+    },
+    "bybit_public_archive": {
+        "label": "Bybit public historical archive",
+        "domains": ("ohlcv", "trades", "derivatives"),
+        "datasets": ("spot_trades", "linear_trades", "funding", "open_interest", "liquidations"),
+        "access": "public_archive",
+        "integrity": "local_sha256_required",
+        "coverage": "varies_by_instrument_and_archive",
+        "limits": ("verify_schema_and_instrument_identity_per_archive",),
+    },
+    "tardis_csv": {
+        "label": "Tardis downloadable historical CSV",
+        "domains": ("ohlcv", "trades", "order_book_l2", "quotes", "derivatives", "options", "liquidations"),
+        "datasets": ("trades", "incremental_book_L2", "book_snapshot_25", "book_snapshot_5",
+                     "quotes", "derivative_ticker", "options_chain", "liquidations"),
+        "access": "monthly_sample_public_full_history_plan_dependent",
+        "integrity": "local_sha256_required",
+        "coverage": "exchange_symbol_channel_and_date_specific",
+        "limits": ("files_split_by_local_arrival_date", "capture_order_must_be_preserved"),
+    },
+    "cryptostruct_archive": {
+        "label": "CryptoStruct historical archive",
+        "domains": ("trades", "order_book_l2", "execution"),
+        "datasets": ("order_book_updates", "trades", "execution_events"),
+        "access": "archive_or_user_supplied",
+        "integrity": "local_sha256_required",
+        "coverage": "depends_on_acquired_archive",
+        "limits": ("schema_and_exchange_mapping_must_be_verified",),
+    },
+    "coingecko_historical": {
+        "label": "CoinGecko historical market data",
+        "domains": ("ohlcv", "market_cap", "market_breadth", "token_supply"),
+        "datasets": ("daily_price", "market_cap", "volume", "asset_metadata"),
+        "access": "api_export_plan_dependent",
+        "integrity": "local_sha256_required_after_export",
+        "coverage": "historical_depth_and_granularity_plan_dependent",
+        "limits": ("aggregated_market_data_not_exchange_native_ticks",),
+    },
+    "coinpaprika_historical": {
+        "label": "CoinPaprika historical data",
+        "domains": ("ohlcv", "market_cap", "market_breadth", "token_supply"),
+        "datasets": ("historical_ticker", "ohlcv", "coin_metadata", "coin_events"),
+        "access": "api_export_plan_dependent",
+        "integrity": "local_sha256_required_after_export",
+        "coverage": "per_asset_first_data_and_plan_limits_apply",
+        "limits": ("ohlcv_history_has_separate_plan_limits",),
+    },
+    "coinmetrics_community": {
+        "label": "Coin Metrics Community",
+        "domains": ("onchain", "network_activity", "reference_rates"),
+        "datasets": ("asset_metrics", "reference_rates"),
+        "access": "community_export",
+        "integrity": "local_sha256_required_after_export",
+        "coverage": "community_subset_and_metric_specific",
+        "limits": ("community_history_and_asset_coverage_are_limited",),
+    },
+    "defillama_historical": {
+        "label": "DefiLlama historical datasets",
+        "domains": ("onchain", "protocol_tvl", "stablecoin_supply", "chain_tvl"),
+        "datasets": ("protocol_historical_tvl", "chain_historical_tvl",
+                     "stablecoin_historical_chart", "historical_token_prices"),
+        "access": "public_api_export_plan_dependent",
+        "integrity": "local_sha256_required_after_export",
+        "coverage": "protocol_chain_metric_and_endpoint_specific",
+        "limits": ("tvl_is_not_exchange_flow_or_wallet_ownership",),
+    },
+    "fred_alfred": {
+        "label": "FRED / ALFRED historical macro series",
+        "domains": ("macro", "rates", "inflation", "liquidity"),
+        "datasets": ("series_observations", "release_vintages"),
+        "access": "api_key_or_manual_csv_export",
+        "integrity": "local_sha256_required_after_export",
+        "coverage": "series_specific",
+        "limits": ("use_vintage_as_of_decision_time_to_avoid_revision_leakage",),
+    },
+    "gdelt_archive": {
+        "label": "GDELT historical news/event archive",
+        "domains": ("news_events", "geopolitical_events"),
+        "datasets": ("events", "global_knowledge_graph", "document_metadata"),
+        "access": "public_archive",
+        "integrity": "local_sha256_required_after_download",
+        "coverage": "global_news_coverage_from_2017_with_language_and_source_bias",
+        "limits": ("event_context_only_not_a_complete_crypto_news_archive",),
+    },
+    "alternative_me_fng_archive": {
+        "label": "Alternative.me Fear & Greed historical export",
+        "domains": ("market_sentiment",),
+        "datasets": ("fear_greed_history",),
+        "access": "historical_export_required",
+        "integrity": "local_sha256_required_after_export",
+        "coverage": "only_if_historical_rows_are_present_in_archive",
+        "limits": ("index_is_not_raw_social_sentiment_or_news_sentiment",),
+    },
+    "offline_news_archive": {
+        "label": "User-supplied archived publisher/news records",
+        "domains": ("news_articles", "scheduled_events"),
+        "datasets": ("rss_article_archive", "publisher_article_archive", "calendar_snapshot_archive"),
+        "access": "user_supplied_archive",
+        "integrity": "local_sha256_required",
+        "coverage": "depends_on_archived_publishers_and_capture_period",
+        "limits": ("publication_time_and_first_seen_time_must_remain_separate",),
+    },
+    "offline_portfolio_archive": {
+        "label": "User-supplied historical portfolio snapshot",
+        "domains": ("portfolio_exposure",),
+        "datasets": ("portfolio_weights_snapshot",),
+        "access": "user_supplied_archive",
+        "integrity": "local_sha256_required",
+        "coverage": "only_actual_timestamped_portfolio_snapshots",
+        "limits": ("public_market_data_cannot_replace_actual_portfolio_weights",),
+    },
+}
+
+# Ordered fallbacks are alternatives, not data to concatenate into one series.
+LESSON_SOURCES = {
+    1: ("trades", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
+    2: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical", "coinpaprika_historical")),
+    3: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical", "coinpaprika_historical")),
+    4: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical", "coinpaprika_historical")),
+    5: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    6: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    7: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    8: ("order_book_l2", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
+    9: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
+    10: ("market_breadth", ("coingecko_historical", "coinpaprika_historical", "binance_vision")),
+    11: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    12: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    13: ("book_depth", ("binance_vision", "tardis_csv", "cryptostruct_archive")),
+    14: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
+    15: ("data_quality", ("binance_vision", "bybit_public_archive", "tardis_csv", "coingecko_historical")),
+    16: ("news_events", ("gdelt_archive", "offline_news_archive")),
+    17: ("market_sentiment", ("alternative_me_fng_archive", "offline_news_archive")),
+    18: ("token_supply", ("coingecko_historical", "coinpaprika_historical", "coinmetrics_community")),
+    19: ("execution", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
+    20: ("internal_coordination", ()),
+    21: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    22: ("venue_integrity", ("tardis_csv", "bybit_public_archive", "binance_vision")),
+    23: ("onchain", ("coinmetrics_community", "defillama_historical")),
+    24: ("historical_validation", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    25: ("internal_coordination", ()),
+    26: ("ohlcv", ("binance_vision", "coingecko_historical", "coinpaprika_historical")),
+    27: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    28: ("market_breadth", ("coingecko_historical", "coinpaprika_historical", "binance_vision")),
+    29: ("portfolio_exposure", ("offline_portfolio_archive",)),
+    30: ("internal_coordination", ()),
+    31: ("trades", ("binance_vision", "tardis_csv", "cryptostruct_archive")),
+    32: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    33: ("market_cap", ("coingecko_historical", "coinpaprika_historical", "binance_vision")),
+    34: ("venue_integrity", ("tardis_csv", "bybit_public_archive", "binance_vision")),
+    35: ("internal_coordination", ()),
+    36: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
+    37: ("options", ("tardis_csv",)),
+    38: ("order_book_l2", ("tardis_csv", "cryptostruct_archive")),
+    39: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
+    40: ("internal_coordination", ()),
+    41: ("liquidations", ("tardis_csv", "bybit_public_archive", "binance_vision")),
+    42: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
+    43: ("order_book_l2", ("tardis_csv", "cryptostruct_archive")),
+    44: ("trades", ("tardis_csv", "bybit_public_archive", "binance_vision")),
+    45: ("internal_coordination", ()),
+    46: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    47: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
+    48: ("derived_evidence", ()),
+    49: ("trades", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
+    50: ("internal_coordination", ()),
+    51: ("derivatives", ("tardis_csv", "binance_vision", "bybit_public_archive")),
+    52: ("macro", ("fred_alfred", "gdelt_archive", "offline_news_archive")),
+    53: ("internal_coordination", ()),
+    54: ("scheduled_events", ("fred_alfred", "offline_news_archive", "gdelt_archive")),
+    55: ("internal_coordination", ()),
+    56: ("news_articles", ("offline_news_archive", "gdelt_archive")),
+    57: ("news_articles", ("offline_news_archive", "gdelt_archive")),
+    58: ("news_articles", ("offline_news_archive", "gdelt_archive")),
+    59: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
+    60: ("internal_coordination", ()),
+    61: ("news_articles", ("offline_news_archive", "gdelt_archive")),
+    62: ("news_articles", ("offline_news_archive", "gdelt_archive")),
+    63: ("news_articles", ("offline_news_archive", "gdelt_archive")),
+    64: ("news_articles", ("offline_news_archive", "gdelt_archive")),
+}
+
+
+def build_historical_source_plan(lesson_ids: Any = None) -> dict:
+    """Return ordered historical provider fallbacks; never downloads or calls APIs."""
+    if lesson_ids is None:
+        requested = list(range(1, 65))
+    elif isinstance(lesson_ids, (list, tuple, set)):
+        requested = list(lesson_ids)
+    else:
+        return {"status": "invalid_request", "reason": "lesson_ids_must_be_sequence",
+                "version": VERSION, "mode": "HISTORICAL_DATA_ONLY"}
+
+    if any(isinstance(x, bool) or not isinstance(x, int) or x not in LESSON_SOURCES
+           for x in requested):
+        return {"status": "invalid_request", "reason": "unknown_or_invalid_lesson_id",
+                "version": VERSION, "mode": "HISTORICAL_DATA_ONLY"}
+
+    lessons = []
+    for lesson_id in sorted(set(requested)):
+        domain, provider_ids = LESSON_SOURCES[lesson_id]
+        lessons.append({
+            "lesson_id": lesson_id,
+            "domain": domain,
+            "provider_ids": list(provider_ids),
+            "provider_count": len(provider_ids),
+            "status": "internal_only" if not provider_ids else "archive_sources_catalogued",
+            "providers": [
+                {"provider_id": provider_id, **PROVIDERS[provider_id]}
+                for provider_id in provider_ids
+            ],
+            "merge_policy": "never_merge_incompatible_sources_into_one_series",
+        })
+    return {
+        "version": VERSION,
+        "mode": "HISTORICAL_DATA_ONLY",
+        "live_fetch_enabled": False,
+        "automatic_provider_claim": False,
+        "lesson_count": len(lessons),
+        "lessons": lessons,
+        "score": None,
+        "verdict": "UNKNOWN",
+    }
+
+
+def validate_archive_manifest(manifest: Any) -> dict:
+    """Validate metadata for a locally stored archive before lesson adapters consume it."""
+    if not isinstance(manifest, dict):
+        return {"status": "invalid_data", "reason": "manifest_must_be_object"}
+    provider_id = manifest.get("provider_id")
+    dataset_id = manifest.get("dataset_id")
+    local_path = manifest.get("local_path")
+    checksum = manifest.get("sha256")
+    start_ms, end_ms = manifest.get("coverage_start_ms"), manifest.get("coverage_end_ms")
+    observed_ms, available_ms = manifest.get("observed_at_ms"), manifest.get("available_at_ms")
+    record_count = manifest.get("record_count")
+    if provider_id not in PROVIDERS:
+        return {"status": "invalid_data", "reason": "unknown_provider"}
+    if dataset_id not in PROVIDERS[provider_id]["datasets"]:
+        return {"status": "invalid_data", "reason": "unsupported_provider_dataset"}
+    if (not isinstance(local_path, str) or not local_path.strip()
+            or "://" in local_path or local_path.startswith(("/", "\\"))):
+        return {"status": "invalid_data", "reason": "local_archive_path_required"}
+    if not isinstance(checksum, str) or not SHA256_RE.fullmatch(checksum.lower()):
+        return {"status": "invalid_data", "reason": "valid_sha256_required"}
+    numeric = (start_ms, end_ms, observed_ms, available_ms, record_count)
+    if any(isinstance(x, bool) or not isinstance(x, int) or x <= 0 for x in numeric):
+        return {"status": "invalid_data", "reason": "positive_manifest_times_and_count_required"}
+    if end_ms < start_ms or observed_ms < end_ms or available_ms < observed_ms:
+        return {"status": "invalid_data", "reason": "manifest_chronology_invalid"}
+    if manifest.get("data_mode") != "historical_archive":
+        return {"status": "invalid_data", "reason": "historical_archive_only"}
+    if not isinstance(manifest.get("timezone"), str) or not manifest["timezone"].strip():
+        return {"status": "invalid_data", "reason": "timezone_required"}
+    if not isinstance(manifest.get("source_id"), str) or not manifest["source_id"].strip():
+        return {"status": "invalid_data", "reason": "source_identity_required"}
+    return {
+        "status": "available",
+        "provider_id": provider_id,
+        "dataset_id": dataset_id,
+        "source_id": manifest["source_id"],
+        "sha256": checksum.lower(),
+        "record_count": record_count,
+        "coverage_start_ms": start_ms,
+        "coverage_end_ms": end_ms,
+        "observed_at_ms": observed_ms,
+        "available_at_ms": available_ms,
+        "historical_only": True,
+    }
