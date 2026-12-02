@@ -58,6 +58,8 @@ class NobitexFetchResult:
     received_rows: int
     accepted_rows: int
     pages: int
+    price_unit: str
+    volume_unit: str
     errors: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
 
@@ -142,6 +144,8 @@ def fetch_nobitex_spot_ohlcv(
     get = transport or _http_get
     raw, received, pages, warnings = [], 0, 0, []
     last_page_count = 0
+    if sym.endswith("IRT"):
+        warnings.append("NOBITEX_IRT_UDF_PRICE_UNIT_TOMAN_ORDERBOOK_RIAL_10X_LIVE_VERIFIED")
     if timeframe in {"1d", "2d", "3d"}:
         warnings.append("NOBITEX_DAILY_BOUNDARY_TIMEZONE_NOT_EXPLICIT_IN_DOCS")
 
@@ -267,20 +271,26 @@ def fetch_nobitex_spot_ohlcv(
     if adapted.request is None:
         return NobitexFetchResult(
             None, "nobitex", "spot", sym, timeframe, start_time_ms,
-            effective_end, received, 0, pages, errors=adapted.errors,
-            warnings=tuple(dict.fromkeys(warnings)),
+            effective_end, received, 0, pages, _price_unit(sym), "BASE_ASSET",
+            errors=adapted.errors, warnings=tuple(dict.fromkeys(warnings)),
         )
     return NobitexFetchResult(
         adapted.request, "nobitex", "spot", sym, timeframe,
         start_time_ms, effective_end, received, adapted.accepted_rows, pages,
+        _price_unit(sym), "BASE_ASSET",
         warnings=tuple(dict.fromkeys(warnings)),
     )
+
+
+def _price_unit(symbol: str) -> str:
+    """Return the verified price scale for IRT pairs, otherwise stay explicit."""
+    return "TOMAN" if isinstance(symbol, str) and symbol.upper().endswith("IRT") else "QUOTE_ASSET_NATIVE"
 
 
 def _failure(symbol, timeframe, start, end, error, *,
              received_rows=0, pages=0, warnings=()):
     return NobitexFetchResult(
         None, "nobitex", "spot", symbol, timeframe, start, end,
-        received_rows, 0, pages, errors=(error,),
-        warnings=tuple(warnings),
+        received_rows, 0, pages, _price_unit(symbol), "BASE_ASSET",
+        errors=(error,), warnings=tuple(warnings),
     )
