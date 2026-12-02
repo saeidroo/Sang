@@ -482,7 +482,7 @@ def coordinate_lessons_1_to_34(
         observed = _int(raw_observed if raw_observed is not None else result_observed)
         available = _int(raw_available if raw_available is not None else result_available)
         time_ok = (not status_conflict and not time_conflict and observed is not None
-                   and available is not None and observed <= now and available <= now)
+                   and available is not None and observed <= available <= now)
         if status in OK and not time_ok:
             invalid_time.append(lesson_id)
         if status not in OK:
@@ -490,16 +490,34 @@ def coordinate_lessons_1_to_34(
         statuses[str(lesson_id)] = status
         containers = (raw, result) if result is not raw else (raw,)
         source_ids, evidence_ids, event_ids = set(), set(), set()
+        malformed_identity = False
+        duplicate_identity = False
         for container in containers:
-            source_id = _text(container.get("source_id"))
+            source_id_raw = container.get("source_id")
+            source_id = _text(source_id_raw)
+            if source_id_raw is not None and source_id is None:
+                malformed_identity = True
             if source_id:
                 source_ids.add(source_id)
             for field, collected in (("source_ids", source_ids),
                                      ("evidence_ids", evidence_ids),
                                      ("event_ids", event_ids)):
                 values = container.get(field, [])
-                if isinstance(values, (list, tuple)):
-                    collected.update(text for value in values if (text := _text(value)))
+                if not isinstance(values, (list, tuple)):
+                    if field in container:
+                        malformed_identity = True
+                    continue
+                cleaned = [_text(value) for value in values]
+                if any(value is None for value in cleaned):
+                    malformed_identity = True
+                valid_values = [value for value in cleaned if value is not None]
+                if len(valid_values) != len(set(valid_values)):
+                    duplicate_identity = True
+                collected.update(valid_values)
+        if malformed_identity or duplicate_identity:
+            status = "invalid_data"
+            statuses[str(lesson_id)] = status
+            partial.append(lesson_id)
         normalized[lesson_id] = {
             "status": status, "stance": stance, "time_ok": time_ok, "result": result,
             "source_ids": sorted(source_ids), "observed_at_ms": observed,
