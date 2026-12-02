@@ -72,6 +72,13 @@ def _genesis_diagnostics(genesis: dict) -> dict:
     extended = genesis.get("lesson_16_to_19", {})
     research = genesis.get("lesson_21_to_24", {})
     dynamics = genesis.get("lesson_26_to_29", {})
+    lessons31_34 = genesis.get("lesson_31_to_34", {})
+    lessons36_39 = genesis.get("lesson_36_to_39", {})
+    lessons41_44 = genesis.get("lesson_41_to_44", {})
+    lessons46_49 = genesis.get("lesson_46_to_49", {})
+    lessons51_54 = genesis.get("lesson_51_to_54", {})
+    lessons56_59 = genesis.get("lesson_56_to_59", {})
+    lessons61_63 = genesis.get("lesson_61_to_63", {})
     consensus = genesis.get("consensus", {})
     foundation = foundation if isinstance(foundation, dict) else {}
     context = context if isinstance(context, dict) else {}
@@ -79,6 +86,13 @@ def _genesis_diagnostics(genesis: dict) -> dict:
     extended = extended if isinstance(extended, dict) else {}
     research = research if isinstance(research, dict) else {}
     dynamics = dynamics if isinstance(dynamics, dict) else {}
+    lessons31_34 = lessons31_34 if isinstance(lessons31_34, dict) else {}
+    lessons36_39 = lessons36_39 if isinstance(lessons36_39, dict) else {}
+    lessons41_44 = lessons41_44 if isinstance(lessons41_44, dict) else {}
+    lessons46_49 = lessons46_49 if isinstance(lessons46_49, dict) else {}
+    lessons51_54 = lessons51_54 if isinstance(lessons51_54, dict) else {}
+    lessons56_59 = lessons56_59 if isinstance(lessons56_59, dict) else {}
+    lessons61_63 = lessons61_63 if isinstance(lessons61_63, dict) else {}
     consensus = consensus if isinstance(consensus, dict) else {}
 
     normalization = foundation.get("normalization", {})
@@ -92,6 +106,15 @@ def _genesis_diagnostics(genesis: dict) -> dict:
         "3": foundation.get("lesson_3_returns_risk"),
         "4": volume,
         "5": foundation.get("lesson_5_trend_structure"),
+    }
+    stage_maps = {
+        "31_35": {**lessons31_34, "35": genesis.get("lesson_35_final_consensus", {})},
+        "36_40": {**lessons36_39, "40": genesis.get("lesson_40_final_consensus", {})},
+        "41_45": {**lessons41_44, "45": genesis.get("lesson_45_final_audit", {})},
+        "46_50": {**lessons46_49, "50": genesis.get("lesson_50_final_audit", {})},
+        "51_55": {**lessons51_54, "55": genesis.get("lesson_55_final_audit", {})},
+        "56_60": {**lessons56_59, "60": genesis.get("lesson_60_stage_audit", {})},
+        "61_64": {**lessons61_63, "64": genesis.get("lesson_64_news_bridge", {})},
     }
     consensus_lessons = consensus.get("lesson_statuses", {})
     compact_consensus_lessons = {
@@ -155,7 +178,16 @@ def _genesis_diagnostics(genesis: dict) -> dict:
                 "runner_status": dynamics.get("status"),
                 "lessons": _compact_lesson_map(dynamics.get("lessons")),
             },
+            "31_35": {"lessons": _compact_lesson_map(stage_maps["31_35"])},
+            "36_40": {"lessons": _compact_lesson_map(stage_maps["36_40"])},
+            "41_45": {"lessons": _compact_lesson_map(stage_maps["41_45"])},
+            "46_50": {"lessons": _compact_lesson_map(stage_maps["46_50"])},
+            "51_55": {"lessons": _compact_lesson_map(stage_maps["51_55"])},
+            "56_60": {"lessons": _compact_lesson_map(stage_maps["56_60"])},
+            "61_64": {"lessons": _compact_lesson_map(stage_maps["61_64"])},
         },
+        "lesson_20_checkpoint": _compact_lesson_result(genesis.get("lesson_20_coordination_checkpoint")),
+        "lesson_30_integration_audit": _compact_lesson_result(genesis.get("lesson_30_final_integration_audit")),
         "lesson_25_consensus_gate": {
             "status": consensus.get("status"),
             "decision_readiness": consensus.get("decision_readiness"),
