@@ -696,3 +696,42 @@ def test_lesson26_missing_training_inputs_are_partial_not_invalid_request():
     assert lesson26["score"] is None
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
+
+
+def test_lesson26_builds_descriptive_rules_from_past_closed_candles_only():
+    from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
+    bars = []
+    start = NOW - 40 * 86_400_000
+    for i in range(30):
+        opened = start + i * 86_400_000
+        bars.append({
+            "open_time_ms": opened, "close_time_ms": opened + 86_399_999,
+            "available_at_ms": opened + 86_399_999,
+            "open": 100.0, "high": 104.0, "low": 99.0,
+            "close": 103.0 if i % 2 == 0 else 101.0,
+            "evidence_id": f"daily-training:{i}",
+        })
+    history = {"source_id": "verified-daily-archive", "available_at_ms": NOW - 1,
+               "training_cutoff_time_ms": NOW - 10 * 86_400_000, "bars": bars}
+    out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
+            policy={"min_samples": 20, "min_rule_samples": 3})
+    assert out["status"] == "available"
+    assert out["training_sample_count"] == 30
+    assert out["training_end_time_ms"] < out["training_cutoff_time_ms"]
+    assert out["predictive_accuracy_claimed"] is False
+    assert out["profitability_claimed"] is False
+    assert out["trained_rules"]
+
+
+def test_lesson26_training_rejects_future_or_overlapping_history():
+    from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
+    opened = NOW - 2 * 86_400_000
+    bars = [{"open_time_ms": opened, "close_time_ms": opened + 86_399_999,
+             "available_at_ms": opened + 86_399_999, "open": 10, "high": 12,
+             "low": 9, "close": 11, "evidence_id": f"bar:{i}"} for i in range(4)]
+    history = {"source_id": "archive", "available_at_ms": NOW - 1,
+               "training_cutoff_time_ms": NOW - 86_400_000, "bars": bars}
+    out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
+            policy={"min_samples": 3, "min_rule_samples": 1})
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "historical_training_bars_overlap_or_are_not_chronological"
