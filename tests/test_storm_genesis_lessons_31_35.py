@@ -126,6 +126,26 @@ def _all_34():
     return data
 
 
+def test_lesson34_accepts_zero_as_a_strict_operational_limit():
+    rows = [
+        {"venue_id":"v1", "source_id":"s1", "last_heartbeat_ms":NOW,
+         "available_at_ms":NOW, "sequence_gap_count":0,
+         "rejected_message_count":0, "evidence_id":"zero-limit-v1"},
+        {"venue_id":"v2", "source_id":"s2", "last_heartbeat_ms":NOW,
+         "available_at_ms":NOW, "sequence_gap_count":0,
+         "rejected_message_count":0, "evidence_id":"zero-limit-v2"},
+    ]
+    policy = {"available_at_ms":NOW, "max_age_ms":1_000, "min_venues":2,
+              "max_heartbeat_age_ms":0, "max_sequence_gaps":0,
+              "max_rejected_messages":0}
+    out = analyze_venue_operational_health(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["operational_state"] == "healthy"
+    assert out["degraded_venues"] == []
+    assert out["stance"] == "neutral"
+    assert out["directional_vote"] is False
+
+
 def test_lesson34_rejects_malformed_and_duplicate_evidence_ids():
     rows = [
         {"venue_id":"v1", "source_id":"s1", "last_heartbeat_ms":NOW-100,
