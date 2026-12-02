@@ -33,3 +33,8 @@ python -m backend.learning.tardis_book_snapshot_replay ./BTCUSDT.csv.gz --exchan
 - تست fixture مصنوعی: parser، timestamp، evidence determinism، gzip، دفتر crossed، سطح ناقص، symbol mismatch، ترتیب زمانی و عدم نشت داده آینده.
 - replay تاریخی واقعی: در انتظار آرشیو واقعی.
 - نمره رسمی: تعیین نشده.
+
+
+## آزمون خودکار کد
+- GitHub Actions run `46877119403` روی commit کد `dd25b1ba2abfbf8b0754ca7635493dd1aa3aed50`: **655 passed, 24 skipped**.
+- این نتیجه تست نرم‌افزاری parser، replay و اتصال قرارداد Lesson 38 را تأیید می‌کند؛ بازپخش واقعی بازار و ارزیابی خارج از نمونه همچنان انجام نشده است.
