@@ -536,6 +536,22 @@ def test_lesson33_rejects_duplicate_and_malformed_evidence_ids():
     assert out["reason"] == "invalid_peg_evidence_id"
 
 
+def test_lesson33_does_not_claim_source_independence_from_distinct_ids():
+    rows, policy = _lesson33_inputs()
+    for row in rows:
+        row["source_id"] = "same-parent-feed"
+    out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "peg_source_venue_or_freshness_coverage_failed"
+    assert "independent_source_count" not in out
+
+    rows, policy = _lesson33_inputs()
+    out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
+    assert out["distinct_source_id_count"] == 3
+    assert out["source_independence"] == "not_verified"
+    assert out["independence_cryptographically_verified"] is False
+
+
 def test_lesson33_requires_policy_availability_to_cover_every_observation():
     rows, policy = _lesson33_inputs()
     rows[-1]["available_at_ms"] = NOW-10
