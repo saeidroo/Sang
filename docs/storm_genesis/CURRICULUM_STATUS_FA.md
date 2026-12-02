@@ -1225,3 +1225,5 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - سیاست ثابت: `HISTORICAL_DATA_ONLY / LIVE_GATEWAY_DEFERRED / SHADOW_ONLY`، بدون امتیاز و verdict تأییدنشده.
 
 - تکمیل تکمیلی: `resolve_historical_archive_fallback` اولین آرشیو معتبر را با ترتیب اولویت هر درس انتخاب می‌کند؛ coverage و زمان دسترسی در cutoff تصمیم را کنترل می‌کند و در صورت شکست provider بعدی را بررسی می‌کند. دامنه‌های کمکی capital-flow درس ۱۳ و news-event-context درس ۵۲ نیز از دادهٔ اصلی جدا شده‌اند.
+
+- اصلاح زمانی مهم در fallback: زمان دانلود/دریافت فایل آرشیو با زمان قابل‌دانستن دادهٔ داخل آن یکی نیست. manifest اکنون `record_availability_model` می‌خواهد؛ resolver آرشیو را بر اساس پوشش انتخاب می‌کند و صریحاً `point_in_time_filter_required=true` می‌دهد تا adapter هر ردیف را با زمان دسترس‌پذیری خودش نسبت به cutoff تصمیم فیلتر کند. آرشیو دریافت‌شده در زمان بعدی به‌تنهایی مجوز استفاده از اطلاعات آینده نیست.
