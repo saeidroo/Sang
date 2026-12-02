@@ -7,6 +7,7 @@ from .gate import GateFetchResult, GateProviderError, fetch_gate_spot_ohlcv
 from .bitget import BitgetFetchResult, BitgetProviderError, fetch_bitget_spot_history_ohlcv
 from .kraken import KrakenFetchResult, KrakenProviderError, fetch_kraken_spot_ohlcv
 from .coinbase import CoinbaseFetchResult, CoinbaseProviderError, fetch_coinbase_spot_ohlcv
+from .htx import HTXFetchResult, HTXProviderError, fetch_htx_spot_ohlcv
 from .okx import OKXFetchResult, OKXProviderError, fetch_okx_history_ohlcv
 from .standard import AdaptationResult, adapt_standard_rows
 
@@ -18,6 +19,8 @@ __all__ = [
     "BinanceProviderError",
     "BybitFetchResult",
     "BybitProviderError",
+    "HTXFetchResult",
+    "HTXProviderError",
     "GateFetchResult",
     "GateProviderError",
     "CoinbaseFetchResult",
@@ -34,6 +37,7 @@ __all__ = [
     "fetch_bitget_spot_history_ohlcv",
     "fetch_binance_spot_ohlcv",
     "fetch_bybit_ohlcv",
+    "fetch_htx_spot_ohlcv",
     "fetch_gate_spot_ohlcv",
     "fetch_coinbase_spot_ohlcv",
     "fetch_kraken_spot_ohlcv",
