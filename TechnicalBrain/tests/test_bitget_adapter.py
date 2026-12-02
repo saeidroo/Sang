@@ -50,7 +50,7 @@ def test_bitget_maps_spot_history_schema_and_base_volume():
 
 def test_bitget_uses_official_uppercase_hour_interval_mapping():
     calls = []
-    result = call(timeframe="4h", transport=lambda url, params, timeout: (
+    result = call(timeframe="4h", as_of_ms=BASE + 14_400_000, transport=lambda url, params, timeout: (
         calls.append(dict(params)) or envelope([row(BASE)])
     ))
     assert result.request is not None
