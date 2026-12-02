@@ -96,7 +96,7 @@ def load_historical_lesson_payload(
         "status": "invalid_request", "bars": [], "payload": None,
         "read_only": True, "real_orders_enabled": False,
         "affects_radar_membership": False, "affects_radar_order": False,
-        "affects_radar_rank": False, "genesis_score": None, "verdict": "UNKNOWN",
+        "affects_radar_rank": False, "genesis_score": None, "verdict": "UNKNOWN",\n        "lesson_execution_allowed": False,
     }
     path = Path(db_path)
     now = _positive_int(observed_at_ms)
