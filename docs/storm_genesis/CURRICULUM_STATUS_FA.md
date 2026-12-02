@@ -1210,3 +1210,16 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - تست‌های regression برای exchange timestamp غیر monotonic و ترتیب capture خراب اضافه شدند.
 - نسخهٔ adapter به v2 تغییر کرد؛ مستند Lesson 38 نیز اصلاح شد.
 - این تغییرات هنوز CI نهایی نشده‌اند. replay واقعی Tardis و ارزیابی خارج از نمونه همچنان در انتظار آرشیو واقعی است؛ نمره رسمی درس ۳۸ صادر نمی‌شود.
+
+
+## گسترش منابع ورودی Genesis — ۲ دسامبر ۲۰۲۶
+
+- کاتالوگ ماشینی منابع تاریخی برای تمام درس‌های ۱ تا ۶۴ در `backend/learning/storm_genesis_source_catalog.py` ایجاد شد؛ ترتیب providerهای جایگزین به تفکیک درس مشخص است.
+- منابع ثبت‌شده: Binance Vision، Bybit historical archives، Tardis CSV، CryptoStruct archives، CoinGecko، CoinPaprika، Coin Metrics Community، DefiLlama، FRED/ALFRED، GDELT و آرشیوهای دستی timestamped برای news/social/tokenomics/universe/transfers/calendar/portfolio.
+- تفاوت مهم: تعداد providerهای ثبت‌شده به معنی استقلال اثبات‌شده یا دریافت‌شدن آرشیو نیست. هر archive باید manifest، SHA-256، schema، timezone، coverage، source identity و available_at معتبر داشته باشد.
+- درس‌های ۳۷ (options chain) و ۲۹ (portfolio weights) عمداً به منبع اختصاصی محدود مانده‌اند؛ دادهٔ نامرتبط برای پر کردن آن‌ها استفاده نمی‌شود. درس‌های هماهنگ‌کننده نیز provider مستقل بازار نمی‌گیرند.
+- درس‌های ۵۶ تا ۶۴ فقط آرشیو آفلاین publisher/RSS را برای ممیزی مقاله می‌پذیرند؛ GDELT صرفاً زمینهٔ رویداد است و جایگزین publication/first-seen metadata مقاله نیست.
+- تابع `build_historical_source_plan` فقط plan می‌سازد و هیچ شبکه‌ای را فراخوانی نمی‌کند. `validate_archive_manifest` manifest فایل محلی را بررسی می‌کند.
+- تست‌های جدید `tests/test_storm_genesis_source_catalog.py` پوشش ۶۴ درس، fallbackها، مسیرهای داخلی، manifest و guard تاریخی را بررسی می‌کنند. CI نهایی این commit هنوز باید تأیید شود.
+- این مرحله downloader یا ingestion واقعی جدیدی را متصل نکرده است؛ گام بعد adapter آفلاین و replay واقعی برای هر خانوادهٔ داده است.
+- سیاست ثابت: `HISTORICAL_DATA_ONLY / LIVE_GATEWAY_DEFERRED / SHADOW_ONLY`، بدون امتیاز و verdict تأییدنشده.
