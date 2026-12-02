@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from backend.learning.storm_genesis_archive_adapters import (\n    normalize_kraken_ohlcvt, normalize_binance_vision_klines,\n)
+from backend.learning.storm_genesis_archive_adapters import (
+    normalize_kraken_ohlcvt, normalize_binance_vision_klines,
+)
 
 
 def test_normalizes_kraken_headerless_ohlcvt_and_sets_availability(tmp_path):
@@ -93,7 +95,7 @@ def test_rejects_unknown_interval_and_missing_asset_identity(tmp_path):
 def test_normalizes_binance_millisecond_and_microsecond_klines(tmp_path):
     source = tmp_path / "BTCUSDT-1m.csv"
     source.write_text(
-        "1420070400000,300,310,290,305,12.5,1420070459999,3812.5,100,6,1800,0\\n"
+        "1420070400000,300,310,290,305,12.5,1420070459999,3812.5,100,6,1800,0\n"
         "1420070460000000,305,315,300,310,8.0,1420070519999999,2480,80,4,1240,0\\n",
         encoding="utf-8",
     )
@@ -114,7 +116,7 @@ def test_normalizes_binance_millisecond_and_microsecond_klines(tmp_path):
 
 def test_rejects_bad_binance_kline_shape_and_market_type(tmp_path):
     source = tmp_path / "bad-binance.csv"
-    source.write_text("1420070400000,300,310,290,305,12.5\\n", encoding="utf-8")
+    source.write_text("1420070400000,300,310,290,305,12.5\n", encoding="utf-8")
     report = normalize_binance_vision_klines(
         source, tmp_path / "out.csv", asset_id="bitcoin",
         symbol="BTCUSDT", quote="USDT", timeframe="1m",
