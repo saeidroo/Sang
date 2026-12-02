@@ -22,6 +22,7 @@ def valid_manifest(**overrides):
         "data_mode": "historical_archive",
         "timezone": "UTC",
         "source_id": "binance_vision:spot:BTCUSDT:1d",
+        "record_availability_model": "row_level_available_at_ms",
     }
     value.update(overrides)
     return value
@@ -118,7 +119,7 @@ def test_fallback_resolver_uses_next_provider_when_primary_coverage_is_short():
     assert result["rejected_candidates"][0]["reason"] == "coverage_window_not_satisfied"
 
 
-def test_fallback_resolver_rejects_archive_not_available_at_decision_cutoff():
+def test_fallback_resolver_distinguishes_archive_retrieval_from_record_availability():
     future = valid_manifest(available_at_ms=1706745609000)
     result = resolve_historical_archive_fallback(
         2, [future],
@@ -126,8 +127,10 @@ def test_fallback_resolver_rejects_archive_not_available_at_decision_cutoff():
         coverage_end_ms=1706745600000,
         decision_time_ms=1706745603000,
     )
-    assert result["status"] == "unavailable"
-    assert result["rejected_candidates"][0]["reason"] == "archive_not_available_as_of_decision"
+    assert result["status"] == "available"
+    assert result["archive_acquired_after_decision"] is True
+    assert result["point_in_time_filter_required"] is True
+    assert result["record_availability_model"] == "row_level_available_at_ms"
 
 
 def test_fallback_resolver_respects_dataset_allowlist_and_internal_lessons():
@@ -152,3 +155,4 @@ def test_fallback_resolver_respects_dataset_allowlist_and_internal_lessons():
 def test_manifest_rejects_malformed_unhashable_provider_identity():
     assert validate_archive_manifest(valid_manifest(provider_id=["binance_vision"]))["reason"] == "unknown_provider"
     assert validate_archive_manifest(valid_manifest(dataset_id=["spot_klines"]))["reason"] == "unsupported_provider_dataset"
+    assert validate_archive_manifest(valid_manifest(record_availability_model=""))["reason"] == "record_availability_model_required"
