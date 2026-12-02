@@ -242,3 +242,60 @@ def test_swing_with_formed_timestamp_mismatch_is_not_used():
     )
     assert result.status == EngineStatus.ABSTAIN
     assert result.abstain_reason == "INSUFFICIENT_CONFIRMED_SWING_COMPARISONS"
+
+
+
+def test_structure_labels_are_ordered_by_confirmation_not_input_order():
+    request = make_request()
+    points = (
+        make_point(request, 10, 111.0, "HIGH"),
+        make_point(request, 13, 91.0, "LOW"),
+        make_point(request, 4, 110.0, "HIGH"),
+        make_point(request, 7, 90.0, "LOW"),
+    )
+    result = MarketStructureEngine(atr_period=3).analyze(
+        request, swings=make_detection(points), context=make_context(request),
+    )
+    assert result.status == EngineStatus.VALID
+    assert [(label.kind, label.label, label.confirmed_at_index) for label in result.labels] == [
+        ("HIGH", "HH", 11),
+        ("LOW", "HL", 14),
+    ]
+
+
+def test_market_structure_labels_are_invariant_to_positive_price_scaling():
+    request = make_request()
+    points = (
+        make_point(request, 4, 110.0, "HIGH"),
+        make_point(request, 7, 90.0, "LOW"),
+        make_point(request, 10, 111.0, "HIGH"),
+        make_point(request, 13, 91.0, "LOW"),
+    )
+    base = MarketStructureEngine(atr_period=3).analyze(
+        request, swings=make_detection(points), context=make_context(request),
+    )
+
+    factor = 37.5
+    scaled_candles = tuple(
+        replace(
+            candle,
+            open=candle.open * factor,
+            high=candle.high * factor,
+            low=candle.low * factor,
+            close=candle.close * factor,
+        )
+        for candle in request.candles
+    )
+    scaled_request = replace(request, candles=scaled_candles)
+    scaled_points = tuple(replace(point, price=point.price * factor) for point in points)
+    scaled = MarketStructureEngine(atr_period=3).analyze(
+        scaled_request,
+        swings=make_detection(scaled_points),
+        context=make_context(scaled_request),
+    )
+
+    assert base.status == scaled.status == EngineStatus.VALID
+    assert [item.label for item in base.labels] == [item.label for item in scaled.labels]
+    assert base.direction == scaled.direction
+    assert base.long_strength == scaled.long_strength
+    assert base.short_strength == scaled.short_strength
