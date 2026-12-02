@@ -106,7 +106,7 @@ def test_lesson28_missing_historical_member_abstains_without_false_vote():
     assert out["status"] == "partial"
     assert out["stance"] == "unknown"
     assert out["missing_member_ids"] == ["C"]
-    assert out["cohort_coverage_ratio"] if "cohort_coverage_ratio" in out else True
+    assert out["observed_member_count"] == 2
 
 
 def test_lesson28_mixed_return_windows_are_not_compared():
