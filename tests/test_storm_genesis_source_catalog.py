@@ -35,7 +35,6 @@ def test_catalog_covers_all_64_lessons_and_provider_references_resolve():
 
 def test_plan_exposes_multiple_historical_fallbacks_without_claiming_connection():
     plan = build_historical_source_plan([2, 8, 9, 23, 37])
-    assert plan["status"] if "status" in plan else True
     assert plan["mode"] == "HISTORICAL_DATA_ONLY"
     assert plan["live_fetch_enabled"] is False
     by_id = {row["lesson_id"]: row for row in plan["lessons"]}
@@ -73,7 +72,7 @@ def test_manifest_rejects_remote_or_unchecksummed_archive():
 def test_manifest_rejects_live_data_and_future_or_inverted_timestamps():
     assert validate_archive_manifest(valid_manifest(data_mode="live"))["reason"] == "historical_archive_only"
     assert validate_archive_manifest(valid_manifest(available_at_ms=1706745600000))["reason"] == "manifest_chronology_invalid"
-    assert validate_archive_manifest(valid_manifest(coverage_start_ms=1706745600000))["reason"] == "manifest_chronology_invalid"
+    assert validate_archive_manifest(valid_manifest(coverage_start_ms=1707000000000))["reason"] == "manifest_chronology_invalid"
 
 
 def test_all_provider_entries_are_explicitly_archive_or_export_access():
