@@ -1056,3 +1056,13 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - Genesis CI روی commit 5318c3d3ad14523ba0335c188547f138d569dc39: run 46816714480 موفق، 606 passed, 24 skipped. ZIP Audit run 46816714502 موفق. Foundation regression در زمان ثبت این گزارش هنوز در حال اجراست.
 - وضعیت درس ۳۰: پیاده‌سازی، تست و قرارداد مستند شده‌اند؛ نمرهٔ رسمی و عبور واقعی end-to-end تا زمانی که تمام upstreamها provenance معتبر و بدون overlap تحویل دهند، ثبت نمی‌شود. این درس هیچ رأی مستقل یا امتیاز معاملاتی تولید نمی‌کند.
 - حالت SHADOW_ONLY/read-only، genesis_score=null، verdict=UNKNOWN و خاموش بودن سفارش و side-effectهای Radar بدون تغییر باقی مانده‌اند.
+
+## پیشرفت فنی درس ۳۲ — ریسک دنبالهٔ نزولی و Expected Shortfall — ۲ دسامبر ۲۰۲۶
+
+- ورودی‌های درس ۳۲ سخت‌سازی شد: timestamp تکراری/آینده، زمان دسترسی ناسازگار، شناسهٔ شواهد تکراری یا malformed، منبع و instrument ناسازگار و بازده ساده کمتر از ‎-100٪ رد می‌شوند. خطای یک ردیف با شناسهٔ دقیق گزارش می‌شود و به محاسبهٔ معتبر تبدیل نمی‌شود.
+- VaR تاریخی و Expected Shortfall از توزیع بازده‌های تاریخی محاسبه می‌شوند؛ خروجی صریحاً تاریخی است و forecast یا Genesis score تولید نمی‌کند.
+- نکتهٔ معنایی مهم اصلاح شد: عبور Expected Shortfall از حد ریسک، به‌تنهایی سیگنال SHORT یا رأی جهت‌دار نیست. خروجی Lesson 32 اکنون `stance=neutral`، `risk_context_only=true` و `directional_vote=false` می‌دهد و وضعیت نقض حد ریسک را جداگانه در `risk_limit_exceeded` ثبت می‌کند.
+- تست تاریخی با آرشیو روزانهٔ Binance Spot BTCUSDT مربوط به ۲۰۲۴-۰۳ و checksum رسمی اجرا شد. آرشیو: SHA256 `f7cd4fcafe79d1fac0c830d5fe152f7b3b9100e7c97e40352188766388af0ae0`؛ تعداد بازده‌ها ۳۰؛ سطح اطمینان ۹۵٪؛ Historical VaR برابر ‎-6.6256٪ و Expected Shortfall برابر ‎-7.5079٪ (۲ مشاهده در tail). این یک replay تاریخی یک‌ماهه است، نه اثبات پیش‌بینی‌پذیری یا سودآوری.
+- CI: Genesis Tests run `46837091183` موفق، **613 passed, 24 skipped**؛ Lesson 32 Historical Replay run `46837091126` موفق، **26 passed**. Genesis Foundation run `46836826801` موفق، **450 passed, 2 skipped**. این گزارش فقط به همین runها استناد می‌کند.
+- **وضعیت درس ۳۲: پیاده‌سازی و تست نرم‌افزاری و replay تاریخی انجام شد؛ نمرهٔ رسمی و ادعای کالیبراسیون/توان پیش‌بینی ثبت نمی‌شود.** این درس فقط context ریسک است و به‌تنهایی جهت معامله تعیین نمی‌کند.
+- SHADOW_ONLY/read-only، `genesis_score=null`، `verdict=UNKNOWN` و غیرفعال بودن سفارش واقعی حفظ شده‌اند.
