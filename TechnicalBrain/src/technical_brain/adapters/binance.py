@@ -110,6 +110,8 @@ def fetch_binance_spot_ohlcv(
 
     # Never request data beyond the analysis cut-off. Binance endTime is inclusive.
     effective_end = min(end_time_ms, as_of_ms)
+    if effective_end < start_time_ms:
+        return _failure(normalized_symbol, timeframe, start_time_ms, effective_end, "AS_OF_BEFORE_WINDOW_START")
     get = transport or _http_get
     cursor = start_time_ms
     raw_rows = []
