@@ -24,25 +24,17 @@ def test_lesson36_funding_pressure_is_candidate_side_aware_and_multi_venue():
     assert analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)["stance"] == "neutral"
 
 
-def test_lesson37_options_surface_requires_call_put_pairs_and_multiple_tenors():
-    rows = []
-    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
-        rows.extend([
-            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv},
-            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv},
-        ])
-    policy = {"instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
-              "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
-              "max_front_back_inversion_pct":5}
+def test_lesson37_options_surface_requires_same_source_call_put_pairs_and_multiple_tenors():
+    rows = _lesson37_rows()
+    policy = _lesson37_policy()
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["stance"] == "neutral"
     assert out["risk_context_only"] is True
     assert out["directional_vote"] is False
+    assert len(out["tenors"]) == 2
+    assert all(tenor["source_pair_count"] == 2 for tenor in out["tenors"])
+    assert out["source_ids"] == ["options-a", "options-b"]
     assert out["no_directional_price_forecast"] is True
 
 
@@ -406,16 +398,21 @@ def test_lesson37_options_surface_flows_through_runner_without_directional_or_tr
 def _lesson37_rows():
     rows = []
     for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
-        rows.extend([
-            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv,
-             "evidence_id":f"quality-call-{expiry}"},
-            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv,
-             "evidence_id":f"quality-put-{expiry}"},
-        ])
+        for source, shift in (("options-a", 0), ("options-b", 1)):
+            rows.extend([
+                {"source_id":source, "instrument_id":"BTC",
+                 "contract_id":f"BTC-{expiry}-{source}-C", "implied_vol_unit":"percent",
+                 "option_type":"call", "snapshot_time_ms":NOW-100,
+                 "available_at_ms":NOW-50, "expiry_time_ms":expiry,
+                 "delta":0.25, "implied_vol_pct":call_iv+shift,
+                 "evidence_id":f"{source}-call-{expiry}"},
+                {"source_id":source, "instrument_id":"BTC",
+                 "contract_id":f"BTC-{expiry}-{source}-P", "implied_vol_unit":"percent",
+                 "option_type":"put", "snapshot_time_ms":NOW-100,
+                 "available_at_ms":NOW-50, "expiry_time_ms":expiry,
+                 "delta":-0.25, "implied_vol_pct":put_iv+shift,
+                 "evidence_id":f"{source}-put-{expiry}"},
+            ])
     return rows
 
 
