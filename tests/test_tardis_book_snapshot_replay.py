@@ -217,3 +217,6 @@ def test_cli_runs_lesson38_evaluator_and_keeps_genesis_shadow_only(tmp_path, cap
     assert report["verdict"] == "UNKNOWN"
     assert report["mode_guard"] == "SHADOW_ONLY"
     assert len(report["archive_sha256"]) == 64
+
+
+# Regression note: partial Lesson 38 outputs use the canonical stance "unknown".
