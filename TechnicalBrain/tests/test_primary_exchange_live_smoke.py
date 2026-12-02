@@ -16,6 +16,7 @@ sys.modules[_SPEC.name] = _SMOKE_MODULE
 _SPEC.loader.exec_module(_SMOKE_MODULE)
 
 _run_bingx_diagnostics = _SMOKE_MODULE._run_bingx_diagnostics
+_run_bingx_adapter_history_probe = _SMOKE_MODULE._run_bingx_adapter_history_probe
 _summarize_bingx_diagnostic_response = (
     _SMOKE_MODULE._summarize_bingx_diagnostic_response
 )
@@ -108,3 +109,69 @@ def test_bingx_diagnostic_reports_missing_symbol_and_malformed_payload():
     )
     assert api_error["status"] == "API_ERROR"
     assert api_error["api_code"] == "100204"
+
+
+
+def test_bingx_adapter_history_probe_uses_exact_30_day_closed_window():
+    from types import SimpleNamespace
+
+    now_ms = 1_704_067_200_000 + 20 * 60_000
+    seen = []
+
+    def fake_fetcher(**kwargs):
+        seen.append(kwargs)
+        candles = tuple(
+            SimpleNamespace(open_time_ms=kwargs["start_time_ms"] + index * 60_000)
+            for index in range(5)
+        )
+        return SimpleNamespace(
+            request=SimpleNamespace(
+                symbol=kwargs["symbol"],
+                timeframe=kwargs["timeframe"],
+                candles=candles,
+            ),
+            provider="bingx",
+            market_type="spot",
+            symbol="BTC-USDT",
+            timeframe="1m",
+            pages=1,
+            source_endpoints=("/openApi/market/his/v1/kline",),
+            warnings=("BINGX_SPOT_V2_KLINE_100204_FALLBACK_TO_HISTORICAL_KLINE",),
+            errors=(),
+        )
+
+    result = _run_bingx_adapter_history_probe(now_ms, fetcher=fake_fetcher)
+
+    assert result["status"] == "PASS"
+    assert result["accepted_candles"] == 5
+    assert result["source_endpoints"] == ["/openApi/market/his/v1/kline"]
+    assert seen[0]["symbol"] == "BTC-USDT"
+    assert seen[0]["timeframe"] == "1m"
+    assert seen[0]["end_time_ms"] - seen[0]["start_time_ms"] == 4 * 60_000
+    assert seen[0]["as_of_ms"] == now_ms
+    assert seen[0]["max_pages"] == 4
+    assert seen[0]["max_retries"] == 1
+    assert result["credentials_used"] is False
+    assert result["trading_actions"] == 0
+
+
+def test_bingx_adapter_history_probe_fails_closed_without_valid_request():
+    from types import SimpleNamespace
+
+    result = _run_bingx_adapter_history_probe(
+        1_704_067_200_000,
+        fetcher=lambda **_: SimpleNamespace(
+            request=None,
+            provider="bingx",
+            market_type="spot",
+            symbol="BTC-USDT",
+            timeframe="1m",
+            pages=0,
+            source_endpoints=(),
+            warnings=(),
+            errors=("BINGX_API_ERROR:100204:no data found",),
+        ),
+    )
+    assert result["status"] == "FAILED"
+    assert result["accepted_candles"] == 0
+    assert result["errors"] == ["BINGX_API_ERROR:100204:no data found"]
