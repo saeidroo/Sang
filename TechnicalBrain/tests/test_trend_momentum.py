@@ -168,3 +168,30 @@ def test_trend_engine_keeps_usable_candles_across_a_gap_with_warning():
     assert any("GAP_DETECTED" in warning for warning in result.warnings)
     assert 0.0 <= result.long_strength <= 10.0
     assert 0.0 <= result.short_strength <= 10.0
+
+@pytest.mark.parametrize(
+    "closes",
+    [
+        [100.0] * 40,
+        [100.0 * (1.0001 ** i) for i in range(40)],
+        [100.0 * (0.9999 ** i) for i in range(40)],
+        [100.0 * (1.002 ** i) for i in range(40)],
+        [100.0 * (0.998 ** i) for i in range(40)],
+    ],
+)
+def test_trend_score_remains_bounded_complementary_and_runner_consistent(closes):
+    engine = TrendEngine(3, 8, 2)
+    request = make_request(closes)
+    analysis = engine.analyze(request)
+    runner_result = engine(request)
+
+    assert analysis.status == EngineStatus.VALID
+    assert 0.0 <= analysis.long_strength <= 10.0
+    assert 0.0 <= analysis.short_strength <= 10.0
+    assert analysis.long_strength + analysis.short_strength == pytest.approx(10.0)
+    assert len(analysis.evidence) == 1
+    assert 0.0 <= analysis.evidence[0].strength <= 1.0
+    assert analysis.evidence[0].direction == analysis.direction.value
+    assert runner_result.long_strength == pytest.approx(analysis.long_strength)
+    assert runner_result.short_strength == pytest.approx(analysis.short_strength)
+    assert runner_result.status == analysis.status
