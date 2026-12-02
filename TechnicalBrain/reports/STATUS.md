@@ -2,10 +2,10 @@
 
 - شاخه فعال: `technicalbrain/standalone-foundation`؛ PR #11 باز، Draft و ادغام‌نشده است.
 - ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی مستقل ثبت شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex.
-- آخرین CI کد/تست روی SHA `590e94210e26bc66884747a929d984ab0e421fb6`: run `46847722613`، job `143344186440`، **438 passed در 0.92s** (PR check). Push check همان SHA نیز 438 passed در 0.99s بود.
+- آخرین CI کد/تست روی SHA `12b0a6852953fcb655acea6093c84b8c223bc71a`: run `46847888670`، job `143344740774`، **440 passed در 1.11s** (PR check). Push check همان SHA نیز 440 passed در 1.22s بود.
 - Nobitex فقط fixture/unit-tested است؛ هیچ network smoke test واقعی انجام نشده و هنوز به Runner وصل نیست.
 - KCEX رسمیِ موردنظر دامنه `kcex.com` است. مستندات عمومی رسمی برای OHLCV و قرارداد API قابل تأیید پیدا نشد؛ مخزن قدیمی `kkcex/api-docs` مربوط به دامنه متفاوت `kkcex.com` است و به‌اشتباه به KCEX نسبت داده نمی‌شود.
-- محدودیت تاریخی Nobitex: مستندات رسمی می‌گویند کندل‌های دقیقه‌ای از آغاز سال 1401 در دسترس‌اند؛ بازه‌های قدیمی‌تر دقیقه‌ای ممکن است پوشش کامل نداشته باشند. این محدودیت باید در گام بعد به کنترل صریح پنجره/هشدار تبدیل شود.
+- محدودیت تاریخی Nobitex: مستندات رسمی می‌گویند کندل‌های دقیقه‌ای از آغاز سال 1401 در دسترس‌اند؛ adapter یک کف محافظه‌کارانه UTC در 2022-03-21 00:00 اعمال می‌کند و درخواست intraday قدیمی‌تر را رد می‌کند تا تاریخچه ناقص را کامل جا نزند.
 - هیچ اتصال به TradingSignalAIPro، Genesis یا Radar و هیچ داده زنده/سفارش معاملاتی فعال نشده است.
 
 ---
@@ -323,3 +323,18 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - CI روی SHA `8bd126914e63eb53b54dbb62296ea4e8a48feb4f`: run `46846942686`، job `143341527608`: **موفق — 423 passed در 0.64s**.
 - فقط fixture/unit tests تأیید شده‌اند؛ هنوز network smoke test واقعی انجام نشده، timestamp convention با پاسخ زنده تطبیق داده نشده و adapter به Runner وصل نیست.
 - مرجع رسمی: `https://www.lbank.com/apidocs/api-reference/market-data/get-klines/` و `https://www.lbank.com/apidocs/api-reference/market-data/`.
+
+
+## نتیجه پیاده‌سازی و ممیزی آداپتور Nobitex Spot UDF — 2026-12-02
+
+- فایل `src/technical_brain/adapters/nobitex.py` و تست `tests/test_nobitex_adapter.py` اضافه شدند؛ export عمومی در `adapters/__init__.py` برقرار است.
+- endpoint عمومی مستندشده: `GET https://apiv2.nobitex.ir/market/udf/history`. ورودی‌ها شامل `symbol`، `resolution`، `from` و `to` بر حسب Unix seconds و `page` هستند.
+- پاسخ TradingView UDF دارای آرایه‌های موازی `t/o/h/l/c/v` است. `t` زمان شروع کندل بر حسب ثانیه و `v` حجم گزارش‌شده بازار است؛ زمان close در ms با duration تایم‌فریم محاسبه می‌شود.
+- سقف رسمی 500 کندل در هر صفحه است؛ pagination با شماره صفحه انجام می‌شود. `no_data` به‌عنوان پاسخ طبیعی بدون کندل در نظر گرفته می‌شود؛ طول نامساوی آرایه‌ها رد می‌شود تا OHLCV بین ستون‌ها جابه‌جا نشود.
+- بازار این adapter فقط Spot نوبیتکس است. نمادها به‌صورت دقیق مانند `BTCIRT` یا `BTCUSDT` ارسال می‌شوند و با Spot صرافی‌های دیگر یا quote currency متفاوت ادغام نمی‌شوند.
+- Resolutionهای پشتیبانی‌شده: 1، 5، 15، 30 دقیقه؛ 1، 3، 4، 6، 12 ساعت؛ D، 2D و 3D. برای daily multi-day به‌علت مشخص‌نبودن timezone مرز روز در مستندات، warning provenance ثبت می‌شود.
+- مستندات رسمی اعلام می‌کند کندل‌های دقیقه‌ای از آغاز سال 1401 موجودند؛ timestamp دقیق UTC برای آن کف مشخص نشده. برای جلوگیری از ادعای پوشش ناقص، adapter به‌صورت محافظه‌کارانه درخواست‌های intraday با start پیش از `2022-03-21T00:00:00Z` را رد می‌کند. Daily و بالاتر از این guard مستثنا هستند.
+- retry محدود برای HTTP 429/5xx/network، اعتبارسنجی envelope، جداسازی row معیوب، cutoff کندل باز و max_pages guard اضافه شده‌اند. rate limit اختصاصی این endpoint در مستند بررسی‌شده مشخص نبود؛ عددی به‌عنوان limit رسمی ادعا نشده است.
+- CI نهایی روی SHA `12b0a6852953fcb655acea6093c84b8c223bc71a`: PR run `46847888670`، job `143344740774`: **موفق — 440 passed در 1.11s**؛ push run `46847883762` نیز 440 passed در 1.22s.
+- فقط fixture/unit tests تأیید شده‌اند؛ هیچ درخواست واقعی شبکه Nobitex اجرا نشده و adapter به Runner وصل نیست.
+- منابع رسمی: `https://apidocs.nobitex.ir/` و مخزن رسمی مستندات `https://github.com/nobitex/docs-api` (بخش Market Data / OHLC UDF History).
