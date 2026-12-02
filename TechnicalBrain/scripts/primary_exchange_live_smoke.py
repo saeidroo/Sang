@@ -15,6 +15,7 @@ from technical_brain.adapters.kraken import fetch_kraken_spot_ohlcv
 from technical_brain.adapters.coinbase import fetch_coinbase_spot_ohlcv
 from technical_brain.adapters.htx import fetch_htx_spot_ohlcv
 from technical_brain.adapters.bitfinex import fetch_bitfinex_spot_ohlcv
+from technical_brain.adapters.bingx import fetch_bingx_spot_ohlcv
 
 
 def _check_result(provider: str, result, *, now_ms: int) -> dict:
@@ -98,6 +99,9 @@ def run_smoke_test() -> dict:
         )),
         ("bitfinex", lambda: fetch_bitfinex_spot_ohlcv(
             **{**common, "symbol": "tBTCUSD"}
+        )),
+        ("bingx", lambda: fetch_bingx_spot_ohlcv(
+            **{**common, "symbol": "BTC-USDT"}
         )),
     ]
     outcomes = []
