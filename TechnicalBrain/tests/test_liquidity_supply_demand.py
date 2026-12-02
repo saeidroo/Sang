@@ -169,3 +169,28 @@ def test_supply_demand_invalidation_takes_precedence_over_same_candle_mitigation
     assert demand.touched_at_index == 3
     assert demand.invalidated_at_index == 3
     assert demand.mitigated_at_index is None
+
+
+
+def test_high_level_gap_open_above_level_is_not_counted_as_wick_sweep():
+    request = make_request([
+        (9, 10, 8, 9),
+        (10, 12, 9, 11),
+        (10, 11, 8.5, 10),
+        (12.5, 13, 11, 11.5),
+    ])
+    result = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2).analyze(request)
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_LIQUIDITY_SWEEP"
+
+
+def test_low_level_gap_open_below_level_is_not_counted_as_wick_sweep():
+    request = make_request([
+        (9, 10, 8, 9),
+        (7, 9, 6, 7),
+        (8, 10, 7, 9),
+        (5.5, 7, 5, 6.5),
+    ])
+    result = LiquiditySweepEngine(left_bars=1, right_bars=1, atr_period=2).analyze(request)
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_LIQUIDITY_SWEEP"
