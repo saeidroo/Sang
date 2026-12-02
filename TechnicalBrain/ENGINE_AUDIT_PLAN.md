@@ -14,7 +14,7 @@
 |---:|---|---|---|
 | ۰ | تثبیت مبنا | ثبت SHA، وضعیت PR و اجرای baseline موجود | CI و SHA مبنا ثبت شده باشد |
 | ۱ | Swing + Market Structure | ممیزی pivot، confirmation، HH/HL/LH/LL، gap، ATR tolerance و ترتیب زمانی | **PASS اولیه**؛ تست‌های اختصاصی و integration سبز، بدون تغییر منطق به‌دلیل نبود باگ اثبات‌شده |
-| ۲ | BOS / CHOCH | ممیزی سطح مرجع، prior bias، close confirmation، buffer و چند شکست | در حال اجرا؛ تست مرزی برابری سطح LONG/SHORT اضافه و CI سبز شده؛ ممیزی عمیق هنوز ادامه دارد |
+| ۲ | BOS / CHOCH | ممیزی سطح مرجع، prior bias، close confirmation، buffer و چند شکست | **PASS اولیه در سطح unit/fixture و Runner**؛ تست‌های مرز، زمان‌بندی، gap، ورودی تزریقی، تعارض هم‌زمان، duplicate و چند cutoff سبز؛ walk-forward و داده واقعی در مرحله ۱۴ باقی است |
 | ۳ | Trend | ممیزی EMA/جهت، warm-up، مقیاس قیمت و داده گسسته | تست صعود/نزول/خنثی، warm-up و عدم نگاه به آینده |
 | ۴ | Momentum | ممیزی شتاب/بازگشت، اشباع، پنجره و تقارن LONG/SHORT | بازار صعودی/نزولی/خنثی و history کوتاه |
 | ۵ | Ichimoku | ممیزی Tenkan/Kijun/Senkou/Chikou، جابه‌جایی زمانی و cloud warm-up | هیچ جزء جابه‌جاشده به‌اشتباه در زمان جاری مصرف نشود |
@@ -142,3 +142,12 @@
 - commit تست: d5d4575511c5d393e54dc841338d4417e3d42fc0. نتیجه CI و log همان SHA هنوز باید بررسی شود؛ تا آن زمان این دو تست PASS اعلام نمی‌شوند.
 - CI کد اصلاح prior bias هم‌زمان در SHA 2d9dc481e18655e8657669c96dac516eeb5d3315 موفق بود: 485 passed in 0.83s (run 46988249182). CI مستندات SHA ce529152083d295ac8a4d8a3871b2d4e49359a33 نیز موفق بود: 485 passed in 1.18s (run 46988287156).
 - Stage 2 همچنان باز است؛ duplicateهای ورودی تزریقی و cutoffهای چندگانه اکنون تست اختصاصی دارند، اما بررسی کامل event overlap، gap و sibling isolation هنوز دروازه‌های باقی‌مانده‌اند.
+
+### جمع‌بندی دروازه BOS/CHOCH و عبور به ممیزی Trend — 2026-12-02
+- با افزودن تست تعارض هم‌زمان برچسب‌ها، duplicate Swing تزریقی و چند cutoff تاریخی، مجموعه تست به **487 passed** رسید.
+- کد prior-bias fix در SHA 2d9dc481e18655e8657669c96dac516eeb5d3315: CI موفق، run 46988249182، log **485 passed in 0.83s**.
+- تست duplicate/multi-cutoff در SHA d5d4575511c5d393e54dc841338d4417e3d42fc0: CI موفق، run 46988395657، log **487 passed in 1.03s**.
+- مستندات پس از ثبت پوشش جدید در SHA 27778d3a4eb21655c9c2272785955379252c0819: CI موفق، run 46988433904، log **487 passed in 1.05s**.
+- بررسی Runner: تست اختصاصی اجرای BOS از run_analysis موجود است؛ تست عمومی test_engine_exception_is_isolated_and_other_engine_still_contributes نیز نشان می‌دهد exception یک موتور مانع مشارکت موتور سالم نمی‌شود.
+- نتیجه: BOS/CHOCH در سطح تست‌های واحد/fixture و Runner، PASS اولیه می‌گیرد. این نتیجه به معنای بک‌تست سودآوری، تأیید با داده زنده یا PASS مرحله walk-forward نیست؛ این موارد در مرحله ۱۴ جداگانه بررسی می‌شوند.
+- گام بعدی ممیزی: Trend؛ بدون تغییر منابع ورودی، اتصال برنامه اصلی یا افزودن قابلیت جدید.
