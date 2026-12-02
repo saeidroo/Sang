@@ -8,6 +8,7 @@ from technical_brain.adapters.binance import fetch_binance_spot_ohlcv
 from technical_brain.adapters.bybit import fetch_bybit_ohlcv
 from technical_brain.adapters.okx import fetch_okx_history_ohlcv
 from technical_brain.adapters.mexc import fetch_mexc_spot_ohlcv
+from technical_brain.adapters.kucoin import fetch_kucoin_spot_ohlcv
 
 
 def _check_result(provider: str, result, *, now_ms: int) -> dict:
@@ -69,6 +70,9 @@ def run_smoke_test() -> dict:
             **{**common, "symbol": "BTC-USDT"}, market_type="spot"
         )),
         ("mexc", lambda: fetch_mexc_spot_ohlcv(**common)),
+        ("kucoin", lambda: fetch_kucoin_spot_ohlcv(
+            **{**common, "symbol": "BTC-USDT"}
+        )),
     ]
     outcomes = []
     for index, (provider, call) in enumerate(probes):
