@@ -287,3 +287,20 @@ def test_trend_extreme_finite_prices_fail_safe_without_non_finite_score():
     assert result.long_strength is None
     assert result.short_strength is None
     assert "NON_FINITE_TREND_FEATURE" in result.errors
+
+
+@pytest.mark.parametrize(
+    ("rate", "expected_direction"),
+    [
+        (1.000019, Direction.NEUTRAL),
+        (1.000021, Direction.LONG),
+        (1.0 / 1.000019, Direction.NEUTRAL),
+        (1.0 / 1.000021, Direction.SHORT),
+    ],
+)
+def test_trend_direction_changes_only_across_configured_deadband(rate, expected_direction):
+    closes = [100.0 * (rate ** i) for i in range(40)]
+    result = TrendEngine(3, 8, 2).analyze(make_request(closes))
+    assert result.status == EngineStatus.VALID
+    assert result.direction == expected_direction
+    assert result.long_strength + result.short_strength == pytest.approx(10.0)
