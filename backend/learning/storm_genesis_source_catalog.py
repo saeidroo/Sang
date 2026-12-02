@@ -28,7 +28,7 @@ PROVIDERS = {
     "bybit_public_archive": {
         "label": "Bybit public historical archive",
         "domains": ("ohlcv", "trades", "derivatives"),
-        "datasets": ("spot_trades", "linear_trades", "funding", "open_interest", "liquidations"),
+        "datasets": ("spot_trades", "linear_trades", "inverse_trades", "funding", "open_interest", "liquidations"),
         "access": "public_archive",
         "integrity": "local_sha256_required",
         "coverage": "varies_by_instrument_and_archive",
@@ -184,7 +184,7 @@ PROVIDERS = {
 
 # Ordered fallbacks are alternatives, not data to concatenate into one series.
 LESSON_SOURCES = {
-    1: ("trades", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
+    1: ("trades", ("tardis_csv", "cryptostruct_archive", "bybit_public_archive", "binance_vision")),
     2: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical", "coinpaprika_historical")),
     3: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical", "coinpaprika_historical")),
     4: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical", "coinpaprika_historical")),
@@ -214,7 +214,7 @@ LESSON_SOURCES = {
     28: ("market_breadth", ("offline_historical_universe_archive", "coingecko_historical", "coinpaprika_historical", "binance_vision")),
     29: ("portfolio_exposure", ("offline_portfolio_archive",)),
     30: ("internal_coordination", ()),
-    31: ("trades", ("binance_vision", "tardis_csv", "cryptostruct_archive")),
+    31: ("trades", ("binance_vision", "bybit_public_archive", "tardis_csv", "cryptostruct_archive")),
     32: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
     33: ("market_cap", ("coingecko_historical", "coinpaprika_historical", "binance_vision")),
     34: ("venue_integrity", ("tardis_csv", "bybit_public_archive", "binance_vision")),
@@ -232,7 +232,7 @@ LESSON_SOURCES = {
     46: ("ohlcv", ("binance_vision", "bybit_public_archive", "coingecko_historical")),
     47: ("derivatives", ("binance_vision", "bybit_public_archive", "tardis_csv")),
     48: ("derived_evidence", ()),
-    49: ("trades", ("tardis_csv", "cryptostruct_archive", "binance_vision")),
+    49: ("trades", ("tardis_csv", "cryptostruct_archive", "bybit_public_archive", "binance_vision")),
     50: ("internal_coordination", ()),
     51: ("derivatives", ("tardis_csv", "binance_vision", "bybit_public_archive")),
     52: ("macro", ("fred_alfred", "offline_economic_calendar_archive")),
