@@ -62,6 +62,7 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
             or min_sources < 2 or min_venues < 2 or threshold < 0):
         return {**_base(36, "invalid_request", now), "reason": "invalid_funding_policy"}
     rows, sources, venues, ids, seen, row_av = [], set(), set(), [], set(), []
+    derived_ids = 0
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(36, "invalid_data", now), "reason": "funding_row_must_be_object"}
@@ -69,13 +70,22 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
         ts, av = (_positive_int(row.get(k)) for k in ("funding_time_ms", "available_at_ms"))
         # Funding rates may be negative; parse them as finite numbers, not timestamps.
         rate = _number(row.get("funding_rate_pct"))
+        evidence_raw = row.get("evidence_id")
+        evidence_id = _string(evidence_raw)
         key = (src, venue, ts)
         if (None in (src, venue, inst, ts, av, rate) or inst != instrument
                 or ts > now or av > now or av < ts or key in seen):
             return {**_base(36, "invalid_data", now), "reason": "invalid_or_duplicate_funding_observation"}
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(36, "invalid_data", now), "reason": "invalid_funding_evidence_id"}
         seen.add(key); sources.add(src); venues.add(venue); row_av.append(av)
         rows.append(rate)
-        ids.append(_string(row.get("evidence_id")) or f"funding:{src}:{venue}:{ts}")
+        if evidence_id is None:
+            derived_ids += 1
+            evidence_id = f"funding:{src}:{venue}:{ts}"
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(36, "invalid_data", now), "reason": "duplicate_funding_evidence_id"}
     if available < max(row_av, default=0):
         return {**_base(36, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if (len(sources) < min_sources or len(venues) < min_venues or not rows
@@ -93,8 +103,11 @@ def analyze_funding_pressure(observations: Any, *, observed_at_ms: int, policy: 
         "instrument_id": instrument, "candidate_side": side,
         "median_funding_rate_pct": rate, "side_adverse_funding_pct": adverse,
         "source_count": len(sources), "venue_count": len(venues),
+        "source_independence": "not_verified",
+        "evidence_identity_mode": "mixed_explicit_and_derived" if derived_ids and derived_ids < len(ids) else ("derived" if derived_ids else "explicit"),
+        "derived_evidence_id_count": derived_ids,
         "funding_state": "adverse_carry_pressure" if stressed else "within_policy",
-        "historical_observation_only": True,
+        "historical_observation_only": True, "no_forecast": True,
     }
 
 
