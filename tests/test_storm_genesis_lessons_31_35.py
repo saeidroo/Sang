@@ -15,7 +15,7 @@ def test_lesson31_volume_weighted_auction_value_is_closed_bar_and_side_aware():
          "evidence_id": f"auction-{i}"} for i in range(3)
     ]
     policy = {"source_id":"bars-feed", "instrument_id":"BTC-USDT",
-              "interval_ms":1_000, "available_at_ms":NOW-1_000,
+              "interval_ms":1_000, "available_at_ms":NOW,
               "max_age_ms":5_000, "min_bars":3,
               "candidate_side":"long", "min_vwap_deviation_pct":0.1}
     out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
@@ -282,3 +282,81 @@ def test_lesson33_rejects_non_finite_peg_deviation_statistics():
     out = analyze_stablecoin_peg_integrity(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["score"] is None
+
+
+def _lesson31_inputs():
+    bars = [
+        {"open_time_ms": NOW-3_000+i*1_000,
+         "close_time_ms": NOW-2_000+i*1_000,
+         "available_at_ms": NOW-2_000+i*1_000,
+         "open": 100+i, "high": 102+i, "low": 99+i,
+         "close": 101+i, "volume": 10,
+         "source_id": "bars-feed", "instrument_id": "BTC-USDT",
+         "evidence_id": f"auction-{i}"}
+        for i in range(3)
+    ]
+    policy = {"source_id": "bars-feed", "instrument_id": "BTC-USDT",
+              "interval_ms": 1_000, "available_at_ms": NOW,
+              "max_age_ms": 5_000, "min_bars": 3,
+              "candidate_side": "long", "min_vwap_deviation_pct": 0.1}
+    return bars, policy
+
+
+def test_lesson31_policy_availability_must_cover_latest_bar():
+    bars, policy = _lesson31_inputs()
+    policy["available_at_ms"] = NOW - 1
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "policy_availability_predates_bars"
+
+
+def test_lesson31_rejects_duplicate_evidence_and_source_or_instrument_mismatch():
+    bars, policy = _lesson31_inputs()
+    bars[2]["evidence_id"] = bars[1]["evidence_id"]
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_bar_evidence_id"
+
+    bars, policy = _lesson31_inputs()
+    bars[1]["source_id"] = "untrusted-feed"
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "bar_source_mismatch"
+
+    bars, policy = _lesson31_inputs()
+    bars[1]["instrument_id"] = "ETH-USDT"
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "bar_instrument_mismatch"
+
+
+def test_lesson31_rejects_malformed_optional_identity_and_evidence_fields():
+    bars, policy = _lesson31_inputs()
+    bars[0]["source_id"] = ""
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_bar_source_identity"
+
+    bars, policy = _lesson31_inputs()
+    bars[0]["instrument_id"] = 123
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_bar_instrument_identity"
+
+    bars, policy = _lesson31_inputs()
+    bars[0]["evidence_id"] = ""
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_bar_evidence_id"
+
+
+def test_lesson31_short_side_reverses_direction_without_creating_forecast():
+    bars, policy = _lesson31_inputs()
+    policy["candidate_side"] = "short"
+    out = analyze_auction_value(bars, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["vwap_deviation_pct"] > 0
+    assert out["side_aligned_deviation_pct"] < 0
+    assert out["stance"] == "contradicts"
+    assert out["no_forecast"] is True
+    assert out["source_snapshot_cryptographically_authenticated"] is False
