@@ -7,6 +7,7 @@ from scripts.validate_bybit_archive_e2e import (
     _attach_binance_bookdepth_evidence,
     _load_binance_bookdepth_rows,
     _next_utc_day_end_ms,
+    _validate_bookdepth_identity,
 )
 
 
@@ -69,3 +70,29 @@ def test_bookdepth_evidence_is_attached_to_advanced_lesson13_with_provenance():
     assert metadata["availability_model"] == "next_utc_day_end_conservative_publication_proxy"
     assert metadata["raw_l2_price_levels_present"] is False
     assert metadata["spread_inferred"] is False
+
+
+
+def test_bookdepth_identity_must_match_bybit_instrument_and_quote():
+    _validate_bookdepth_identity(
+        bybit_symbol="BTCUSDT", bybit_quote="USDT",
+        bookdepth_symbol="btcusdt", bookdepth_quote="usdt",
+    )
+
+    with pytest.raises(ValueError, match="symbol_must_match"):
+        _validate_bookdepth_identity(
+            bybit_symbol="BTCUSDT", bybit_quote="USDT",
+            bookdepth_symbol="ETHUSDT", bookdepth_quote="USDT",
+        )
+
+    with pytest.raises(ValueError, match="quote_must_match"):
+        _validate_bookdepth_identity(
+            bybit_symbol="BTCUSDT", bybit_quote="USDT",
+            bookdepth_symbol="BTCUSDT", bookdepth_quote="USD",
+        )
+
+    with pytest.raises(ValueError, match="fields_required"):
+        _validate_bookdepth_identity(
+            bybit_symbol="BTCUSDT", bybit_quote="USDT",
+            bookdepth_symbol="", bookdepth_quote="USDT",
+        )

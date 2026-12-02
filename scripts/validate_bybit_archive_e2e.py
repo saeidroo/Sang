@@ -64,6 +64,25 @@ def _next_utc_day_end_ms(archive_date: str) -> int:
     return int(boundary.timestamp() * 1000)
 
 
+def _validate_bookdepth_identity(
+    *, bybit_symbol: str, bybit_quote: str,
+    bookdepth_symbol: str, bookdepth_quote: str,
+) -> None:
+    """Prevent a depth archive for a different instrument/quote entering this run."""
+    identities = {
+        "bybit_symbol": str(bybit_symbol or "").strip().upper(),
+        "bybit_quote": str(bybit_quote or "").strip().upper(),
+        "bookdepth_symbol": str(bookdepth_symbol or "").strip().upper(),
+        "bookdepth_quote": str(bookdepth_quote or "").strip().upper(),
+    }
+    if any(not value for value in identities.values()):
+        raise ValueError("bookdepth_instrument_identity_fields_required")
+    if identities["bybit_symbol"] != identities["bookdepth_symbol"]:
+        raise ValueError("bookdepth_symbol_must_match_bybit_symbol")
+    if identities["bybit_quote"] != identities["bookdepth_quote"]:
+        raise ValueError("bookdepth_quote_must_match_bybit_quote")
+
+
 def _attach_binance_bookdepth_evidence(
     payload: dict, rows: list[dict], *, symbol: str, quote: str,
     archive_available_at_ms: int, archive_sha256: str, archive_date: str,
@@ -397,6 +416,11 @@ def validate(args) -> dict:
             raise ValueError("binance_usdm_bookdepth_only_attached_to_linear_bybit_runs")
         if not args.bookdepth_archive_available_at_ms:
             raise ValueError("bookdepth_archive_availability_cutoff_required")
+        _validate_bookdepth_identity(
+            bybit_symbol=args.symbol, bybit_quote=args.quote,
+            bookdepth_symbol=args.bookdepth_symbol,
+            bookdepth_quote=args.bookdepth_quote,
+        )
         bookdepth_rows = _load_binance_bookdepth_rows(args.bookdepth_csv)
         bookdepth_archive_available_at_ms = int(args.bookdepth_archive_available_at_ms)
         expected_archive_cutoff = _next_utc_day_end_ms(args.date)
