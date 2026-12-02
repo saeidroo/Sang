@@ -155,3 +155,17 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - اجرای اصلاح‌شده GitHub Actions run `46821189035`، job `143255063774`، commit `f47f7e9560ecae1524ec67df89a511d9ca8b18fd`: **موفق — 256 passed در 0.55s**.
 - نتیجه این CI فقط fixture/unit tests را تأیید می‌کند. هیچ درخواست واقعی شبکه به Bybit انجام نشده و adapter به Runner وصل نیست.
 - آداپتور Binance نیز در CI قبلی run `46820042298` با **241 passed در 0.84s** تأیید شده بود.
+
+
+## نتیجه CI آداپتور OKX V5 — 2026-12-02
+
+- آداپتور جدید: `src/technical_brain/adapters/okx.py`; تست‌ها: `tests/test_okx_adapter.py`; export در `adapters/__init__.py`.
+- endpoint: `GET /api/v5/market/history-candles`. نوع بازار ورودی اجباری و مستقل است: spot، margin، swap یا futures.
+- فقط کندل‌های confirm=1 وارد OHLCV می‌شوند. پاسخ‌ها با after و cursor timestamp قدیمی‌ترین ردیف به عقب پیمایش می‌شوند.
+- barهای روزانه/هفتگی UTC صریح انتخاب می‌شوند؛ ماهانه به‌دلیل عدم پشتیبانی validator از مدت ثابت رد شده است.
+- اجرای اول: 273 passed، یک assertion اشتباه در تست cursor pagination؛ کد adapter تغییر لازم نداشت. تست اصلاح شد تا stall در صفحه دوم تشخیص داده شود.
+- CI نهایی روی commit شاخه `708b1cb043c4323af25293e1d8c5c60f0f3e2fe1`:
+  - run `46821902222`، job `143257422731`: **موفق — 274 passed در 0.66s**.
+  - run `46821898609`، job `143257412196`: **موفق — 274 passed در 0.63s**.
+- این نتیجه fixture/unit tests است؛ هیچ درخواست واقعی شبکه OKX اجرا نشده، adapter به Runner متصل نیست و fallback بین providerها هنوز وجود ندارد.
+- Binance و Bybit نیز همچنان فقط fixture/CI-tested هستند؛ اتصال واقعی هر سه provider باید در مرحله network smoke test کنترل‌شده انجام شود.
