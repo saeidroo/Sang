@@ -157,7 +157,9 @@ class OrderBlockEngine:
                         invalidated = index
                     elif candle.high >= zone.upper and mitigated is None:
                         mitigated = index
-                if mitigated is not None and invalidated is not None:
+                # Preserve the first terminal outcome. Later price action
+                # cannot rewrite a zone that was already fully mitigated.
+                if mitigated is not None or invalidated is not None:
                     break
             tracked.append(OrderBlockZone(
                 zone.direction, zone.lower, zone.upper,
