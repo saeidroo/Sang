@@ -85,6 +85,8 @@ def test_lesson28_requires_source_attested_universe_and_common_return_window():
     assert out["source_completeness_attested"] is True
     assert out["source_attestation_cryptographically_authenticated"] is False
     assert out["independent_source_authentication"] is False
+    assert out["survivorship_control_level"] == "source_attested_archive_cohort_consistency"
+    assert out["full_historical_listing_universe_independently_proven"] is False
     assert out["return_window_verified"] is True
     assert out["candidate_return_pct"] == 5.0
     assert out["peer_median_return_pct"] == 1.5
@@ -174,6 +176,12 @@ def test_lesson28_rejects_inconsistent_policy_horizon_and_future_availability():
     out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "partial"
     assert out["reason"] == "peer_snapshot_or_availability_unverified"
+
+    rows, policy = _cross_sectional_inputs()
+    policy["universe_manifest"]["available_at_ms"] = policy["snapshot_time_ms"] - 1
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "universe_manifest_snapshot_or_availability_invalid"
 
 
 def test_lesson29_detects_concentration_and_rejects_overallocation():
