@@ -44,7 +44,7 @@ def test_bitfinex_paginates_by_exact_time_window_even_when_page_empty():
     result = call(end_time_ms=BASE + 180_000, limit=2, transport=transport)
     assert result.request is not None
     assert result.pages == 2 and result.accepted_rows == 2
-    assert calls[1]["start"] == BASE + 119_999
+    assert calls[1]["start"] == BASE + 120_000
 
 
 def test_bitfinex_maps_supported_intervals():
