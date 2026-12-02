@@ -103,8 +103,8 @@ technical-brain --help
 - [x] آخرین fallback SOL/ICP: Bybit GEO_BLOCKED، MEXC برای SOL و OKX برای ICP هر کدام ۱۲۰ کندل بسته 1m تأمین کردند؛ SOL: NEUTRAL/5.03، coverage=1.0؛ ICP: LONG/6.25، coverage=0.7333 و دو Abstain در liquidity_sweep و supply_demand (run `46935534105`).
 - [ ] smoke Bybit از منطقه مجاز، آزمون مستقل LBank پس از شفاف‌شدن timestamp، و گسترش fallback به گروه‌های quote/market دیگر
 - [ ] provenance کامل شامل زمان دریافت/coverage طولانی، cache، اختلاف منبع و تاریخچه SOL/ICP برای بک‌تست
-- [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
-- [ ] walk-forward، out-of-sample و کالیبراسیون
+- [x] ممیزی رفتاری/قراردادی ۱۱ موتور، تجمیع، Runner و CLI؛ محدودیت‌های هر مرحله در ENGINE_AUDIT_PLAN.md ثبت شده است
+- [ ] بک‌تست واقعی، out-of-sample و کالیبراسیون با دیتاست معتبر OHLCV؛ چارچوب walk-forward و تست‌های زمانی آماده است، اما دیتاست واقعی در مخزن موجود نیست
 - [ ] Shadow، بازبینی امنیتی و بسته تحویل
 - [ ] آداپتور اتصال نهایی به برنامه اصلی (فعلاً ساخته/فعال نشده)
 
