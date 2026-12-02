@@ -140,9 +140,9 @@ def test_normalizes_bybit_linear_gzip_trades_without_claiming_receive_time(tmp_p
 
     source = tmp_path / "BTCUSDT2020-03-25.csv.gz"
     payload = (
-        "timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,foreignNotional\\n"
-        "1590710399.365,BTCUSDT,Buy,0.5,9572.0,ZeroMinusTick,trade-1,4786,0.5,4786\\n"
-        "1590710399.875,BTCUSDT,Sell,0.25,9573.0,PlusTick,trade-2,2393.25,0.25,2393.25\\n"
+        "timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,homeNotional,foreignNotional\n"
+        "1590710399.365,BTCUSDT,Buy,0.5,9572.0,ZeroMinusTick,trade-1,4786,0.5,4786\n"
+        "1590710399.875,BTCUSDT,Sell,0.25,9573.0,PlusTick,trade-2,2393.25,0.25,2393.25\n"
     )
     with gzip.open(source, "wt", encoding="utf-8", newline="") as stream:
         stream.write(payload)
@@ -167,10 +167,10 @@ def test_normalizes_bybit_linear_gzip_trades_without_claiming_receive_time(tmp_p
 def test_normalizes_bybit_spot_millisecond_trades_and_rejects_bad_rows(tmp_path):
     source = tmp_path / "BTCUSDT_2022-11-10.csv"
     source.write_text(
-        "id,timestamp,price,volume,side\\n"
-        "spot-1,1668038400123,16000,0.01,buy\\n"
-        "spot-2,1668038401123,0,0.02,sell\\n"
-        "spot-3,1668038402123,16001,0.03,hold\\n",
+        "id,timestamp,price,volume,side\n"
+        "spot-1,1668038400123,16000,0.01,buy\n"
+        "spot-2,1668038401123,0,0.02,sell\n"
+        "spot-3,1668038402123,16001,0.03,hold\n",
         encoding="utf-8",
     )
     output = tmp_path / "spot-normalized.csv"
@@ -189,8 +189,8 @@ def test_normalizes_bybit_spot_millisecond_trades_and_rejects_bad_rows(tmp_path)
 def test_bybit_archive_rejects_wrong_symbol_or_schema(tmp_path):
     source = tmp_path / "wrong.csv"
     source.write_text(
-        "timestamp,symbol,side,size,trdMatchID\\n"
-        "1590710399.365,ETHUSDT,Buy,1,100,trade-1\\n",
+        "timestamp,symbol,side,size,trdMatchID\n"
+        "1590710399.365,ETHUSDT,Buy,1,100,trade-1\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="invalid_bybit_derivatives_trade_header"):
