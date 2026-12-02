@@ -4,7 +4,8 @@ on:
   push:
     paths:
       - "backend/learning/storm_genesis_free_sources.py"
-      - "backend/learning/storm_genesis_archive_adapters.py"\n      - "backend/learning/storm_genesis_availability_migration.py"
+      - "backend/learning/storm_genesis_archive_adapters.py"
+      - "backend/learning/storm_genesis_availability_migration.py"
       - "tests/test_storm_genesis_free_sources.py"
       - "tests/test_storm_genesis_archive_adapters.py"\n      - "tests/test_storm_genesis_availability_migration.py"
       - ".github/workflows/genesis-source-tests.yml"
