@@ -213,3 +213,21 @@ def test_evaluator_can_measure_trend_engine_without_other_brain_engines():
     assert result.trades
     assert all(trade.direction == Direction.LONG for trade in result.trades)
     assert result.candidate_bars == 8
+
+def test_evaluator_applies_short_direction_sign_to_next_open_to_horizon_close_return(monkeypatch):
+    request = make_request(6)
+    monkeypatch.setattr(
+        historical_eval, "run_analysis",
+        lambda prefix: brain_result(prefix, Direction.SHORT),
+    )
+    result = evaluate_history(
+        request, EvaluationConfig(min_history=2, horizon_bars=1)
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert result.trades
+    for trade in result.trades:
+        raw_return = (trade.exit_price - trade.entry_price) / trade.entry_price
+        assert trade.direction == Direction.SHORT
+        assert trade.gross_return == -raw_return
+        assert trade.net_return == trade.gross_return - trade.cost_return
