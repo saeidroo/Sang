@@ -3,7 +3,8 @@ from technical_brain.adapters.mexc import MEXCProviderError, fetch_mexc_spot_ohl
 BASE=1_704_067_200_000
 
 def row(ts, close_ts=None):
-    return [ts,"10","12","9","11","100",close_ts if close_ts is not None else ts+59_999,"1000"]
+    # MEXC documents closeTime at the next interval boundary (exclusive).
+    return [ts,"10","12","9","11","100",close_ts if close_ts is not None else ts+60_000,"1000"]
 
 def call(**kw):
     args=dict(symbol="BTCUSDT",timeframe="1m",start_time_ms=BASE,end_time_ms=BASE+120_000,
@@ -34,9 +35,14 @@ def test_mexc_cutoff_excludes_open_and_future_candles():
     r=call(as_of_ms=BASE+30_000,transport=lambda *_:[row(BASE)])
     assert r.request is None and r.errors==("NO_USABLE_CLOSED_CANDLES",)
 
-def test_mexc_preserves_provider_close_time():
-    r=call(transport=lambda *_:[row(BASE,BASE+59_000)])
-    assert r.request is not None and r.request.candles[0].close_time_ms==BASE+59_000
+def test_mexc_normalizes_exclusive_close_time_to_inclusive_millisecond():
+    r=call(transport=lambda *_:[row(BASE)])
+    assert r.request is not None and r.request.candles[0].close_time_ms==BASE+59_999
+    assert any("MEXC_EXCLUSIVE_CLOSE_TIME_NORMALIZED" in w for w in r.warnings)
+
+def test_mexc_keeps_already_inclusive_provider_close_time():
+    r=call(transport=lambda *_:[row(BASE,BASE+59_999)])
+    assert r.request is not None and r.request.candles[0].close_time_ms==BASE+59_999
 
 def test_mexc_malformed_rows_are_isolated_and_counted():
     r=call(transport=lambda *_:[["bad"],row(BASE)])
