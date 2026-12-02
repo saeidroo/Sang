@@ -159,7 +159,7 @@ def test_manifest_rejects_malformed_unhashable_provider_identity():
 
 
 
-def test_bybit_public_archive_is_routed_to_trade_lessons_only():
+def test_bybit_public_archive_has_trade_lesson_routes_and_no_l2_claim():
     for lesson_id in (1, 31, 44, 49):
         domain, providers = LESSON_SOURCES[lesson_id]
         assert domain == "trades"
