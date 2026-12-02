@@ -165,7 +165,15 @@ def test_bybit_public_archive_has_trade_lesson_routes_and_no_l2_claim():
         assert domain == "trades"
         assert "bybit_public_archive" in providers
     assert "inverse_trades" in PROVIDERS["bybit_public_archive"]["datasets"]
-    assert "order_book_l2" not in PROVIDERS["bybit_public_archive"]["domains"]
+    assert PROVIDERS["bybit_public_archive"]["domains"] == ("trades",)
+    plan = build_historical_source_plan([2, 31])
+    by_id = {row["lesson_id"]: row for row in plan["lessons"]}
+    assert "bybit_public_archive" not in by_id[2]["provider_ids"]
+    bybit = next(p for p in by_id[31]["providers"]
+                 if p["provider_id"] == "bybit_public_archive")
+    assert set(bybit["compatible_dataset_ids"]) == {
+        "spot_trades", "linear_trades", "inverse_trades"
+    }
 
 
 
