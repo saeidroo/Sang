@@ -359,6 +359,10 @@ def analyze_cross_sectional_strength(
                 "reason": "peer_snapshot_or_availability_unverified",
                 "universe_id": universe_id,
             }
+        if value <= -100.0:
+            return {**_base(28, "invalid_data", now),
+                    "reason": "spot_price_return_cannot_be_at_or_below_minus_100_pct",
+                    "instrument_id": instrument}
         if source is None or evidence_id is None:
             missing_row_metadata.append(instrument)
             continue
@@ -412,9 +416,13 @@ def analyze_cross_sectional_strength(
     peers = sorted(row[4] for row in valid if row[0] != candidate)
     middle = len(peers) // 2
     median_peer = (peers[middle] if len(peers) % 2 else
-                   (peers[middle - 1] + peers[middle]) / 2.0)
+                   peers[middle - 1] / 2.0 + peers[middle] / 2.0)
     candidate_return = candidate_row[4]
     relative = candidate_return - median_peer
+    if not math.isfinite(median_peer) or not math.isfinite(relative):
+        return {**_base(28, "invalid_data", now),
+                "reason": "cross_sectional_strength_overflow",
+                "universe_id": universe_id}
     stance = ("supports" if relative >= threshold else
               "contradicts" if relative <= -threshold else "neutral")
 
