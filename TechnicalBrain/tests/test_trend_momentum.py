@@ -263,3 +263,27 @@ def test_trend_runner_isolates_sibling_engine_exception():
     assert "trend" in result.valid_engines
     assert result.errors
     assert result.direction == Direction.LONG
+
+
+
+def test_trend_near_zero_drift_stays_neutral_at_direction_threshold():
+    closes = [100.0 * (1.00000001 ** i) for i in range(40)]
+    result = TrendEngine(3, 8, 2).analyze(make_request(closes))
+    assert result.status == EngineStatus.VALID
+    assert result.direction == Direction.NEUTRAL
+    assert result.long_strength == pytest.approx(5.0)
+    assert result.short_strength == pytest.approx(5.0)
+
+
+def test_trend_extreme_finite_prices_fail_safe_without_non_finite_score():
+    candles = tuple(
+        Candle(i * 60_000, (i + 1) * 60_000 - 1,
+               9.94e307, 1.0e308, 9.90e307, 9.95e307, 1.0)
+        for i in range(40)
+    )
+    request = AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, candles)
+    result = TrendEngine(3, 8, 2).analyze(request)
+    assert result.status == EngineStatus.ERROR
+    assert result.long_strength is None
+    assert result.short_strength is None
+    assert "NON_FINITE_TREND_FEATURE" in result.errors
