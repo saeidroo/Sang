@@ -97,7 +97,7 @@ def fetch_kraken_spot_ohlcv(
     sym = symbol.strip().upper() if isinstance(symbol, str) else ""
     if not sym:
         return _failure(symbol, timeframe, start_time_ms, end_time_ms, "SYMBOL_EMPTY")
-    if not re.fullmatch(r"[A-Z0-9][A-Z0-9/_-]{1,31}", sym):
+    if not re.fullmatch(r"[A-Z0-9]{2,20}(?:/[A-Z0-9]{2,20})?", sym):
         return _failure(sym, timeframe, start_time_ms, end_time_ms, "KRAKEN_PAIR_FORMAT_INVALID")
     if timeframe not in _INTERVALS:
         return _failure(sym, timeframe, start_time_ms, end_time_ms, "KRAKEN_INTERVAL_UNSUPPORTED")
