@@ -646,6 +646,13 @@ def analyze_candidate_exposure_risk(
         "risk_bucket_weights": aggregated,
         "total_allocated_weight": total,
         "unallocated_weight": max(0.0, 1.0 - total),
+        "weight_semantics": "fraction_of_total_portfolio_weight",
+        "threshold_basis": "share_of_allocated_exposure",
+        "source_snapshot_cryptographically_authenticated": False,
+        "risk_bucket_classification_independently_verified": False,
+        "affects_radar_membership": False,
+        "affects_radar_order": False,
+        "affects_radar_rank": False,
         "limits": {
             "max_single_bucket_weight": max_weight,
             "max_concentration_hhi": max_hhi,
