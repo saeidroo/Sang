@@ -1,4 +1,4 @@
-"""Historical BingX Spot OHLCV adapter; public REST history endpoint only."""
+"""BingX Spot OHLCV adapter using current and historical public REST routes."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,8 @@ from ..contracts import AnalysisRequest
 from .standard import adapt_standard_rows
 
 _BASE_URL = "https://open-api.bingx.com"
-_PATH = "/openApi/market/his/v1/kline"
+_CURRENT_KLINE_PATH = "/openApi/spot/v2/market/kline"
+_HISTORICAL_KLINE_PATH = "/openApi/market/his/v1/kline"
 _MAX_LIMIT = 500
 _INTERVALS = {
     "1m": (60_000, "1m"), "3m": (180_000, "3m"),
@@ -52,6 +53,7 @@ class BingXFetchResult:
     pages: int
     errors: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
+    source_endpoints: tuple[str, ...] = ()
 
 
 def _http_get(url: str, params: dict, timeout: float):
@@ -88,12 +90,13 @@ def fetch_bingx_spot_ohlcv(
     backoff_seconds: float = 1.0, transport: Callable | None = None,
     sleep: Callable[[float], None] = time.sleep,
 ) -> BingXFetchResult:
-    """Fetch complete historical Spot candles in bounded <=500-row windows.
+    """Fetch Spot candles through bounded current/history public REST routes.
 
     BingX row schema is [openTime, open, high, low, close, baseVolume,
-    closeTime, quoteVolume]. The endpoint's explicit closeTime is retained.
-    The public historical endpoint is used; no credentials or private routes
-    are involved. Empty windows do not stop time-window pagination.
+    closeTime, quoteVolume]. The explicit closeTime is retained. The current
+    Spot Kline route is tried first; API 100204 falls back to the historical
+    Kline route for the exact same symbol, market, interval and time window.
+    Empty successful pages do not stop time-window pagination.
     """
     sym = symbol.strip().upper() if isinstance(symbol, str) else ""
     if not sym:
@@ -130,6 +133,7 @@ def fetch_bingx_spot_ohlcv(
     get = transport or _http_get
     raw, received, pages, warnings = [], 0, 0, []
     last_request_at = None
+    used_endpoints = []
 
     while cursor_ms <= final_open_ms:
         page_end_ms = min(final_open_ms, cursor_ms + (limit - 1) * duration)
@@ -138,46 +142,59 @@ def fetch_bingx_spot_ohlcv(
             "startTime": cursor_ms, "endTime": page_end_ms, "limit": limit,
         }
         payload = None
-        for attempt in range(max_retries + 1):
-            if last_request_at is not None:
-                sleep(max(0.0, 1.05 - (time.monotonic() - last_request_at)))
-            last_request_at = time.monotonic()
-            try:
-                payload = get(f"{_BASE_URL}{_PATH}", params, timeout)
-                if isinstance(payload, dict) and payload.get("code") not in (0, "0", None):
-                    code = str(payload.get("code"))
-                    if code in {"100410", "100500"}:
-                        raise BingXProviderError(
-                            f"BINGX_API_RETRYABLE_{code}:{payload.get('msg', '')}",
-                            status_code=429 if code == "100410" else 503,
-                        )
-                break
-            except BingXProviderError as exc:
-                retryable = exc.status_code == 429 or (
-                    exc.status_code is not None and 500 <= exc.status_code < 600
-                ) or exc.status_code is None
-                if not retryable or attempt >= max_retries:
-                    return _failure(
-                        sym, timeframe, start_time_ms, effective_end, str(exc),
-                        received_rows=received, pages=pages, warnings=warnings,
-                    )
+        selected_endpoint = None
+        for route_index, endpoint in enumerate(
+            (_CURRENT_KLINE_PATH, _HISTORICAL_KLINE_PATH)
+        ):
+            for attempt in range(max_retries + 1):
+                if last_request_at is not None:
+                    sleep(max(0.0, 1.05 - (time.monotonic() - last_request_at)))
+                last_request_at = time.monotonic()
                 try:
-                    delay = max(0.0, float(exc.retry_after)) if exc.retry_after else backoff_seconds * (2 ** attempt)
-                except (TypeError, ValueError):
-                    delay = backoff_seconds * (2 ** attempt)
-                sleep(delay)
-            except Exception as exc:
-                return _failure(
-                    sym, timeframe, start_time_ms, effective_end,
-                    f"BINGX_TRANSPORT_ERROR:{type(exc).__name__}",
-                    received_rows=received, pages=pages, warnings=warnings,
-                )
+                    payload = get(f"{_BASE_URL}{endpoint}", params, timeout)
+                    if isinstance(payload, dict) and payload.get("code") not in (0, "0", None):
+                        code = str(payload.get("code"))
+                        if code in {"100410", "100500"}:
+                            raise BingXProviderError(
+                                f"BINGX_API_RETRYABLE_{code}:{payload.get('msg', '')}",
+                                status_code=429 if code == "100410" else 503,
+                            )
+                    break
+                except BingXProviderError as exc:
+                    retryable = exc.status_code == 429 or (
+                        exc.status_code is not None and 500 <= exc.status_code < 600
+                    ) or exc.status_code is None
+                    if not retryable or attempt >= max_retries:
+                        return _failure(
+                            sym, timeframe, start_time_ms, effective_end, str(exc),
+                            received_rows=received, pages=pages, warnings=warnings,
+                            source_endpoints=used_endpoints,
+                        )
+                    try:
+                        delay = max(0.0, float(exc.retry_after)) if exc.retry_after else backoff_seconds * (2 ** attempt)
+                    except (TypeError, ValueError):
+                        delay = backoff_seconds * (2 ** attempt)
+                    sleep(delay)
+                except Exception as exc:
+                    return _failure(
+                        sym, timeframe, start_time_ms, effective_end,
+                        f"BINGX_TRANSPORT_ERROR:{type(exc).__name__}",
+                        received_rows=received, pages=pages, warnings=warnings,
+                        source_endpoints=used_endpoints,
+                    )
+
+            if route_index == 0 and isinstance(payload, dict) and str(payload.get("code")) == "100204":
+                warnings.append("BINGX_SPOT_V2_KLINE_100204_FALLBACK_TO_HISTORICAL_KLINE")
+                continue
+            selected_endpoint = endpoint
+            break
 
         if isinstance(payload, dict) and payload.get("code") not in (0, "0", None):
             return _failure(
                 sym, timeframe, start_time_ms, effective_end,
                 f"BINGX_API_ERROR:{payload.get('code')}:{payload.get('msg', '')}",
                 received_rows=received, pages=pages, warnings=warnings,
+                source_endpoints=used_endpoints,
             )
         if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
             return _failure(
@@ -186,6 +203,8 @@ def fetch_bingx_spot_ohlcv(
                 received_rows=received, pages=pages, warnings=warnings,
             )
         rows = payload["data"]
+        if selected_endpoint is not None:
+            used_endpoints.append(selected_endpoint)
         if len(rows) > limit or len(rows) > _MAX_LIMIT:
             return _failure(
                 sym, timeframe, start_time_ms, effective_end,
@@ -240,18 +259,21 @@ def fetch_bingx_spot_ohlcv(
             None, "bingx", "spot", sym, timeframe, start_time_ms,
             effective_end, received, 0, pages, errors=adapted.errors,
             warnings=tuple(dict.fromkeys(warnings)),
+            source_endpoints=tuple(dict.fromkeys(used_endpoints)),
         )
     return BingXFetchResult(
         adapted.request, "bingx", "spot", sym, timeframe,
         start_time_ms, effective_end, received, adapted.accepted_rows, pages,
         warnings=tuple(dict.fromkeys(warnings)),
+        source_endpoints=tuple(dict.fromkeys(used_endpoints)),
     )
 
 
 def _failure(symbol, timeframe, start, end, error, *,
-             received_rows=0, pages=0, warnings=()):
+             received_rows=0, pages=0, warnings=(), source_endpoints=()):
     return BingXFetchResult(
         None, "bingx", "spot", symbol, timeframe, start, end,
         received_rows, 0, pages, errors=(error,),
         warnings=tuple(warnings),
+        source_endpoints=tuple(dict.fromkeys(source_endpoints)),
     )
