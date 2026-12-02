@@ -314,3 +314,19 @@ def test_bos_rejects_swing_with_mismatched_formed_timestamp():
     )
     assert result.status == EngineStatus.ABSTAIN
     assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
+
+
+def test_structure_label_with_pivot_after_confirmation_cannot_supply_prior_bias():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    structure = make_structure(request, "HH", confirmed_index=7)
+    invalid_label = replace(structure.labels[0], pivot_index=9)
+    structure = replace(structure, labels=(invalid_label,))
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request, swings=make_detection(point),
+        structure=structure, context=make_context(request),
+    )
+    assert result.status == EngineStatus.VALID
+    assert result.events[0].event_type == "BREAKOUT"
+    assert result.events[0].prior_bias == Direction.NEUTRAL
+    assert "INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED" in result.warnings
