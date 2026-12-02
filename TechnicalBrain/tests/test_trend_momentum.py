@@ -394,3 +394,58 @@ def test_trend_parameter_changes_do_not_break_price_scale_invariance(
     assert scaled.long_strength == pytest.approx(base.long_strength)
     assert scaled.short_strength == pytest.approx(base.short_strength)
     assert scaled.direction == base.direction
+
+
+@pytest.mark.parametrize(
+    ("closes", "expected_direction"),
+    [
+        ([100.0] * 60, Direction.NEUTRAL),
+        ([100.0 + (0.25 if index % 2 else -0.25) for index in range(60)],
+         Direction.LONG),
+    ],
+)
+def test_trend_prolonged_range_remains_valid_and_score_bounded(closes, expected_direction):
+    """Characterize a mature range without requiring an invented breakout signal."""
+    result = TrendEngine(3, 8, 2).analyze(make_request(closes))
+
+    assert result.status == EngineStatus.VALID
+    assert result.direction == expected_direction
+    assert 0.0 <= result.long_strength <= 10.0
+    assert 0.0 <= result.short_strength <= 10.0
+    assert result.long_strength + result.short_strength == pytest.approx(10.0)
+
+
+def test_trend_false_upside_and_downside_breakouts_are_mirrored():
+    """A failed excursion followed by three closes back in-range exposes EMA memory."""
+    range_closes = [100.0 + (0.2 if index % 2 else -0.2) for index in range(40)]
+    false_up = range_closes + [102.0, 104.0, 108.0, 100.0, 100.0, 100.0]
+    false_down = range_closes + [98.0, 96.0, 92.0, 100.0, 100.0, 100.0]
+
+    up_result = TrendEngine(3, 8, 2).analyze(make_request(false_up))
+    down_result = TrendEngine(3, 8, 2).analyze(make_request(false_down))
+
+    assert up_result.status == down_result.status == EngineStatus.VALID
+    assert up_result.direction == Direction.SHORT
+    assert down_result.direction == Direction.LONG
+    assert up_result.long_strength == pytest.approx(down_result.short_strength)
+    assert up_result.short_strength == pytest.approx(down_result.long_strength)
+    assert up_result.long_strength + up_result.short_strength == pytest.approx(10.0)
+
+
+def test_trend_sustained_breakout_direction_differs_from_failed_breakout():
+    """Compare persistent closes outside the range with a failed excursion."""
+    range_closes = [100.0 + (0.2 if index % 2 else -0.2) for index in range(40)]
+    failed_up = range_closes + [102.0, 104.0, 108.0, 100.0, 100.0, 100.0]
+    sustained_up = range_closes + [101.0, 102.0, 103.0, 104.0, 105.0, 106.0]
+    sustained_down = range_closes + [99.0, 98.0, 97.0, 96.0, 95.0, 94.0]
+
+    failed = TrendEngine(3, 8, 2).analyze(make_request(failed_up))
+    held_up = TrendEngine(3, 8, 2).analyze(make_request(sustained_up))
+    held_down = TrendEngine(3, 8, 2).analyze(make_request(sustained_down))
+
+    assert failed.status == held_up.status == held_down.status == EngineStatus.VALID
+    assert failed.direction == Direction.SHORT
+    assert held_up.direction == Direction.LONG
+    assert held_down.direction == Direction.SHORT
+    assert held_up.long_strength > failed.long_strength
+    assert held_down.short_strength > failed.short_strength
