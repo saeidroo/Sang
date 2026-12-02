@@ -91,7 +91,7 @@ def train_previous_day_candle_rules(
         if (None in (op, hi, lo, cl, opened, closed, row_available, evidence_id)
                 or min(op, hi, lo, cl) <= 0 or hi < max(op, cl, lo)
                 or lo > min(op, cl, hi) or closed <= opened
-                or closed > cutoff or row_available < closed or row_available > now
+                or closed > cutoff or row_available < closed or row_available > cutoff
                 or opened in seen):
             rejected += 1
             continue
