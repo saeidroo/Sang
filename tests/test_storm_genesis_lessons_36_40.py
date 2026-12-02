@@ -429,7 +429,7 @@ def test_lesson37_counts_only_sources_used_in_valid_25d_pairs():
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
     assert out["status"] == "available"
     assert out["source_ids"] == ["options-a", "options-b"]
-    assert out["freshness_basis"] == "oldest_input_snapshot"
+    assert out["freshness_basis"] == "oldest_contributing_option_snapshot"
 
 
 def test_lesson36_freshness_requires_oldest_funding_observation_to_be_in_window():
