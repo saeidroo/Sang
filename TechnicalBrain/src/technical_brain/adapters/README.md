@@ -47,4 +47,4 @@
 - intervalهای ثابت دقیقه/ساعت/روز/هفته نگاشت می‌شوند؛ ماهانه به‌دلیل calendar-based بودن و عدم پشتیبانی فعلی validator از مدت ثابت رد می‌شود.
 - Bybit فهرست کندل‌ها را نزولی برمی‌گرداند؛ pagination با حرکت end به `oldest_open_time - 1ms` به عقب انجام می‌شود.
 - close_time از طول ثابت interval محاسبه و سپس تمام داده از مسیر `adapt_standard_rows` و `prepare_request` عبور می‌کند.
-- تست‌های fixture نوشته شده‌اند؛ نتیجه CI هنوز در انتظار است. دریافت واقعی از شبکه هنوز انجام نشده و adapter به Runner متصل نیست.
+- ۱۵ تست fixture برای adapter Bybit در CI اجرا شدند. GitHub Actions run `46821189035`، job `143255063774` روی commit `f47f7e9560ecae1524ec67df89a511d9ca8b18fd` موفق شد؛ کل مجموعه **256 passed در 0.55s**. دریافت واقعی از شبکه هنوز انجام نشده و adapter به Runner متصل نیست.
