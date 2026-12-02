@@ -40,7 +40,9 @@ def test_lesson37_options_surface_requires_call_put_pairs_and_multiple_tenors():
               "max_front_back_inversion_pct":5}
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
-    assert out["stance"] == "contradicts"
+    assert out["stance"] == "neutral"
+    assert out["risk_context_only"] is True
+    assert out["directional_vote"] is False
     assert out["no_directional_price_forecast"] is True
 
 
@@ -391,8 +393,10 @@ def test_lesson37_options_surface_flows_through_runner_without_directional_or_tr
     out = run_lessons_36_to_40(payload, observed_at_ms=NOW)
     lesson = out["lessons"]["37"]
     assert lesson["status"] == "available"
-    assert lesson["stance"] == "contradicts"
+    assert lesson["stance"] == "neutral"
     assert lesson["score"] is None
+    assert lesson["risk_context_only"] is True
+    assert lesson["directional_vote"] is False
     assert lesson["no_directional_price_forecast"] is True
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
