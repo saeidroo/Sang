@@ -344,3 +344,53 @@ def test_trend_gradual_reversal_response_is_explicitly_characterized(
 
     assert result.status == EngineStatus.VALID
     assert result.direction == expected_direction
+
+
+@pytest.mark.parametrize(
+    ("fast_period", "slow_period", "slope_lookback"),
+    [(2, 5, 1), (3, 8, 2), (5, 13, 3), (8, 21, 5)],
+)
+@pytest.mark.parametrize(
+    "closes",
+    [
+        [100.0 + (0.8 if index % 2 else -0.8) for index in range(60)],
+        [100.0 + ((index % 8) - 4) * 0.35 for index in range(60)],
+        [100.0 + ((index % 16) if index % 32 < 16 else 16 - (index % 16)) * 0.12
+         for index in range(60)],
+    ],
+)
+def test_trend_oscillatory_series_is_bounded_across_ema_configurations(
+    fast_period, slow_period, slope_lookback, closes
+):
+    engine = TrendEngine(fast_period, slow_period, slope_lookback)
+    request = make_request(closes)
+    first = engine.analyze(request)
+    repeated = engine.analyze(request)
+
+    assert first.status == EngineStatus.VALID
+    assert first.direction in (Direction.LONG, Direction.SHORT, Direction.NEUTRAL)
+    assert 0.0 <= first.long_strength <= 10.0
+    assert 0.0 <= first.short_strength <= 10.0
+    assert first.long_strength + first.short_strength == pytest.approx(10.0)
+    assert first.long_strength == pytest.approx(repeated.long_strength)
+    assert first.short_strength == pytest.approx(repeated.short_strength)
+    assert first.direction == repeated.direction
+    assert first.evidence[0].direction == first.direction.value
+
+
+@pytest.mark.parametrize(
+    ("fast_period", "slow_period", "slope_lookback"),
+    [(2, 5, 1), (3, 8, 2), (5, 13, 3), (8, 21, 5)],
+)
+def test_trend_parameter_changes_do_not_break_price_scale_invariance(
+    fast_period, slow_period, slope_lookback
+):
+    closes = [100.0 + ((index % 11) - 5) * 0.17 for index in range(60)]
+    engine = TrendEngine(fast_period, slow_period, slope_lookback)
+    base = engine.analyze(make_request(closes))
+    scaled = engine.analyze(make_request([value * 37.0 for value in closes]))
+
+    assert base.status == scaled.status == EngineStatus.VALID
+    assert scaled.long_strength == pytest.approx(base.long_strength)
+    assert scaled.short_strength == pytest.approx(base.short_strength)
+    assert scaled.direction == base.direction
