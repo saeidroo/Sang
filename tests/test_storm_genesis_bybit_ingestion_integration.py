@@ -2,6 +2,7 @@
 import csv
 import gzip
 import sqlite3
+import math
 
 from backend.learning.storm_genesis_archive_adapters import normalize_bybit_public_trades
 from backend.learning.storm_genesis_bybit_aggregation import aggregate_bybit_trades_to_bars
@@ -263,7 +264,7 @@ def test_bybit_spot_archive_reaches_the_full_genesis_lesson_engine_without_score
     lesson_4 = diagnostics["lesson_groups"]["01_05"]["lesson_4_volume_flow"]
     assert lesson_4["latest_trade_count"] == 2
     assert lesson_4["latest_taker_buy_base_volume"] == 0.01
-    assert lesson_4["latest_taker_sell_base_volume"] == 0.02
+    assert math.isclose(lesson_4["latest_taker_sell_base_volume"], 0.02, rel_tol=0.0, abs_tol=1e-12)
     assert lesson_4["trade_count_component_status"] == "available"
     assert lesson_4["taker_flow_component_status"] == "available"
     score_gate = diagnostics["lesson_25_consensus_gate"]
