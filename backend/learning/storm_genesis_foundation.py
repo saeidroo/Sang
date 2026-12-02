@@ -986,6 +986,12 @@ def analyze_volume_quality(
     invalid_trade_count_reasons = []
     invalid_taker_buy_count = 0
     invalid_taker_buy_reasons = []
+    invalid_taker_sell_count = 0
+    invalid_taker_sell_reasons = []
+    invalid_side_volume_count = 0
+    invalid_side_volume_reasons = []
+    invalid_side_trade_count_count = 0
+    invalid_side_trade_count_reasons = []
     for index, row in enumerate(bars):
         if not isinstance(row, dict):
             return {"status": "invalid_data", "lesson": 4, "score": None,
@@ -1045,10 +1051,53 @@ def analyze_volume_quality(
             })
             taker_buy = None
 
-        parsed.append({
+        taker_sell_raw = row.get("taker_sell_base_volume")
+        taker_sell = _number(taker_sell_raw) if taker_sell_raw is not None else None
+        if taker_sell_raw is not None and (
+            taker_sell is None or taker_sell < 0 or taker_sell > volume
+        ):
+            invalid_taker_sell_count += 1
+            invalid_taker_sell_reasons.append({
+                "bar_index": index, "reason": "taker_sell_base_volume_out_of_range",
+            })
+            taker_sell = None
+        if taker_sell_raw is not None and taker_buy_raw is None:
+            invalid_side_volume_count += 1
+            invalid_side_volume_reasons.append({
+                "bar_index": index, "reason": "taker_sell_without_taker_buy",
+            })
+            taker_sell = None
+        elif taker_buy is not None and taker_sell is not None and not math.isclose(
+            taker_buy + taker_sell, volume, rel_tol=1e-10, abs_tol=1e-12,
+        ):
+            invalid_side_volume_count += 1
+            invalid_side_volume_reasons.append({
+                "bar_index": index, "reason": "taker_buy_sell_volume_mismatch",
+            })
+            taker_buy = taker_sell = None
+
+        buy_count_raw = row.get("buy_trade_count")
+        sell_count_raw = row.get("sell_trade_count")
+        buy_trade_count = _integer(buy_count_raw) if buy_count_raw is not None else None
+        sell_trade_count = _integer(sell_count_raw) if sell_count_raw is not None else None
+        if buy_count_raw is not None or sell_count_raw is not None:
+            if (buy_trade_count is None or buy_trade_count < 0
+                    or sell_trade_count is None or sell_trade_count < 0
+                    or buy_trade_count > (2**53 - 1) or sell_trade_count > (2**53 - 1)
+                    or trade_count is None or buy_trade_count + sell_trade_count != trade_count):
+                invalid_side_trade_count_count += 1
+                invalid_side_trade_count_reasons.append({
+                    "bar_index": index, "reason": "buy_sell_trade_count_mismatch_or_invalid",
+                })
+                buy_trade_count = sell_trade_count = None
+
+        parsed_bar = {
             "close": price, "volume": volume, "quote_volume": quote,
             "trade_count": trade_count, "taker_buy_base_volume": taker_buy,
-        })
+            "taker_sell_base_volume": taker_sell,
+            "buy_trade_count": buy_trade_count, "sell_trade_count": sell_trade_count,
+        }
+        parsed.append(parsed_bar)
 
     if len(parsed) < 2:
         return {"status": "insufficient_data", "lesson": 4, "valid_bars": len(parsed),
@@ -1202,9 +1251,15 @@ def analyze_volume_quality(
     upstream_invalid_quote_count = upstream_optional_rejections.get("invalid_quote_volume", 0)
     upstream_invalid_trade_count = upstream_optional_rejections.get("invalid_trade_count", 0)
     upstream_invalid_taker_buy_count = upstream_optional_rejections.get("invalid_taker_buy_volume", 0)
+    upstream_invalid_taker_sell_count = upstream_optional_rejections.get("invalid_taker_sell_volume", 0)
+    upstream_invalid_side_volume_count = upstream_optional_rejections.get("invalid_side_volume", 0)
+    upstream_invalid_side_trade_count_count = upstream_optional_rejections.get("invalid_side_trade_count", 0)
     total_invalid_quote_volume_count = invalid_quote_volume_count + upstream_invalid_quote_count
     total_invalid_trade_count_count = invalid_trade_count_count + upstream_invalid_trade_count
     total_invalid_taker_buy_count = invalid_taker_buy_count + upstream_invalid_taker_buy_count
+    total_invalid_taker_sell_count = invalid_taker_sell_count + upstream_invalid_taker_sell_count
+    total_invalid_side_volume_count = invalid_side_volume_count + upstream_invalid_side_volume_count
+    total_invalid_side_trade_count_count = invalid_side_trade_count_count + upstream_invalid_side_trade_count_count
 
     quote_data_present = any(
         item["quote_volume"] is not None for item in parsed
@@ -1228,20 +1283,58 @@ def analyze_volume_quality(
     taker_buy_data_present = any(
         item["taker_buy_base_volume"] is not None for item in parsed
     )
+    explicit_taker_sell_rows = [
+        item for item in parsed if item["taker_sell_base_volume"] is not None
+    ]
+    explicit_taker_sell_coverage = len(explicit_taker_sell_rows) / len(parsed) if parsed else 0.0
     taker_buy_ratio = safe_ratio(
         last["taker_buy_base_volume"], last["volume"], "taker_buy_ratio"
     )
     taker_buy_imbalance = (
         2.0 * taker_buy_ratio - 1.0 if taker_buy_ratio is not None else None
     )
+    explicit_taker_sell_volume = last["taker_sell_base_volume"]
     taker_sell_base_volume = (
-        last["volume"] - last["taker_buy_base_volume"]
-        if last["taker_buy_base_volume"] is not None else None
+        explicit_taker_sell_volume if explicit_taker_sell_volume is not None else
+        (last["volume"] - last["taker_buy_base_volume"]
+         if last["taker_buy_base_volume"] is not None else None)
+    )
+    taker_sell_volume_source = (
+        "provided" if explicit_taker_sell_volume is not None else
+        ("derived_from_total_minus_buy" if taker_sell_base_volume is not None else "not_supplied")
     )
     taker_flow_component_status = (
-        "not_supplied" if not taker_buy_data_present and total_invalid_taker_buy_count == 0 else
+        "not_supplied" if not taker_buy_data_present and total_invalid_taker_buy_count == 0
+        and total_invalid_taker_sell_count == 0 and total_invalid_side_volume_count == 0 else
         ("available" if taker_buy_ratio is not None
-         and total_invalid_taker_buy_count == 0 else "partial")
+         and total_invalid_taker_buy_count == 0
+         and total_invalid_taker_sell_count == 0
+         and total_invalid_side_volume_count == 0
+         and (not explicit_taker_sell_rows or len(explicit_taker_sell_rows) == len(parsed))
+         else "partial")
+    )
+    buy_sell_count_rows = [
+        item for item in parsed
+        if item["buy_trade_count"] is not None and item["sell_trade_count"] is not None
+    ]
+    buy_sell_trade_count_coverage = len(buy_sell_count_rows) / len(parsed) if parsed else 0.0
+    latest_buy_trade_count = last["buy_trade_count"]
+    latest_sell_trade_count = last["sell_trade_count"]
+    buy_sell_trade_count_component_status = (
+        "not_supplied" if not buy_sell_count_rows and total_invalid_side_trade_count_count == 0 else
+        ("available" if latest_buy_trade_count is not None and latest_sell_trade_count is not None
+         and latest_buy_trade_count + latest_sell_trade_count == last["trade_count"]
+         and total_invalid_side_trade_count_count == 0
+         and len(buy_sell_count_rows) == len(parsed) else "partial")
+    )
+    buy_trade_share = (
+        latest_buy_trade_count / last["trade_count"]
+        if latest_buy_trade_count is not None and last["trade_count"] else None
+    )
+    buy_sell_trade_imbalance = (
+        (latest_buy_trade_count - latest_sell_trade_count) / last["trade_count"]
+        if latest_buy_trade_count is not None and latest_sell_trade_count is not None
+        and last["trade_count"] else None
     )
     liquidity_component_status = (
         "not_supplied" if not supplied_liquidity else
@@ -1266,6 +1359,7 @@ def analyze_volume_quality(
         or quote_component_status == "partial"
         or trade_count_component_status == "partial"
         or taker_flow_component_status == "partial"
+        or buy_sell_trade_count_component_status == "partial"
         or liquidity_component_status in ("partial", "unavailable")
     )
     status = "partial" if quality_is_partial else "available"
@@ -1278,10 +1372,19 @@ def analyze_volume_quality(
         "invalid_trade_count_reasons": invalid_trade_count_reasons,
         "invalid_taker_buy_count": total_invalid_taker_buy_count,
         "invalid_taker_buy_reasons": invalid_taker_buy_reasons,
+        "invalid_taker_sell_count": total_invalid_taker_sell_count,
+        "invalid_taker_sell_reasons": invalid_taker_sell_reasons,
+        "invalid_side_volume_count": total_invalid_side_volume_count,
+        "invalid_side_volume_reasons": invalid_side_volume_reasons,
+        "invalid_side_trade_count_count": total_invalid_side_trade_count_count,
+        "invalid_side_trade_count_reasons": invalid_side_trade_count_reasons,
         "upstream_optional_rejections": {
             "invalid_quote_volume": upstream_invalid_quote_count,
             "invalid_trade_count": upstream_invalid_trade_count,
             "invalid_taker_buy_volume": upstream_invalid_taker_buy_count,
+            "invalid_taker_sell_volume": upstream_invalid_taker_sell_count,
+            "invalid_side_volume": upstream_invalid_side_volume_count,
+            "invalid_side_trade_count": upstream_invalid_side_trade_count_count,
         },
         "time_integrity": source_quality,
         "time_order_verified": time_order_verified,
@@ -1309,6 +1412,14 @@ def analyze_volume_quality(
         "trade_count_component_status": trade_count_component_status,
         "latest_taker_buy_base_volume": last["taker_buy_base_volume"],
         "latest_taker_sell_base_volume": taker_sell_base_volume,
+        "taker_sell_volume_source": taker_sell_volume_source,
+        "explicit_taker_sell_volume_coverage": explicit_taker_sell_coverage,
+        "latest_buy_trade_count": latest_buy_trade_count,
+        "latest_sell_trade_count": latest_sell_trade_count,
+        "buy_sell_trade_count_coverage": buy_sell_trade_count_coverage,
+        "buy_trade_share": buy_trade_share,
+        "buy_sell_trade_imbalance": buy_sell_trade_imbalance,
+        "buy_sell_trade_count_component_status": buy_sell_trade_count_component_status,
         "taker_buy_ratio": taker_buy_ratio,
         "taker_buy_imbalance": taker_buy_imbalance,
         "taker_flow_component_status": taker_flow_component_status,
