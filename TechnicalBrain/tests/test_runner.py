@@ -78,3 +78,9 @@ def test_default_runner_executes_independent_engine_registry():
     assert "ichimoku" in result.valid_engines
     assert result.direction == Direction.LONG
     assert result.score is not None
+    # The default registry has 11 engines: every one must return exactly one
+    # terminal state and no engine exception may disappear from the report.
+    assert len(result.valid_engines) + len(result.abstentions) + len(result.errors) == 11
+    assert result.errors == {}
+    assert 1.0 <= result.score <= 10.0
+    assert result.long_score > result.short_score
