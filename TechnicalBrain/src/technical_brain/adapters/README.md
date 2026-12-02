@@ -36,7 +36,7 @@
 - binance.py اکنون آداپتور دریافت OHLCV تاریخی Binance Spot از endpoint عمومی و بدون کلید API است: pagination تا 1000 ردیف در هر درخواست، بازه UTC میلی‌ثانیه، retry محدود برای 429/5xx و خطای شبکه، ثبت provenance پایه و عبور از اعتبارسنجی مشترک.
 - ۱۱ تست fixture برای نگاشت ردیف، pagination، حذف کندل باز، rate limit، خطای شبکه و timeout، پاسخ نامعتبر، cutoff قبل از شروع بازه و ورودی نامعتبر اضافه شده‌اند. آخرین CI مربوط به commit 77455af12f24d2b7d9276753e357d04c14368395 موفق شد: **239 تست عبور کرده‌اند** (run 46819609546).
 - **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
-- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot و Kraken Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
+- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot و Coinbase Exchange Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
 - هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست.
 - اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
 
@@ -129,3 +129,18 @@
 - GitHub Actions run `46827977487`، job `143277701493`، commit `9a5ac2e514a06e1d70736c7c2bf8bc6ac8f78b2f`: **موفق — 356 passed در 0.66s**.
 - تست واقعی شبکه Kraken انجام نشده؛ adapter به Runner متصل نیست.
 - مرجع رسمی: https://docs.kraken.com/api-reference/market-data/get-ohlc-data و https://support.kraken.com/articles/advanced-api-faq (محدودیت 720 و راهکار Trades برای تاریخچه گسترده‌تر).
+
+
+## آداپتور تاریخی Coinbase Exchange Spot — 2026-12-02
+
+- `coinbase.py` از endpoint عمومی بدون کلید `GET /products/{product_id}/candles` روی دامنه Exchange استفاده می‌کند؛ product id با قالب صریح `BTC-USD` ارسال می‌شود.
+- schema رسمی پاسخ `[time, low, high, open, close, volume]` است؛ ترتیب low/high/open متفاوت از بسیاری از providerهاست و در mapping صریح رعایت شده است.
+- granularityهای رسمی: 60، 300، 900، 3600، 21600 و 86400 ثانیه؛ تایم‌فریم‌های 1m، 5m، 15m، 1h، 6h و 1d.
+- سقف رسمی 300 candle در هر درخواست است. adapter تاریخچه را با پنجره‌های زمانی متوالی و inclusive می‌گیرد؛ پنجره خالی/کوتاه به‌علت نبود معامله باعث توقف pagination نمی‌شود. پاسخ‌های خارج از محدوده دقیق فیلتر می‌شوند و سقف 300 کنترل می‌شود.
+- مستندات Coinbase می‌گوید ممکن است برخی کندل‌ها قبل از start در پاسخ باشند؛ adapter آن‌ها را خارج از بازه اعلام‌شده کنار می‌گذارد. کندل باز/آینده نیز در validator مشترک حذف می‌شود.
+- تاریخچه ممکن است ناقص باشد چون برای intervalهایی که معامله‌ای انجام نشده candle منتشر نمی‌شود؛ این gapها به‌صورت مصنوعی با حجم صفر پر نمی‌شوند.
+- retry محدود برای HTTP 429، 5xx و خطای شبکه؛ خطاهای client بدون retry. سقف عمومی مستند Exchange برابر 10 درخواست در ثانیه به‌ازای IP (burst تا 15) است؛ caller/orchestrator باید نرخ درخواست‌های چندنمادی را کنترل کند. Coinbase هشدار می‌دهد endpoint تاریخی برای polling پرتکرار طراحی نشده است.
+- ۱۶ تست fixture برای schema mapping، ترتیب ستون‌ها، pagination، empty windows، preceding rows، cutoff، interval mapping، سقف 300، max-pages guard، malformed rows، retry و ورودی نامعتبر اضافه شدند.
+- GitHub Actions run `46828419337`، job `143279164436`، commit `437825fa9a10c39b1008b185d2246794885d6932`: **موفق — 372 passed در 0.72s**.
+- تست واقعی شبکه Coinbase انجام نشده؛ adapter به Runner متصل نیست.
+- مرجع رسمی: https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles و https://docs.cdp.coinbase.com/exchange/rest-api/rate-limits.
