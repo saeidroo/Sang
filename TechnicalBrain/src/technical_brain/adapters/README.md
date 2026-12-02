@@ -36,7 +36,7 @@
 - binance.py اکنون آداپتور دریافت OHLCV تاریخی Binance Spot از endpoint عمومی و بدون کلید API است: pagination تا 1000 ردیف در هر درخواست، بازه UTC میلی‌ثانیه، retry محدود برای 429/5xx و خطای شبکه، ثبت provenance پایه و عبور از اعتبارسنجی مشترک.
 - ۱۱ تست fixture برای نگاشت ردیف، pagination، حذف کندل باز، rate limit، خطای شبکه و timeout، پاسخ نامعتبر، cutoff قبل از شروع بازه و ورودی نامعتبر اضافه شده‌اند. آخرین CI مربوط به commit 77455af12f24d2b7d9276753e357d04c14368395 موفق شد: **239 تست عبور کرده‌اند** (run 46819609546).
 - **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
-- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot و Bitget Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
+- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot و Kraken Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
 - هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست.
 - اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
 
@@ -115,3 +115,17 @@
 - GitHub Actions run `46827331910`، job `143275523069`، commit `e903b6ceaaa4cdbf913b25def4a25bb97048cb93`: **موفق — 341 passed در 0.68s**.
 - تست واقعی شبکه Bitget انجام نشده و adapter به Runner متصل نیست.
 - مرجع رسمی: https://www.bitget.com/docs/catalog/market/market-data (بخش Get Kline/Candlestick History).
+
+
+## آداپتور Kraken Spot OHLC — 2026-12-02
+
+- `kraken.py` از endpoint عمومی رسمی `GET /0/public/OHLC` استفاده می‌کند؛ فقط بازار Spot است و pair به‌صورت صریح مانند `XBTUSD` یا `BTC/USD` ارسال می‌شود.
+- schema ردیف Kraken برابر است با `time, open, high, low, close, vwap, volume, count`. زمان ثانیه‌ای به UTC milliseconds تبدیل می‌شود؛ فیلد volume ستون 6 است، نه VWAP یا count.
+- تایم‌فریم‌های رسمی پشتیبانی‌شده: 1m، 5m، 15m، 30m، 1h، 4h، 1d، 1w و 15d.
+- **محدودیت بنیادی منبع:** Kraken صریحاً اعلام می‌کند endpoint OHLC حداکثر 720 ورودی اخیر را برمی‌گرداند و حتی با تغییر `since` نمی‌توان OHLC قدیمی‌تر از این افق را بازیابی کرد. آخرین ردیف نیز همیشه کندل جاری و commit‌نشده است.
+- adapter آخرین ردیف را همیشه حذف می‌کند. اگر قدیمی‌ترین ردیف پاسخ بعد از start درخواستی باشد، کل درخواست با `KRAKEN_HISTORY_WINDOW_UNAVAILABLE_720_LIMIT` رد می‌شود تا تاریخچه ناقص به‌اشتباه کامل جلوه نکند. این adapter برای آرشیو چندساله یا backfill قدیمی مناسب نیست؛ در آینده می‌توان endpoint Trades را به‌عنوان یک adapter جداگانه برای ساخت کندل از معاملات بررسی کرد.
+- retry محدود برای HTTP 429، 5xx، خطای شبکه و پیام rate-limit در پاسخ JSON؛ خطاهای client بدون retry. Kraken توصیه می‌کند درخواست‌های عمومی OHLC با فاصله حدود یک ثانیه یا کمتر از یک درخواست در ثانیه ارسال شوند؛ زمان‌بندی چندنمادی باید در caller/orchestrator اعمال شود.
+- ۱۵ تست fixture برای schema/volume، حذف کندل جاری، افق 720 ردیفی، cutoff، interval mapping، malformed rows، API errors، rate-limit retry، HTTP/network retry و ورودی نامعتبر اضافه شدند.
+- GitHub Actions run `46827977487`، job `143277701493`، commit `9a5ac2e514a06e1d70736c7c2bf8bc6ac8f78b2f`: **موفق — 356 passed در 0.66s**.
+- تست واقعی شبکه Kraken انجام نشده؛ adapter به Runner متصل نیست.
+- مرجع رسمی: https://docs.kraken.com/api-reference/market-data/get-ohlc-data و https://support.kraken.com/articles/advanced-api-faq (محدودیت 720 و راهکار Trades برای تاریخچه گسترده‌تر).
