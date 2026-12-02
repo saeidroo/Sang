@@ -358,7 +358,7 @@ def load_historical_lesson_payload(
     latest_close_ms = bars[-1]["close_time_ms"]
     metadata_source = selected_key[0]
     metadata_lessons = {}
-    for lesson_id in (2, 3, 4, 5, 6, 7):
+    for lesson_id in (2, 3, 4, 5, 6, 7, 15):
         metadata_lessons[str(lesson_id)] = {
             "source_id": metadata_source,
             "source_ids": [metadata_source],
