@@ -325,3 +325,17 @@ def test_lesson27_requires_at_least_three_samples_for_lag1_correlation():
         _volatility_rows(), observed_at_ms=NOW,
         policy=_volatility_policy(min_samples=2))
     assert out["status"] == "invalid_request"
+
+def test_lesson28_rejects_impossible_spot_return_and_extreme_calculation_overflow():
+    rows, policy = _cross_sectional_inputs()
+    rows[0]["return_pct"] = -100.0
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "spot_price_return_cannot_be_at_or_below_minus_100_pct"
+
+    rows, policy = _cross_sectional_inputs()
+    rows[1]["return_pct"] = -1e308
+    rows[2]["return_pct"] = 1e308
+    out = analyze_cross_sectional_strength(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "cross_sectional_strength_overflow"
