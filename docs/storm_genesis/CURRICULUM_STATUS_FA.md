@@ -1132,3 +1132,19 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 - تست مرزی با هر سه حد برابر صفر اجرا شد؛ venueهای سالم با heartbeat دقیقاً در زمان مشاهده، بدون gap و بدون پیام ردشده، وضعیت healthy گرفتند.
 - CI نهایی روی commit `f099e33d9ea1cbb223d6757e63e900004b872848`: Genesis Tests برابر **۶۲۳ passed / ۲۴ skipped**؛ Foundation Regression برابر **۴۶۰ passed / ۲ skipped**؛ ZIP Audit موفق؛ replay تاریخی Lesson 33 برابر **۳۶ passed**؛ replayهای Lesson 31 و 32 نیز موفق.
 - این اصلاحات فقط parser آستانه و تست‌ها را گسترش دادند؛ سیاست `SHADOW_ONLY`، عدم رأی جهت‌دار Lesson 34، score=null و غیرفعال‌بودن سفارش واقعی حفظ شده است.
+
+
+## تکمیل ممیزی درس ۳۵ و آغاز درس ۳۶ — ۲ دسامبر ۲۰۲۶
+
+### درس ۳۵ — هماهنگ‌کننده اجماع متوازن حوزه‌ها
+- ممیزی تکمیلی ورودی‌های ۱ تا ۳۴ انجام شد: status wrapper/result، زمان مشاهده و دسترسی، شناسه‌های source/evidence/event، تکرار شناسه درون هر container، overlap بین درس‌ها، دروازهٔ درس ۲۵ و ممیزی درس ۳۰ کنترل می‌شوند.
+- یک ایراد واقعی اصلاح شد: شناسهٔ evidence/event خالی یا malformed و شناسهٔ تکراری داخل همان فهرست قبلاً می‌توانست بی‌صدا نادیده گرفته شود؛ اکنون درس مربوطه invalid و coordinator غیرآماده می‌شود. ترتیب زمانی نیز به observed <= available <= audit time محدود شد.
+- CI روی commit `d74caa7fd245d1b025161f0eb666384fdaefc10a`: Genesis Tests **624 passed / 24 skipped**؛ Foundation Regression **461 passed / 2 skipped**؛ ZIP Audit موفق؛ replay درس‌های ۳۱، ۳۲ و ۳۳ موفق.
+- وضعیت درس ۳۵: پیاده‌سازی، تست‌های منفی/مرزی و ممیزی فنی تکمیل شد. vote_ready فقط وقتی true می‌شود که upstreamها، درس ۲۵ و درس ۳۰ واقعاً آماده باشند؛ این وضعیت به معنی تأیید پیش‌بینی یا مجوز معامله نیست.
+
+### درس ۳۶ — فشار هزینهٔ Funding در قراردادهای Perpetual
+- آغاز سخت‌سازی هویت evidence: شناسهٔ صریح خالی/malformed و شناسهٔ تکراری دیگر با شناسهٔ مشتق‌شده پوشانده نمی‌شود؛ هر دو حالت رد می‌شوند.
+- برای evidence IDهای مشتق‌شده، تعداد و حالت هویت جداگانه گزارش می‌شوند. استقلال مالکیتی sourceها ادعا نمی‌شود و `source_independence=not_verified` است.
+- Funding برای LONG/SHORT به‌صورت هزینهٔ حمل سمت‌دار تفسیر می‌شود؛ فشار هزینهٔ funding فقط evidence متناقض با کاندید است، نه پیش‌بینی مستقل قیمت. خروجی score و forecast ندارد.
+- این مرحله هنوز منتظر CI نهایی تغییرات جدید است؛ replay تاریخی چندمنبعی Funding هنوز انجام نشده و نمرهٔ رسمی درس ۳۶ ثبت نمی‌شود.
+- سیاست `SHADOW_ONLY`، `genesis_score=null`، `verdict=UNKNOWN`، عدم اثر بر Radar و غیرفعال بودن سفارش واقعی حفظ می‌شود.
