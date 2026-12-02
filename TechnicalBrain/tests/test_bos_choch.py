@@ -460,3 +460,28 @@ def test_malformed_injected_swing_points_are_ignored_without_poisoning_valid_poi
     assert result.events[0].level_price == 105.0
     assert "INVALID_SWING_POINT_IGNORED" in result.warnings
 
+def test_malformed_injected_structure_labels_are_ignored_without_poisoning_valid_labels():
+    request = make_request(breakout_index=10, breakout_close=106.0, breakout_high=107.0)
+    point = make_swing(request, "HIGH", 105.0)
+    structure = make_structure(request, "HH", confirmed_index=7)
+    valid_label = structure.labels[0]
+    malformed_index = replace(valid_label, confirmed_at_index=7.5)
+    malformed_name = replace(valid_label, label="UNKNOWN")
+    structure = replace(
+        structure,
+        labels=(malformed_index, malformed_name, valid_label),
+    )
+
+    result = BOSCHOCHEngine(atr_period=3).analyze(
+        request,
+        swings=make_detection(point),
+        structure=structure,
+        context=make_context(request),
+    )
+
+    assert result.status == EngineStatus.VALID
+    assert len(result.events) == 1
+    assert result.events[0].event_type == "BOS"
+    assert result.events[0].prior_bias == Direction.LONG
+    assert "INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED" in result.warnings
+
