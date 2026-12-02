@@ -189,7 +189,7 @@ def test_normalizes_bybit_spot_millisecond_trades_and_rejects_bad_rows(tmp_path)
 def test_bybit_archive_rejects_wrong_symbol_or_schema(tmp_path):
     source = tmp_path / "wrong.csv"
     source.write_text(
-        "timestamp,symbol,side,size,price,trdMatchID\\n"
+        "timestamp,symbol,side,size,trdMatchID\\n"
         "1590710399.365,ETHUSDT,Buy,1,100,trade-1\\n",
         encoding="utf-8",
     )
