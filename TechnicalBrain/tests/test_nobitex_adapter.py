@@ -191,3 +191,29 @@ def test_nobitex_rejects_invalid_limits_windows_and_timeouts():
     assert call(max_pages=0).errors == ("REQUEST_LIMITS_INVALID",)
     assert call(end_time_ms=BASE * 1000 - 1).errors == ("TIME_WINDOW_INVALID",)
     assert call(timeout=float("inf")).errors == ("REQUEST_LIMITS_INVALID",)
+
+
+def test_nobitex_intraday_history_floor_prevents_false_coverage_before_1401():
+    before_floor = 1_647_820_799_000
+    result = call(
+        start_time_ms=before_floor,
+        end_time_ms=before_floor + 120_000,
+        as_of_ms=before_floor + 300_000,
+        transport=lambda *_: payload([BASE]),
+    )
+    assert result.request is None
+    assert result.errors == (
+        "NOBITEX_INTRADAY_HISTORY_BEFORE_CONSERVATIVE_1401_FLOOR",
+    )
+
+
+def test_nobitex_daily_history_is_not_subject_to_minute_history_floor():
+    before_floor = 1_647_820_799_000
+    result = call(
+        timeframe="1d",
+        start_time_ms=before_floor,
+        end_time_ms=before_floor + 86_400_000,
+        as_of_ms=before_floor + 3 * 86_400_000,
+        transport=lambda *_: payload([before_floor // 1000]),
+    )
+    assert result.request is not None
