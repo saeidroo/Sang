@@ -32,15 +32,38 @@
 - کلیدهای API فقط از محیط/secret store خوانده می‌شوند و هرگز در سورس، log یا گزارش قرار نمی‌گیرند.
 - تا تکمیل adapterها و تست قرارداد هر provider، منبع «پشتیبانی‌شده» یا «فعال» اعلام نمی‌شود.
 
-## وضعیت اجرایی فعلی — 2026-12-02
-- standard.py همچنان مبدل آفلاین ردیف‌های OHLCV از قبل فراهم‌شده به قرارداد داخلی است.
-- binance.py اکنون آداپتور دریافت OHLCV تاریخی Binance Spot از endpoint عمومی و بدون کلید API است: pagination تا 1000 ردیف در هر درخواست، بازه UTC میلی‌ثانیه، retry محدود برای 429/5xx و خطای شبکه، ثبت provenance پایه و عبور از اعتبارسنجی مشترک.
-- ۱۱ تست fixture برای نگاشت ردیف، pagination، حذف کندل باز، rate limit، خطای شبکه و timeout، پاسخ نامعتبر، cutoff قبل از شروع بازه و ورودی نامعتبر اضافه شده‌اند. آخرین CI مربوط به commit 77455af12f24d2b7d9276753e357d04c14368395 موفق شد: **239 تست عبور کرده‌اند** (run 46819609546).
-- **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
-- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot و HTX Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
-- هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست.
-- اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
+## وضعیت اجرایی فعلی — 2026-12-02 (به‌روزرسانی smoke چندمنبعی)
 
+- آخرین SHA کد/اسکریپت: `cd62fcd092f92ccec9da882310e294fdcc1f0056`.
+- CI مستقل: run `46875941623`، job `143442003683`، **451 passed در 0.86s**.
+- primary live smoke: run `46875941760`، job `143442004251`. این job success شد اما summary آن PARTIAL است؛ معیار job حداقل دو provider موفق است، نه همه providerها.
+- smoke به‌صورت درخواست REST عمومی read-only، بدون credentials، بدون WebSocket و بدون هرگونه عملیات معاملاتی اجرا شد.
+
+### ماتریس آزمون واقعی شبکه (BTC، Spot، 1m)
+
+| Adapter | وضعیت شبکه | جزئیات |
+|---|---|---|
+| Binance | PASS | BTCUSDT؛ 5 کندل بسته و مرتب |
+| Bybit | GEO_BLOCKED | HTTP 403 منطقه‌ای در GitHub Runner؛ برای نتیجه قطعی باید از منطقه مجاز دوباره آزموده شود |
+| OKX | PASS | BTC-USDT؛ 5 کندل بسته و مرتب |
+| MEXC | PASS | BTCUSDT؛ 5 کندل بسته و مرتب |
+| KuCoin | PASS | BTC-USDT؛ 5 کندل بسته و مرتب |
+| Gate.io | PASS | BTC_USDT؛ 5 کندل بسته و مرتب |
+| Bitget | PASS | BTCUSDT؛ 5 کندل بسته و مرتب |
+| Kraken | PASS | XBTUSDT؛ 5 کندل بسته؛ بازه smoke روی مرز دقیقه align شده است |
+| Coinbase Exchange | PASS | BTC-USD؛ 5 کندل بسته و مرتب |
+| HTX | PASS | btcusdt؛ size buffer برای حذف کندل جاری و حفظ 5 کندل بسته تنظیم شد |
+| Bitfinex | PASS | tBTCUSD؛ 5 کندل بسته و مرتب |
+| BingX | FAILED | API code 100204 / no data found؛ پس از گسترش بازه به 20 دقیقه نیز تکرار شد؛ تا رفع علت live-tested محسوب نمی‌شود |
+| Nobitex | PASS قبلی | smoke مستقل run `46849850172`؛ فقط BTCIRT UDF و orderbook؛ scale factor 10 و واحد TOMAN/RIAL ثبت شده |
+| LBank V3 | NOT SMOKE-TESTED | timestamp semantics در مستند رسمی تعیین نشده؛ پارامتر `timestamp_semantics` اجباری است و بدون مدرک رسمی نباید فرض شود |
+| KCEX | BLOCKED | مستند رسمی قابل اتکای OHLCV پیدا نشده؛ adapter ساخته نشده |
+| Bit24 | NOT IMPLEMENTED | adapter مستقل هنوز ساخته نشده |
+
+- نتیجه آخرین primary smoke: **10 PASS، 1 GEO_BLOCKED، 1 FAILED**. Nobitex در smoke جداگانه PASS شده است.
+- نتیجه PASS فقط دسترسی عمومی و سازگاری اولیه schema/زمان‌بندی را برای یک جفت و تایم‌فریم محدود نشان می‌دهد؛ پوشش بلندمدت، پایداری یا کیفیت پیش‌بینی را اثبات نمی‌کند.
+- **هیچ‌یک از adapterها هنوز به Runner مستقل وصل نشده‌اند**؛ fallback هم‌ارز end-to-end و تست SOL/ICP باقی است.
+- جزئیات پیاده‌سازی و fixture test هر adapter در بخش‌های بعدی آمده است. هر اشاره قدیمی به «هنوز live-tested نشده» در بخش‌های تاریخی پایین‌تر، با ماتریس smoke همین بخش به‌روزرسانی می‌شود.
 
 ## آداپتور تاریخی Bybit V5 — 2026-12-02
 
