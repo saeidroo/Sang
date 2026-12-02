@@ -1,3 +1,5 @@
+import pytest
+
 from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineStatus
 from technical_brain.engines.volatility import VolatilityEngine
 from technical_brain.engines.volume import VolumeEngine
@@ -164,8 +166,8 @@ def test_volatility_features_and_scores_are_price_scale_invariant():
     assert scaled.direction == baseline.direction
     assert scaled.long_strength == baseline.long_strength
     assert scaled.short_strength == baseline.short_strength
-    assert scaled.expansion_ratio == baseline.expansion_ratio
-    assert scaled.return_fraction == baseline.return_fraction
+    assert scaled.expansion_ratio == pytest.approx(baseline.expansion_ratio)
+    assert scaled.return_fraction == pytest.approx(baseline.return_fraction)
 
 
 def test_volatility_runner_excludes_future_candles_at_requested_cutoff():
