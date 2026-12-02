@@ -9,6 +9,7 @@ on:
       - "backend/learning/storm_genesis_availability_migration.py"
       - "backend/learning/storm_genesis_import.py"
       - "backend/learning/storm_genesis_history_reader.py"
+      - "backend/learning/storm_genesis_foundation.py"
       - "scripts/validate_bybit_archive_e2e.py"
       - "tests/test_storm_genesis_bybit_ingestion_integration.py"
       - ".github/workflows/bybit-derivatives-archive-validation.yml"
