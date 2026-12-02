@@ -57,6 +57,8 @@ def _check_result(provider: str, result, *, now_ms: int) -> dict:
         "accepted_candles": len(candles),
         "latest_candle_age_ms": age_ms,
         "pages": result.pages,
+        "source_endpoints": list(getattr(result, "source_endpoints", ())),
+        "warnings": list(getattr(result, "warnings", ())),
         "credentials_used": False,
         "trading_actions": 0,
     }
