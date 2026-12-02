@@ -60,6 +60,9 @@ def test_lesson32_checksum_verified_binance_btcusdt_daily_returns():
     assert result["sample_count"] == len(observations)
     assert result["historical_only"] is True
     assert result["forecast_generated"] is False
+    assert result["risk_context_only"] is True
+    assert result["directional_vote"] is False
+    assert result["stance"] == "neutral"
     assert result["score"] is None
     assert result["real_orders_enabled"] is False
     print("LESSON32_HISTORICAL_REPLAY", {
