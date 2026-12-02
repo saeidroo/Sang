@@ -90,7 +90,7 @@ def test_rejects_mismatched_side_trade_counts_and_rolls_back(tmp_path):
     db, csv_path = tmp_path / "genesis.sqlite3", tmp_path / "normalized.csv"
     _make_db(db)
     _make_csv(csv_path)
-    text = csv_path.read_text(encoding="utf-8").replace(",40,\n", ",39,\n")
+    text = csv_path.read_text(encoding="utf-8").replace(",40,60,base_asset", ",40,59,base_asset")
     csv_path.write_text(text, encoding="utf-8")
     with pytest.raises(ValueError, match="side_trade_count_mismatch"):
         attach_availability_from_csv(db, csv_path)
