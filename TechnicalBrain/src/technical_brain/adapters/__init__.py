@@ -14,9 +14,14 @@ from .lbank import LBankFetchResult, LBankProviderError, fetch_lbank_spot_ohlcv
 from .nobitex import NobitexFetchResult, NobitexProviderError, fetch_nobitex_spot_ohlcv
 from .okx import OKXFetchResult, OKXProviderError, fetch_okx_history_ohlcv
 from .standard import AdaptationResult, adapt_standard_rows
+from .fallback import ProviderAttempt, SourceFetchResult, SpotProvider, fetch_spot_ohlcv_with_fallback
 
 __all__ = [
     "AdaptationResult",
+    "ProviderAttempt",
+    "SourceFetchResult",
+    "SpotProvider",
+    "fetch_spot_ohlcv_with_fallback",
     "BitgetFetchResult",
     "BitfinexFetchResult",
     "BitfinexProviderError",
