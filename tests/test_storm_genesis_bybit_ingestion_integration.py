@@ -288,6 +288,9 @@ def test_bybit_spot_archive_reaches_the_full_genesis_lesson_engine_without_score
     assert lesson_4["taker_flow_component_status"] == "available"
     score_gate = diagnostics["lesson_25_consensus_gate"]
     assert score_gate["decision_readiness"] == "BLOCKED_SCORING_NOT_CALIBRATED"
+    assert score_gate["data_quality_gate"]["lesson_15_passed"] is True
+    assert score_gate["lesson_statuses"]["15"]["time_valid"] is True
+    assert "LESSON_15_DATA_QUALITY_GATE_NOT_PASSED" not in score_gate["reason_codes"]
     assert "SCORING_NOT_CALIBRATED_OR_OUT_OF_SAMPLE_VALIDATED" in score_gate["reason_codes"]
     assert diagnostics["safety"]["real_orders_enabled"] is False
     assert genesis["genesis_score"] is None
