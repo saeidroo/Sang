@@ -223,3 +223,19 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - در اجرای اولیه تست‌ها، fixtureهای cutoff برای 4h، رفتار تکرار transport در تست over-limit و انتظار تعداد صفحات در مرز 90 روز با رفتار کد/validator هم‌خوان نبودند؛ تست‌ها دقیق شدند. منطق production برای سبز کردن تست‌ها شل نشد.
 - GitHub Actions run `46827331910`، job `143275523069`، commit `e903b6ceaaa4cdbf913b25def4a25bb97048cb93`: **موفق — 341 passed در 0.68s**.
 - تست واقعی شبکه Bitget هنوز انجام نشده؛ adapter به Runner وصل نیست و fallback چندمنبعی وجود ندارد.
+
+
+## نتیجه CI آداپتور Kraken Spot OHLC — 2026-12-02
+
+- فایل `src/technical_brain/adapters/kraken.py`، تست `tests/test_kraken_adapter.py` و export عمومی در `adapters/__init__.py` اضافه شدند.
+- endpoint رسمی عمومی: `GET https://api.kraken.com/0/public/OHLC`؛ pair باید صریح باشد (مانند `XBTUSD` یا `BTC/USD`) و market_type فقط Spot است.
+- schema رسمی 8 ستون دارد: time، OHLC، VWAP، volume و count. فقط ستون volume (index 6) به قرارداد داخلی منتقل می‌شود؛ VWAP به‌جای close یا volume اشتباه گرفته نمی‌شود.
+- intervalهای رسمی پیاده‌سازی‌شده: 1، 5، 15، 30، 60، 240، 1440، 10080 و 21600 دقیقه.
+- محدودیت مهم و غیرقابل دورزدن API: حداکثر 720 ورودی اخیر را می‌دهد؛ آخرین ردیف همواره کندل جاری و commit‌نشده است و همیشه حذف می‌شود. پارامتر since برای incremental update است، اما داده قدیمی‌تر از افق 720 ردیف را قابل بازیابی نمی‌کند.
+- اگر oldest row پاسخ از start درخواستی جدیدتر باشد، adapter کل درخواست را با `KRAKEN_HISTORY_WINDOW_UNAVAILABLE_720_LIMIT` رد می‌کند؛ داده ناقص به‌عنوان تاریخچه کامل تحویل Runner نمی‌شود. برای تاریخچه چندساله باید endpoint Trades و ساخت کندل از معاملات به‌صورت adapter جداگانه طراحی شود.
+- retry محدود برای HTTP 429، 5xx، خطای شبکه و JSON rate-limit؛ خطاهای client بدون retry. محدودیت عمومی Kraken برای OHLC حدود یک درخواست در ثانیه است؛ caller/orchestrator باید pacing بین درخواست‌های نمادها را رعایت کند.
+- ۱۵ fixture test: schema و base volume، حذف آخرین کندل باز، افق 720، بازه درخواستی، interval mapping، پاسخ مبهم/نامعتبر، rate-limit JSON، HTTP 429/5xx، client error، network retry، malformed rows و ورودی نامعتبر.
+- اولین CI روی commit `2308953c1870264b9a90936d39dcdb8056fdf8c9` با 1 failure و 355 passed شکست خورد؛ تست pair format فرض کرده بود پسوند PERP نامعتبر است اما regex آن را می‌پذیرفت. پس از محدودکردن قرارداد pair به نام‌های ساده Kraken یا display pair با slash، CI نهایی موفق شد.
+- GitHub Actions run `46827977487`، job `143277701493`، commit `9a5ac2e514a06e1d70736c7c2bf8bc6ac8f78b2f`: **356 passed در 0.66s**.
+- تست واقعی شبکه Kraken انجام نشده؛ adapter به Runner وصل نیست و هیچ اتصال زنده یا معامله‌ای فعال نیست.
+- مرجع رسمی: `https://docs.kraken.com/api-reference/market-data/get-ohlc-data` و `https://support.kraken.com/articles/advanced-api-faq`.
