@@ -1,3 +1,18 @@
+# snapshot اجرایی منابع — 2026-12-02
+
+آخرین بازبینی واقعی در SHA `cd62fcd092f92ccec9da882310e294fdcc1f0056`:
+
+- CI مستقل: run `46875941623`، job `143442003683`، **451 passed در 0.86s**.
+- primary public smoke: run `46875941760`، job `143442004251`؛ workflow success با گزارش provider-level برابر PARTIAL.
+- نتیجه primary smoke: Binance، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX و Bitfinex = **10 PASS**؛ Bybit = **GEO_BLOCKED** (HTTP 403 از منطقه Runner)؛ BingX = **FAILED** (API 100204 no data found، حتی با بازه 20 دقیقه‌ای).
+- Nobitex قبلاً در smoke مستقل run `46849850172` PASS شده؛ فقط BTCIRT UDF و orderbook.
+- LBank adapter پیاده‌سازی و fixture-tested است، اما live smoke عمداً اجرا نشده چون timestamp semantics رسمی روشن نیست و adapter بدون تعیین صریح fail-closed است.
+- در مجموع ۱۴ adapter تاریخی در کد وجود دارد؛ KCEX به‌علت نبود API reference رسمی قابل‌اتکا و Bit24 به‌علت نبود پیاده‌سازی، هنوز آماده نیستند.
+- هیچ‌یک از adapterها هنوز به Runner متصل نیستند؛ fallback end-to-end و آزمون تاریخی SOL/ICP باقی است.
+- تمام smokeها REST عمومی read-only، بدون کلید، WebSocket یا سفارش بوده‌اند. PASS محدود به BTC/Spot/1m و پنجره کوتاه است؛ کیفیت پیش‌بینی یا پوشش تاریخی بلندمدت را ثابت نمی‌کند.
+
+---
+
 # نقشه اجرا و معیار پذیرش
 
 ## مرحله ۰ — تثبیت سورس و ممیزی
@@ -21,14 +36,18 @@
 - [x] آداپتور آفلاین استاندارد OHLCV به timestamp normalizer متصل شد؛ timezone/واحد عددی صریح، close_time اجباری و ردیف معیوب قابل جداسازی است.
 - [x] آداپتور تاریخی Binance Spot با endpoint عمومی بدون کلید API؛ mapping به Candle استاندارد، pagination، cutoff کندل بسته، retry/backoff محدود و provenance پایه.
 - [x] fixture tests برای Binance: mapping، pagination، کندل باز، 429، خطای شبکه، malformed response و ورودی نامعتبر؛ CI روی commit 77455af12f24d2b7d9276753e357d04c14368395 موفق با 239 تست (run 46819609546).
-- [ ] آزمون واقعی اتصال آداپتور Binance به endpoint عمومی و ثبت پاسخ/زمان دریافت/پوشش؛ fixture test معادل تست شبکه واقعی نیست.
-- [x] آداپتورهای اختصاصی Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot و Bitget Spot پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp پیاده‌سازی و fixture/CI-tested شدند؛ هیچ‌کدام هنوز network smoke-tested یا به Runner متصل نیستند.
-- [ ] ساخت adapter اختصاصی Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
+- [x] آزمون واقعی محدود Binance Spot در primary smoke: BTCUSDT/1m، 5 کندل بسته، بدون credentials؛ نتیجه PASS در run 46875941760. پوشش بلندمدت و Runner هنوز جداگانه آزموده نشده‌اند.
+- [x] آداپتورهای اختصاصی Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot و Bitget Spot پیاده‌سازی و fixture/CI-tested شدند؛ OKX، MEXC، KuCoin، Gate و Bitget در primary smoke PASS شدند؛ Bybit به‌دلیل HTTP 403 منطقه‌ای GEO_BLOCKED ماند. هیچ‌کدام هنوز به Runner متصل نیستند.
+- [x] adapter اختصاصی Kraken، Coinbase Exchange، HTX، Bitfinex، BingX، LBank V3 و Nobitex ساخته شده‌اند و fixture/CI-tested هستند؛ Kraken، Coinbase، HTX و Bitfinex در primary smoke PASS شدند؛ BingX در live smoke با API 100204 no data found شکست خورد؛ Nobitex در smoke مستقل PASS شد؛ LBank به‌علت ابهام رسمی timestamp semantics هنوز live smoke نشده است.
+- [ ] KCEX: مستندات رسمی OHLCV قابل اتکا پیدا نشده؛ هیچ endpoint حدسی اضافه نشود.
+- [ ] Bit24: adapter مستقل هنوز پیاده‌سازی نشده است.
 - [ ] fallback ترتیبی و قابل‌ردیابی بین providerهای هم‌ارز برای همان symbol/market/timeframe/range؛ خرابی یک منبع نباید کل درخواست را متوقف کند.
 - [ ] provenance کامل، symbol mapping، coverage window، cache و گزارش اختلاف قیمت/حجم/زمان بین منابع.
 - [ ] اتصال CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در حد دسترسی و محدودیت واقعی API؛ این منابع جایگزین خودکار OHLCV یک صرافی خاص نمی‌شوند.
 - [ ] TradingView فقط برای نمایش/بازبینی بصری؛ نه scraping و نه منبع خودکار کندل.
-- [ ] تست adapterها با fixture ثبت‌شده، خطای شبکه، timeout، rate limit، پاسخ ناقص، pagination، duplicate و اختلاف timezone؛ سپس آزمون تاریخی واقعی با provenance.
+- [x] fixture/CI برای adapterهای موجود اجرا شده است؛ آخرین کل مجموعه 451 passed است. primary live smoke محدود برای 10 provider PASS، یک GEO_BLOCKED و یک FAILED دارد.
+- [ ] smoke واقعی برای Bybit از منطقه مجاز و حل علت BingX؛ LBank فقط پس از تأیید رسمی timestamp semantics.
+- [ ] آزمون تاریخچه گسترده و provenance برای همه providerهای قابل دسترس؛ smoke کوتاه جایگزین این مرحله نیست.
 
 **قید:** فاز فعلی فقط دریافت تاریخی/آفلاین است؛ هیچ WebSocket زنده، سفارش یا اتصال به برنامه اصلی فعال نمی‌شود.
 **قبولی:** ورودی خراب یا باز جدا شود و علت ثبت گردد؛ داده سالم باقی‌مانده تحلیل شود؛ داده آینده وارد تحلیل نشود؛ فقط وقتی هیچ کندل بسته و سالمی نماند کل درخواست متوقف شود.
