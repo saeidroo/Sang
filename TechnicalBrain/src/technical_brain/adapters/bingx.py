@@ -215,7 +215,7 @@ def fetch_bingx_spot_ohlcv(
             except (TypeError, ValueError, OverflowError, IndexError):
                 warnings.append(f"BINGX_ROW_MALFORMED:PAGE_{pages}_ROW_{index}")
 
-        next_cursor = page_end_ms + 1
+        next_cursor = cursor_ms + limit * duration
         if next_cursor <= cursor_ms:
             return _failure(
                 sym, timeframe, start_time_ms, effective_end,
