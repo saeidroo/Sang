@@ -6,14 +6,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from .adapters.fallback import SourceFetchResult, SpotProvider, fetch_spot_ohlcv_with_fallback
-from .contracts import EngineResult
+from .contracts import BrainResult, EngineResult
 from .runner import run_analysis
 
 
 @dataclass(frozen=True)
 class SourcedAnalysisResult:
     source: SourceFetchResult
-    analysis: Any | None
+    analysis: BrainResult | None
 
     def to_dict(self) -> dict[str, Any]:
         return {
