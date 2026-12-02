@@ -73,7 +73,7 @@ python -m backend.learning.storm_genesis_import normalized_binance.csv --db data
 python -m backend.learning.storm_genesis_availability_migration --db data/historical/storm_genesis_history.sqlite3 --csv normalized_binance.csv
 ```
 
-Migration فقط دو ستون nullable به جدول موجود اضافه می‌کند و index زمان دسترسی می‌سازد؛ دیتابیس جدیدی ایجاد نمی‌کند. اجرا تکرارپذیر است. اگر حتی یک ردیف CSV دقیقاً با یک کندل واردشده در SQLite تطبیق نکند، کل مرحلهٔ الصاق metadata rollback می‌شود.
+Migration فقط سه ستون nullable شامل trade_count، available_at و availability_model به جدول موجود اضافه می‌کند و index زمان دسترسی می‌سازد؛ دیتابیس جدیدی ایجاد نمی‌کند. اجرا تکرارپذیر است. اگر حتی یک ردیف CSV دقیقاً با یک کندل واردشده در SQLite تطبیق نکند، کل مرحلهٔ الصاق metadata rollback می‌شود.
 
 نکته: importer اصلی داخل ZIP برنامه است و در این مخزن GitHub وجود ندارد؛ فرمان import بالا فقط در محیطی اجرا می‌شود که آن فایل برنامه حاضر باشد. migration جدید در این مخزن قرار دارد. هیچ ادعایی مبنی بر اتصال خودکار به اجرای کامل Genesis یا Radar وجود ندارد.
 
