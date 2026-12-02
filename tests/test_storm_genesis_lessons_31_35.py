@@ -360,3 +360,20 @@ def test_lesson31_short_side_reverses_direction_without_creating_forecast():
     assert out["stance"] == "contradicts"
     assert out["no_forecast"] is True
     assert out["source_snapshot_cryptographically_authenticated"] is False
+
+
+def test_lesson31_is_exposed_by_31_to_35_runner_without_score_or_order_side_effects():
+    bars, policy = _lesson31_inputs()
+    out = run_lessons_31_to_35({
+        "auction_bars": bars,
+        "auction_policy": policy,
+    }, observed_at_ms=NOW)
+    lesson31 = out["lessons"]["31"]
+    assert lesson31["status"] == "available"
+    assert lesson31["source_id"] == "bars-feed"
+    assert lesson31["available_at_ms"] == NOW
+    assert lesson31["score"] is None
+    assert lesson31["no_forecast"] is True
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["genesis_score"] is None
+    assert out["real_orders_enabled"] is False
