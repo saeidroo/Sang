@@ -1,6 +1,18 @@
 name: Bybit real historical archive validation
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_archive_adapters.py"
+      - "backend/learning/storm_genesis_bybit_aggregation.py"
+      - "backend/learning/storm_genesis_availability_migration.py"
+      - "backend/learning/storm_genesis_import.py"
+      - "backend/learning/storm_genesis_history_reader.py"
+      - "backend/learning/storm_genesis_consensus.py"
+      - "scripts/validate_bybit_archive_e2e.py"
+      - "tests/test_storm_genesis_bybit_ingestion_integration.py"
+      - ".github/workflows/bybit-real-archive-validation.yml"
   workflow_dispatch:
     inputs:
       market_type:
@@ -52,11 +64,11 @@ jobs:
       - name: Validate archive coordinates
         id: coordinates
         env:
-          MARKET_TYPE: ${{ inputs.market_type }}
-          SYMBOL: ${{ inputs.symbol }}
-          QUOTE: ${{ inputs.quote }}
-          ASSET_ID: ${{ inputs.asset_id }}
-          ARCHIVE_DATE: ${{ inputs.date }}
+          MARKET_TYPE: ${{ github.event.inputs.market_type || 'spot' }}
+          SYMBOL: ${{ github.event.inputs.symbol || 'BTCUSDT' }}
+          QUOTE: ${{ github.event.inputs.quote || 'USDT' }}
+          ASSET_ID: ${{ github.event.inputs.asset_id || 'bitcoin' }}
+          ARCHIVE_DATE: ${{ github.event.inputs.date || '2025-06-02' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -90,11 +102,11 @@ jobs:
 
       - name: Run archive to Genesis validation
         env:
-          MARKET_TYPE: ${{ inputs.market_type }}
-          SYMBOL: ${{ inputs.symbol }}
-          QUOTE: ${{ inputs.quote }}
-          ASSET_ID: ${{ inputs.asset_id }}
-          ARCHIVE_DATE: ${{ inputs.date }}
+          MARKET_TYPE: ${{ github.event.inputs.market_type || 'spot' }}
+          SYMBOL: ${{ github.event.inputs.symbol || 'BTCUSDT' }}
+          QUOTE: ${{ github.event.inputs.quote || 'USDT' }}
+          ASSET_ID: ${{ github.event.inputs.asset_id || 'bitcoin' }}
+          ARCHIVE_DATE: ${{ github.event.inputs.date || '2025-06-02' }}
           FILE_NAME: ${{ steps.coordinates.outputs.file_name }}
         run: |
           set -euo pipefail
@@ -114,7 +126,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bybit-real-archive-validation-${{ inputs.market_type }}-${{ inputs.symbol }}-${{ inputs.date }}
+          name: bybit-real-archive-validation-${{ github.event.inputs.market_type || 'spot' }}-${{ github.event.inputs.symbol || 'BTCUSDT' }}-${{ github.event.inputs.date || '2025-06-02' }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
