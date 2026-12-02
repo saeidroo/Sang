@@ -32,5 +32,7 @@ jobs:
           python-version: "3.11"
       - name: Install test runner
         run: python -m pip install --upgrade pytest
+      - name: Compile real Bybit archive validator
+        run: python -m py_compile scripts/validate_bybit_archive_e2e.py
       - name: Run Genesis source tests
         run: python -m pytest -q tests/test_storm_genesis_source_catalog.py tests/test_storm_genesis_free_sources.py tests/test_storm_genesis_archive_adapters.py tests/test_storm_genesis_availability_migration.py tests/test_storm_genesis_bybit_aggregation.py tests/test_storm_genesis_bybit_ingestion_integration.py tests/test_storm_genesis_history_reader.py
