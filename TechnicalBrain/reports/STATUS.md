@@ -1,15 +1,46 @@
-## وضعیت جاری در 2026-12-02 — به‌روزرسانی پس از Nobitex
+# وضعیت اجرایی جاری مغز تکنیکال — 2026-12-02
 
-- شاخه فعال: `technicalbrain/standalone-foundation`؛ PR #11 باز، Draft و ادغام‌نشده است.
-- ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی مستقل ثبت شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank V3 و Nobitex.
-- آخرین CI کد/تست روی SHA `3b3261e12f6401524751c3d9242906ebd2799646`: push run `46850447273`، job `143353484879`، **451 passed در 0.67s**؛ PR run `46850461686` نیز موفق شد.
-- smoke test واقعی Nobitex روی همان SHA: run `46849850172`، job `143351455446`، موفق؛ دو GET عمومی، آخرین کندل 1m با عمر 45 ثانیه و نسبت orderbook/UDF برابر 10.0.
-- آداپتور Nobitex fixture-tested و probe عمومی شبکه‌ای شده است؛ فقط همان BTCIRT endpointها بررسی شده‌اند و آداپتور هنوز به Runner وصل نیست.
-- KCEX رسمیِ موردنظر دامنه `kcex.com` است. مستندات عمومی رسمی برای OHLCV و قرارداد API قابل تأیید پیدا نشد؛ مخزن قدیمی `kkcex/api-docs` مربوط به دامنه متفاوت `kkcex.com` است و به‌اشتباه به KCEX نسبت داده نمی‌شود.
-- محدودیت تاریخی Nobitex: مستندات رسمی می‌گویند کندل‌های دقیقه‌ای از آغاز سال 1401 در دسترس‌اند؛ adapter یک کف محافظه‌کارانه UTC در 2022-03-21 00:00 اعمال می‌کند و درخواست intraday قدیمی‌تر را رد می‌کند تا تاریخچه ناقص را کامل جا نزند.
-- هیچ اتصال به TradingSignalAIPro، Genesis یا Radar و هیچ سفارش/معامله‌ای فعال نشده است. Smoke probe فقط دو درخواست عمومی read-only داشت و جریان داده زنده ایجاد نکرد.
+## آخرین نسخه و CI
+- مخزن: `saeidroo/Sang`؛ شاخه: `technicalbrain/standalone-foundation`.
+- آخرین SHA تأییدشده در این گزارش: `cd62fcd092f92ccec9da882310e294fdcc1f0056`.
+- GitHub Actions تست مستقل: run `46875941623`، job `143442003683`، **451 passed در 0.86s**؛ نتیجه success.
+- آزمون شبکه چندمنبعی: run `46875941760`، job `143442004251`، نتیجه workflow success اما گزارش providerها **PARTIAL** است؛ موفقیت job به معنی موفقیت همه providerها نیست.
+- PR #11 باز، Draft و ادغام‌نشده است؛ head با SHA بالا برابر است. Merge انجام نشود.
+
+## نتایج واقعی smoke شبکه‌ای
+آزمون‌ها فقط درخواست‌های عمومی read-only، بدون API key، بدون WebSocket و بدون سفارش/معامله بوده‌اند. هر provider جداگانه با adapter خودش بررسی شده است.
+
+| Provider | نتیجه | جزئیات |
+|---|---|---|
+| Binance Spot | PASS | BTCUSDT، 1m؛ 5 کندل بسته پذیرفته شد |
+| Bybit Spot | GEO_BLOCKED | HTTP 403 / محدودیت منطقه‌ای GitHub Runner؛ نه PASS و نه شکست schema |
+| OKX Spot | PASS | BTC-USDT، 1m؛ 5 کندل بسته |
+| MEXC Spot | PASS | BTCUSDT، 1m؛ 5 کندل بسته |
+| KuCoin Spot | PASS | BTC-USDT، 1m؛ 5 کندل بسته |
+| Gate.io Spot | PASS | BTC_USDT، 1m؛ 5 کندل بسته |
+| Bitget Spot | PASS | BTCUSDT، 1m؛ 5 کندل بسته |
+| Kraken Spot | PASS | XBTUSDT، 1m؛ 5 کندل بسته؛ lower bound روی مرز کندل هم‌تراز شد |
+| Coinbase Exchange Spot | PASS | BTC-USD، 1m؛ 5 کندل بسته |
+| HTX Spot | PASS | BTCUSDT، 1m؛ برای پوشش 5 کندل بسته buffer size افزایش یافت |
+| Bitfinex Spot | PASS | tBTCUSD، 1m؛ 5 کندل بسته |
+| BingX Spot | FAILED | پاسخ API کد 100204 / no data found؛ با بازه بزرگ‌تر 20 دقیقه‌ای هم تکرار شد؛ علت هنوز حل نشده |
+| Nobitex Spot | PASS قبلی | smoke مستقل قبلی run `46849850172`؛ فقط BTCIRT UDF و orderbook؛ واحد قیمت تومان/ریال جداگانه ثبت شده |
+| LBank V3 | NOT SMOKE-TESTED | قرارداد timestamp باز/بسته در مستند رسمی مبهم است؛ تا تعیین semantics صریح، fail-closed باقی می‌ماند |
+
+- نتیجه آخرین primary smoke: **10 PASS، 1 GEO_BLOCKED، 1 FAILED**. Nobitex نتیجه جداگانه قبلی دارد.
+- workflow فعلی حداقل دو provider موفق را برای سبزشدن job لازم می‌داند؛ بنابراین PASS بودن workflow نباید به‌عنوان PASS بودن تمام providerها گزارش شود.
+- adapterهای تاریخی هنوز به Runner وصل نشده‌اند؛ fallback end-to-end و پوشش واقعی SOL/ICP انجام نشده است.
+- KCEX به‌دلیل نبود مستندات رسمی قابل‌تأیید برای OHLCV، adapter ندارد؛ Bit24 نیز هنوز پیاده‌سازی نشده است.
+
+## دامنه و ایمنی
+- ۱۱ موتور مستقل و ۱۴ adapter تاریخی در کد ثبت شده‌اند.
+- TechnicalBrain مستقل می‌ماند؛ هیچ اتصال به TradingSignalAIPro، Genesis یا Radar ایجاد نشده است.
+- هیچ جریان زنده، WebSocket، کلید خصوصی، سفارش یا معامله‌ای فعال نیست.
+- نتایج smoke فقط دسترسی و صحت اولیه schema/زمان‌بندی در یک پنجره محدود BTC و 1m را ثابت می‌کنند؛ دقت سیگنال، کیفیت تاریخی بلندمدت یا سودآوری را ثابت نمی‌کنند.
 
 ---
+
+
 
 # گزارش وضعیت رسمی TechnicalBrain
 
@@ -37,9 +68,9 @@ PR: #11 — Draft و باز، ادغام‌نشده
 - Runner، آماده‌سازی منعطف batch، تجمیع LONG/SHORT و گزارش abstention/error پیاده‌سازی شده‌اند.
 - MTF، Scenario، Scenario Outcome Monitor و Historical Evaluation Framework پیاده‌سازی شده‌اند؛ MTF و Scenario در default registry به‌عنوان موتور دوازدهم اضافه نشده‌اند و ورودی مستقل/صریح دارند.
 
-## آخرین آزمون نرم‌افزاری
+## تاریخچه آزمون‌های نرم‌افزاری قبلی
 
-GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأییدشده برای اصلاح FVG
+موارد زیر سوابق تاریخی قبل از snapshot جاری بالای فایل هستند؛ شمار تست‌های جاری در بخش نخست ثبت شده است.
 
 - GitHub Actions run #318: **موفق — ۱۹۲ تست عبور کرده‌اند**. لینک: https://github.com/saeidroo/Sang/actions/runs/46756618749
 - پس از اصلاح FVG، run #344 روی commit `cf04ed8b8eefccfb3e667c0384dba7288181bb9a` موفق شد: **۱۹۵ تست عبور کرده‌اند**. لینک: https://github.com/saeidroo/Sang/actions/runs/46759712810
@@ -82,7 +113,7 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - TradingView فقط نمودار و بازبینی بصری است؛ scraping یا اتکای خودکار به endpoint غیررسمی انجام نمی‌شود.
 - fallback باید فقط بین منابع هم‌ارز از نظر نماد، نوع بازار، قرارداد، تایم‌فریم و بازه زمانی باشد. داده چند صرافی در یک کندل مصنوعی ادغام نمی‌شود.
 - هر منبع باید provenance، mapping نماد، محدوده پوشش، زمان دریافت و خطاهای خودش را ثبت کند.
-- **وضعیت واقعی کد در بازبینی 2026-12-02:** آداپتور تاریخی Binance Spot در کد پیاده‌سازی شده و fixture/CI آن موفق است؛ آخرین CI روی commit 77455af12f24d2b7d9276753e357d04c14368395 با 239 تست موفق شد؛ هنوز اتصال واقعی همین کد به endpoint عمومی تأیید نشده است. سایر providerها هنوز پیاده‌سازی نشده‌اند.
+- **وضعیت جاری این بند superseded شده است:** اکنون ۱۴ آداپتور تاریخی در کد موجود است؛ نتایج شبکه‌ای و محدودیت هر provider در snapshot ابتدای فایل و adapters/README.md ثبت شده است.
 - مرحله بعد: پیاده‌سازی آداپتور تاریخی providerها به‌صورت مرحله‌ای، با fixture و تست timeout/rate-limit/pagination/خرابی پاسخ؛ سپس ارزیابی SOL و ICP با provenance. هیچ اتصال زنده یا اتصال به برنامه اصلی فعال نمی‌شود.
 
 ## محدودیت‌های قطعی
