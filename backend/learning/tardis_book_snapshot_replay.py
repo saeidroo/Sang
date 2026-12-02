@@ -153,7 +153,7 @@ def extract_lesson38_observations(snapshots, *, instrument_id, observed_at_ms, b
             continue
         # A prior exchange-time row that arrived after this shock was not knowable
         # at decision time and must not enter the baseline.
-        prior = [s for s in eligible[max(0, i - baseline_window * 3):i]
+        prior = [s for s in eligible[max(0, i - baseline_window):i]
                  if s.available_time_ms <= shock.available_time_ms]
         prior = prior[-baseline_window:]
         if len(prior) < min_baseline_snapshots:
