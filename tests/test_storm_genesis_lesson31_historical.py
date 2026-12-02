@@ -66,6 +66,19 @@ def _archive_case(zip_env: str, available_env: str, interval_ms: int):
     assert result["score"] is None
     assert result["no_forecast"] is True
     assert result["source_snapshot_cryptographically_authenticated"] is False
+    print("LESSON31_HISTORICAL_REPLAY", {
+        "archive": os.path.basename(archive_path),
+        "sha256": digest,
+        "bars": len(bars),
+        "interval_ms": interval_ms,
+        "available_at_ms": available_at,
+        "session_vwap": result["session_vwap"],
+        "volume_weighted_sigma": result["volume_weighted_sigma"],
+        "last_close": result["last_close"],
+        "deviation_pct": result["vwap_deviation_pct"],
+        "side_aligned_deviation_pct": result["side_aligned_deviation_pct"],
+        "stance": result["stance"],
+    })
     return {
         "archive": os.path.basename(archive_path),
         "sha256": digest,
