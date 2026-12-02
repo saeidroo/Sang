@@ -527,7 +527,6 @@ def analyze_candidate_exposure_risk(
     evidence_ids: set[str] = set()
     instrument_buckets: dict[str, str] = {}
     row_available_times = []
-    row_sources = set()
     normalized_rows = []
 
     for row in exposures:
@@ -580,8 +579,6 @@ def analyze_candidate_exposure_risk(
         exposure_ids.add(exposure_id)
         evidence_ids.add(evidence_id)
         bucket_weights.setdefault(bucket, []).append(weight)
-        if row_source is not None:
-            row_sources.add(row_source)
         normalized_rows.append({
             "exposure_id": exposure_id,
             "instrument_id": instrument,
