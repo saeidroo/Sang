@@ -34,7 +34,7 @@
 
 ## وضعیت اجرایی فعلی — 2026-12-02 (fallback و Runner تأییدشده)
 
-- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA تست/شاخه: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
+- آخرین SHA کد smoke: `bfbe910edfd3d205166ebe7809399fda43956379`؛ آخرین SHA کد و تست CI‌شده: `20bd5242ad58f423699cc33b27a80bedd2de00d3`.
 - CI مستقل آخرین SHA: run `46935536066`، job `143656081725`، **469 passed در 1.26s**.
 - primary BTC/Spot/1m smoke: run `46935534105`، job `143656074394`. Workflow success و provider summary برابر PARTIAL است: 11 PASS، یک GEO_BLOCKED و صفر FAILED؛ تنها Bybit GEO_BLOCKED ماند. BingX علاوه بر Spot v2 اخیر، در probe واقعی 30 روزه از Historical Kline هم PASS شد.
 - end-to-end SOL/ICP در همان job success شد؛ جزئیات کامل در TechnicalBrain/reports/SOURCE_FALLBACK_2026-12-02.md ثبت شده است.
