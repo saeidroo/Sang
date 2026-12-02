@@ -171,3 +171,16 @@
 - ۱۱ تست اختصاصی fixture؛ CI روی SHA `55295ab1f6de3e60b731c9871ef059e03d5d7d12`، run `46845862596`، job `143337840606`: **400 passed در 0.82s**.
 - این نتیجه fixture/unit test است؛ network smoke test واقعی و اتصال به Runner هنوز انجام نشده‌اند.
 - مرجع رسمی: https://docs.bitfinex.com/reference/rest-public-candles و https://docs.bitfinex.com/docs/requirements-and-limitations.
+
+
+## آداپتور BingX Spot Historical Kline — 2026-12-02
+
+- `bingx.py` از endpoint عمومی تاریخی `GET /openApi/market/his/v1/kline` روی `https://open-api.bingx.com` استفاده می‌کند؛ Spot-only و بدون API key.
+- ورودی symbol به‌شکل صریح `BASE-QUOTE` است. تایم‌فریم‌های ثابت 1m تا 1w (به‌همراه 3d) پشتیبانی می‌شوند؛ 1M تقویمی به‌دلیل duration متغیر رد می‌شود.
+- schema پاسخ: `[openTime, open, high, low, close, baseVolume, closeTime, quoteVolume]`. زمان‌ها میلی‌ثانیه‌اند؛ فقط Base Volume به قرارداد داخلی منتقل و closeTime رسمی حفظ می‌شود.
+- سقف endpoint تاریخی 500 ردیف است. pagination با پنجره‌های candle-aligned انجام می‌شود، از صفحه خالی عبور می‌کند و `max_pages` جلوی تحویل تاریخچه ناقص را می‌گیرد. weekly boundary بر اساس دوشنبه 00:00 UTC هم‌تراز می‌شود.
+- pacing محافظه‌کارانه حداقل 1.05 ثانیه بین درخواست‌هاست؛ خطاهای HTTP 429/5xx/network و API codeهای retryable با retry محدود مدیریت می‌شوند. کدهای client غیرقابل retry هستند.
+- ۱۰ تست fixture اختصاصی شامل schema، interval، weekly alignment، pagination خالی، cutoff، malformed rows، API/HTTP/network، rate limit و max-pages guard.
+- GitHub Actions روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`، run `46846289848`، job `143339315580`: **411 passed در 1.09s**.
+- فقط fixture/unit tests تأیید شده‌اند؛ network smoke test واقعی و اتصال به Runner هنوز انجام نشده‌اند.
+- منابع: BingX OpenAPI skills در مخزن رسمی BingX-API (Historical Klines) و اطلاعیه رسمی محدودیت نرخ بازار: https://github.com/BingX-API/api-ai-skills/blob/main/skills/spot-market/api-reference.md و https://bingx.com/en/support/articles/31103871611289.
