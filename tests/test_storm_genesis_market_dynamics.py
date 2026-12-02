@@ -793,3 +793,60 @@ def test_lesson26_history_reader_bridge_rejects_mixed_or_live_streams():
         evaluation_start_time_ms=NOW - 5_000)
     assert out["status"] == "partial"
     assert out["reason"] == "clean_historical_daily_reader_result_required"
+
+
+def test_lesson26_runner_automatically_uses_history_bridge_and_trains_rules():
+    from backend.learning.storm_genesis_market_dynamics import run_lessons_26_to_30
+
+    day = 86_400_000
+    now = NOW
+    start = now - 30 * day
+    training_days = 25
+    cutoff = start + training_days * day - 1
+    evaluation_start = cutoff + 1
+    bars = []
+    for index in range(training_days + 2):
+        opened = start + index * day
+        closed = opened + day - 1
+        opening = 100.0 + index
+        closing = opening + (2.0 if index % 2 == 0 else -2.0)
+        bars.append({
+            "open_time_ms": opened,
+            "close_time_ms": closed,
+            "available_at_ms": closed,
+            "open": opening,
+            "high": max(opening, closing) + 1.0,
+            "low": min(opening, closing) - 1.0,
+            "close": closing,
+            "evidence_id": f"daily:{index}",
+        })
+
+    payload = {
+        "lesson26_daily_history": {
+            "status": "available",
+            "source_id": "verified-binance-daily-archive",
+            "timeframe": "1d",
+            "available_at_ms": bars[-1]["available_at_ms"],
+            "live_network_used": False,
+            "source_venue_mixing": False,
+            "bars": bars,
+        },
+        "lesson26_training_cutoff_time_ms": cutoff,
+        "lesson26_evaluation_start_time_ms": evaluation_start,
+        "previous_day_training_policy": {"min_samples": 20, "min_rule_samples": 3},
+    }
+
+    out = run_lessons_26_to_30(payload, observed_at_ms=now)
+    lesson26 = out["lessons"]["26"]
+    audit_training = out["lessons"]["30"]["previous_day_candle_learning"]
+
+    assert lesson26["status"] == "available"
+    assert lesson26["daily_bar_count"] == 2
+    assert lesson26["trained_rule_count"] >= 1
+    assert lesson26["source_ids"] == ["verified-binance-daily-archive"]
+    assert audit_training["status"] == "available"
+    assert audit_training["training_sample_count"] == training_days
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["real_orders_enabled"] is False
