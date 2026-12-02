@@ -68,7 +68,7 @@ def test_gate_paginates_by_non_overlapping_time_windows():
         stamp = BASE if len(calls) == 1 else BASE + 120_000
         return [row(stamp)]
 
-    result = call(limit=2, transport=transport)
+    result = call(limit=2, as_of_ms=BASE + 180_000, transport=transport)
     assert result.request is not None and result.pages == 2
     assert result.received_rows == result.accepted_rows == 2
     assert calls[0]["from"] == BASE // 1000
