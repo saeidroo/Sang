@@ -47,7 +47,7 @@ def test_migration_is_additive_and_idempotent(tmp_path):
     assert second["columns_added"] == []
     with sqlite3.connect(db) as con:
         columns = {row[1] for row in con.execute("PRAGMA table_info(genesis_ohlcv)")}
-    assert {"trade_count", "available_at", "availability_model", "buy_volume", "sell_volume", "buy_trade_count", "sell_trade_count", "quantity_unit"} <= columns
+    assert {"trade_count", "available_at", "availability_model", "buy_volume", "sell_volume", "buy_quantity", "sell_quantity", "buy_trade_count", "sell_trade_count", "quantity_unit"} <= columns
 
 
 def test_attaches_row_level_availability_to_exact_imported_candle(tmp_path):
