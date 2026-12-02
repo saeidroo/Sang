@@ -31,7 +31,7 @@ def test_bitfinex_maps_official_row_order_and_millisecond_timestamps():
     assert (candle.open, candle.close, candle.high, candle.low, candle.volume) == (10, 11, 12, 9, 100)
     assert candle.close_time_ms == BASE + 59_999
     assert calls[0][0].endswith("/candles/trade:1m:tBTCUSD/hist")
-    assert calls[0][1] == {"sort": 1, "start": BASE, "end": BASE + 119_999, "limit": 10_000}
+    assert calls[0][1] == {"sort": 1, "start": BASE, "end": BASE + 120_000, "limit": 10_000}
 
 
 def test_bitfinex_paginates_by_exact_time_window_even_when_page_empty():
@@ -41,7 +41,7 @@ def test_bitfinex_paginates_by_exact_time_window_even_when_page_empty():
         if len(calls) == 1:
             return []
         return [row(BASE + 120_000), row(BASE + 180_000)]
-    result = call(end_time_ms=BASE + 180_000, limit=2, transport=transport)
+    result = call(end_time_ms=BASE + 180_000, as_of_ms=BASE + 300_000, limit=2, transport=transport)
     assert result.request is not None
     assert result.pages == 2 and result.accepted_rows == 2
     assert calls[1]["start"] == BASE + 120_000
@@ -130,7 +130,7 @@ def test_bitfinex_validates_limits_windows_and_max_pages():
     assert call(limit=10_001).errors == ("REQUEST_LIMITS_INVALID",)
     assert call(max_pages=0).errors == ("REQUEST_LIMITS_INVALID",)
     assert call(end_time_ms=BASE - 1).errors == ("TIME_WINDOW_INVALID",)
-    result = call(end_time_ms=BASE + 300 * 60_000, limit=2, max_pages=1)
+    result = call(end_time_ms=BASE + 300 * 60_000, limit=2, max_pages=1, transport=lambda *_: [row(BASE), row(BASE + 60_000)])
     assert result.request is None
     assert result.errors == ("BITFINEX_MAX_PAGES_REACHED",)
 
