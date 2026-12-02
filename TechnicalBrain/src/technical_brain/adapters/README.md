@@ -184,3 +184,17 @@
 - GitHub Actions روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`، run `46846289848`، job `143339315580`: **411 passed در 1.09s**.
 - فقط fixture/unit tests تأیید شده‌اند؛ network smoke test واقعی و اتصال به Runner هنوز انجام نشده‌اند.
 - منابع: BingX OpenAPI skills در مخزن رسمی BingX-API (Historical Klines) و اطلاعیه رسمی محدودیت نرخ بازار: https://github.com/BingX-API/api-ai-skills/blob/main/skills/spot-market/api-reference.md و https://bingx.com/en/support/articles/31103871611289.
+
+
+## آداپتور LBank V3 Spot Historical Kline — 2026-12-02
+
+- `lbank.py` از endpoint عمومی V3 یعنی `POST https://openapi.lbank.com/api/v3/market/kline` استفاده می‌کند؛ category صریحاً `spot` است و هیچ credential ارسال نمی‌شود.
+- نماد ورودی با قالب `base_quote` و حروف کوچک است؛ خروجی canonical به شکل BASEQUOTE نگهداری می‌شود. هیچ بازار linear/futures از این adapter عبور نمی‌کند.
+- schema پاسخ رسمی: `data.list[]` با `timestamp` میلی‌ثانیه‌ای، OHLC، `qty` و `amount`. فقط `qty` به‌عنوان Base Volume استفاده می‌شود؛ `amount` turnover است.
+- نکته حیاتی: مستندات V3 فقط timestamp را تعریف می‌کنند و صریحاً نمی‌گویند زمان بازشدن کندل است یا بسته‌شدن آن. بنابراین adapter بدون `timestamp_semantics="open"` fail-closed می‌کند؛ caller باید این قرارداد را آگاهانه تأیید کند. هیچ timestamp convention بی‌مدرکی حدس زده نمی‌شود.
+- فعلاً فقط intervalهای ثابت intraday از 1m تا 12h فعال‌اند. 1d/1w و intervalهای ماهانه/فصلی عمداً تا روشن‌شدن timezone/boundary semantics پشتیبانی نمی‌شوند.
+- سقف مستند 1000 ردیف، pagination پنجره‌ای candle-aligned، ادامه از صفحه خالی، max_pages guard، cutoff کندل باز و retry محدود HTTP/API/network پیاده‌سازی شده‌اند. rate limit مستند 10 درخواست بر ثانیه/IP است.
+- ۱۱ تست fixture اختصاصی برای schema، Base Volume، timestamp confirmation، interval mapping، pagination، empty page، errors، retries، cutoff و max_pages.
+- CI روی SHA `8bd126914e63eb53b54dbb62296ea4e8a48feb4f`، run `46846942686`، job `143341527608`: **423 passed در 0.64s**.
+- فقط fixture/unit tests تأیید شده‌اند؛ timestamp semantics واقعی هنوز با live public response تطبیق داده نشده، network smoke test و اتصال به Runner انجام نشده‌اند.
+- منابع رسمی: https://www.lbank.com/apidocs/api-reference/market-data/get-klines/ و https://www.lbank.com/apidocs/api-reference/market-data/.
