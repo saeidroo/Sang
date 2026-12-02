@@ -36,7 +36,7 @@
 - binance.py اکنون آداپتور دریافت OHLCV تاریخی Binance Spot از endpoint عمومی و بدون کلید API است: pagination تا 1000 ردیف در هر درخواست، بازه UTC میلی‌ثانیه، retry محدود برای 429/5xx و خطای شبکه، ثبت provenance پایه و عبور از اعتبارسنجی مشترک.
 - ۱۱ تست fixture برای نگاشت ردیف، pagination، حذف کندل باز، rate limit، خطای شبکه و timeout، پاسخ نامعتبر، cutoff قبل از شروع بازه و ورودی نامعتبر اضافه شده‌اند. آخرین CI مربوط به commit 77455af12f24d2b7d9276753e357d04c14368395 موفق شد: **239 تست عبور کرده‌اند** (run 46819609546).
 - **محدودیت مهم:** تست واقعی اتصال همین کد به endpoint عمومی Binance هنوز انجام/تأیید نشده است؛ بنابراین آداپتور از نظر کد و fixture تست‌شده است، اما دریافت واقعی API و پایداری آن live-tested محسوب نمی‌شود.
-- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot و Coinbase Exchange Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
+- آداپتورهای تاریخی Binance Spot، Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot و HTX Spot در کد موجودند؛ وضعیت تست هرکدام در بخش‌های اختصاصی پایین آمده است. providerهای بعدی هنوز پیاده‌سازی نشده‌اند.
 - هیچ WebSocket، جریان زنده، سفارش یا اتصال به برنامه اصلی فعال نیست.
 - اتصال به TradingSignalAIPro، Radar و Storm Genesis همچنان ممنوع تا اجازه صریح مرحله نهایی.
 
@@ -144,3 +144,17 @@
 - GitHub Actions run `46828419337`، job `143279164436`، commit `437825fa9a10c39b1008b185d2246794885d6932`: **موفق — 372 passed در 0.72s**.
 - تست واقعی شبکه Coinbase انجام نشده؛ adapter به Runner متصل نیست.
 - مرجع رسمی: https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles و https://docs.cdp.coinbase.com/exchange/rest-api/rate-limits.
+
+
+## آداپتور HTX Spot Kline — 2026-12-02
+
+- `htx.py` از endpoint عمومی بدون احراز هویت `GET /market/history/kline` روی `api.huobi.pro` استفاده می‌کند؛ بازار فقط Spot است و symbol مانند `btcusdt` به lowercase ارسال می‌شود، در حالی که symbol استاندارد خروجی uppercase است.
+- پاسخ object-based است: `id` (Unix seconds)، OHLC، `amount`، `vol` و `count`. طبق مستندات، `amount` حجم Base و `vol` ارزش معامله به Quote است؛ adapter فقط `amount` را به volume داخلی نگاشت می‌کند.
+- periodهای ثابت پیاده‌سازی‌شده: 1min، 5min، 15min، 30min، 60min، 4hour، 1day و 1week. 1mon و 1year رد می‌شوند چون طول تقویمی ثابت ندارند.
+- endpoint پارامتر سفارشی start/end ندارد؛ `size` تعداد کندل‌های اخیر را تعیین می‌کند و سقف رسمی آن 2000 است. اگر oldest row پاسخ از start درخواستی جدیدتر باشد، درخواست با `HTX_HISTORY_WINDOW_UNAVAILABLE_2000_LIMIT` رد می‌شود تا تاریخچه ناقص به‌عنوان کامل مصرف نشود.
+- **مهم برای هم‌ترازی زمانی:** مستندات HTX تصریح می‌کند کندل‌های روزانه بر اساس نیمه‌شب Singapore (GMT+8) شروع می‌شوند. timestamp `id` به‌عنوان Unix epoch ثانیه‌ای بدون افزودن/کاستن دستی 8 ساعت تبدیل می‌شود؛ برای 1d/1w هشدار timezone در provenance نتیجه ثبت می‌شود. این کندل‌ها نباید بی‌بررسی با daily/weekly UTC صرافی دیگر ادغام شوند.
+- retry محدود برای HTTP 429، 5xx، خطای شبکه و خطای JSON rate-limit؛ خطاهای client بدون retry. محدودیت عمومی Market Data طبق مستندات 10 درخواست در ثانیه به‌ازای IP است؛ caller باید نرخ درخواست‌ها را مدیریت کند.
+- ۱۷ تست fixture برای mapping، base-vs-quote volume، latest-2000 coverage guard، period mapping، Singapore boundary warning، malformed rows، cutoff، API/HTTP/network retry و ورودی نامعتبر اضافه شدند.
+- GitHub Actions run `46828947332`، job `143280936682`، commit `57eae6255afef82918268882d91c8a8de4080586`: **موفق — 389 passed در 1.06s**.
+- تست واقعی شبکه HTX انجام نشده؛ adapter به Runner متصل نیست.
+- مرجع رسمی: https://docs.trade.newhuotech.com/docs/spot/v1/en/ (Get Klines, API Access, Rate Limiting Rule).
