@@ -5,7 +5,7 @@ import pytest
 
 from backend.learning.tardis_book_snapshot_replay import (
     DEPTH_METRIC_ID, parse_book_snapshot_rows, read_tardis_book_snapshot_csv,
-    extract_lesson38_observations,
+    extract_lesson38_observations, main,
 )
 from backend.learning.storm_genesis_lessons_36_40 import analyze_liquidity_resilience
 
@@ -185,3 +185,35 @@ def test_parser_rejects_unsorted_ask_and_bid_levels_instead_of_repairing_them():
 def test_parser_rejects_empty_archive():
     with pytest.raises(ValueError, match="empty_tardis_archive"):
         parse_book_snapshot_rows([])
+
+
+
+def test_cli_runs_lesson38_evaluator_and_keeps_genesis_shadow_only(tmp_path, capsys):
+    base = 1_700_000_000_000
+    rows = ([make_row(base + i * 1000) for i in range(12)]
+            + [make_row(base + 12_000, depth=500),
+               make_row(base + 17_000, depth=700)])
+    archive = tmp_path / "BTCUSDT.csv"
+    with archive.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+    rc = main([
+        str(archive), "--exchange", "binance-futures", "--symbol", "BTCUSDT",
+        "--instrument-id", "BTCUSDT", "--observed-at-ms", str(base + 20_000),
+        "--baseline-window", "10", "--min-baseline-snapshots", "10",
+        "--shock-drop-pct", "35", "--target-post-shock-delay-ms", "5000",
+        "--post-shock-delay-tolerance-ms", "0", "--refractory-ms", "30000",
+        "--max-pre-shock-gap-ms", "2000",
+    ])
+    import json
+    report = json.loads(capsys.readouterr().out)
+    assert rc == 0
+    assert report["lesson38_result"]["status"] == "partial"
+    assert report["lesson38_result"]["shock_count"] == 1
+    assert report["lesson38_result"]["stance"] is None
+    assert report["genesis_score"] is None
+    assert report["verdict"] == "UNKNOWN"
+    assert report["mode_guard"] == "SHADOW_ONLY"
+    assert len(report["archive_sha256"]) == 64
