@@ -68,11 +68,11 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
                     available_at = float(row["available_at"])
                     trade_count = int(row["trade_count"])
                     model = row["availability_model"].strip()
-                    buy_volume = float(row["buy_volume"]) if row["buy_volume"].strip() else None
-                    sell_volume = float(row["sell_volume"]) if row["sell_volume"].strip() else None
+                    buy_volume = float(row["buy_volume"]) if (row.get("buy_volume") or "").strip() else None
+                    sell_volume = float(row["sell_volume"]) if (row.get("sell_volume") or "").strip() else None
                     buy_count = int(row["buy_trade_count"])
                     sell_count = int(row["sell_trade_count"])
-                    quantity_unit = row["quantity_unit"].strip()
+                    quantity_unit = (row.get("quantity_unit") or "").strip()
                     if ((buy_volume is not None and (not math.isfinite(buy_volume) or buy_volume < 0))
                             or (sell_volume is not None and (not math.isfinite(sell_volume) or sell_volume < 0))
                             or buy_count < 0 or sell_count < 0 or not quantity_unit):
