@@ -71,30 +71,72 @@ def analyze_auction_value(
     threshold = _num(policy.get("min_vwap_deviation_pct"))
     if (None in (source, instrument, interval, available, max_age, minimum, threshold)
             or available > now or threshold < 0 or side not in {"long", "short"}):
-        return {**_base(31, "invalid_request", now), "reason": "explicit_identity_freshness_and_side_required"}
-    valid, ids, seen = [], [], set()
+        return {**_base(31, "invalid_request", now),
+                "reason": "explicit_identity_freshness_and_side_required"}
+
+    valid, ids, seen, row_availability = [], [], set(), []
     for row in bars:
         if not isinstance(row, dict):
             return {**_base(31, "invalid_data", now), "reason": "bar_must_be_object"}
-        ts, end, av = _int(row.get("open_time_ms")), _int(row.get("close_time_ms")), _int(row.get("available_at_ms"))
-        o, h, low, close, volume = (_num(row.get(k)) for k in ("open", "high", "low", "close", "volume"))
-        if (None in (ts, end, av, o, h, low, close, volume) or end-ts != interval
-                or end > now or av > now or av < end or ts in seen
-                or min(o, h, low, close) <= 0 or volume < 0
+        ts = _int(row.get("open_time_ms"))
+        end = _int(row.get("close_time_ms"))
+        av = _int(row.get("available_at_ms"))
+        o, h, low, close, volume = (_num(row.get(k)) for k in
+                                    ("open", "high", "low", "close", "volume"))
+        row_source_raw = row.get("source_id")
+        row_instrument_raw = row.get("instrument_id")
+        row_source = _text(row_source_raw)
+        row_instrument = _text(row_instrument_raw)
+        evidence_raw = row.get("evidence_id")
+        evidence_id = _text(evidence_raw)
+
+        if (None in (ts, end, av, o, h, low, close, volume)
+                or end - ts != interval or end > now or av > now or av < end
+                or ts in seen or min(o, h, low, close) <= 0 or volume < 0
                 or h < max(o, close, low) or low > min(o, close, h)):
-            return {**_base(31, "invalid_data", now), "reason": "invalid_or_unclosed_ohlcv"}
+            return {**_base(31, "invalid_data", now),
+                    "reason": "invalid_or_unclosed_ohlcv"}
+        if row_source_raw is not None and row_source is None:
+            return {**_base(31, "invalid_data", now),
+                    "reason": "invalid_bar_source_identity"}
+        if row_instrument_raw is not None and row_instrument is None:
+            return {**_base(31, "invalid_data", now),
+                    "reason": "invalid_bar_instrument_identity"}
+        if row_source is not None and row_source != source:
+            return {**_base(31, "invalid_data", now),
+                    "reason": "bar_source_mismatch"}
+        if row_instrument is not None and row_instrument != instrument:
+            return {**_base(31, "invalid_data", now),
+                    "reason": "bar_instrument_mismatch"}
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(31, "invalid_data", now),
+                    "reason": "invalid_bar_evidence_id"}
         if valid and ts != valid[-1]["open_time_ms"] + interval:
             return {**_base(31, "partial", now), "reason": "bar_interval_gap"}
+
         seen.add(ts)
         typical = h / 3.0 + low / 3.0 + close / 3.0
         if not math.isfinite(typical) or typical <= 0:
-            return {**_base(31, "invalid_data", now), "reason": "non_finite_typical_price"}
-        valid.append({"open_time_ms": ts, "close_time_ms": end,
-                      "available_at_ms": av, "typical": typical,
-                      "close": close, "volume": volume})
-        ids.append(_text(row.get("evidence_id")) or f"auction:{source}:{ts}")
+            return {**_base(31, "invalid_data", now),
+                    "reason": "non_finite_typical_price"}
+        valid.append({
+            "open_time_ms": ts, "close_time_ms": end,
+            "available_at_ms": av, "typical": typical,
+            "close": close, "volume": volume,
+        })
+        row_availability.append(av)
+        ids.append(evidence_id or f"auction:{source}:{ts}")
+
+    if len(ids) != len(set(ids)):
+        return {**_base(31, "invalid_data", now),
+                "reason": "duplicate_bar_evidence_id"}
+    if available < max(row_availability, default=0):
+        return {**_base(31, "invalid_data", now),
+                "reason": "policy_availability_predates_bars"}
     if len(valid) < minimum or not valid or now-valid[-1]["close_time_ms"] > max_age:
-        return {**_base(31, "insufficient_data", now), "reason": "bar_coverage_or_freshness_failed"}
+        return {**_base(31, "insufficient_data", now),
+                "reason": "bar_coverage_or_freshness_failed"}
+
     try:
         total_volume = math.fsum(x["volume"] for x in valid)
         weighted_prices = [x["typical"] * x["volume"] for x in valid]
@@ -114,22 +156,33 @@ def analyze_auction_value(
         return {**_base(31, "invalid_data", now), "reason": "auction_statistic_overflow"}
     if (not all(math.isfinite(x) for x in (vwap, variance, sigma, last, deviation))
             or vwap <= 0):
-        return {**_base(31, "invalid_data", now), "reason": "non_finite_auction_statistic"}
+        return {**_base(31, "invalid_data", now),
+                "reason": "non_finite_auction_statistic"}
+
     aligned = deviation if side == "long" else -deviation
     stance = "supports" if aligned >= threshold and aligned > 0 else (
         "contradicts" if aligned <= -threshold and aligned < 0 else "neutral")
     return {
-        **_base(31, "available", now), "stance": stance, "source_id": source,
-        "source_ids": [source], "available_at_ms": max(x["available_at_ms"] for x in valid),
-        "evidence_ids": sorted(set(ids)), "instrument_id": instrument,
-        "candidate_side": side, "bar_count": len(valid), "total_volume": total_volume,
-        "session_vwap": vwap, "volume_weighted_sigma": sigma,
-        "last_close": last, "vwap_deviation_pct": deviation,
+        **_base(31, "available", now),
+        "stance": stance,
+        "source_id": source,
+        "source_ids": [source],
+        "available_at_ms": available,
+        "evidence_ids": sorted(ids),
+        "instrument_id": instrument,
+        "candidate_side": side,
+        "bar_count": len(valid),
+        "total_volume": total_volume,
+        "session_vwap": vwap,
+        "volume_weighted_sigma": sigma,
+        "last_close": last,
+        "vwap_deviation_pct": deviation,
         "side_aligned_deviation_pct": aligned,
         "method": "typical_price_volume_weighted_closed_bars",
         "no_forecast": True,
+        "source_snapshot_cryptographically_authenticated": False,
+        "row_identity_independently_verified": False,
     }
-
 
 def analyze_downside_tail_risk(
     observations: Any, *, observed_at_ms: int, policy: dict,
