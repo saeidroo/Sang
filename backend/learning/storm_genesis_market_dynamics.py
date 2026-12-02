@@ -272,6 +272,11 @@ def evaluate_previous_day_candle_learning(
         "evidence_ids": sorted({row["evidence_id"] for row in normalized}),
         "trained_rule_ids": sorted(set(rule_ids)),
         "trained_rule_count": len(set(rule_ids)),
+        # Carry training provenance through the Lesson 30 audit adapter.
+        "training_sample_count": _int(training.get("training_sample_count")),
+        "training_rejected_samples": _int(training.get("rejected_samples")),
+        "training_cutoff_time_ms": _int(training.get("training_cutoff_time_ms")),
+        "training_end_time_ms": training_end,
         "daily_bar_count": len(normalized),
         "daily_candle_observations": normalized,
         "training_and_market_evidence_separate": True,
@@ -1084,23 +1089,23 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
         first_input = train_previous_day_candle_rules(
             first_input, observed_at_ms=now, policy=payload.get("previous_day_training_policy", {}))
     results = {}
-    for lesson_id, first, second, function in ((26, "previous_day_training", "daily_candles", evaluate_previous_day_candle_learning),):
-        first_input, second_input = (first_input if first == "previous_day_training" else payload.get(first)), payload.get(second)
-        if lesson_id == 26 and (
-            not isinstance(first_input, dict) or not isinstance(second_input, dict)
-        ):
-            # Missing training/observations are expected in partial historical
-            # imports. Report abstention instead of misclassifying as bad request.
-            results[str(lesson_id)] = {
-                **_base(26, "partial", now),
-                "reason": "previous_day_training_and_daily_candles_not_supplied",
-                "training_component_status": "missing" if not isinstance(first_input, dict) else "supplied",
-                "daily_candle_component_status": "missing" if not isinstance(second_input, dict) else "supplied",
-                "training_and_market_evidence_separate": True,
-                "score": None,
-            }
-        else:
-            results[str(lesson_id)] = function(first_input, second_input, observed_at_ms=now)
+    # Preserve the effective inputs after history splitting and optional training.
+    # Re-reading payload["daily_candles"] here would silently discard the bridge output.
+    if not isinstance(first_input, dict) or not isinstance(second_input, dict):
+        # Missing training/observations are expected in partial historical
+        # imports. Report abstention instead of misclassifying as bad request.
+        results["26"] = {
+            **_base(26, "partial", now),
+            "reason": "previous_day_training_and_daily_candles_not_supplied",
+            "training_component_status": "missing" if not isinstance(first_input, dict) else "supplied",
+            "daily_candle_component_status": "missing" if not isinstance(second_input, dict) else "supplied",
+            "training_and_market_evidence_separate": True,
+            "score": None,
+        }
+    else:
+        results["26"] = evaluate_previous_day_candle_learning(
+            first_input, second_input, observed_at_ms=now
+        )
     results["27"] = analyze_volatility_clustering(
         payload.get("returns"), observed_at_ms=now, policy=payload.get("volatility_policy", {}))
     results["28"] = analyze_cross_sectional_strength(
@@ -1114,8 +1119,8 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
     combined.update(results)
     results["30"] = coordinate_lessons_1_to_29(
         combined, observed_at_ms=now,
-        previous_day_candle_training=payload.get("previous_day_training"),
-        previous_day_candle_observations=payload.get("daily_candles"),
+        previous_day_candle_training=first_input,
+        previous_day_candle_observations=second_input,
     )
     return {
         "version": VERSION, "status": "shadow_only", "mode": "SHADOW_ONLY",
