@@ -24,7 +24,7 @@ def _make_db(path):
 
 def _make_csv(path, *, asset_id="bitcoin"):
     fields = ["asset_id", "symbol", "timestamp", "timeframe", "source", "venue",
-              "market_type", "quote", "trade_count", "available_at", "availability_model"]
+              "market_type", "quote", "trade_count", "available_at", "availability_model", "buy_volume", "sell_volume", "buy_trade_count", "sell_trade_count", "quantity_unit"]
     with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
@@ -33,6 +33,8 @@ def _make_csv(path, *, asset_id="bitcoin"):
             "timeframe": "1m", "source": "binance_vision", "venue": "BINANCE",
             "market_type": "spot", "quote": "USDT", "trade_count": 100,
             "available_at": 1420070460, "availability_model": "exchange_candle_close_timestamp",
+            "buy_volume": 4.5, "sell_volume": 8.0, "buy_trade_count": 40,
+            "sell_trade_count": 60, "quantity_unit": "base_asset",
         })
 
 
@@ -41,11 +43,11 @@ def test_migration_is_additive_and_idempotent(tmp_path):
     _make_db(db)
     first = migrate_availability_columns(db)
     second = migrate_availability_columns(db)
-    assert set(first["columns_added"]) == {"trade_count", "available_at", "availability_model"}
+    assert set(first["columns_added"]) == {"trade_count", "available_at", "availability_model", "buy_volume", "sell_volume", "buy_trade_count", "sell_trade_count", "quantity_unit"}
     assert second["columns_added"] == []
     with sqlite3.connect(db) as con:
         columns = {row[1] for row in con.execute("PRAGMA table_info(genesis_ohlcv)")}
-    assert {"trade_count", "available_at", "availability_model"} <= columns
+    assert {"trade_count", "available_at", "availability_model", "buy_volume", "sell_volume", "buy_trade_count", "sell_trade_count", "quantity_unit"} <= columns
 
 
 def test_attaches_row_level_availability_to_exact_imported_candle(tmp_path):
@@ -56,9 +58,9 @@ def test_attaches_row_level_availability_to_exact_imported_candle(tmp_path):
     assert report["rows_attached"] == 1
     with sqlite3.connect(db) as con:
         row = con.execute(
-            "SELECT trade_count, available_at, availability_model FROM genesis_ohlcv"
+            "SELECT trade_count, available_at, availability_model, buy_volume, sell_volume, buy_trade_count, sell_trade_count, quantity_unit FROM genesis_ohlcv"
         ).fetchone()
-    assert row == (100, 1420070460.0, "exchange_candle_close_timestamp")
+    assert row == (100, 1420070460.0, "exchange_candle_close_timestamp", 4.5, 8.0, 40, 60, "base_asset")
 
 
 def test_unmatched_candle_fails_without_partial_updates(tmp_path):
@@ -71,7 +73,7 @@ def test_unmatched_candle_fails_without_partial_updates(tmp_path):
         row = con.execute(
             "SELECT trade_count, available_at, availability_model FROM genesis_ohlcv"
         ).fetchone()
-    assert row == (None, None, None)
+    assert row == (None, None, None, None, None, None, None, None)
 
 
 def test_rejects_availability_before_candle_time(tmp_path):
