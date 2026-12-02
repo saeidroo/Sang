@@ -38,3 +38,14 @@ def test_market_quantity_unit_mismatch_rejected(tmp_path):
 def test_invalid_timeframe(tmp_path):
     with pytest.raises(ValueError,match="unsupported_timeframe"):
         aggregate_bybit_trades_to_bars(tmp_path/"missing.csv",tmp_path/"out.csv",timeframe="2m")
+
+def test_duplicate_counter_is_not_limited_by_issue_sample(tmp_path):
+    src=tmp_path/"many_duplicates.csv"
+    rows=[tick("repeat",1600000001,100,1,"buy")]
+    rows.extend(tick("repeat",1600000002+i,100,1,"buy") for i in range(125))
+    write(src,rows)
+    report=aggregate_bybit_trades_to_bars(src,tmp_path/"bars.csv",timeframe="1m")
+    assert report["trades_accepted"]==1
+    assert report["trades_rejected"]==125
+    assert report["duplicate_trade_ids_rejected"]==125
+    assert len(report["issues_sample"])==100
