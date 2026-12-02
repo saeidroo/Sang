@@ -127,7 +127,7 @@ def fetch_bitget_spot_history_ohlcv(
     while cursor_ms <= effective_end:
         page_end_ms = min(
             effective_end,
-            cursor_ms + (limit - 1) * duration,
+            cursor_ms + limit * duration - 1,
             cursor_ms + _MAX_WINDOW_MS - 2,
         )
         params = {
