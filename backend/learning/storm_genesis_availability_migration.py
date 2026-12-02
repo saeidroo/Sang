@@ -47,7 +47,7 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
     migration = migrate_availability_columns(db)
     required = {
         "asset_id", "symbol", "timestamp", "timeframe", "source", "venue",
-        "market_type", "quote", "available_at", "availability_model",
+        "market_type", "quote", "trade_count", "available_at", "availability_model",
     }
     rows = 0
     with csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
@@ -63,7 +63,7 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
                     model = row["availability_model"].strip()
                     if not math.isfinite(candle_ts) or not math.isfinite(available_at):
                         raise ValueError("non_finite_timestamp")
-                    if available_at < candle_ts or not model:
+                    trade_count = int(row["trade_count"])\n                    if trade_count < 0 or str(trade_count) != row["trade_count"].strip():\n                        raise ValueError("invalid_trade_count")\n                    if available_at < candle_ts or not model:
                         raise ValueError("invalid_availability_metadata")
                     key = (
                         row["asset_id"].strip(), row["symbol"].strip().upper(),
@@ -78,7 +78,7 @@ def attach_availability_from_csv(db_path, normalized_csv) -> dict:
                            SET available_at=?, availability_model=?
                            WHERE asset_id=? AND symbol=? AND timeframe=? AND candle_ts=?
                              AND source=? AND venue=? AND market_type=? AND quote=?""",
-                        (available_at, model, *key),
+                        (trade_count, available_at, model, *key),
                     )
                     if cursor.rowcount != 1:
                         raise ValueError(f"expected_one_db_match_got_{cursor.rowcount}")
