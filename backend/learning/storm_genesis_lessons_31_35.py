@@ -200,6 +200,7 @@ def analyze_downside_tail_risk(
             or available > now or not 0.5 < confidence < 1 or limit < 0):
         return {**_base(32, "invalid_request", now), "reason": "invalid_tail_risk_policy"}
     rows, ids, seen, row_availability = [], [], set(), []
+    synthesized_evidence_ids = 0
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(32, "invalid_data", now), "reason": "return_row_must_be_object"}
@@ -227,7 +228,11 @@ def analyze_downside_tail_risk(
         seen.add(ts)
         rows.append((ts, ret))
         row_availability.append(av)
-        ids.append(evidence_id or f"tail:{source}:{ts}")
+        if evidence_id is None:
+            synthesized_evidence_ids += 1
+            ids.append(f"tail:{source}:{instrument}:{ts}")
+        else:
+            ids.append(evidence_id)
     if len(ids) != len(set(ids)):
         return {**_base(32, "invalid_data", now), "reason": "duplicate_return_evidence_id"}
     rows.sort()
@@ -252,8 +257,13 @@ def analyze_downside_tail_risk(
         "source_id": source, "source_ids": [source], "available_at_ms": available,
         "evidence_ids": sorted(set(ids)), "instrument_id": instrument,
         "sample_count": len(returns), "confidence_level": confidence,
+        "quantile_method": "empirical_nearest_rank_left_tail",
+        "tail_fraction": 1.0 - confidence,
         "historical_var_pct": var, "historical_expected_shortfall_pct": es,
-        "tail_observation_count": tail_count, "max_expected_shortfall_pct": limit,
+        "tail_observation_count": tail_count,
+        "evidence_identity_mode": "mixed_explicit_and_derived" if synthesized_evidence_ids and synthesized_evidence_ids < len(ids) else ("derived_from_source_instrument_timestamp" if synthesized_evidence_ids else "explicit"),
+        "derived_evidence_id_count": synthesized_evidence_ids,
+        "max_expected_shortfall_pct": limit,
         "risk_state": "tail_loss_limit_exceeded" if stressed else "within_policy",
         "risk_limit_exceeded": stressed, "risk_context_only": True,
         "directional_vote": False,
