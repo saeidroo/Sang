@@ -34,16 +34,16 @@
 
 ## وضعیت اجرایی فعلی — 2026-12-02 (fallback و Runner تأییدشده)
 
-- آخرین کد تأییدشده: 9e88e41a9ed76e792251e08c6d6efc3c0715ebac.
-- CI مستقل: run 46901405452، job 143531700491، **463 passed در 0.69s**.
-- primary BTC/Spot/1m smoke: run 46901405536، job 143531701455. Workflow success اما provider summary برابر PARTIAL است: 10 PASS، یک GEO_BLOCKED و یک FAILED.
+- آخرین SHA کد تأییدشده: `545534aa79f67e44cc60f78a9680565c215d2e90`.
+- CI مستقل آخرین SHA: run `46935170111`، job `143654746305`، **467 passed در 0.96s**.
+- primary BTC/Spot/1m smoke: run `46935170100`، job `143654746456`. Workflow success و provider summary برابر PARTIAL است: 11 PASS، یک GEO_BLOCKED و صفر FAILED؛ تنها Bybit GEO_BLOCKED ماند.
 - end-to-end SOL/ICP در همان job success شد؛ جزئیات کامل در TechnicalBrain/reports/SOURCE_FALLBACK_2026-12-02.md ثبت شده است.
 
 ### fallback واقعی SOL/ICP
 - تابع fetch_spot_ohlcv_with_fallback در fallback.py زنجیره محدود Spot/USDT را اجرا می‌کند؛ run_analysis_from_spot_source در source_runner.py داده منتخب را به Runner عادی تحویل می‌دهد.
 - در آخرین smoke، Bybit برای هر دو نماد با HTTP 403/CloudFront و وضعیت GEO_BLOCKED رد شد؛ SOL با MEXC و ICP با OKX تأمین شدند.
-- هر دارایی 120 کندل بسته 1m دریافت کرد؛ هر 11 موتور VALID، coverage=1.0 و errors/abstentions خالی بودند.
-- آخرین خروجی snapshot: SOL SHORT/5.58 و ICP SHORT/5.70. دو اجرای قبلی fallback Binance را برای هر دو asset ثابت کرده بودند؛ snapshotها متغیرند و score احتمال برد نیست.
+- هر دارایی 120 کندل بسته 1m دریافت کرد؛ SOL هر 11 موتور VALID و coverage=1.0 داشت؛ ICP ده موتور VALID و یک Abstain در `liquidity_sweep` داشت و coverage=0.8 بود.
+- آخرین خروجی snapshot: SOL NEUTRAL/5.13 و ICP NEUTRAL/5.23. snapshotها متغیرند و score احتمال برد نیست.
 - Fixture CI مسیر failover، رد quote ناسازگار، رد Gate quote-volume، کنترل symbol/timeframe/as_of، حذف کندل خارج از پنجره و تحویل Runner را پوشش می‌دهد.
 
 ### محدوده زنجیره fallback
@@ -67,7 +67,7 @@
 | Coinbase Exchange | PASS | BTC-USD؛ 5 کندل بسته؛ در fallback USDT نیست |
 | HTX | PASS | BTCUSDT؛ 5 کندل بسته |
 | Bitfinex | PASS | tBTCUSD؛ 5 کندل بسته؛ در fallback USDT نیست |
-| BingX | FAILED | API code 100204 / no data found |
+| BingX | PASS | BTC-USDT Spot/1m؛ 20 کندل؛ مسیر Spot v2 در smoke آخر |
 | Nobitex | PASS قبلی | smoke مجزای BTCIRT؛ UDF و orderbook؛ scale factor 10 |
 | LBank V3 | NOT SMOKE-TESTED | timestamp semantics رسمی مبهم است |
 
@@ -211,14 +211,17 @@
 
 ## آداپتور BingX Spot Historical Kline — 2026-12-02
 
-- `bingx.py` از endpoint عمومی تاریخی `GET /openApi/market/his/v1/kline` روی `https://open-api.bingx.com` استفاده می‌کند؛ Spot-only و بدون API key.
+- `bingx.py` ابتدا از endpoint عمومی Spot v2 یعنی `GET /openApi/spot/v2/market/kline` استفاده می‌کند؛ در صورت API code `100204` فقط به endpoint عمومی Historical یعنی `GET /openApi/market/his/v1/kline` می‌رود. هر دو مسیر Spot-only و بدون API key هستند.
 - ورودی symbol به‌شکل صریح `BASE-QUOTE` است. تایم‌فریم‌های ثابت 1m تا 1w (به‌همراه 3d) پشتیبانی می‌شوند؛ 1M تقویمی به‌دلیل duration متغیر رد می‌شود.
 - schema پاسخ: `[openTime, open, high, low, close, baseVolume, closeTime, quoteVolume]`. زمان‌ها میلی‌ثانیه‌اند؛ فقط Base Volume به قرارداد داخلی منتقل و closeTime رسمی حفظ می‌شود.
 - سقف endpoint تاریخی 500 ردیف است. pagination با پنجره‌های candle-aligned انجام می‌شود، از صفحه خالی عبور می‌کند و `max_pages` جلوی تحویل تاریخچه ناقص را می‌گیرد. weekly boundary بر اساس دوشنبه 00:00 UTC هم‌تراز می‌شود.
 - pacing محافظه‌کارانه حداقل 1.05 ثانیه بین درخواست‌هاست؛ خطاهای HTTP 429/5xx/network و API codeهای retryable با retry محدود مدیریت می‌شوند. کدهای client غیرقابل retry هستند.
-- ۱۰ تست fixture اختصاصی شامل schema، interval، weekly alignment، pagination خالی، cutoff، malformed rows، API/HTTP/network، rate limit و max-pages guard.
-- GitHub Actions روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`، run `46846289848`، job `143339315580`: **411 passed در 1.09s**.
-- فقط fixture/unit tests تأیید شده‌اند؛ network smoke test واقعی و اتصال به Runner هنوز انجام نشده‌اند.
+- تست‌های fixture اختصاصی شامل schema، interval، weekly alignment، pagination خالی، cutoff، malformed rows، API/HTTP/network، rate limit، max-pages guard و fallback هم‌پنجره بین Spot v2 و Historical؛ همچنین fail-closed در صورت شکست هر دو مسیر.
+- آخرین CI کل TechnicalBrain پس از اضافه‌شدن fallback و تست‌ها: SHA `545534aa79f67e44cc60f78a9680565c215d2e90`، run `46935170111`، job `143654746305`: **467 passed در 0.96s**.
+- شبکه به‌صورت محدود smoke شده است: run `46935170100`، job `143654746456`؛ BTC-USDT/Spot/1m، 20 کندل، BingX PASS با endpoint `/openApi/spot/v2/market/kline`. این فقط دسترسی و mapping محدود را اثبات می‌کند؛ پوشش همه نمادها/تایم‌فریم‌ها و کیفیت سیگنال را ثابت نمی‌کند.
+
+- راهبرد route با تکیه بر live diagnostics اضافه شد: Spot v2 برای بازه نزدیک؛ Historical Kline برای backfillهایی که Spot v2 با سقف 7 روز رد می‌کند. در diagnostics، Historical برای پنجره‌های 2، 7، 30 و 365 روز داده برگرداند؛ بعضی پنجره‌های نزدیک با 100204 پاسخ دادند. این رفتار باید برای نمادها و بازه‌های دیگر جداگانه بررسی شود.
+- فیلد `BingXFetchResult.source_endpoints` endpoint واقعی منتخب را ثبت می‌کند؛ `warnings` نیز fallback را آشکار می‌سازد. پارامترهای درخواست در fallback ثابت‌اند و هیچ merge یا تغییر واحد داده انجام نمی‌شود.
 - منابع: BingX OpenAPI skills در مخزن رسمی BingX-API (Historical Klines) و اطلاعیه رسمی محدودیت نرخ بازار: https://github.com/BingX-API/api-ai-skills/blob/main/skills/spot-market/api-reference.md و https://bingx.com/en/support/articles/31103871611289.
 
 
