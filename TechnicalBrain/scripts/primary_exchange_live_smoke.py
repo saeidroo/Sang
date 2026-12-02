@@ -1,4 +1,4 @@
-"""Controlled read-only OHLCV smoke test for primary Spot providers and MEXC."""
+"""Controlled read-only OHLCV smoke test for configured primary Spot providers."""
 from __future__ import annotations
 
 import json
