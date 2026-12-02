@@ -84,21 +84,65 @@ jobs:
           sha256sum "artifacts/$MARKET_TYPE/raw/$FILE_NAME" \
             | tee "artifacts/$MARKET_TYPE/raw/SHA256SUMS.txt"
 
+      - name: Download and verify Binance USD-M bookDepth archive
+        id: bookdepth
+        if: matrix.market_type == 'linear'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BOOKDEPTH_NAME="${SYMBOL}-bookDepth-${ARCHIVE_DATE}.zip"
+          BOOKDEPTH_URL="https://data.binance.vision/data/futures/um/daily/bookDepth/${SYMBOL}/${BOOKDEPTH_NAME}"
+          RAW_DIR="artifacts/$MARKET_TYPE/raw/binance_bookdepth"
+          mkdir -p "$RAW_DIR"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --connect-timeout 20 --max-time 900 \
+            "$BOOKDEPTH_URL" --output "$RAW_DIR/$BOOKDEPTH_NAME"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            --connect-timeout 20 --max-time 120 \
+            "$BOOKDEPTH_URL.CHECKSUM" --output "$RAW_DIR/$BOOKDEPTH_NAME.CHECKSUM"
+          (cd "$RAW_DIR" && sha256sum -c "$BOOKDEPTH_NAME.CHECKSUM")
+          unzip -q "$RAW_DIR/$BOOKDEPTH_NAME" -d "$RAW_DIR/extracted"
+          mapfile -t CSV_FILES < <(find "$RAW_DIR/extracted" -maxdepth 2 -type f -name '*.csv' | sort)
+          [[ ${#CSV_FILES[@]} -eq 1 ]]
+          AVAILABLE_AT_MS=$(python - "$ARCHIVE_DATE" <<'PY'
+          from datetime import date, datetime, time, timedelta, timezone
+          import sys
+          next_day = date.fromisoformat(sys.argv[1]) + timedelta(days=1)
+          boundary = datetime.combine(next_day, time.max, tzinfo=timezone.utc)
+          print(int(boundary.timestamp() * 1000))
+          PY
+          )
+          echo "csv_path=${CSV_FILES[0]}" >> "$GITHUB_OUTPUT"
+          echo "zip_path=$RAW_DIR/$BOOKDEPTH_NAME" >> "$GITHUB_OUTPUT"
+          echo "available_at_ms=$AVAILABLE_AT_MS" >> "$GITHUB_OUTPUT"
+
       - name: Validate archive through Genesis staging
         env:
           FILE_NAME: ${{ steps.coordinates.outputs.file_name }}
+          BOOKDEPTH_CSV: ${{ steps.bookdepth.outputs.csv_path }}
+          BOOKDEPTH_ZIP: ${{ steps.bookdepth.outputs.zip_path }}
+          BOOKDEPTH_AVAILABLE_AT_MS: ${{ steps.bookdepth.outputs.available_at_ms }}
         run: |
           set -euo pipefail
           python -m py_compile scripts/validate_bybit_archive_e2e.py
           python scripts/validate_bybit_archive_e2e.py --help >/dev/null
-          python scripts/validate_bybit_archive_e2e.py \
-            --input "artifacts/$MARKET_TYPE/raw/$FILE_NAME" \
-            --output-dir "artifacts/$MARKET_TYPE/output" \
-            --asset-id "$ASSET_ID" \
-            --symbol "$SYMBOL" \
-            --quote "$QUOTE" \
-            --market-type "$MARKET_TYPE" \
-            --date "$ARCHIVE_DATE" \
+          ARGS=(
+            --input "artifacts/$MARKET_TYPE/raw/$FILE_NAME"
+            --output-dir "artifacts/$MARKET_TYPE/output"
+            --asset-id "$ASSET_ID"
+            --symbol "$SYMBOL"
+            --quote "$QUOTE"
+            --market-type "$MARKET_TYPE"
+            --date "$ARCHIVE_DATE"
+          )
+          if [[ -n "${BOOKDEPTH_CSV:-}" ]]; then
+            ARGS+=(--bookdepth-csv "$BOOKDEPTH_CSV")
+            ARGS+=(--bookdepth-zip "$BOOKDEPTH_ZIP")
+            ARGS+=(--bookdepth-symbol "$SYMBOL")
+            ARGS+=(--bookdepth-quote "$QUOTE")
+            ARGS+=(--bookdepth-archive-available-at-ms "$BOOKDEPTH_AVAILABLE_AT_MS")
+          fi
+          python scripts/validate_bybit_archive_e2e.py "${ARGS[@]}" \
             | tee "artifacts/$MARKET_TYPE/output/validation.log"
 
       - name: Upload validation evidence
