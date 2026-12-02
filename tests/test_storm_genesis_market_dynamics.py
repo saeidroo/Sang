@@ -684,3 +684,15 @@ def test_lesson30_rejects_malformed_wrappers_duplicate_sources_and_untyped_check
         previous_day_candle_observations=_daily(),
     )
     assert 20 in out["invalid_lessons"]
+
+
+def test_lesson26_missing_training_inputs_are_partial_not_invalid_request():
+    out = run_lessons_26_to_30({}, observed_at_ms=NOW)
+    lesson26 = out["lessons"]["26"]
+    assert lesson26["status"] == "partial"
+    assert lesson26["reason"] == "previous_day_training_and_daily_candles_not_supplied"
+    assert lesson26["training_component_status"] == "missing"
+    assert lesson26["daily_candle_component_status"] == "missing"
+    assert lesson26["score"] is None
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["genesis_score"] is None
