@@ -60,6 +60,18 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 7. walk-forward و out-of-sample و گزارش جداگانه LONG/SHORT، coverage، abstention، expectancy و drawdown.
 8. Shadow logging، گزارش تکرارپذیری، بازبینی امنیتی و نسخه‌بندی.
 
+## سیاست منابع داده چندگانه — 2026-12-02
+
+- درخواست کاربر: مغز نباید با از دسترس خارج شدن یک منبع داده متوقف شود؛ منابع مدنظر شامل CoinMarketCap، Binance، TradingView، Nobitex، Bit24، Bybit، LBank، KCEX و MEXC است.
+- سیاست منبع در `adapters/README.md` ثبت شد و معیارهای پیاده‌سازی در ROADMAP اضافه شد.
+- گروه صرافی‌های OHLCV هدف: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24.
+- CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در محدوده مجاز API در نظر گرفته شدند؛ جایگزین OHLCV همان بازار/صرافی نیستند.
+- TradingView فقط نمودار و بازبینی بصری است؛ scraping یا اتکای خودکار به endpoint غیررسمی انجام نمی‌شود.
+- fallback باید فقط بین منابع هم‌ارز از نظر نماد، نوع بازار، قرارداد، تایم‌فریم و بازه زمانی باشد. داده چند صرافی در یک کندل مصنوعی ادغام نمی‌شود.
+- هر منبع باید provenance، mapping نماد، محدوده پوشش، زمان دریافت و خطاهای خودش را ثبت کند.
+- **وضعیت واقعی کد:** فعلاً آداپتور استاندارد فقط OHLCV از قبل فراهم‌شده را نرمال می‌کند؛ هیچ‌یک از providerهای اینترنتی در TechnicalBrain مستقیماً فعال یا live-tested نیستند. فقط سیاست و مراحل پذیرش ثبت شده‌اند.
+- مرحله بعد: پیاده‌سازی آداپتور تاریخی providerها به‌صورت مرحله‌ای، با fixture و تست timeout/rate-limit/pagination/خرابی پاسخ؛ سپس ارزیابی SOL و ICP با provenance. هیچ اتصال زنده یا اتصال به برنامه اصلی فعال نمی‌شود.
+
 ## محدودیت‌های قطعی
 
 - ۱۹۵ تست موفق به معنی ۱۹۵ معامله موفق یا اثبات سودآوری نیست.
