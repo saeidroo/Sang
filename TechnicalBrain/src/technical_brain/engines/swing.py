@@ -6,9 +6,19 @@ it does not assign a directional trading score by itself.
 """
 
 from dataclasses import dataclass
+import re
 
 from ..contracts import AnalysisRequest, EngineStatus
 from ..validation import validate_request
+
+
+def _timeframe_interval_ms(timeframe: str) -> int | None:
+    match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d|w)", timeframe)
+    if not match:
+        return None
+    amount = int(match.group(1))
+    unit_ms = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000, "w": 604_800_000}
+    return amount * unit_ms[match.group(2)]
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,8 @@ class SwingEngine:
             )
 
         detected: list[SwingPoint] = []
+        interval_ms = _timeframe_interval_ms(request.timeframe)
+        gap_window_warned = False
         first_index = self.left_bars
         stop_index = len(candles) - self.right_bars
 
@@ -85,6 +97,15 @@ class SwingEngine:
             right = pivot_index + self.right_bars
             window = candles[left : right + 1]
             pivot = candles[pivot_index]
+
+            # A pivot needs a fully observed left/pivot/right window.
+            # A gap invalidates only this local candidate, not the whole batch.
+            if interval_ms is not None and any(
+                candles[position].open_time_ms - candles[position - 1].open_time_ms != interval_ms
+                for position in range(left + 1, right + 1)
+            ):
+                gap_window_warned = True
+                continue
 
             # Strict extrema: equal highs/lows are deliberately not pivots.
             is_high = all(
@@ -134,5 +155,8 @@ class SwingEngine:
             swings=tuple(detected),
             required_candles=self.required_candles,
             available_candles=len(candles),
-            warnings=validation.warnings,
+            warnings=tuple(dict.fromkeys((
+                *validation.warnings,
+                *(("SWING_WINDOW_CROSSES_DATA_GAP_SKIPPED",) if gap_window_warned else ()),
+            ))),
         )
