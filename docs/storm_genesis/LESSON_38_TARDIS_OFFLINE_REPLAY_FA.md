@@ -1,0 +1,35 @@
+# آداپتور بازپخش آفلاین درس ۳۸ — Tardis book_snapshot_25
+
+## وضعیت
+ابزار فقط CSV یا CSV.GZ موجود روی دیسک را می‌خواند؛ هیچ API، اتصال زنده، WebSocket یا دانلود خودکار ندارد. تست‌های فعلی fixture مصنوعی‌اند و به معنی replay بازار واقعی نیستند. تا زمان دریافت آرشیو واقعی، ثبت checksum و بازپخش قابل تکرار، نمره درس ۳۸ تعیین نمی‌شود و Genesis در حالت score=null و verdict=UNKNOWN می‌ماند.
+
+## تعریف دقیق عمق
+شناسه سنجه: top25_min_side_quote_notional_within_50bps_v1
+
+- mid برابر میانگین بهترین Ask و بهترین Bid است.
+- عمق Ask مجموع price × amount حداکثر ۲۵ سطح Ask در فاصله حداکثر ۵۰ bps بالاتر از mid است.
+- عمق Bid مجموع price × amount حداکثر ۲۵ سطح Bid در فاصله حداکثر ۵۰ bps پایین‌تر از mid است.
+- عمق نهایی مقدار کوچک‌تر از دو سمت است؛ برای BTCUSDT واحد آن USDT است.
+- این مقدار فقط عمق مشاهده‌شده در ۲۵ سطح است و نماینده کل دفتر سفارش نیست.
+
+## زمان و صحت داده
+timestamp و local_timestamp آرشیو Tardis به میکروثانیه UTC هستند و به میلی‌ثانیه تبدیل می‌شوند. timestamp زمان صرافی و local_timestamp زمان در دسترس‌شدن داده است. ترتیب ردیف‌های فایل حفظ می‌شود. local time نباید قبل از exchange time باشد یا از سقف lag عبور کند. دفتر خالی، سطح ناقص، مقدار نامعتبر و دفتر crossed/locked رد می‌شوند.
+
+## منطق استخراج رویداد
+- baseline میانه پنجره snapshotهای قبل از شوک است.
+- شوک وقتی ثبت می‌شود که عمق snapshot جاری حداقل shock_drop_pct درصد از baseline کمتر باشد.
+- timestamp baseline متعلق به آخرین snapshot قبل از شوک است؛ مقدار baseline میانه پنجره قبلی است.
+- post-shock فقط از snapshot واقع‌شده در افق ثابت target_post_shock_delay_ms و تلورانس تعیین‌شده انتخاب می‌شود.
+- فقط داده‌ای مجاز است که local_timestamp آن از observed_at_ms عبور نکرده باشد.
+- refractory period از شمارش چندباره شوک‌های نزدیک جلوگیری می‌کند.
+- خروجی با قرارداد Lesson 38 سازگار است و صرفاً context ریسک نقدشوندگی است؛ رأی جهت‌دار یا سفارش تولید نمی‌کند.
+
+## اجرا
+python -m backend.learning.tardis_book_snapshot_replay ./BTCUSDT.csv.gz --exchange binance-futures --symbol BTCUSDT --instrument-id BTCUSDT --observed-at-ms 1700000020000 --output lesson38_replay.json
+
+خروجی شامل SHA-256 آرشیو، تعداد snapshotها، تعداد رویدادها، تعریف سنجه و observations است. observations به تابع analyze_liquidity_resilience داده می‌شوند؛ policy باید depth_metric_id و افق ثابت یکسان داشته باشد.
+
+## پذیرش
+- تست fixture مصنوعی: parser، timestamp، evidence determinism، gzip، دفتر crossed، سطح ناقص، symbol mismatch، ترتیب زمانی و عدم نشت داده آینده.
+- replay تاریخی واقعی: در انتظار آرشیو واقعی.
+- نمره رسمی: تعیین نشده.
