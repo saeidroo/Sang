@@ -11,6 +11,7 @@ from .htx import HTXFetchResult, HTXProviderError, fetch_htx_spot_ohlcv
 from .bitfinex import BitfinexFetchResult, BitfinexProviderError, fetch_bitfinex_spot_ohlcv
 from .bingx import BingXFetchResult, BingXProviderError, fetch_bingx_spot_ohlcv
 from .lbank import LBankFetchResult, LBankProviderError, fetch_lbank_spot_ohlcv
+from .nobitex import NobitexFetchResult, NobitexProviderError, fetch_nobitex_spot_ohlcv
 from .okx import OKXFetchResult, OKXProviderError, fetch_okx_history_ohlcv
 from .standard import AdaptationResult, adapt_standard_rows
 
@@ -23,6 +24,8 @@ __all__ = [
     "BingXProviderError",
     "LBankFetchResult",
     "LBankProviderError",
+    "NobitexFetchResult",
+    "NobitexProviderError",
     "BitgetProviderError",
     "BinanceFetchResult",
     "BinanceProviderError",
@@ -47,6 +50,7 @@ __all__ = [
     "fetch_bitfinex_spot_ohlcv",
     "fetch_bingx_spot_ohlcv",
     "fetch_lbank_spot_ohlcv",
+    "fetch_nobitex_spot_ohlcv",
     "fetch_binance_spot_ohlcv",
     "fetch_bybit_ohlcv",
     "fetch_htx_spot_ohlcv",
