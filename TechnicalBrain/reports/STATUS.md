@@ -1,6 +1,6 @@
 # گزارش وضعیت رسمی TechnicalBrain
 
-تاریخ بازبینی: 2026-12-01
+تاریخ بازبینی: 2026-12-02
 شاخه: `technicalbrain/standalone-foundation`
 PR: #11 — Draft و باز، ادغام‌نشده
 
@@ -69,7 +69,7 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - TradingView فقط نمودار و بازبینی بصری است؛ scraping یا اتکای خودکار به endpoint غیررسمی انجام نمی‌شود.
 - fallback باید فقط بین منابع هم‌ارز از نظر نماد، نوع بازار، قرارداد، تایم‌فریم و بازه زمانی باشد. داده چند صرافی در یک کندل مصنوعی ادغام نمی‌شود.
 - هر منبع باید provenance، mapping نماد، محدوده پوشش، زمان دریافت و خطاهای خودش را ثبت کند.
-- **وضعیت واقعی کد:** فعلاً آداپتور استاندارد فقط OHLCV از قبل فراهم‌شده را نرمال می‌کند؛ هیچ‌یک از providerهای اینترنتی در TechnicalBrain مستقیماً فعال یا live-tested نیستند. فقط سیاست و مراحل پذیرش ثبت شده‌اند.
+- **وضعیت واقعی کد در بازبینی 2026-12-02:** آداپتور تاریخی Binance Spot در کد پیاده‌سازی شده و fixture/CI آن موفق است؛ هنوز اتصال واقعی همین کد به endpoint عمومی تأیید نشده است. سایر providerها هنوز پیاده‌سازی نشده‌اند.
 - مرحله بعد: پیاده‌سازی آداپتور تاریخی providerها به‌صورت مرحله‌ای، با fixture و تست timeout/rate-limit/pagination/خرابی پاسخ؛ سپس ارزیابی SOL و ICP با provenance. هیچ اتصال زنده یا اتصال به برنامه اصلی فعال نمی‌شود.
 
 ## محدودیت‌های قطعی
@@ -114,3 +114,15 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - آزمون رگرسیون برای توالی «تأیید zone ← لمس/mitigation ← بسته‌شدن بعدی بیرون zone» اضافه شد.
 - تأیید GitHub Actions روی commit آزمون Supply/Demand: **۱۹۷ تست موفق در ۰٫۵۹ ثانیه** (run #363، push).
 - تأیید قبلی recency اصلاح Liquidity Sweep: **۱۹۶ تست موفق در ۰٫۵۱ ثانیه** (run #358، push).
+
+
+## اجرای مرحله اول آداپتور Binance — 2026-12-02
+
+- فایل جدید adapters/binance.py: دریافت تاریخی کندل Spot از endpoint عمومی Binance با استفاده از کتابخانه استاندارد Python و بدون API key.
+- قرارداد خروجی: AnalysisRequest/Candle استاندارد؛ provider=binance و market_type=spot همراه symbol، timeframe، بازه درخواستی، تعداد ردیف، تعداد صفحه، warning و error در نتیجه آداپتور.
+- کنترل‌ها: تایم‌فریم‌های رسمی پشتیبانی‌شده، symbol normalization، UTC milliseconds، start/end محدود، pagination با cursor بر اساس آخرین open time، حذف کندل باز/آینده از طریق cutoff مشترک، retry محدود برای 429/5xx و خطای شبکه، توقف امن روی پاسخ ناقص/نامعتبر.
+- تست‌های جدید: ۹ fixture test برای mapping، pagination، cutoff کندل باز، retry 429، پایان retry، خطای شبکه، ردیف malformed، پاسخ غیرلیستی و ورودی نامعتبر.
+- آخرین CI برای commit 33e7c543b2914b923a478c0d227d148fdef15486: run 46819470402، job 143249282934، موفق؛ 237 passed در 0.60s.
+- CI قبلی پیش از adapter روی commit bea82fde2d5a794b7e53730c49c47b6cbd0ae20f: 228 passed در 0.50s.
+- هنوز انجام نشده: تست شبکه واقعی adapter با endpoint Binance، تست timeout مستقل با transport واقعی، ثبت داده واقعی SOL/ICP، fallback به provider دوم، cache، مقایسه بین‌منبعی و آداپتورهای Bybit/OKX/MEXC/KuCoin/Gate/Bitget و منابع ایرانی.
+- هیچ WebSocket، stream زنده، سفارش، Genesis/Radar integration یا اتصال به برنامه اصلی فعال نشده است. PR #11 همچنان باز و ادغام‌نشده است.
