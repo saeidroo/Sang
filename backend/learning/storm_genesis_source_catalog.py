@@ -27,7 +27,7 @@ PROVIDERS = {
     },
     "bybit_public_archive": {
         "label": "Bybit public historical archive",
-        "domains": ("trades",),
+        "domains": ("trades", "data_quality", "venue_integrity"),
         "datasets": ("spot_trades", "linear_trades", "inverse_trades"),
         "access": "public_archive",
         "integrity": "local_sha256_required",
