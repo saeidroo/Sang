@@ -41,7 +41,7 @@ def test_htx_maps_official_kline_schema_and_base_volume():
     result = call(transport=transport)
     assert result.request is not None
     assert result.provider == "htx" and result.market_type == "spot"
-    assert result.symbol == "btcusdt"
+    assert result.symbol == "BTCUSDT"
     assert result.received_rows == result.accepted_rows == 2
     first = result.request.candles[0]
     assert (first.open, first.high, first.low, first.close, first.volume) == (10, 12, 9, 11, 100)
