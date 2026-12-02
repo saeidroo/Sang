@@ -5,6 +5,7 @@ from backend.learning.storm_genesis_source_catalog import (
     PROVIDERS,
     build_historical_source_plan,
     validate_archive_manifest,
+    resolve_historical_archive_fallback,
 )
 
 
@@ -86,3 +87,56 @@ def test_all_provider_entries_are_explicitly_archive_or_export_access():
     }
     assert all(provider["access"] in allowed for provider in PROVIDERS.values())
     assert all(provider["datasets"] for provider in PROVIDERS.values())
+
+
+
+def test_fallback_resolver_uses_next_provider_when_primary_coverage_is_short():
+    primary = valid_manifest(coverage_start_ms=1705000000000)
+    secondary = valid_manifest(
+        provider_id="bybit_public_archive",
+        dataset_id="spot_trades",
+        local_path="archives/bybit/BTCUSDT-spot-trades.zip",
+        source_id="bybit_public_archive:spot:BTCUSDT",
+    )
+    result = resolve_historical_archive_fallback(
+        2, [primary, secondary],
+        coverage_start_ms=1704067200000,
+        coverage_end_ms=1706745600000,
+        decision_time_ms=1706745603000,
+    )
+    assert result["status"] == "available"
+    assert result["selected_provider_id"] == "bybit_public_archive"
+    assert result["fallback_rank"] == 2
+    assert result["provider_independence"] == "not_verified"
+    assert result["merge_policy"] == "single_provider_archive_selected_no_cross_provider_merge"
+    assert result["rejected_candidates"][0]["reason"] == "coverage_window_not_satisfied"
+
+
+def test_fallback_resolver_rejects_archive_not_available_at_decision_cutoff():
+    future = valid_manifest(available_at_ms=1706745609000)
+    result = resolve_historical_archive_fallback(
+        2, [future],
+        coverage_start_ms=1704067200000,
+        coverage_end_ms=1706745600000,
+        decision_time_ms=1706745603000,
+    )
+    assert result["status"] == "unavailable"
+    assert result["rejected_candidates"][0]["reason"] == "archive_not_available_as_of_decision"
+
+
+def test_fallback_resolver_respects_dataset_allowlist_and_internal_lessons():
+    manifest = valid_manifest()
+    rejected = resolve_historical_archive_fallback(
+        2, [manifest],
+        coverage_start_ms=1704067200000,
+        coverage_end_ms=1706745600000,
+        decision_time_ms=1706745603000,
+        allowed_dataset_ids=["spot_agg_trades"],
+    )
+    assert rejected["status"] == "unavailable"
+    assert rejected["rejected_candidates"][0]["reason"] == "dataset_not_allowed"
+    internal = resolve_historical_archive_fallback(
+        20, [], coverage_start_ms=1704067200000,
+        coverage_end_ms=1706745600000, decision_time_ms=1706745603000,
+    )
+    assert internal["status"] == "internal_only"
