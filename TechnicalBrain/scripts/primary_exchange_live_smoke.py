@@ -10,6 +10,7 @@ from technical_brain.adapters.okx import fetch_okx_history_ohlcv
 from technical_brain.adapters.mexc import fetch_mexc_spot_ohlcv
 from technical_brain.adapters.kucoin import fetch_kucoin_spot_ohlcv
 from technical_brain.adapters.gate import fetch_gate_spot_ohlcv
+from technical_brain.adapters.bitget import fetch_bitget_spot_history_ohlcv
 
 
 def _check_result(provider: str, result, *, now_ms: int) -> dict:
@@ -77,6 +78,7 @@ def run_smoke_test() -> dict:
         ("gate", lambda: fetch_gate_spot_ohlcv(
             **{**common, "symbol": "BTC_USDT"}
         )),
+        ("bitget", lambda: fetch_bitget_spot_history_ohlcv(**common)),
     ]
     outcomes = []
     for index, (provider, call) in enumerate(probes):
