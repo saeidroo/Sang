@@ -147,6 +147,7 @@
 - [x] KuCoin Spot — کد و fixture/CI؛ run `46826205330`: 306 passed در 0.57s
 - [x] Gate.io Spot — کد و fixture/CI؛ run `46826736101`: 323 passed در 0.91s
 - [x] Bitget Spot — کد و fixture/CI؛ run `46827331910`: 341 passed در 0.68s
+- [x] Kraken Spot OHLC — کد و fixture/CI؛ run `46827977487`: 356 passed در 0.66s؛ محدود به 720 کندل اخیر
 - [ ] منابع بعدی
 - [ ] Network smoke test کنترل‌شده برای providerهای پیاده‌سازی‌شده؛ هنوز برای هیچ‌یک ثبت نشده است.
 
@@ -166,3 +167,12 @@
 - [x] مدیریت exclusive start/end، پاسخ احتمالی اضافه در مرز endTime، cutoff، ردیف خراب و پنجره خالی.
 - [x] ۱۸ fixture test؛ GitHub Actions run `46827331910`، job `143275523069`: **341 passed in 0.68s** روی commit `e903b6ceaaa4cdbf913b25def4a25bb97048cb93`.
 - [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
+
+
+### ثبت Kraken Spot OHLC — 2026-12-02
+- [x] پیاده‌سازی endpoint عمومی `GET /0/public/OHLC` و نگاشت pair صریح، intervalهای رسمی و schema هشت‌ستونی.
+- [x] حذف اجباری آخرین ردیف چون طبق مستندات Kraken کندل جاری و commit‌نشده است.
+- [x] تشخیص پنجره قدیمی‌تر از 720 ورودی و رد آن با خطای روشن؛ از ارائه تاریخچه ناقص به‌عنوان داده کامل جلوگیری می‌شود.
+- [x] retry محدود HTTP 429، 5xx، network و JSON rate-limit؛ ۱۵ fixture test.
+- [x] GitHub Actions run `46827977487`، job `143277701493`: **356 passed در 0.66s** روی commit `9a5ac2e514a06e1d70736c7c2bf8bc6ac8f78b2f`.
+- [ ] Kraken Trades-to-OHLC برای تاریخچه قدیمی، network smoke test، اتصال به Runner و fallback بین providerها هنوز انجام نشده‌اند.
