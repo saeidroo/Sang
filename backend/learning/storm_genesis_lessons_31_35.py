@@ -203,13 +203,35 @@ def analyze_downside_tail_risk(
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(32, "invalid_data", now), "reason": "return_row_must_be_object"}
-        ts, av, ret = _int(row.get("close_time_ms")), _int(row.get("available_at_ms")), _num(row.get("return_pct"))
-        if ts is None or av is None or ret is None or ts > now or av > now or av < ts or ts in seen:
+        ts = _int(row.get("close_time_ms"))
+        av = _int(row.get("available_at_ms"))
+        ret = _num(row.get("return_pct"))
+        row_source_raw, row_instrument_raw = row.get("source_id"), row.get("instrument_id")
+        row_source, row_instrument = _text(row_source_raw), _text(row_instrument_raw)
+        evidence_raw, evidence_id = row.get("evidence_id"), _text(row.get("evidence_id"))
+        if (ts is None or av is None or ret is None or ts > now or av > now
+                or av < ts or ts in seen):
             return {**_base(32, "invalid_data", now), "reason": "invalid_or_duplicate_return"}
-        seen.add(ts); rows.append((ts, ret)); row_availability.append(av)
-        ids.append(_text(row.get("evidence_id")) or f"tail:{source}:{ts}")
+        if ret < -100.0:
+            return {**_base(32, "invalid_data", now), "reason": "return_below_total_loss_floor"}
+        if row_source_raw is not None and row_source is None:
+            return {**_base(32, "invalid_data", now), "reason": "invalid_return_source_identity"}
+        if row_instrument_raw is not None and row_instrument is None:
+            return {**_base(32, "invalid_data", now), "reason": "invalid_return_instrument_identity"}
+        if row_source is not None and row_source != source:
+            return {**_base(32, "invalid_data", now), "reason": "return_source_mismatch"}
+        if row_instrument is not None and row_instrument != instrument:
+            return {**_base(32, "invalid_data", now), "reason": "return_instrument_mismatch"}
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(32, "invalid_data", now), "reason": "invalid_return_evidence_id"}
+        seen.add(ts)
+        rows.append((ts, ret))
+        row_availability.append(av)
+        ids.append(evidence_id or f"tail:{source}:{ts}")
+    if len(ids) != len(set(ids)):
+        return {**_base(32, "invalid_data", now), "reason": "duplicate_return_evidence_id"}
     rows.sort()
-    if available < max(row_availability):
+    if available < max(row_availability, default=0):
         return {**_base(32, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if len(rows) < minimum or now-rows[-1][0] > max_age:
         return {**_base(32, "insufficient_data", now), "reason": "tail_sample_or_freshness_failed"}
