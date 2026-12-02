@@ -205,7 +205,7 @@ def test_bybit_archive_rejects_wrong_symbol_or_schema(tmp_path):
 def test_bybit_archive_rejects_duplicate_header_names(tmp_path):
     source = tmp_path / "duplicate.csv"
     source.write_text(
-        "id,timestamp,price,volume,side,side\\n",
+        "id,timestamp,price,volume,side,side\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="duplicate_or_empty_bybit_header"):
