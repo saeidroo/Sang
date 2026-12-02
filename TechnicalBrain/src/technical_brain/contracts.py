@@ -80,4 +80,30 @@ class BrainResult:
         payload = asdict(self)
         payload["direction"] = self.direction.value
         payload["evidence"] = [asdict(item) for item in self.evidence]
+        # A check mark means the scoring threshold selected a directional side;
+        # it is not a guarantee of trade success or a probability estimate.
+        if self.direction == Direction.LONG:
+            payload["signal_confirmation"] = {
+                "confirmed": True,
+                "direction": "LONG",
+                "mark": "✓",
+                "color": "green",
+                "label": "تأیید لانگ",
+            }
+        elif self.direction == Direction.SHORT:
+            payload["signal_confirmation"] = {
+                "confirmed": True,
+                "direction": "SHORT",
+                "mark": "✓",
+                "color": "red",
+                "label": "تأیید شورت",
+            }
+        else:
+            payload["signal_confirmation"] = {
+                "confirmed": False,
+                "direction": self.direction.value,
+                "mark": None,
+                "color": "neutral",
+                "label": "بدون تأیید جهت",
+            }
         return payload
