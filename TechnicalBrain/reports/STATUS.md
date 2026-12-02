@@ -146,3 +146,12 @@ GitHub Actions run #344 در 2026-12-01 UTC — آخرین اجرای تأیید
 - چون API کندل‌ها را نزولی برمی‌گرداند، pagination از end بازه به عقب حرکت می‌کند؛ close_time با مدت interval محاسبه و داده از normalizer/validator مشترک عبور می‌کند.
 - fixture tests پوشش‌دهنده mapping، نزولی بودن پاسخ، pagination، cutoff، تفکیک category، malformed rows، API error، retry، timeout و ورودی نامعتبر هستند.
 - هنوز **CI تأیید نشده** و هیچ تست شبکه واقعی انجام نشده؛ کد به Runner و برنامه اصلی متصل نیست.
+
+
+## نتیجه CI آداپتور Bybit V5 — 2026-12-02
+
+- CI نخست روی commit `a4803bfbc1031d6eacb215bcb1191880843a06e9` دو assertion تست را رد کرد: تست cutoff انتظار کد خطای نادرست داشت و تست transport سفارشی پیام خطای نامتناسب را assert می‌کرد. مجموع همان اجرا: 254 passed، 2 failed.
+- فقط انتظارهای تست با رفتار واقعی قرارداد مشترک هماهنگ شدند؛ منطق adapter برای پنهان‌کردن شکست‌ها تغییر نکرد.
+- اجرای اصلاح‌شده GitHub Actions run `46821189035`، job `143255063774`، commit `f47f7e9560ecae1524ec67df89a511d9ca8b18fd`: **موفق — 256 passed در 0.55s**.
+- نتیجه این CI فقط fixture/unit tests را تأیید می‌کند. هیچ درخواست واقعی شبکه به Bybit انجام نشده و adapter به Runner وصل نیست.
+- آداپتور Binance نیز در CI قبلی run `46820042298` با **241 passed در 0.84s** تأیید شده بود.
