@@ -53,7 +53,7 @@ def test_rejects_bad_ohlc_duplicate_and_unaligned_rows(tmp_path):
 def test_reads_single_csv_from_zip_archive(tmp_path):
     archive = tmp_path / "kraken.zip"
     with zipfile.ZipFile(archive, "w") as zf:
-        zf.writestr("XBTUSD_1.csv", "1420070400,300,310,290,305,302,12.5,100\n")
+        zf.writestr("XBTUSD_1.csv", "1420070400,300,310,290,305,12.5,100\n")
     output = tmp_path / "from_zip.csv"
     report = normalize_kraken_ohlcvt(
         archive, output, asset_id="bitcoin", symbol="XBTUSD",
