@@ -220,7 +220,7 @@
 - آخرین CI کل TechnicalBrain پس از اضافه‌شدن fallback و تست‌ها: SHA `545534aa79f67e44cc60f78a9680565c215d2e90`، run `46935170111`، job `143654746305`: **467 passed در 0.96s**.
 - شبکه به‌صورت محدود smoke شده است: run `46935170100`، job `143654746456`؛ BTC-USDT/Spot/1m، 20 کندل، BingX PASS با endpoint `/openApi/spot/v2/market/kline`. این فقط دسترسی و mapping محدود را اثبات می‌کند؛ پوشش همه نمادها/تایم‌فریم‌ها و کیفیت سیگنال را ثابت نمی‌کند.
 
-- راهبرد route با تکیه بر live diagnostics اضافه شد: Spot v2 برای بازه نزدیک؛ Historical Kline برای backfillهایی که Spot v2 با سقف 7 روز رد می‌کند. در diagnostics، Historical برای پنجره‌های 2، 7، 30 و 365 روز داده برگرداند؛ بعضی پنجره‌های نزدیک با 100204 پاسخ دادند. این رفتار باید برای نمادها و بازه‌های دیگر جداگانه بررسی شود.
+- راهبرد route با تکیه بر live diagnostics اضافه شد: Spot v2 برای بازه نزدیک؛ Historical Kline برای backfillهایی که Spot v2 با سقف هفت‌روزه رد می‌کند. در diagnostics، Historical برای پنجره‌های 2، 7، 30 و 365 روز داده برگرداند؛ بعضی پنجره‌های نزدیک با 100204 پاسخ دادند. مرجع رسمی BingX مسیر Historical را در بخش legacy می‌آورد و تصریح می‌کند mapping مسیرهای legacy باید جداگانه با API جاری بازبینی شود؛ بنابراین این مسیر فعلاً فقط fallback محدود و live-tested است، نه تضمین پوشش کامل همه بازارها و تایم‌فریم‌ها.
 - فیلد `BingXFetchResult.source_endpoints` endpoint واقعی منتخب را ثبت می‌کند؛ `warnings` نیز fallback را آشکار می‌سازد. پارامترهای درخواست در fallback ثابت‌اند و هیچ merge یا تغییر واحد داده انجام نمی‌شود.
 - منابع: BingX OpenAPI skills در مخزن رسمی BingX-API (Historical Klines) و اطلاعیه رسمی محدودیت نرخ بازار: https://github.com/BingX-API/api-ai-skills/blob/main/skills/spot-market/api-reference.md و https://bingx.com/en/support/articles/31103871611289.
 
