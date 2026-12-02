@@ -5,6 +5,7 @@ from .mexc import MEXCFetchResult, MEXCProviderError, fetch_mexc_spot_ohlcv
 from .kucoin import KuCoinFetchResult, KuCoinProviderError, fetch_kucoin_spot_ohlcv
 from .gate import GateFetchResult, GateProviderError, fetch_gate_spot_ohlcv
 from .bitget import BitgetFetchResult, BitgetProviderError, fetch_bitget_spot_history_ohlcv
+from .kraken import KrakenFetchResult, KrakenProviderError, fetch_kraken_spot_ohlcv
 from .okx import OKXFetchResult, OKXProviderError, fetch_okx_history_ohlcv
 from .standard import AdaptationResult, adapt_standard_rows
 
@@ -18,6 +19,8 @@ __all__ = [
     "BybitProviderError",
     "GateFetchResult",
     "GateProviderError",
+    "KrakenFetchResult",
+    "KrakenProviderError",
     "KuCoinFetchResult",
     "KuCoinProviderError",
     "MEXCFetchResult",
@@ -29,6 +32,7 @@ __all__ = [
     "fetch_binance_spot_ohlcv",
     "fetch_bybit_ohlcv",
     "fetch_gate_spot_ohlcv",
+    "fetch_kraken_spot_ohlcv",
     "fetch_kucoin_spot_ohlcv",
     "fetch_mexc_spot_ohlcv",
     "fetch_okx_history_ohlcv",
