@@ -5,13 +5,19 @@ on:
     branches: [main]
     paths:
       - "backend/learning/storm_genesis_context.py"
+      - "backend/learning/storm_genesis_market_dynamics.py"
       - "tests/test_storm_genesis_lesson10_binance_breadth_archive.py"
+      - "tests/test_storm_genesis_market_dynamics.py"
+      - "tests/test_storm_genesis_consensus.py"
       - ".github/workflows/storm-genesis-breadth-real-archive.yml"
   pull_request:
     branches: [main]
     paths:
       - "backend/learning/storm_genesis_context.py"
+      - "backend/learning/storm_genesis_market_dynamics.py"
       - "tests/test_storm_genesis_lesson10_binance_breadth_archive.py"
+      - "tests/test_storm_genesis_market_dynamics.py"
+      - "tests/test_storm_genesis_consensus.py"
       - ".github/workflows/storm-genesis-breadth-real-archive.yml"
   workflow_dispatch:
 
