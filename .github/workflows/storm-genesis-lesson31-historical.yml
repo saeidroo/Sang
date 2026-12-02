@@ -55,6 +55,6 @@ jobs:
           done
       - name: Run Lesson 31 unit and historical archive tests
         run: |
-          python -m pytest -q \
+          python -m pytest -q -s \
             tests/test_storm_genesis_lessons_31_35.py \
             tests/test_storm_genesis_lesson31_historical.py
