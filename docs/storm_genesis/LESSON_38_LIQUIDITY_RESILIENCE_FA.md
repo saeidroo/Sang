@@ -40,5 +40,6 @@ Policy شامل instrument، `available_at_ms`، `max_age_ms`، `min_shocks`، `
 
 ## تست و وضعیت
 - تست‌های synthetic برای recovery ratio overflow، freshness قدیمی‌ترین رویداد، evidence ID خراب/تکراری، runner integration و عدم رأی جهت‌دار اضافه شده‌اند.
+- CI روی commit `d006972269088df383948255c62ce2cc6615853e`: **639 passed, 24 skipped**؛ ZIP Audit موفق. Runner نیز Lesson 38 را به‌عنوان risk-only دریافت می‌کند.
 - تست نرم‌افزاری به‌تنهایی اثبات اعتبار بازار یا پیش‌بینی‌پذیری نیست. نمرهٔ رسمی Lesson 38 تا replay واقعی، کنترل provenance و ارزیابی خارج از نمونه ثبت نمی‌شود.
 - `SHADOW_ONLY`، `score=null`، `genesis_score=null`، `verdict=UNKNOWN` و سفارش واقعی غیرفعال باقی می‌مانند.
