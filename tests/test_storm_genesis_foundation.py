@@ -1230,6 +1230,15 @@ def test_lesson4_marks_partial_explicit_side_metadata_incomplete():
     assert result["buy_sell_trade_count_component_status"] == "available"
 
 
+def test_normalizer_rejects_sell_volume_without_buy_volume_without_crashing():
+    row = make_bars(1)[0]
+    row["taker_sell_base_volume"] = row["volume"] * 0.4
+    result = normalize_ohlcv([row], observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    assert result["status"] == "partial"
+    assert result["quality"]["rejected"]["invalid_side_volume"] == 1
+    assert "taker_sell_base_volume" not in result["bars"][0]
+
+
 def test_normalizer_without_interval_is_partial_and_never_claims_spacing_verified():
     out = normalize_ohlcv(make_bars(4), observed_at_ms=NOW)
     assert out["status"] == "partial"
