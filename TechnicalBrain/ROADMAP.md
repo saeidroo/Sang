@@ -22,7 +22,8 @@
 - [x] آداپتور تاریخی Binance Spot با endpoint عمومی بدون کلید API؛ mapping به Candle استاندارد، pagination، cutoff کندل بسته، retry/backoff محدود و provenance پایه.
 - [x] fixture tests برای Binance: mapping، pagination، کندل باز، 429، خطای شبکه، malformed response و ورودی نامعتبر؛ CI روی commit 77455af12f24d2b7d9276753e357d04c14368395 موفق با 239 تست (run 46819609546).
 - [ ] آزمون واقعی اتصال آداپتور Binance به endpoint عمومی و ثبت پاسخ/زمان دریافت/پوشش؛ fixture test معادل تست شبکه واقعی نیست.
-- [ ] ساخت adapter اختصاصی برای منابع OHLCV تاریخی با اولویت Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget؛ سپس Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
+- [x] آداپتورهای اختصاصی Bybit، OKX، MEXC Spot و KuCoin Spot پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp پیاده‌سازی و fixture/CI-tested شدند؛ هیچ‌کدام هنوز network smoke-tested یا به Runner متصل نیستند.
+- [ ] ساخت adapter اختصاصی Gate.io، Bitget؛ سپس Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
 - [ ] fallback ترتیبی و قابل‌ردیابی بین providerهای هم‌ارز برای همان symbol/market/timeframe/range؛ خرابی یک منبع نباید کل درخواست را متوقف کند.
 - [ ] provenance کامل، symbol mapping، coverage window، cache و گزارش اختلاف قیمت/حجم/زمان بین منابع.
 - [ ] اتصال CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در حد دسترسی و محدودیت واقعی API؛ این منابع جایگزین خودکار OHLCV یک صرافی خاص نمی‌شوند.
@@ -136,3 +137,13 @@
 - اجرای اول 288 passed و دو assertion تست نامتناسب داشت؛ بازه زمانی fixture pagination و انتظار پیام خطای transport اصلاح شدند. سپس ممیزی نمونه رسمی closeTime یک ایراد واقعی مرزی را آشکار کرد و اصلاح کد همراه دو تست اضافه شد.
 - GitHub Actions run `46822206927` job `143258437196`: **291 passed در 0.82s**؛ اجرای تکراری run `46822210383` job `143258447940`: **291 passed در 0.87s**؛ هر دو روی commit `d68d3267e1e30856b5294e7417a30847b101e2e5` موفق شدند.
 - fixture CI موفق است؛ تست واقعی شبکه، اتصال به Runner و fallback هنوز باز هستند.
+
+
+### وضعیت تکمیل adapterها تا 2026-12-02
+- [x] Binance Spot — کد و fixture/CI
+- [x] Bybit V5 — Spot/linear/inverse در adapter، کد و fixture/CI
+- [x] OKX V5 — spot/margin/swap/futures در adapter، کد و fixture/CI
+- [x] MEXC Spot — کد و fixture/CI
+- [x] KuCoin Spot — کد و fixture/CI؛ run `46826205330`: 306 passed در 0.57s
+- [ ] Gate.io و سپس Bitget و منابع بعدی
+- [ ] Network smoke test کنترل‌شده برای providerهای پیاده‌سازی‌شده؛ هنوز برای هیچ‌یک ثبت نشده است.
