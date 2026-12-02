@@ -173,6 +173,10 @@ def fetch_bitfinex_spot_ohlcv(
                 )
 
         if isinstance(payload, dict) and payload.get("error"):
+            api_error = str(payload.get("error"))
+            if "rate_limit" in api_error.lower() and attempt < max_retries:
+                sleep(backoff_seconds * (2 ** attempt))
+                continue
             return _failure(
                 sym, timeframe, start_time_ms, effective_end,
                 f"BITFINEX_API_ERROR:{payload.get('error')}",
