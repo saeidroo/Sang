@@ -68,6 +68,9 @@ class LiquiditySweepEngine:
         for swing in detection.swings:
             if (
                 swing.confirmed_at_index >= len(candles)
+                or swing.index < 0
+                or swing.index >= len(candles)
+                or swing.formed_at_ms != candles[swing.index].close_time_ms
                 or swing.confirmed_at_ms != candles[swing.confirmed_at_index].close_time_ms
                 or swing.confirmed_at_ms > request.as_of_ms
             ):
