@@ -52,6 +52,9 @@ def test_lesson38_liquidity_resilience_uses_unique_shocks_and_recovery_time():
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["liquidity_state"] == "poor_resilience"
+    assert out["stance"] == "neutral"
+    assert out["risk_context_only"] is True
+    assert out["directional_vote"] is False
     assert out["event_ids"] == ["shock-0", "shock-1", "shock-2"]
 
 
@@ -274,24 +277,12 @@ def test_lesson36_rejects_non_finite_even_sample_funding_median():
     assert out["score"] is None
 
 
-def test_lesson37_rejects_non_finite_option_skew():
-    rows = []
-    for expiry, call_iv, put_iv in ((NOW+10_000, 1.7e308, -1.7e308),
-                                    (NOW+20_000, 1.7e308, -1.7e308)):
-        rows.extend([
-            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv},
-            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv},
-        ])
-    policy = {"instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
-              "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
-              "max_front_back_inversion_pct":5}
-    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+def test_lesson37_rejects_implied_volatility_above_policy_ceiling():
+    rows = _lesson37_rows()
+    rows[0]["implied_vol_pct"] = 1001
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
     assert out["status"] == "invalid_data"
-    assert out["score"] is None
+    assert out["reason"] == "invalid_option_observation_or_iv_unit"
 
 
 def test_lesson38_rejects_overflowed_liquidity_recovery_ratio():
@@ -326,61 +317,34 @@ def test_lesson39_rejects_overflowed_spot_perpetual_basis():
 
 
 def test_lesson37_rejects_malformed_and_duplicate_evidence_ids_and_reports_derivation():
-    rows = []
-    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
-        rows.extend([
-            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv,
-             "evidence_id":f"call-{expiry}"},
-            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv,
-             "evidence_id":f"put-{expiry}"},
-        ])
-    policy = {"instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
-              "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
-              "max_front_back_inversion_pct":5}
+    policy = _lesson37_policy()
+    rows = _lesson37_rows()
     rows[0]["evidence_id"] = "   "
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "invalid_options_evidence_id"
 
+    rows = _lesson37_rows()
     rows[0]["evidence_id"] = "duplicate"
     rows[1]["evidence_id"] = "duplicate"
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "duplicate_options_evidence_id"
 
+    rows = _lesson37_rows()
     for row in rows:
         row.pop("evidence_id", None)
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "available"
     assert out["evidence_identity_mode"] == "derived"
-    assert out["derived_evidence_id_count"] == 4
+    assert out["derived_evidence_id_count"] == 8
     assert out["source_independence"] == "not_verified"
 
 
 def test_lesson37_options_surface_flows_through_runner_without_directional_or_trade_approval():
-    rows = []
-    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
-        rows.extend([
-            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv,
-             "evidence_id":f"runner-call-{expiry}"},
-            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
-             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
-             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv,
-             "evidence_id":f"runner-put-{expiry}"},
-        ])
     payload = {
-        "options_observations": rows,
-        "options_policy": {
-            "instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
-            "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
-            "max_front_back_inversion_pct":5,
-        },
+        "options_observations": _lesson37_rows(),
+        "options_policy": _lesson37_policy(),
     }
     out = run_lessons_36_to_40(payload, observed_at_ms=NOW)
     lesson = out["lessons"]["37"]
@@ -442,21 +406,24 @@ def test_lesson37_requires_all_inputs_fresh_and_25d_delta_near_target():
     assert out["reason"] == "options_surface_coverage_or_freshness_failed"
 
 
-def test_lesson37_rejects_misaligned_call_put_snapshots():
+def test_lesson37_excludes_call_put_pairs_with_misaligned_snapshots():
     rows = _lesson37_rows()
-    rows[1]["snapshot_time_ms"] = NOW-1000
-    rows[1]["available_at_ms"] = NOW-900
-    policy = _lesson37_policy()
-    policy["available_at_ms"] = NOW-50
-    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
-    assert out["status"] == "invalid_data"
-    assert out["reason"] == "option_pair_snapshot_skew_exceeded"
+    for row in rows:
+        if row["option_type"] == "put":
+            row["snapshot_time_ms"] = NOW-1000
+            row["available_at_ms"] = NOW-900
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
+    assert out["status"] == "partial"
+    assert out["reason"] == "options_surface_coverage_or_freshness_failed"
+    assert out["qualified_tenor_count"] == 0
+    assert len(out["excluded_source_pairs"]) == 4
 
 
 def test_lesson37_counts_only_sources_used_in_valid_25d_pairs():
     rows = _lesson37_rows()
-    rows.append({"source_id":"orphan-source", "instrument_id":"BTC", "option_type":"call",
-                 "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+    rows.append({"source_id":"orphan-source", "instrument_id":"BTC",
+                 "contract_id":"BTC-orphan-C", "implied_vol_unit":"percent",
+                 "option_type":"call", "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
                  "expiry_time_ms":NOW+30_000, "delta":0.25, "implied_vol_pct":35,
                  "evidence_id":"orphan-call"})
     out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
@@ -480,3 +447,88 @@ def test_lesson36_freshness_requires_oldest_funding_observation_to_be_in_window(
     out = analyze_funding_pressure(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "partial"
     assert out["reason"] == "funding_coverage_or_freshness_failed"
+
+
+def test_lesson38_requires_oldest_recovery_event_to_be_fresh():
+    rows = [
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"freshness-{i}",
+         "shock_time_ms":NOW-6000 if i == 0 else NOW-2000+i*100,
+         "recovered_time_ms":NOW-5000 if i == 0 else NOW-1000+i*100,
+         "available_at_ms":NOW-500 if i == 0 else NOW-100,
+         "pre_shock_depth":100, "recovered_depth":95, "evidence_id":f"freshness-e-{i}"}
+        for i in range(3)
+    ]
+    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-100,
+              "max_age_ms":3000, "min_shocks":3,
+              "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "shock_sample_or_freshness_failed"
+    assert out["freshness_basis"] == "oldest_recovery_time"
+
+
+def test_lesson38_rejects_malformed_and_duplicate_evidence_ids():
+    rows = [
+        {"source_id":"depth-feed", "instrument_id":"ETH-USDT", "event_id":f"evidence-{i}",
+         "shock_time_ms":NOW-5000+i*100, "recovered_time_ms":NOW-4000+i*100,
+         "available_at_ms":NOW-3000, "pre_shock_depth":100,
+         "recovered_depth":90, "evidence_id":f"depth-e-{i}"}
+        for i in range(3)
+    ]
+    policy = {"instrument_id":"ETH-USDT", "available_at_ms":NOW-3000,
+              "max_age_ms":5000, "min_shocks":3,
+              "min_recovery_ratio":0.8, "max_recovery_time_ms":2000}
+    rows[0]["evidence_id"] = " "
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_liquidity_evidence_id"
+
+    rows[0]["evidence_id"] = "duplicate"
+    rows[1]["evidence_id"] = "duplicate"
+    out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_liquidity_evidence_id"
+
+
+def test_lesson40_excludes_lesson38_liquidity_risk_context_from_directional_domains():
+    lessons = _all_39()
+    lessons["38"]["stance"] = "supports"
+    out = coordinate_lessons_1_to_39(lessons, observed_at_ms=NOW)
+    assert "liquidity_resilience" not in out["domain_votes"]
+    assert 38 not in [n for domain in out["domain_votes"].values()
+                      for n in domain["supports"] + domain["contradicts"]]
+
+
+def test_lesson37_requires_explicit_percent_units_and_unique_contract_identity():
+    rows = _lesson37_rows()
+    rows[0].pop("implied_vol_unit")
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_option_observation_or_iv_unit"
+
+    rows = _lesson37_rows()
+    rows[0]["implied_vol_unit"] = "decimal"
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_option_observation_or_iv_unit"
+
+    rows = _lesson37_rows()
+    rows[1]["contract_id"] = rows[0]["contract_id"]
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_option_contract"
+
+
+def test_lesson37_selects_nearest_25d_contract_per_source_and_expiry():
+    rows = _lesson37_rows()
+    for source in ("options-a", "options-b"):
+        rows.append({
+            "source_id":source, "instrument_id":"BTC",
+            "contract_id":f"BTC-{source}-far-call", "implied_vol_unit":"percent",
+            "option_type":"call", "snapshot_time_ms":NOW-100,
+            "available_at_ms":NOW-50, "expiry_time_ms":NOW+10_000,
+            "delta":0.40, "implied_vol_pct":90, "evidence_id":f"{source}-far-call",
+        })
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
+    assert out["status"] == "available"
+    assert all(pair["call_contract_id"].endswith("-C") for pair in out["tenors"][0]["source_pairs"])
