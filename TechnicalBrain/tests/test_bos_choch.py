@@ -330,3 +330,30 @@ def test_structure_label_with_pivot_after_confirmation_cannot_supply_prior_bias(
     assert result.events[0].event_type == "BREAKOUT"
     assert result.events[0].prior_bias == Direction.NEUTRAL
     assert "INVALID_OR_FUTURE_STRUCTURE_LABEL_IGNORED" in result.warnings
+
+
+
+def test_long_break_at_exact_level_without_buffer_is_not_confirmed():
+    request = make_request(breakout_index=10, breakout_close=105.0, breakout_high=106.0)
+    point = make_swing(request, "HIGH", 105.0)
+    result = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.0).analyze(
+        request,
+        swings=make_detection(point),
+        structure=make_structure(request, "HH"),
+        context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
+
+
+def test_short_break_at_exact_level_without_buffer_is_not_confirmed():
+    request = make_request(breakout_index=10, breakout_close=95.0)
+    point = make_swing(request, "LOW", 95.0)
+    result = BOSCHOCHEngine(atr_period=3, breakout_buffer_atr=0.0).analyze(
+        request,
+        swings=make_detection(point),
+        structure=make_structure(request, "LH"),
+        context=make_context(request),
+    )
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "NO_CONFIRMED_STRUCTURE_BREAK"
