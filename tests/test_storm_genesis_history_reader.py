@@ -145,3 +145,34 @@ def test_reader_fails_closed_when_availability_migration_is_missing(tmp_path):
     )
     assert result["status"] == "availability_schema_missing"
     assert "available_at" in result["missing_columns"]
+
+
+def test_reader_marks_unavailable_legacy_rows_as_partial_not_complete(tmp_path):
+    db = _db(tmp_path / "history.sqlite3")
+    with sqlite3.connect(db) as con:
+        _insert(con, timestamp=START)
+        _insert(
+            con, timestamp=START + 60,
+            availability_model="unknown",
+        )
+    result = load_historical_lesson_payload(
+        db, asset_id="bitcoin", timeframe="1m",
+        observed_at_ms=(START + 180) * 1000, quote="USDT",
+    )
+    assert result["status"] == "partial"
+    assert result["bar_count"] == 1
+    assert result["rows_missing_availability"] == 1
+    assert result["payload"]["history_input_metadata"]["receive_time_available"] is False
+
+
+def test_reader_rejects_base_quantity_disagreement_even_after_metadata_attachment(tmp_path):
+    db = _db(tmp_path / "history.sqlite3")
+    with sqlite3.connect(db) as con:
+        _insert(con, buy_quantity=0.005, sell_quantity=0.02)
+    result = load_historical_lesson_payload(
+        db, asset_id="bitcoin", timeframe="1m",
+        observed_at_ms=(START + 120) * 1000, quote="USDT",
+    )
+    assert result["status"] == "invalid_history"
+    assert result["rejected_rows"] == 1
+    assert result["issues_sample"][0]["reason"] == "side_quantity_mismatch"
