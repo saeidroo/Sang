@@ -59,4 +59,5 @@ jobs:
           tests/test_storm_genesis_lessons_46_50.py
           tests/test_storm_genesis_lessons_51_55.py
           tests/test_storm_genesis_lessons_56_64.py
+          tests/test_storm_genesis_bybit_ingestion_integration.py
           tests/test_tardis_book_snapshot_replay.py
