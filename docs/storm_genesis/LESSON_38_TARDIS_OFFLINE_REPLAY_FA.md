@@ -42,3 +42,12 @@ python -m backend.learning.tardis_book_snapshot_replay ./BTCUSDT.csv.gz --exchan
 
 ## ممیزی منشأ شواهد
 برای هر رویداد، شناسهٔ شواهد ترکیبی از تمام snapshotهای baseline به‌علاوهٔ snapshot شوک و snapshot افق ثابت ساخته می‌شود. فهرست شناسه‌های baseline و ابتدا/انتهای پنجره نیز در خروجی ثبت می‌شوند؛ بنابراین مقدار میانهٔ baseline به چند ردیف انتخابی محدود و غیرقابل بازتولید نمی‌ماند.
+
+
+## اجرای یکپارچه ارزیاب درس ۳۸
+CLI علاوه بر استخراج observations، اکنون خود تابع `analyze_liquidity_resilience` را نیز اجرا می‌کند و نتیجهٔ واقعی Lesson 38 را در `lesson38_result` گزارش می‌دهد. پارامترهای policy قابل تنظیم:
+- `--max-age-ms` (پیش‌فرض ۸۶۴۰۰۰۰۰)
+- `--min-shocks` (پیش‌فرض ۳)
+- `--min-recovery-ratio` (پیش‌فرض ۰٫۸)
+
+حتی اگر ارزیاب به وضعیت available برسد، Lesson 38 صرفاً risk context است؛ CLI مقدار `genesis_score=null` و `verdict=UNKNOWN` را حفظ می‌کند. تست CLI نیز مسیر کامل parser → event extraction → Lesson 38 evaluator → گزارش Shadow-only را بررسی می‌کند.
