@@ -194,3 +194,33 @@ def test_analysis_cutoff_before_requested_window_is_rejected():
     )
     assert result.request is None
     assert result.errors == ("AS_OF_BEFORE_WINDOW_START",)
+
+
+def test_received_row_count_includes_malformed_provider_rows():
+    result = fetch_binance_spot_ohlcv(
+        symbol="BTCUSDT", timeframe="1m",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000,
+        transport=lambda *_: [["bad"], _kline(BASE)],
+    )
+    assert result.received_rows == 2
+    assert result.accepted_rows == 1
+
+
+def test_non_finite_retry_timing_parameters_are_rejected():
+    import math
+
+    bad_timeout = fetch_binance_spot_ohlcv(
+        symbol="BTCUSDT", timeframe="1m",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000, timeout=math.inf,
+        transport=lambda *_: [],
+    )
+    bad_backoff = fetch_binance_spot_ohlcv(
+        symbol="BTCUSDT", timeframe="1m",
+        start_time_ms=BASE, end_time_ms=BASE + 60_000,
+        as_of_ms=BASE + 60_000, backoff_seconds=math.nan,
+        transport=lambda *_: [],
+    )
+    assert bad_timeout.errors == ("REQUEST_LIMITS_INVALID",)
+    assert bad_backoff.errors == ("REQUEST_LIMITS_INVALID",)
