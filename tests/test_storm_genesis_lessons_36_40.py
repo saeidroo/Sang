@@ -397,3 +397,66 @@ def test_lesson37_options_surface_flows_through_runner_without_directional_or_tr
     assert out["genesis_score"] is None
     assert out["verdict"] == "UNKNOWN"
     assert out["real_orders_enabled"] is False
+
+
+def _lesson37_rows():
+    rows = []
+    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
+        rows.extend([
+            {"source_id":"options-a", "instrument_id":"BTC", "option_type":"call",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":0.25, "implied_vol_pct":call_iv,
+             "evidence_id":f"quality-call-{expiry}"},
+            {"source_id":"options-b", "instrument_id":"BTC", "option_type":"put",
+             "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+             "expiry_time_ms":expiry, "delta":-0.25, "implied_vol_pct":put_iv,
+             "evidence_id":f"quality-put-{expiry}"},
+        ])
+    return rows
+
+
+def _lesson37_policy():
+    return {"instrument_id":"BTC", "available_at_ms":NOW-50, "max_age_ms":1000,
+            "min_sources":2, "min_tenors":2, "max_abs_skew_pct":5,
+            "max_front_back_inversion_pct":5, "max_25d_delta_distance":0.05,
+            "max_snapshot_skew_ms":100}
+
+
+def test_lesson37_requires_all_inputs_fresh_and_25d_delta_near_target():
+    rows = _lesson37_rows()
+    rows[0]["snapshot_time_ms"] = NOW-5000
+    rows[0]["available_at_ms"] = NOW-4900
+    policy = _lesson37_policy()
+    policy["available_at_ms"] = NOW-50
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["reason"] == "options_surface_coverage_or_freshness_failed"
+
+    rows = _lesson37_rows()
+    rows[0]["delta"] = 0.60
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
+    assert out["status"] == "partial"
+    assert out["reason"] == "options_surface_coverage_or_freshness_failed"
+
+
+def test_lesson37_rejects_misaligned_call_put_snapshots():
+    rows = _lesson37_rows()
+    rows[1]["snapshot_time_ms"] = NOW-1000
+    rows[1]["available_at_ms"] = NOW-900
+    policy = _lesson37_policy()
+    policy["available_at_ms"] = NOW-50
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "option_pair_snapshot_skew_exceeded"
+
+
+def test_lesson37_counts_only_sources_used_in_valid_25d_pairs():
+    rows = _lesson37_rows()
+    rows.append({"source_id":"orphan-source", "instrument_id":"BTC", "option_type":"call",
+                 "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+                 "expiry_time_ms":NOW+30_000, "delta":0.25, "implied_vol_pct":35,
+                 "evidence_id":"orphan-call"})
+    out = analyze_options_volatility_surface(rows, observed_at_ms=NOW, policy=_lesson37_policy())
+    assert out["status"] == "available"
+    assert out["source_ids"] == ["options-a", "options-b"]
+    assert out["freshness_basis"] == "oldest_input_snapshot"
