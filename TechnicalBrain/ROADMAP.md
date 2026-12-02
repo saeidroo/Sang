@@ -250,3 +250,12 @@
 - [ ] مستندات رسمی عمومی Bit24 برای OHLCV، endpoint تاریخچه، schema زمان/حجم، pagination و rate limit در منابع رسمی قابل تأیید پیدا نشد.
 - [ ] یک پروژه ثالث غیررسمی ادعا می‌کند Bit24 کندل ارائه می‌دهد، اما endpointهای استخراج‌شده/غیررسمی آن به‌عنوان قرارداد رسمی پذیرفته نمی‌شوند.
 - [ ] تا زمان انتشار یا تأیید مستقیم مستندات/API از خود Bit24، adapter ساخته نمی‌شود؛ از scraping سایت یا حدس‌زدن endpoint استفاده نخواهد شد.
+
+
+### Smoke test شبکه‌ای واقعی Nobitex و اصلاح واحد قیمت — 2026-12-02
+- [x] اسکریپت کنترل‌شده read-only برای دریافت آخرین کندل 1m از UDF و قیمت آخرین معامله از اردربوک BTCIRT اضافه شد؛ دو GET عمومی، بدون credential، WebSocket یا سفارش.
+- [x] اجرای واقعی موفق: run `46849850172`، job `143351455446`، SHA `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`. آخرین کندل 45 ثانیه عمر داشت؛ نسبت orderbook/UDF برابر 10.0.
+- [x] اختلاف مقیاس شناسایی و تأیید شد: UDF در BTCIRT تومان، اردربوک ریال. `NobitexFetchResult` اکنون `price_unit=TOMAN` و `volume_unit=BASE_ASSET` را ارائه می‌دهد؛ هیچ تبدیل پنهانی انجام نمی‌شود.
+- [x] تست‌های parser و classifier برای پاسخ معتبر، no_data، آرایه نامتوازن، timestamp نامعتبر/کهنه/آینده، OHLC/volume ناسالم و طبقه‌بندی واحد اضافه شدند.
+- [x] CI روی SHA کد `5cab0a7cceecaf57dc44ee0d52b2a1cfbd7547d9`: run `46849850230`، job `143351456133`: **451 passed در 1.05s**.
+- [ ] smoke test سایر providerها، بررسی واحد قیمت سایر نمادهای Nobitex، اتصال adapter به Runner و fallback/provenance end-to-end همچنان باز هستند. این smoke test فقط یک snapshot محدود BTCIRT را ثابت می‌کند.
