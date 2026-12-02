@@ -7,10 +7,16 @@ from backend.learning.storm_genesis_free_sources import (
 
 
 def test_free_registry_has_multiple_independent_domains():
-    assert len(SOURCES) >= 15
+    assert len(SOURCES) >= 20
     domains = source_ids_by_domain()
     assert {"ohlcv_trades_derivatives", "onchain_network", "macro_rates_economics",
             "news_events", "sentiment"} <= set(domains)
+
+
+def test_free_archive_routes_include_kraken_and_okx():
+    ids = {source.provider_id for source in SOURCES}
+    assert {"kraken_ohlcvt_archive", "kraken_trade_archive", "okx_historical_archive",
+            "coinmarketcap_basic"} <= ids
 
 
 def test_all_provider_ids_are_unique():
