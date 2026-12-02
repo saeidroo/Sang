@@ -65,7 +65,7 @@ def test_bingx_diagnostics_distinguish_symbol_history_and_current_kline_routes()
     assert result["trading_actions"] == 0
     assert result["window_end_ms"] - result["window_start_ms"] == 4 * 60_000
     assert len(calls) == 4
-    assert len(sleeps) == 4 and all(delay == 1.05 for delay in sleeps)
+    assert len(sleeps) == 5 and all(delay == 1.05 for delay in sleeps)
 
 
 def test_bingx_diagnostic_reports_missing_symbol_and_malformed_payload():
