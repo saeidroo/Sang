@@ -151,3 +151,10 @@
 - بررسی Runner: تست اختصاصی اجرای BOS از run_analysis موجود است؛ تست عمومی test_engine_exception_is_isolated_and_other_engine_still_contributes نیز نشان می‌دهد exception یک موتور مانع مشارکت موتور سالم نمی‌شود.
 - نتیجه: BOS/CHOCH در سطح تست‌های واحد/fixture و Runner، PASS اولیه می‌گیرد. این نتیجه به معنای بک‌تست سودآوری، تأیید با داده زنده یا PASS مرحله walk-forward نیست؛ این موارد در مرحله ۱۴ جداگانه بررسی می‌شوند.
 - گام بعدی ممیزی: Trend؛ بدون تغییر منابع ورودی، اتصال برنامه اصلی یا افزودن قابلیت جدید.
+
+### آغاز ممیزی Trend — cutoff هم‌زمان، neutral، warm-up و gap — 2026-12-02
+- فایل‌های بررسی‌شده: engines/trend.py، engines/context.py، engines/normalization.py، validation.py و tests/test_trend_momentum.py.
+- در تست قبلی future_candles_do_not_change_past_engine_results دو درخواست با as_of متفاوت مقایسه می‌شدند؛ این مقایسه برای اثبات عدم نگاه به آینده کافی نبود. تست با سناریوی cutoff یکسان بازنویسی شد: direct engine باید درخواست دارای کندل‌های آینده را ERROR کند؛ Runner باید همان کندل‌ها را پس از as_of کنار بگذارد و خروجی score/direction برابر snapshot تاریخی بسازد.
+- سه تست تازه اضافه شد: خنثی بودن بازار تخت پس از warm-up کامل؛ مرز warm-up واقعی slow EMA همراه slope lookback؛ و ادامه تحلیل روی کندل‌های سالم پس از gap با حفظ warning (بدون مسدودسازی کل سری).
+- commit تست: 6ea8ee428de4ad39ef8d08b01634f4e4fc65023d؛ CI موفق، run 46988783846، job 143849731562، log **490 passed in 1.35s**.
+- در این مرحله منطق Trend تغییر نکرده است؛ فقط تست‌ها دقیق‌تر شدند. بررسی فرمول score، تقارن LONG/SHORT، scale invariance، رفتار gap و Runner همچنان ادامه دارد؛ Stage 3 هنوز PASS نیست.
