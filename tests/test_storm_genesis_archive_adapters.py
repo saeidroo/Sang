@@ -37,7 +37,7 @@ def test_rejects_bad_ohlc_duplicate_and_unaligned_rows(tmp_path):
     source = tmp_path / "bad.csv"
     source.write_text(
         "1420070400,300,310,290,305,12.5,100\n"
-        "1420070400,300,310,290,305,302,12.5,100\n"
+        "1420070400,300,310,290,305,12.5,100\n"
         "1420070480,300,310,290,305,12.5,100\n"
         "1420070520,300,290,295,305,12.5,100\n",
         encoding="utf-8",
