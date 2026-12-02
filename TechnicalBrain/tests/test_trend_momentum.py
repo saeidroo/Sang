@@ -3,6 +3,7 @@ import pytest
 from technical_brain.contracts import AnalysisRequest, Candle, Direction, EngineStatus
 from technical_brain.engines.momentum import MomentumEngine
 from technical_brain.engines.trend import TrendEngine
+from technical_brain.runner import run_analysis
 
 
 def make_request(closes, *, as_of_offset=0):
@@ -98,13 +99,31 @@ def test_both_engines_return_runner_compatible_results():
     assert trend.long_strength is not None and momentum.long_strength is not None
 
 
-def test_future_candles_do_not_change_past_engine_results():
+def test_future_candles_do_not_change_same_cutoff_runner_result():
     closes = [100 + i * 0.2 for i in range(40)]
     prefix = make_request(closes[:30])
-    full = make_request(closes)
-    prefix_trend = TrendEngine(3, 8, 2).analyze(prefix)
-    full_trend = TrendEngine(3, 8, 2).analyze(full)
-    # Compare only the same cutoff by constructing a prefix snapshot; the
-    # engine always evaluates the last candle in its request snapshot.
-    assert prefix_trend.status == full_trend.status
-    assert prefix_trend.direction == full_trend.direction
+    all_candles = make_request(closes).candles
+    full = AnalysisRequest(
+        prefix.symbol,
+        prefix.timeframe,
+        prefix.as_of_ms,
+        all_candles,
+    )
+    engine = TrendEngine(3, 8, 2)
+
+    prefix_direct = engine.analyze(prefix)
+    full_direct = engine.analyze(full)
+    assert prefix_direct.status == EngineStatus.VALID
+    # Direct engine calls reject a request containing candles beyond as_of.
+    assert full_direct.status == EngineStatus.ERROR
+    assert any("FUTURE_OR_OPEN_CANDLE" in error for error in full_direct.errors)
+
+    prefix_runner = run_analysis(prefix, engines=[engine])
+    full_runner = run_analysis(full, engines=[engine])
+    assert "trend" in prefix_runner.valid_engines
+    assert "trend" in full_runner.valid_engines
+    assert full_runner.direction == prefix_runner.direction
+    assert full_runner.score == pytest.approx(prefix_runner.score)
+    assert full_runner.long_score == pytest.approx(prefix_runner.long_score)
+    assert full_runner.short_score == pytest.approx(prefix_runner.short_score)
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in full_runner.warnings
