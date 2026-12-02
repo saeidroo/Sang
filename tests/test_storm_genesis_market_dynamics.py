@@ -696,3 +696,100 @@ def test_lesson26_missing_training_inputs_are_partial_not_invalid_request():
     assert lesson26["score"] is None
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
+
+
+def test_lesson26_builds_descriptive_rules_from_past_closed_candles_only():
+    from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
+    bars = []
+    start = NOW - 40 * 86_400_000
+    for i in range(30):
+        opened = start + i * 86_400_000
+        bars.append({
+            "open_time_ms": opened, "close_time_ms": opened + 86_399_999,
+            "available_at_ms": opened + 86_399_999,
+            "open": 100.0, "high": 104.0, "low": 99.0,
+            "close": 103.0 if i % 2 == 0 else 101.0,
+            "evidence_id": f"daily-training:{i}",
+        })
+    history = {"source_id": "verified-daily-archive", "available_at_ms": NOW - 1,
+               "training_cutoff_time_ms": NOW - 9 * 86_400_000, "bars": bars}
+    out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
+            policy={"min_samples": 20, "min_rule_samples": 3})
+    assert out["status"] == "available"
+    assert out["training_sample_count"] == 30
+    assert out["training_end_time_ms"] < out["training_cutoff_time_ms"]
+    assert out["predictive_accuracy_claimed"] is False
+    assert out["profitability_claimed"] is False
+    assert out["trained_rules"]
+
+
+def test_lesson26_training_rejects_future_or_overlapping_history():
+    from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
+    opened = NOW - 4 * 86_400_000
+    bars = [{"open_time_ms": opened + i * 43_200_000,
+             "close_time_ms": opened + i * 43_200_000 + 86_399_999,
+             "available_at_ms": opened + i * 43_200_000 + 86_399_999,
+             "open": 10, "high": 12, "low": 9, "close": 11,
+             "evidence_id": f"bar:{i}"} for i in range(4)]
+    history = {"source_id": "archive", "available_at_ms": NOW - 1,
+               "training_cutoff_time_ms": NOW - 86_400_000, "bars": bars}
+    out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
+            policy={"min_samples": 3, "min_rule_samples": 1})
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "historical_training_bars_overlap_or_are_not_chronological"
+
+
+def test_lesson26_excludes_candles_not_available_at_training_cutoff():
+    from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
+    start = NOW - 40 * 86_400_000
+    cutoff = NOW - 9 * 86_400_000
+    bars = []
+    for i in range(30):
+        opened = start + i * 86_400_000
+        closed = opened + 86_399_999
+        bars.append({"open_time_ms": opened, "close_time_ms": closed,
+                     "available_at_ms": closed if i != 29 else cutoff + 1,
+                     "open": 100, "high": 104, "low": 99, "close": 103,
+                     "evidence_id": f"availability-check:{i}"})
+    out = train_previous_day_candle_rules(
+        {"source_id": "archive", "available_at_ms": NOW - 1,
+         "training_cutoff_time_ms": cutoff, "bars": bars},
+        observed_at_ms=NOW, policy={"min_samples": 20, "min_rule_samples": 3})
+    assert out["status"] == "available"
+    assert out["training_sample_count"] == 29
+    assert out["rejected_samples"] == 1
+    assert out["training_end_time_ms"] <= cutoff
+
+
+def test_lesson26_history_reader_bridge_splits_training_from_evaluation():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+    bars = []
+    start = NOW - 40 * 86_400_000
+    cutoff = NOW - 10 * 86_400_000
+    for i in range(35):
+        opened = start + i * 86_400_000
+        bars.append({"open_time_ms": opened, "close_time_ms": opened + 86_399_999,
+                     "available_at_ms": opened + 86_399_999, "open": 100,
+                     "high": 104, "low": 99, "close": 103,
+                     "evidence_id": f"history:{i}"})
+    history = {"status": "available", "timeframe": "1d", "source_id": "binance-vision",
+               "bars": bars, "live_network_used": False, "source_venue_mixing": False}
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW, training_cutoff_time_ms=cutoff,
+        evaluation_start_time_ms=cutoff + 1)
+    assert out["status"] == "available"
+    assert out["point_in_time_split_verified"] is True
+    assert out["training"]["bars"][-1]["close_time_ms"] <= cutoff
+    assert out["training"]["bars"][-1]["close_time_ms"] < out["daily_candles"]["bars"][0]["open_time_ms"]
+    assert out["source_id"] == "binance-vision"
+
+
+def test_lesson26_history_reader_bridge_rejects_mixed_or_live_streams():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+    history = {"status": "available", "timeframe": "1d", "source_id": "mixed",
+               "bars": [], "live_network_used": True}
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW, training_cutoff_time_ms=NOW - 10_000,
+        evaluation_start_time_ms=NOW - 5_000)
+    assert out["status"] == "partial"
+    assert out["reason"] == "clean_historical_daily_reader_result_required"
