@@ -205,3 +205,12 @@
 - [x] اصلاح symbol normalization و جلوگیری از retry نامحدود پاسخ JSON rate-limit.
 - [x] ۱۱ تست اختصاصی؛ CI run `46845862596`، job `143337840606`: **400 passed در 0.82s** روی SHA `55295ab1f6de3e60b731c9871ef059e03d5d7d12`.
 - [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
+
+
+### ثبت BingX Spot Historical Kline — 2026-12-02
+- [x] پیاده‌سازی endpoint عمومی تاریخی `/openApi/market/his/v1/kline`؛ Spot-only و بدون credential.
+- [x] نگاشت 8 ستونی پاسخ؛ حفظ closeTime رسمی و انتقال Base Volume، نه quote turnover.
+- [x] محدودیت 500 ردیف، pagination هم‌تراز با مرز کندل، ادامه در صفحه خالی و guard برای max_pages.
+- [x] retry محدود HTTP/API rate limit و خطای شبکه؛ weekly boundary با دوشنبه UTC.
+- [x] ۱۰ تست اختصاصی؛ CI run `46846289848`، job `143339315580`: **411 passed در 1.09s** روی SHA `cc58c8c38f52633fb607773a81136d077d21374f`.
+- [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
