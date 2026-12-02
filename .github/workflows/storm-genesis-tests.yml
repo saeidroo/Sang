@@ -6,6 +6,8 @@ on:
     paths:
       - "backend/learning/storm_genesis_*.py"
       - "backend/learning/tardis_book_snapshot_replay.py"
+      - "scripts/validate_bybit_archive_e2e.py"
+      - ".github/workflows/bybit-real-archive-validation.yml"
       - "tests/test_storm_genesis_*.py"
       - "tests/test_tardis_book_snapshot_replay.py"
       - ".github/workflows/storm-genesis-tests.yml"
