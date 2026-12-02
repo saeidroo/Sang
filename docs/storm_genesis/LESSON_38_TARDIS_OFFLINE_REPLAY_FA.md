@@ -13,7 +13,7 @@
 - این مقدار فقط عمق مشاهده‌شده در ۲۵ سطح است و نماینده کل دفتر سفارش نیست.
 
 ## زمان و صحت داده
-timestamp و local_timestamp آرشیو Tardis به میکروثانیه UTC هستند و به میلی‌ثانیه تبدیل می‌شوند. timestamp زمان صرافی و local_timestamp زمان در دسترس‌شدن داده است. ترتیب ردیف‌های فایل حفظ می‌شود. local time نباید قبل از exchange time باشد یا از سقف lag عبور کند. دفتر خالی، سطح ناقص، مقدار نامعتبر و دفتر crossed/locked رد می‌شوند.
+timestamp و local_timestamp آرشیو Tardis به میکروثانیه UTC هستند و به میلی‌ثانیه تبدیل می‌شوند. timestamp زمان صرافی و local_timestamp زمان در دسترس‌شدن داده است. ترتیب ردیف‌های فایل (capture order بر پایهٔ local_timestamp) حفظ می‌شود؛ timestamp صرافی الزاماً در تمام ردیف‌ها صعودی نیست و adapter هرگز فایل را بر اساس آن مرتب نمی‌کند. هر رویداد فقط از snapshotهای قبلاً capture‌شده و در دسترس استفاده می‌کند. local time نباید قبل از exchange time باشد یا از سقف lag عبور کند. دفتر خالی، سطح ناقص، مقدار نامعتبر و دفتر crossed/locked رد می‌شوند.
 
 ## منطق استخراج رویداد
 - baseline میانه پنجره snapshotهای قبل از شوک است.
@@ -54,3 +54,16 @@ CLI علاوه بر استخراج observations، اکنون خود تابع `an
 
 
 آخرین تست یکپارچهٔ CLI پس از اصلاح assertion: **658 passed, 24 skipped**؛ GitHub Actions run `46896890936` با وضعیت success.
+
+
+## اصلاح ممیزی ترتیب زمانی — نسخهٔ v2
+مستندات رسمی Tardis می‌گویند ترتیب CSV همان ترتیب capture است و در timestampهای exchange هم‌میلی‌ثانیه‌ای باید ترتیب ردیف tie-break باشد. همچنین exchange timestamp ممکن است در دادهٔ واقعی یکنواخت صعودی نباشد. بنابراین الزام monotonic بودن timestamp صرافی در کل آرشیو اشتباه بود و باعث رد دادهٔ معتبر می‌شد.
+
+در نسخهٔ v2:
+- ترتیب capture با row_index حفظ و فقط تکرار/پس‌رفت row_index رد می‌شود.
+- برای baseline، فقط ردیف‌های قبلی در ترتیب capture با exchange timestamp قبل از شوک و local arrival در دسترس تا زمان رسیدن شوک مجازند.
+- snapshot مرجع قبل از شوک از نظر exchange timestamp انتخاب می‌شود؛ فاصلهٔ آن تا شوک باید داخل max_pre_shock_gap_ms باشد.
+- post-shock فقط از ردیف‌های بعدی در ترتیب capture و با exchange timestamp پس از شوک در افق ثابت انتخاب می‌شود.
+- تست regression برای exchange timestamp غیر monotonic اضافه شد؛ تست جداگانه، خرابی ترتیب capture را رد می‌کند.
+
+این اصلاح هنوز جایگزین replay واقعی نیست؛ نتیجهٔ درس ۳۸ و نمره همچنان تا دریافت و بازپخش آرشیو واقعی نامشخص است.
