@@ -1,6 +1,6 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی:** ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی پیاده‌سازی شده‌اند. CI آخرین نسخه مستند: **۴۶۳ تست موفق**. در smoke BTC Spot/1m، ۱۰ provider موفق، Bybit منطقه‌ای GEO_BLOCKED و BingX با کد 100204 ناموفق بود. مسیر fallback واقعی Bybit→Binance→Runner برای SOL و ICP نیز موفق شد: ۱۲۰ کندل برای هر دارایی و هر ۱۱ موتور معتبر. در دو snapshot پیاپی جهت SOL/ICP تغییر کرد؛ این فقط آزمون pipeline است، نه اثبات دقت یا سودآوری.
+**وضعیت فعلی:** ۱۱ موتور مستقل و ۱۴ آداپتور تاریخی پیاده‌سازی شده‌اند. آخرین CI کد **۴۶۳ تست موفق** دارد. در smoke BTC Spot/1m، ۱۰ provider موفق، Bybit منطقه‌ای GEO_BLOCKED و BingX با کد 100204 ناموفق بود. مسیر fallback واقعی SOL/ICP نیز اجرا شد: پس از رد Bybit، MEXC برای SOL و OKX برای ICP هر کدام ۱۲۰ کندل تأمین کردند و هر ۱۱ موتور معتبر شدند. این فقط آزمون pipeline است، نه اثبات دقت یا سودآوری.
 
 ## مأموریت و مرز استقلال
 
@@ -100,7 +100,7 @@ technical-brain --help
 - [x] CI مستقل نسخه جاری: ۴۶۳ تست موفق (SHA `ee968946d2343589e79251f5e844d123c184fafa`، run `46898888326`)
 - [x] Smoke test واقعی Nobitex BTCIRT: دو GET عمومی؛ نسبت UDF تومان به اردربوک ریال ۱۰٫۰ تأیید شد (run `46849850172`).
 - [x] Primary smoke شبکه‌ای BTC/Spot/1m: ۱۰ PASS، یک GEO_BLOCKED و یک FAILED (run `46898888245`؛ جزئیات در reports/STATUS.md).
-- [x] SOL و ICP، هر کدام ۱۲۰ کندل بسته 1m: Bybit GEO_BLOCKED، fallback به Binance، Runner با ۱۱ موتور معتبر و coverage=1.0 (run `46898888245`).
+- [x] SOL و ICP، هر کدام ۱۲۰ کندل بسته 1m: Bybit GEO_BLOCKED، fallback واقعی به MEXC (SOL) و OKX (ICP)، Runner با ۱۱ موتور معتبر و coverage=1.0 (run `46901405536`).
 - [ ] smoke Bybit از منطقه مجاز، حل BingX، آزمون LBank پس از شفاف‌شدن timestamp و گسترش fallback به گروه‌های quote/market دیگر
 - [ ] provenance کامل شامل زمان دریافت/coverage طولانی، cache، اختلاف منبع و تاریخچه SOL/ICP برای بک‌تست
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده

@@ -34,17 +34,17 @@
 
 ## وضعیت اجرایی فعلی — 2026-12-02 (fallback و Runner تأییدشده)
 
-- آخرین کد/Runner تأییدشده: ee968946d2343589e79251f5e844d123c184fafa.
-- CI مستقل پس از snapshot اسناد: run 46899976277، job 143526570575، **463 passed در 1.27s**.
-- primary BTC/Spot/1m smoke: run 46899963526، job 143526528586. این job success شد اما summary provider-level برابر PARTIAL بود: 10 PASS، یک GEO_BLOCKED و یک FAILED.
-- end-to-end SOL/ICP و Runner در همان job success شد؛ جزئیات کامل در TechnicalBrain/reports/SOURCE_FALLBACK_2026-12-02.md آمده است.
+- آخرین کد تأییدشده: 9e88e41a9ed76e792251e08c6d6efc3c0715ebac.
+- CI مستقل: run 46901405452، job 143531700491، **463 passed در 0.69s**.
+- primary BTC/Spot/1m smoke: run 46901405536، job 143531701455. Workflow success اما provider summary برابر PARTIAL است: 10 PASS، یک GEO_BLOCKED و یک FAILED.
+- end-to-end SOL/ICP در همان job success شد؛ جزئیات کامل در TechnicalBrain/reports/SOURCE_FALLBACK_2026-12-02.md ثبت شده است.
 
 ### fallback واقعی SOL/ICP
-- تابع fetch_spot_ohlcv_with_fallback در fallback.py زنجیره محدود Spot/USDT را اجرا می‌کند؛ run_analysis_from_spot_source در source_runner.py نتیجه منبع را به Runner عادی تحویل می‌دهد.
-- آزمون واقعی عمداً Bybit را اولویت اول قرار داد. Bybit برای هر دو نماد SOLUSDT و ICPUSDT با خطای HTTP 403/CloudFront و وضعیت GEO_BLOCKED رد شد؛ fallback به Binance رفت و 120 کندل بسته 1m برای هر نماد دریافت کرد.
-- هر 11 موتور در هر دو اجرا VALID بودند؛ coverage=1.0 و errors خالی بود.
-- دو snapshot ثبت‌شده: run 46898888245 در ابتدا SOL=NEUTRAL/5.07 و ICP=LONG/5.34؛ run 46899963526 سپس SOL=SHORT/5.44 و ICP=SHORT/5.31. تغییر snapshotها به معنی احتمال یا تضمین عملکرد نیست.
-- Unit/fixture CI مسیر failover، رد quote ناسازگار، رد Gate quote-volume، کنترل symbol/timeframe/as_of، حذف کندل خارج از پنجره و تحویل Runner را پوشش می‌دهد.
+- تابع fetch_spot_ohlcv_with_fallback در fallback.py زنجیره محدود Spot/USDT را اجرا می‌کند؛ run_analysis_from_spot_source در source_runner.py داده منتخب را به Runner عادی تحویل می‌دهد.
+- در آخرین smoke، Bybit برای هر دو نماد با HTTP 403/CloudFront و وضعیت GEO_BLOCKED رد شد؛ SOL با MEXC و ICP با OKX تأمین شدند.
+- هر دارایی 120 کندل بسته 1m دریافت کرد؛ هر 11 موتور VALID، coverage=1.0 و errors/abstentions خالی بودند.
+- آخرین خروجی snapshot: SOL SHORT/5.58 و ICP SHORT/5.70. دو اجرای قبلی fallback Binance را برای هر دو asset ثابت کرده بودند؛ snapshotها متغیرند و score احتمال برد نیست.
+- Fixture CI مسیر failover، رد quote ناسازگار، رد Gate quote-volume، کنترل symbol/timeframe/as_of، حذف کندل خارج از پنجره و تحویل Runner را پوشش می‌دهد.
 
 ### محدوده زنجیره fallback
 - providerهای مجاز در v1: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget و HTX؛ همگی فقط Spot و quote دقیق USDT.
@@ -74,7 +74,7 @@
 - KCEX: مستند رسمی OHLCV قابل اتکا پیدا نشده؛ adapter ساخته نشده.
 - Bit24: adapter هنوز پیاده‌سازی نشده.
 - موفقیت smoke کوتاه فقط دسترسی و mapping اولیه را ثابت می‌کند؛ پوشش بلندمدت یا کیفیت پیش‌بینی را ثابت نمی‌کند.
-- fallback v1 به معنی اتصال تمام 14 adapter به Runner نیست؛ فقط هشت provider هم‌quote در زنجیره فعلی هستند. انتخاب واقعی در smoke اخیر برای هر دو دارایی پس از GEO_BLOCKED شدن Bybit به Binance رسید.
+- fallback v1 شامل هشت provider هم‌quote است؛ این به معنی اتصال تمام 14 adapter به Runner نیست.
 - تمام آزمون‌ها bounded REST تاریخی، بدون credentials، WebSocket، stream یا سفارش بودند.
 
 ## آداپتور تاریخی Bybit V5 — 2026-12-02

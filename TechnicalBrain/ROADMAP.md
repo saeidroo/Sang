@@ -1,13 +1,13 @@
 # snapshot اجرایی منابع و Runner — 2026-12-02
 
-آخرین کد/Runner تأییدشده: ee968946d2343589e79251f5e844d123c184fafa.
+آخرین کد Runner: 9e88e41a9ed76e792251e08c6d6efc3c0715ebac.
 
-- CI مستقل پس از snapshot اسناد: run 46899976277، job 143526570575، **463 passed در 1.27s**.
-- primary BTC Spot smoke: run 46899963526، job 143526528586؛ workflow success با وضعیت منابع PARTIAL: 10 PASS، Bybit GEO_BLOCKED و BingX FAILED.
-- end-to-end source fallback و Runner: همان run، **SOL و ICP هر دو PASS**؛ Bybit عمداً اول آمد و به‌علت CloudFront 403 رد شد؛ Binance برای هر کدام 120 کندل بسته 1m Spot/USDT تأمین کرد.
-- هر 11 engine برای هر دو snapshot معتبر شدند؛ coverage=1.0؛ خروجی run 46898888245 ابتدا SOL NEUTRAL/5.07 و ICP LONG/5.34 بود؛ اجرای بعدی 46899963526 SOL SHORT/5.44 و ICP SHORT/5.31 داد. این‌ها snapshotهای تاریخی‌اند، نه ارزیابی سودآوری یا احتمال موفقیت.
+- CI مستقل: run 46901405452، job 143531700491، **463 passed در 0.69s**.
+- primary BTC Spot smoke: run 46901405536، job 143531701455؛ workflow success با وضعیت منابع PARTIAL: 10 PASS، Bybit GEO_BLOCKED و BingX FAILED.
+- end-to-end source fallback و Runner: همان run، **SOL و ICP هر دو PASS**؛ Bybit عمداً اول آمد و به‌علت CloudFront 403 رد شد؛ MEXC برای SOL و OKX برای ICP هر کدام 120 کندل بسته 1m Spot/USDT تأمین کردند.
+- هر 11 engine برای هر دو snapshot معتبر شدند؛ coverage=1.0؛ SOL SHORT score 5.58 و ICP SHORT score 5.70. دو اجراهای قبل با Binance نیز موفق بودند؛ snapshotها وابسته به زمان هستند و ارزیابی سودآوری نیستند.
 - fallback v1 فقط Spot/USDT و 8 provider را پوشش می‌دهد: Binance، Bybit، OKX، MEXC، KuCoin، Gate، Bitget و HTX. quoteهای USD/USDC/IRT و بازارهای مشتقه جدا می‌مانند. Gate فقط base-volume را می‌پذیرد.
-- 14 adapter تاریخی همچنان در کد هستند؛ اما همه 14 adapter عضو زنجیره fallback/Runner نیستند. BingX شکست زنده، Bybit geo-blocked، LBank semantics-blocked، KCEX بدون API docs و Bit24 بدون adapter است.
+- 14 adapter تاریخی همچنان در کد هستند؛ اما همه 14 عضو زنجیره fallback/Runner نیستند. BingX شکست زنده، Bybit geo-blocked، LBank semantics-blocked، KCEX بدون API docs و Bit24 بدون adapter است.
 - PR #11 باز، Draft و merged=false است؛ merge نکن.
 - هیچ WebSocket، stream، سفارش یا اتصال به برنامه اصلی فعال نشده است.
 
