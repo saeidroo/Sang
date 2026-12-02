@@ -22,8 +22,8 @@
 - [x] آداپتور تاریخی Binance Spot با endpoint عمومی بدون کلید API؛ mapping به Candle استاندارد، pagination، cutoff کندل بسته، retry/backoff محدود و provenance پایه.
 - [x] fixture tests برای Binance: mapping، pagination، کندل باز، 429، خطای شبکه، malformed response و ورودی نامعتبر؛ CI روی commit 77455af12f24d2b7d9276753e357d04c14368395 موفق با 239 تست (run 46819609546).
 - [ ] آزمون واقعی اتصال آداپتور Binance به endpoint عمومی و ثبت پاسخ/زمان دریافت/پوشش؛ fixture test معادل تست شبکه واقعی نیست.
-- [x] آداپتورهای اختصاصی Bybit، OKX، MEXC Spot، KuCoin Spot و Gate.io Spot پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp پیاده‌سازی و fixture/CI-tested شدند؛ هیچ‌کدام هنوز network smoke-tested یا به Runner متصل نیستند.
-- [ ] ساخت adapter اختصاصی Bitget؛ سپس Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
+- [x] آداپتورهای اختصاصی Bybit، OKX، MEXC Spot، KuCoin Spot، Gate.io Spot و Bitget Spot پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp پیاده‌سازی و fixture/CI-tested شدند؛ هیچ‌کدام هنوز network smoke-tested یا به Runner متصل نیستند.
+- [ ] ساخت adapter اختصاصی Kraken، Coinbase، HTX، Bitfinex، BingX، LBank، KCEX، Nobitex و Bit24؛ هر adapter فقط پس از بررسی schema رسمی، pagination، rate limit، market type و timestamp.
 - [ ] fallback ترتیبی و قابل‌ردیابی بین providerهای هم‌ارز برای همان symbol/market/timeframe/range؛ خرابی یک منبع نباید کل درخواست را متوقف کند.
 - [ ] provenance کامل، symbol mapping، coverage window، cache و گزارش اختلاف قیمت/حجم/زمان بین منابع.
 - [ ] اتصال CoinMarketCap و CoinGecko برای metadata/market context و داده تاریخی در حد دسترسی و محدودیت واقعی API؛ این منابع جایگزین خودکار OHLCV یک صرافی خاص نمی‌شوند.
@@ -146,7 +146,8 @@
 - [x] MEXC Spot — کد و fixture/CI
 - [x] KuCoin Spot — کد و fixture/CI؛ run `46826205330`: 306 passed در 0.57s
 - [x] Gate.io Spot — کد و fixture/CI؛ run `46826736101`: 323 passed در 0.91s
-- [ ] Bitget و منابع بعدی
+- [x] Bitget Spot — کد و fixture/CI؛ run `46827331910`: 341 passed در 0.68s
+- [ ] منابع بعدی
 - [ ] Network smoke test کنترل‌شده برای providerهای پیاده‌سازی‌شده؛ هنوز برای هیچ‌یک ثبت نشده است.
 
 
@@ -156,4 +157,12 @@
 - [x] تشخیص تفاوت شکل پاسخ Gate برای quote volume و base volume؛ واحد در نتیجه adapter ثبت و اختلاط واحدها در یک پاسخ رد می‌شود.
 - [x] حذف closed=false، cutoff کندل باز، retry محدود 429/5xx/network و جداسازی ردیف معیوب.
 - [x] ۱۷ fixture test؛ GitHub Actions run `46826736101`، job `143273555923`: **323 passed in 0.91s** روی commit `4146708fd7374d77dc193291af496b3297561c43`.
+- [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
+
+
+### ثبت Bitget Spot — 2026-12-02
+- [x] پیاده‌سازی endpoint تاریخچه `GET /api/v3/market/history-candles`؛ category ثابت SPOT و OHLCV با base volume.
+- [x] رعایت limit حداکثر 100 ردیف و بازه حداکثر 90 روز برای هر درخواست؛ دسترسی به تاریخچه قدیمی با درخواست‌های بازه‌ای پیوسته.
+- [x] مدیریت exclusive start/end، پاسخ احتمالی اضافه در مرز endTime، cutoff، ردیف خراب و پنجره خالی.
+- [x] ۱۸ fixture test؛ GitHub Actions run `46827331910`، job `143275523069`: **341 passed in 0.68s** روی commit `e903b6ceaaa4cdbf913b25def4a25bb97048cb93`.
 - [ ] network smoke test، اتصال به Runner و fallback بین providerها همچنان باز هستند.
