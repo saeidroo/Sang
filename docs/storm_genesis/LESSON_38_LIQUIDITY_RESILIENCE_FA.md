@@ -1,12 +1,12 @@
 # درس ۳۸ — تاب‌آوری نقدشوندگی پس از شوک
 
 ## هدف
-اندازه‌گیری اینکه عمق بازار پس از یک شوک نقدشوندگی تا چه اندازه و در چه مدت به عمق پیش از شوک برمی‌گردد. این خروجی فقط ریسک اجرا و کیفیت نقدشوندگی را توصیف می‌کند؛ کمبود بازیابی عمق به‌تنهایی جهت قیمت را پیش‌بینی نمی‌کند.
+اندازه‌گیری اینکه عمق بازار پس از یک شوک نقدشوندگی تا چه اندازه و در چه مدت به عمق پیش از شوک برمی‌گردد. خروجی فقط ریسک اجرا و کیفیت نقدشوندگی را توصیف می‌کند؛ افت بازیابی عمق به‌تنهایی جهت قیمت را پیش‌بینی نمی‌کند.
 
 ## قرارداد ورودی
 تابع: `analyze_liquidity_resilience(observations, observed_at_ms, policy)`
 
-هر مشاهده باید شامل موارد زیر باشد:
+هر مشاهده شامل:
 - `source_id`، `instrument_id` و `event_id`
 - `shock_time_ms`، `recovered_time_ms` و `available_at_ms`
 - `pre_shock_depth` و `recovered_depth` در واحد همسان درون همان مشاهده
@@ -16,21 +16,29 @@ Policy شامل instrument، `available_at_ms`، `max_age_ms`، `min_shocks`، `
 
 ## الگوریتم و کنترل کیفیت
 1. ترتیب زمانی باید `shock_time <= recovered_time <= available_at <= observed_at` باشد.
-2. instrument باید دقیقاً با policy یکسان باشد؛ عمق پیش از شوک باید مثبت و عمق بازیابی‌شده غیرمنفی و هر دو finite باشند.
+2. instrument باید دقیقاً با policy یکسان باشد؛ عمق پیش از شوک مثبت و عمق بازیابی‌شده غیرمنفی و هر دو finite باشند.
 3. تکرار زوج `(source_id,event_id)` رد می‌شود.
-4. شناسهٔ evidence صریح خالی/malformed یا تکراری رد می‌شود؛ در صورت نبود شناسه، مقدار مشتق‌شده از source و event ساخته و حالت هویت evidence گزارش می‌شود. شناسهٔ مشتق‌شده اثبات اصالت منبع نیست.
+4. evidence ID صریح خالی/malformed یا تکراری رد می‌شود؛ اگر شناسه ارسال نشود، ID مشتق‌شده از source و event ساخته می‌شود. ID مشتق‌شده گواه اصالت منبع نیست.
 5. نسبت بازیابی هر رویداد برابر `recovered_depth / pre_shock_depth` است؛ میانهٔ نسبت‌ها و مدت بازیابی گزارش می‌شود.
-6. تازگی با قدیمی‌ترین زمان بازیابی در نمونه سنجیده می‌شود، نه جدیدترین رویداد؛ بنابراین یک رویداد تازه نمی‌تواند چند رویداد قدیمی را از gate عبور دهد.
+6. freshness بر اساس قدیمی‌ترین زمان بازیابی در نمونه کنترل می‌شود؛ یک رویداد تازه نمی‌تواند چند رویداد قدیمی را از gate عبور دهد.
 
 ## معنای خروجی
 - `median_depth_recovery_ratio`: میانهٔ نسبت عمق بازیابی‌شده به عمق پیش از شوک.
 - `median_recovery_time_ms`: میانهٔ مدت از زمان شوک تا بازیابی ثبت‌شده.
 - `liquidity_state=poor_resilience`: نسبت بازیابی کمتر از حد policy یا زمان بازیابی بیشتر از حد تعیین‌شده است.
-- حتی در وضعیت poor resilience، `stance=neutral`، `risk_context_only=true` و `directional_vote=false` است. این درس در Lesson 40 رأی جهت‌دار ندارد.
+- حتی در وضعیت poor resilience، `stance=neutral`، `risk_context_only=true` و `directional_vote=false` است. Lesson 38 از حوزه‌های رأی‌دهندهٔ Lesson 40 حذف شده است.
 - `source_independence=not_verified`: چند source لزوماً مستقل یا دارای مالکیت متفاوت نیستند.
 
-## تست و محدودیت
-- تست‌های synthetic برای overflow نسبت عمق، تازگی قدیمی‌ترین رویداد، evidence ID خالی/تکراری و عدم رأی جهت‌دار اضافه شده‌اند.
-- تست‌ها هنوز بازپخش واقعی را اثبات نمی‌کنند. بازپخش معتبر نیازمند snapshots یا L2/book data دارای زمان‌های قابل‌ردیابی برای قبل از شوک و پس از آن، تعریف ثابت عمق (مثلاً notional در فاصلهٔ مشخص از mid)، هویت venue و checksum است.
-- تا پیش از آرشیو تاریخی تکرارپذیر و ارزیابی خارج از نمونه، نمرهٔ رسمی درس ثبت نمی‌شود.
-- `SHADOW_ONLY`، `score=null`، `genesis_score=null`، `verdict=UNKNOWN` و سفارش واقعی غیرفعال می‌مانند.
+## مسیر بازپخش تاریخی
+برای Lesson 38 مسیر دادهٔ مناسب، آرشیو order-book است، نه فقط OHLC یا حجم معاملات. Tardis برای Deribit دادهٔ incremental L2 و snapshotهای book را مستند کرده است؛ در L2 باید snapshot اولیه و updateها به‌ترتیب بازسازی شوند، و عمق با واحد/فاصلهٔ ثابت از mid (مثلاً quote-notional در 50 bps) محاسبه شود. قبل/بعد شوک باید از همان venue و همان تعریف depth باشد. فایل‌های snapshot/L2 و provenance/checksum باید قبل از اعلام replay ذخیره شوند.
+
+- [مستندات schema و روش بازسازی order book](https://docs.tardis.dev/downloadable-csv-files/data-types.md#incremental_book_l2)
+- [مستندات book_snapshot_25](https://docs.tardis.dev/downloadable-csv-files/data-types.md#book_snapshot_25)
+- [دانلود CSV تاریخی](https://docs.tardis.dev/downloadable-csv-files/overview.md)
+
+هنوز دادهٔ خام L2 یا snapshot دریافت و checksum آن ثبت نشده است؛ بنابراین replay تاریخی Lesson 38 اجرا نشده است. برای جلوگیری از سوگیری، تعریف شوک و پنجرهٔ قبل/بعد باید پیش از مشاهدهٔ نتایج ثابت شود.
+
+## تست و وضعیت
+- تست‌های synthetic برای recovery ratio overflow، freshness قدیمی‌ترین رویداد، evidence ID خراب/تکراری، runner integration و عدم رأی جهت‌دار اضافه شده‌اند.
+- تست نرم‌افزاری به‌تنهایی اثبات اعتبار بازار یا پیش‌بینی‌پذیری نیست. نمرهٔ رسمی Lesson 38 تا replay واقعی، کنترل provenance و ارزیابی خارج از نمونه ثبت نمی‌شود.
+- `SHADOW_ONLY`، `score=null`، `genesis_score=null`، `verdict=UNKNOWN` و سفارش واقعی غیرفعال باقی می‌مانند.
