@@ -85,11 +85,15 @@ class LiquiditySweepEngine:
                     buffer = 0.0
                     warnings.append("LIQUIDITY_SWEEP_ATR_UNAVAILABLE_EXACT_FALLBACK")
                 if swing.kind == "HIGH":
-                    swept = candle.high > swing.price + buffer and candle.close < swing.price
+                    # The candle must approach the level from below; a gap-open
+                    # already above it is not evidence of a wick sweep through it.
+                    swept = candle.open <= swing.price and candle.high > swing.price + buffer and candle.close < swing.price
                     direction = Direction.SHORT
                     extreme = candle.high
                 elif swing.kind == "LOW":
-                    swept = candle.low < swing.price - buffer and candle.close > swing.price
+                    # The candle must approach the level from above; a gap-open
+                    # already below it is not evidence of a wick sweep through it.
+                    swept = candle.open >= swing.price and candle.low < swing.price - buffer and candle.close > swing.price
                     direction = Direction.LONG
                     extreme = candle.low
                 else:
