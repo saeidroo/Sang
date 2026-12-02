@@ -1,6 +1,6 @@
 # TechnicalBrain — مغز مستقل تحلیل تکنیکال
 
-**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۱ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX و Bitfinex. آخرین CI تأییدشده برای آداپتور Bitfinex روی SHA `55295ab1f6de3e60b731c9871ef059e03d5d7d12` با **۴۰۰ تست موفق در ۰٫۸۲ ثانیه** پایان یافت. این نتیجه fixture/unit test است، نه اثبات دقت معاملاتی یا صحت اتصال شبکه‌ای به providerها.
+**وضعیت فعلی:** زیرساخت، ۱۱ موتور اولیه و ۱۲ آداپتور تاریخی مستقل پیاده‌سازی شده‌اند: Binance، Bybit، OKX، MEXC، KuCoin، Gate.io، Bitget، Kraken، Coinbase، HTX، Bitfinex و BingX. آخرین CI تأییدشده روی SHA `cc58c8c38f52633fb607773a81136d077d21374f` با **۴۱۱ تست موفق در ۱٫۰۹ ثانیه** پایان یافت. این نتیجه fixture/unit test است، نه اثبات دقت معاملاتی یا صحت اتصال شبکه‌ای به providerها.
 
 ## مأموریت و مرز استقلال
 
@@ -95,8 +95,8 @@ technical-brain --help
 - [x] تجمیع اولیه LONG/SHORT، abstention و coverage
 - [x] MTF، سناریو و پایش outcome
 - [x] چارچوب ارزیابی تاریخی
-- [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot، HTX Spot و Bitfinex Spot با fixture tests
-- [x] CI آداپتور Bitfinex: ۴۰۰ تست موفق در ۰٫۸۲ ثانیه
+- [x] آداپتورهای مستقل تاریخی Binance Spot، Bybit V5، OKX V5، MEXC Spot، KuCoin Spot، Gate.io Spot، Bitget Spot، Kraken Spot، Coinbase Exchange Spot، HTX Spot، Bitfinex Spot و BingX Spot با fixture tests
+- [x] CI آداپتور BingX: ۴۱۱ تست موفق در ۱٫۰۹ ثانیه
 - [ ] آزمون شبکه واقعی providerها و ثبت داده واقعی SOL/ICP با provenance
 - [ ] آداپتورهای سایر providerها، fallback و provenance کامل
 - [ ] ممیزی کامل فرمول‌ها و اصلاح ایرادهای اثبات‌شده
