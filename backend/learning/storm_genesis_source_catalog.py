@@ -337,3 +337,84 @@ def validate_archive_manifest(manifest: Any) -> dict:
         "available_at_ms": available_ms,
         "historical_only": True,
     }
+
+
+def resolve_historical_archive_fallback(
+    lesson_id: Any, manifests: Any, *, coverage_start_ms: int,
+    coverage_end_ms: int, decision_time_ms: int, allowed_dataset_ids: Any = None,
+) -> dict:
+    """Choose the first usable provider archive in lesson priority order.
+
+    This resolves metadata only; it does not download, open, hash, or merge files.
+    The caller must verify archive bytes against the declared SHA-256 before
+    passing records to a lesson adapter.
+    """
+    if (isinstance(lesson_id, bool) or not isinstance(lesson_id, int)
+            or lesson_id not in LESSON_SOURCES or not isinstance(manifests, (list, tuple))
+            or any(isinstance(v, bool) or not isinstance(v, int) or v <= 0
+                   for v in (coverage_start_ms, coverage_end_ms, decision_time_ms))
+            or coverage_end_ms < coverage_start_ms):
+        return {"status": "invalid_request", "reason": "invalid_fallback_request",
+                "mode": "HISTORICAL_DATA_ONLY"}
+    if allowed_dataset_ids is not None and (
+            not isinstance(allowed_dataset_ids, (list, tuple, set))
+            or not allowed_dataset_ids
+            or any(not isinstance(x, str) or not x.strip() for x in allowed_dataset_ids)):
+        return {"status": "invalid_request", "reason": "invalid_dataset_allowlist",
+                "mode": "HISTORICAL_DATA_ONLY"}
+
+    domain, provider_order = LESSON_SOURCES[lesson_id]
+    if not provider_order:
+        return {"status": "internal_only", "lesson_id": lesson_id,
+                "domain": domain, "provider_ids": [], "selected": None}
+    rejected = []
+    for rank, provider_id in enumerate(provider_order, start=1):
+        candidates = []
+        for manifest in manifests:
+            if not isinstance(manifest, dict) or manifest.get("provider_id") != provider_id:
+                continue
+            checked = validate_archive_manifest(manifest)
+            if checked.get("status") != "available":
+                rejected.append({"provider_id": provider_id,
+                                 "reason": checked.get("reason", "invalid_manifest")})
+                continue
+            if (allowed_dataset_ids is not None
+                    and manifest.get("dataset_id") not in allowed_dataset_ids):
+                rejected.append({"provider_id": provider_id, "reason": "dataset_not_allowed"})
+                continue
+            if (checked["coverage_start_ms"] > coverage_start_ms
+                    or checked["coverage_end_ms"] < coverage_end_ms):
+                rejected.append({"provider_id": provider_id, "reason": "coverage_window_not_satisfied"})
+                continue
+            if (checked["observed_at_ms"] > decision_time_ms
+                    or checked["available_at_ms"] > decision_time_ms):
+                rejected.append({"provider_id": provider_id, "reason": "archive_not_available_as_of_decision"})
+                continue
+            candidates.append(manifest)
+        if candidates:
+            selected = min(candidates, key=lambda x: (
+                x["available_at_ms"], x["local_path"], x["sha256"]
+            ))
+            return {
+                "status": "available",
+                "lesson_id": lesson_id,
+                "domain": domain,
+                "selected_provider_id": provider_id,
+                "fallback_rank": rank,
+                "selected_manifest": validate_archive_manifest(selected),
+                "local_path": selected["local_path"],
+                "source_id": selected["source_id"],
+                "provider_independence": "not_verified",
+                "merge_policy": "single_provider_archive_selected_no_cross_provider_merge",
+                "rejected_candidates": rejected,
+                "mode": "HISTORICAL_DATA_ONLY",
+            }
+    return {
+        "status": "unavailable",
+        "lesson_id": lesson_id,
+        "domain": domain,
+        "attempted_provider_ids": list(provider_order),
+        "rejected_candidates": rejected,
+        "reason": "no_valid_archive_covers_requested_window_as_of_decision",
+        "mode": "HISTORICAL_DATA_ONLY",
+    }
