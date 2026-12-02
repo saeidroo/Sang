@@ -192,3 +192,43 @@ def test_volatility_runner_excludes_future_candles_at_requested_cutoff():
     assert filtered.direction == baseline.direction
     assert filtered.score == baseline.score
     assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
+
+def test_volume_scores_are_bounded_complementary_and_evidence_consistent():
+    engine = VolumeEngine(lookback=5, relative_volume_period=3)
+    for closes in (
+        [100.0 + index for index in range(12)],
+        [120.0 - index for index in range(12)],
+        [100.0] * 12,
+        [100.0 + (1.0 if index % 2 else -1.0) for index in range(12)],
+    ):
+        result = engine.analyze(make_request(closes))
+        assert result.status == EngineStatus.VALID
+        assert 0.0 <= result.long_strength <= 10.0
+        assert 0.0 <= result.short_strength <= 10.0
+        assert result.long_strength + result.short_strength == 10.0
+        assert result.evidence[0].direction == result.direction.value
+        assert 0.0 <= result.evidence[0].strength <= 1.0
+
+
+def test_volume_runner_excludes_future_candles_at_requested_cutoff():
+    from technical_brain.runner import run_analysis
+
+    closes = [100.0 + index * 0.4 for index in range(40)]
+    prefix = make_request(closes[:30])
+    all_request = make_request(closes)
+    with_future = AnalysisRequest(
+        prefix.symbol, prefix.timeframe, prefix.as_of_ms, all_request.candles
+    )
+    engine = VolumeEngine(lookback=5, relative_volume_period=3)
+
+    direct = engine.analyze(with_future)
+    assert direct.status == EngineStatus.ERROR
+    assert direct.long_strength is None
+
+    baseline = run_analysis(prefix, engines=[engine])
+    filtered = run_analysis(with_future, engines=[engine])
+    assert "volume" in baseline.valid_engines
+    assert "volume" in filtered.valid_engines
+    assert filtered.direction == baseline.direction
+    assert filtered.score == baseline.score
+    assert "OPEN_OR_FUTURE_CANDLE_EXCLUDED" in filtered.warnings
