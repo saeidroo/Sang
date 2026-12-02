@@ -1177,3 +1177,12 @@ Genesis همچنان `SHADOW_ONLY` است؛ امتیاز نهایی بازار،
 ### سیاست مشترک
 - هیچ درس جدید یا قابلیت معاملاتی اضافه نشده؛ اصلاحات فقط برای صحت محاسبه، provenance و جلوگیری از رأی جهت‌دار اشتباه بوده‌اند.
 - حالت `SHADOW_ONLY`، `genesis_score=null`، `verdict=UNKNOWN`، بدون side-effect در Radar و سفارش واقعی غیرفعال حفظ شده است.
+
+
+## ممیزی عمیق‌تر Lesson 38 — ۲ دسامبر ۲۰۲۶
+
+- یک اشکال آماری مهم کشف شد: ردیف‌های چند منبع برای یک شوک canonical قبلاً می‌توانستند به‌عنوان چند shock مستقل شمرده شوند. اکنون داده‌ها ابتدا در سطح `event_id` تجمیع می‌شوند؛ `shock_count` فقط رویدادهای یکتا را می‌شمارد و `observation_count` تعداد ردیف‌های منبع را جدا نشان می‌دهد.
+- `depth_metric_id` به ورودی و policy افزوده شد؛ baseline و post-shock باید از metric یکسان مانند quote-notional در 50 bps استفاده کنند. snapshot پایه نیز با `pre_shock_snapshot_time_ms` مشخص و در freshness لحاظ می‌شود.
+- اشکال معنایی مهم‌تری نیز برطرف شد: از یک snapshot پس از شوک نمی‌توان «زمان واقعی بازیابی کامل» را نتیجه گرفت. API اکنون `post_shock_snapshot_time_ms` و افق ثابت `target_post_shock_delay_ms` را می‌گیرد و به‌جای `median_recovery_time_ms`، `median_post_shock_observation_delay_ms` گزارش می‌کند. فقط نسبت عمق در افق ثابت برای poor-resilience استفاده می‌شود.
+- دانلود آرشیو Tardis از runtime این نشست به علت DNS resolve نشدن دامنه انجام نشد؛ هیچ فایل یا checksum و replay تاریخی ثبت نشده است. منطق روش L2 و قاعدهٔ as-of در مستند Lesson 38 ثبت شده‌اند.
+- CI برای اصلاحات ثابت‌کردن افق و تست‌های متناظر هنوز در انتظار تأیید است؛ تا آن زمان Lesson 38 تکمیل نهایی اعلام نمی‌شود.
