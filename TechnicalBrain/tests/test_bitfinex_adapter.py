@@ -133,3 +133,17 @@ def test_bitfinex_validates_limits_windows_and_max_pages():
     result = call(end_time_ms=BASE + 300 * 60_000, limit=2, max_pages=1)
     assert result.request is None
     assert result.errors == ("BITFINEX_MAX_PAGES_REACHED",)
+
+
+
+def test_bitfinex_json_rate_limit_retries_are_bounded():
+    calls, delays = [], []
+    def limited(*_):
+        calls.append(1)
+        if len(calls) <= 2:
+            return {"error": "ERR_RATE_LIMIT"}
+        return [row(BASE)]
+    result = call(transport=limited, max_retries=2, sleep=delays.append)
+    assert result.request is not None
+    assert len(calls) == 3
+    assert any(delay >= 2 for delay in delays)
