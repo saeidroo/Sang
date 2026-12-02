@@ -83,3 +83,50 @@ def test_engines_are_runner_compatible():
     request = make_request([100 + i * 0.5 for i in range(40)])
     assert VolumeEngine(5, 5)(request).engine == "volume"
     assert VolatilityEngine(3, 5, 2)(request).engine == "volatility"
+
+
+
+def test_volume_flow_skips_gap_transition_without_rejecting_valid_window():
+    candles = []
+    opens = [0, 60_000, 120_000, 240_000, 300_000, 360_000]
+    closes = [100.0, 101.0, 102.0, 90.0, 91.0, 92.0]
+    for opened, close in zip(opens, closes):
+        candles.append(Candle(
+            open_time_ms=opened,
+            close_time_ms=opened + 59_999,
+            open=close,
+            high=close + 1.0,
+            low=close - 1.0,
+            close=close,
+            volume=100.0,
+        ))
+    request = AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, tuple(candles))
+
+    result = VolumeEngine(lookback=5).analyze(request)
+
+    assert result.status == EngineStatus.VALID
+    assert result.direction == Direction.LONG
+    assert "VOLUME_FLOW_GAP_TRANSITIONS_SKIPPED:1" in result.warnings
+    assert result.signed_volume_imbalance == 1.0
+
+
+def test_volume_flow_abstains_if_every_transition_in_window_crosses_a_gap():
+    candles = []
+    opens = [0, 120_000, 240_000, 360_000]
+    for index, opened in enumerate(opens):
+        close = 100.0 + index
+        candles.append(Candle(
+            open_time_ms=opened,
+            close_time_ms=opened + 59_999,
+            open=close,
+            high=close + 1.0,
+            low=close - 1.0,
+            close=close,
+            volume=100.0,
+        ))
+    request = AnalysisRequest("TESTUSDT", "1m", candles[-1].close_time_ms, tuple(candles))
+
+    result = VolumeEngine(lookback=3).analyze(request)
+
+    assert result.status == EngineStatus.ABSTAIN
+    assert result.abstain_reason == "VOLUME_FLOW_NO_CONTIGUOUS_TRANSITIONS"
