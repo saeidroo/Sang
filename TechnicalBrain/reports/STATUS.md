@@ -2,9 +2,9 @@
 
 ## آخرین نسخه و CI
 - مخزن: `saeidroo/Sang`؛ شاخه: `technicalbrain/standalone-foundation`.
-- آخرین SHA تأییدشده در این گزارش: `cd62fcd092f92ccec9da882310e294fdcc1f0056`.
-- GitHub Actions تست مستقل: run `46875941623`، job `143442003683`، **451 passed در 0.86s**؛ نتیجه success.
-- آزمون شبکه چندمنبعی: run `46875941760`، job `143442004251`، نتیجه workflow success اما گزارش providerها **PARTIAL** است؛ موفقیت job به معنی موفقیت همه providerها نیست.
+- آخرین SHA تأییدشده در این گزارش: `b3f45e273819109913c3e6e10edf1e6b43cb05fb`.
+- GitHub Actions تست مستقل: run `46876363444`، job `143443482663`، **451 passed در 1.30s**؛ نتیجه success.
+- آزمون شبکه چندمنبعی: run `46876363428`، job `143443483393`، نتیجه workflow success اما گزارش providerها **PARTIAL** است؛ موفقیت job به معنی موفقیت همه providerها نیست.
 - PR #11 باز، Draft و ادغام‌نشده است؛ head با SHA بالا برابر است. Merge انجام نشود.
 
 ## نتایج واقعی smoke شبکه‌ای

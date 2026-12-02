@@ -34,9 +34,9 @@
 
 ## وضعیت اجرایی فعلی — 2026-12-02 (به‌روزرسانی smoke چندمنبعی)
 
-- آخرین SHA کد/اسکریپت: `cd62fcd092f92ccec9da882310e294fdcc1f0056`.
-- CI مستقل: run `46875941623`، job `143442003683`، **451 passed در 0.86s**.
-- primary live smoke: run `46875941760`، job `143442004251`. این job success شد اما summary آن PARTIAL است؛ معیار job حداقل دو provider موفق است، نه همه providerها.
+- آخرین SHA کد/اسکریپت: `b3f45e273819109913c3e6e10edf1e6b43cb05fb`.
+- CI مستقل: run `46876363444`، job `143443482663`، **451 passed در 1.30s**.
+- primary live smoke: run `46876363428`، job `143443483393`. این job success شد اما summary آن PARTIAL است؛ معیار job حداقل دو provider موفق است، نه همه providerها.
 - smoke به‌صورت درخواست REST عمومی read-only، بدون credentials، بدون WebSocket و بدون هرگونه عملیات معاملاتی اجرا شد.
 
 ### ماتریس آزمون واقعی شبکه (BTC، Spot، 1m)
