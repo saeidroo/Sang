@@ -87,10 +87,20 @@ def _lesson_result(value: Any) -> dict:
     nested = value.get("result")
     if not isinstance(nested, dict):
         return value
-    # Preserve wrapper-level provenance while preferring the actual lesson
-    # result for colliding analytical fields.
+    # Prefer the actual lesson result for analytical fields, but never let
+    # null/empty nested provenance erase explicit wrapper-level evidence metadata.
     wrapper = {key: item for key, item in value.items() if key != "result"}
-    return {**wrapper, **nested}
+    merged = {**wrapper, **nested}
+    for key in (
+        "source_id", "source_ids", "observed_at_ms", "available_at_ms",
+        "evidence_ids", "event_ids",
+    ):
+        outer_value = wrapper.get(key)
+        if outer_value is None or outer_value == []:
+            continue
+        if nested.get(key) is None or nested.get(key) == []:
+            merged[key] = outer_value
+    return merged
 
 
 def _description_payload(result: dict) -> dict:
