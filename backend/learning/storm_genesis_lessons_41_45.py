@@ -40,6 +40,7 @@ def _evidence_id(row: dict, fallback: str) -> str | None:
     raw = row.get("evidence_id")
     return fallback if raw is None else _str(raw)
 
+
 def _base(lesson: int, status: str, now: int | None) -> dict:
     return {"version": VERSION, "lesson": lesson, "status": status,
             "score": None, "stance": "unknown", "observed_at_ms": now,
@@ -141,7 +142,7 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
         return {**_base(42, "invalid_data", now), "reason": "duplicate_oi_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(42, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(sources) < min_sources or not changes or now-max(times) > age:
+    if len(sources) < min_sources or not changes or now-min(times) > age:
         return {**_base(42, "partial", now), "reason": "oi_coverage_or_freshness_failed"}
     change = float(median(changes))
     median_oi = float(median(current_values))
@@ -192,7 +193,7 @@ def analyze_order_book_pressure(rows: Any, *, observed_at_ms: int, policy: dict)
         return {**_base(43, "invalid_data", now), "reason": "duplicate_book_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(43, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(values) < minimum or now-max(times) > age:
+    if len(values) < minimum or now-min(times) > age:
         return {**_base(43, "partial", now), "reason": "book_snapshot_coverage_or_freshness_failed"}
     imbalance = float(median(values))
     aligned = imbalance if side == "long" else -imbalance
@@ -244,7 +245,7 @@ def analyze_aggressor_flow(rows: Any, *, observed_at_ms: int, policy: dict) -> d
         return {**_base(44, "invalid_data", now), "reason": "duplicate_aggressor_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(44, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(seen) < minimum or now-max(times) > age:
+    if len(seen) < minimum or now-min(times) > age:
         return {**_base(44, "partial", now), "reason": "trade_sample_or_freshness_failed"}
     total = buy + sell
     if not math.isfinite(total) or total <= 0:
