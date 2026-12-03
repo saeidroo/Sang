@@ -970,8 +970,10 @@ def test_full_runner_trains_lesson26_from_verified_historical_1d_archive():
     assert candle_gate["training"]["usable"] is True
     assert candle_gate["observations"]["usable"] is True
     assert candle_gate["both_components_usable"] is True
-    assert lesson30_candle_gate["usable"] is True
-    assert lesson30_candle_gate["trained_rule_count"] == 1
+    assert lesson30_candle_gate["status"] == "available"
+    assert lesson30_candle_gate["training_sample_count"] == 20
+    assert lesson30_candle_gate["daily_bar_count"] == 1
+    assert lesson30_candle_gate["matched_rule_ids"] == lesson26["matched_rule_ids"]
     assert lesson26["score"] is None
     assert lesson26["stance"] == "neutral"
     assert output["genesis_score"] is None
