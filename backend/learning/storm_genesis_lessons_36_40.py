@@ -389,6 +389,8 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
             or available > now or min_sources < 2 or min_venues < 2 or limit < 0):
         return {**_base(39, "invalid_request", now), "reason": "invalid_basis_policy"}
     bases, sources, venues, ids, seen, row_av, row_times = [], set(), set(), [], set(), [], []
+    evidence_ids_seen = set()
+    derived_evidence_id_count = 0
     for row in observations:
         if not isinstance(row, dict):
             return {**_base(39, "invalid_data", now), "reason": "basis_row_must_be_object"}
@@ -399,12 +401,23 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
         if (None in (src, venue, inst, ts, av, spot, perp) or inst != instrument
                 or ts > now or av > now or av < ts or spot <= 0 or perp <= 0 or key in seen):
             return {**_base(39, "invalid_data", now), "reason": "invalid_or_duplicate_basis_observation"}
+        evidence_raw = row.get("evidence_id")
+        evidence_id = _string(evidence_raw)
+        if evidence_raw is not None and evidence_id is None:
+            return {**_base(39, "invalid_data", now), "reason": "invalid_basis_evidence_id"}
+        derived = evidence_id is None
+        if derived:
+            evidence_id = f"basis:{src}:{venue}:{ts}"
+        if evidence_id in evidence_ids_seen:
+            return {**_base(39, "invalid_data", now), "reason": "duplicate_basis_evidence_id"}
+        evidence_ids_seen.add(evidence_id)
+        derived_evidence_id_count += int(derived)
         basis_value = (perp / spot - 1.0) * 10000.0
         if not math.isfinite(basis_value):
             return {**_base(39, "invalid_data", now), "reason": "non_finite_basis_observation"}
         seen.add(key); sources.add(src); venues.add(venue); row_av.append(av); row_times.append(ts)
         bases.append(basis_value)
-        ids.append(_string(row.get("evidence_id")) or f"basis:{src}:{venue}:{ts}")
+        ids.append(evidence_id)
     if available < max(row_av, default=0):
         return {**_base(39, "invalid_data", now), "reason": "policy_availability_predates_observations"}
     if (len(sources) < min_sources or len(venues) < min_venues or not bases
@@ -420,6 +433,9 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
         "available_at_ms": available, "evidence_ids": sorted(set(ids)),
         "instrument_id": instrument, "median_basis_bps": basis,
         "source_count": len(sources), "venue_count": len(venues),
+        "evidence_identity_mode": "derived" if derived_evidence_id_count == len(ids) else
+            "mixed_explicit_and_derived" if derived_evidence_id_count else "explicit",
+        "derived_evidence_id_count": derived_evidence_id_count,
         "basis_state": "dislocated" if stressed else "within_policy",
     }
 
