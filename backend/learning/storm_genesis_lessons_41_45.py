@@ -36,6 +36,11 @@ def _str(v: Any) -> str | None:
     return v.strip() if isinstance(v, str) and v.strip() else None
 
 
+def _evidence_id(row: dict, fallback: str) -> str | None:
+    raw = row.get("evidence_id")
+    return fallback if raw is None else _str(raw)
+
+
 def _base(lesson: int, status: str, now: int | None) -> dict:
     return {"version": VERSION, "lesson": lesson, "status": status,
             "score": None, "stance": "unknown", "observed_at_ms": now,
@@ -66,9 +71,10 @@ def analyze_liquidation_pressure(rows: Any, *, observed_at_ms: int, policy: dict
         ts, av = _int(row.get("event_time_ms")), _int(row.get("available_at_ms"))
         event, liquidation_side = _str(row.get("event_id")), row.get("liquidated_side")
         notional = _num(row.get("notional"))
+        evidence_id = _evidence_id(row, f"liquidation:{src}:{event}")
         # A liquidation event reported by two feeds is still one event; reject duplicates globally.
         key = event
-        if (None in (src, venue, inst, ts, av, event, notional)
+        if (None in (src, venue, inst, ts, av, event, notional, evidence_id)
                 or inst != instrument or liquidation_side not in {"long", "short"}
                 or ts > now or av > now or av < ts or notional <= 0 or key in seen):
             return {**_base(41, "invalid_data", now), "reason": "invalid_or_duplicate_liquidation"}
@@ -81,12 +87,14 @@ def analyze_liquidation_pressure(rows: Any, *, observed_at_ms: int, policy: dict
             short_total += notional
             if not math.isfinite(short_total):
                 return {**_base(41, "invalid_data", now), "reason": "liquidation_notional_sum_overflow"}
-        ids.append(_str(row.get("evidence_id")) or f"liquidation:{src}:{event}")
+        ids.append(evidence_id)
         events.append(event)
+    if len(ids) != len(set(ids)):
+        return {**_base(41, "invalid_data", now), "reason": "duplicate_liquidation_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(41, "invalid_data", now), "reason": "policy_availability_predates_rows"}
     if (len(sources) < min_sources or len(venues) < min_venues or not times
-            or now-max(times) > age):
+            or now-min(times) > age):
         return {**_base(41, "partial", now), "reason": "liquidation_coverage_or_freshness_failed"}
     adverse = long_total if side == "long" else short_total
     return {**_base(41, "available", now),
@@ -118,8 +126,9 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
         src, inst = _str(row.get("source_id")), _str(row.get("instrument_id"))
         ts, av = _int(row.get("snapshot_time_ms")), _int(row.get("available_at_ms"))
         previous, current = _num(row.get("previous_open_interest")), _num(row.get("open_interest"))
+        evidence_id = _evidence_id(row, f"open-interest:{src}:{ts}")
         key = (src, ts)
-        if (None in (src, inst, ts, av, previous, current) or inst != instrument
+        if (None in (src, inst, ts, av, previous, current, evidence_id) or inst != instrument
                 or ts > now or av > now or av < ts or previous <= 0 or current <= 0 or key in seen):
             return {**_base(42, "invalid_data", now), "reason": "invalid_or_duplicate_oi_snapshot"}
         seen.add(key); sources.add(src); times.append(ts); avs.append(av)
@@ -128,10 +137,12 @@ def analyze_open_interest_regime(rows: Any, *, observed_at_ms: int, policy: dict
             return {**_base(42, "invalid_data", now), "reason": "non_finite_open_interest_change"}
         changes.append(change_value)
         current_values.append(current)
-        ids.append(_str(row.get("evidence_id")) or f"open-interest:{src}:{ts}")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(42, "invalid_data", now), "reason": "duplicate_oi_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(42, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(sources) < min_sources or not changes or now-max(times) > age:
+    if len(sources) < min_sources or not changes or now-min(times) > age:
         return {**_base(42, "partial", now), "reason": "oi_coverage_or_freshness_failed"}
     change = float(median(changes))
     median_oi = float(median(current_values))
@@ -166,8 +177,9 @@ def analyze_order_book_pressure(rows: Any, *, observed_at_ms: int, policy: dict)
         src, inst = _str(row.get("source_id")), _str(row.get("instrument_id"))
         ts, av = _int(row.get("snapshot_time_ms")), _int(row.get("available_at_ms"))
         bid, ask = _num(row.get("bid_depth")), _num(row.get("ask_depth"))
+        evidence_id = _evidence_id(row, f"book-pressure:{src}:{ts}")
         key = (src, ts)
-        if (None in (src, inst, ts, av, bid, ask) or inst != instrument
+        if (None in (src, inst, ts, av, bid, ask, evidence_id) or inst != instrument
                 or ts > now or av > now or av < ts or bid < 0 or ask < 0
                 or not math.isfinite(bid + ask) or bid + ask <= 0 or key in seen):
             return {**_base(43, "invalid_data", now), "reason": "invalid_or_duplicate_book_snapshot"}
@@ -176,10 +188,12 @@ def analyze_order_book_pressure(rows: Any, *, observed_at_ms: int, policy: dict)
         if not math.isfinite(imbalance_value):
             return {**_base(43, "invalid_data", now), "reason": "non_finite_order_book_imbalance"}
         values.append(imbalance_value)
-        ids.append(_str(row.get("evidence_id")) or f"book-pressure:{src}:{ts}")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(43, "invalid_data", now), "reason": "duplicate_book_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(43, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(values) < minimum or now-max(times) > age:
+    if len(values) < minimum or now-min(times) > age:
         return {**_base(43, "partial", now), "reason": "book_snapshot_coverage_or_freshness_failed"}
     imbalance = float(median(values))
     aligned = imbalance if side == "long" else -imbalance
@@ -210,9 +224,10 @@ def analyze_aggressor_flow(rows: Any, *, observed_at_ms: int, policy: dict) -> d
         src, inst, trade = (_str(row.get(k)) for k in ("source_id", "instrument_id", "trade_id"))
         ts, av = _int(row.get("trade_time_ms")), _int(row.get("available_at_ms"))
         notional, aggressor = _num(row.get("notional")), row.get("aggressor_side")
+        evidence_id = _evidence_id(row, f"aggressor:{src}:{trade}")
         # The same exchange trade repeated by multiple feeds must not be double-counted.
         key = trade
-        if (None in (src, inst, trade, ts, av, notional) or inst != instrument
+        if (None in (src, inst, trade, ts, av, notional, evidence_id) or inst != instrument
                 or aggressor not in {"buy", "sell"} or ts > now or av > now
                 or av < ts or notional <= 0 or key in seen):
             return {**_base(44, "invalid_data", now), "reason": "invalid_or_duplicate_trade"}
@@ -225,10 +240,12 @@ def analyze_aggressor_flow(rows: Any, *, observed_at_ms: int, policy: dict) -> d
             sell += notional
             if not math.isfinite(sell):
                 return {**_base(44, "invalid_data", now), "reason": "aggressor_notional_sum_overflow"}
-        ids.append(_str(row.get("evidence_id")) or f"aggressor:{src}:{trade}")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(44, "invalid_data", now), "reason": "duplicate_aggressor_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(44, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if len(seen) < minimum or now-max(times) > age:
+    if len(seen) < minimum or now-min(times) > age:
         return {**_base(44, "partial", now), "reason": "trade_sample_or_freshness_failed"}
     total = buy + sell
     if not math.isfinite(total) or total <= 0:
