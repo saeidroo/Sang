@@ -89,7 +89,7 @@ jobs:
           # Tardis first-of-month options_chain archives are available as
           # public historical samples. Prefer latest month; retain a stable
           # documented sample as the final fallback.
-          for sample_date in 2026-12-01 2026-11-01 2026-10-01 2020-03-01; do
+          for sample_date in 2020-03-01 2026-11-01 2026-10-01 2026-09-01; do
             year="${sample_date:0:4}"
             month="${sample_date:5:2}"
             day="${sample_date:8:2}"
@@ -98,9 +98,12 @@ jobs:
             deribit_file="/tmp/storm-genesis-options/deribit-options-${sample_date}.csv.gz"
             okx_file="/tmp/storm-genesis-options/okx-options-${sample_date}.csv.gz"
             echo "Trying Tardis public options samples for ${sample_date}"
-            if curl --fail --location --retry 2 --retry-delay 2 --silent --show-error "${deribit_url}" -o "${deribit_file}" \
-              && curl --fail --location --retry 2 --retry-delay 2 --silent --show-error "${okx_url}" -o "${okx_file}" \
-              && test -s "${deribit_file}" && test -s "${okx_file}"; then
+            if curl --fail --location --retry 2 --retry-delay 2 --max-time 300 --silent --show-error "${deribit_url}" -o "${deribit_file}" \
+              && curl --fail --location --retry 2 --retry-delay 2 --max-time 300 --silent --show-error "${okx_url}" -o "${okx_file}" \
+              && test -s "${deribit_file}" && test -s "${okx_file}" \
+              && gzip -t "${deribit_file}" && gzip -t "${okx_file}" \
+              && gzip -cd "${deribit_file}" | head -n 2 | grep -q '^exchange,symbol,' \
+              && gzip -cd "${okx_file}" | head -n 2 | grep -q '^exchange,symbol,'; then
               selected="${sample_date}"
               break
             fi
