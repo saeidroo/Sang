@@ -512,3 +512,66 @@ def test_lesson60_abstains_when_side_aware_lessons_mix_instruments():
     assert out["consensus_vote"] == "ABSTAIN"
     assert out["candidate_instrument_id"] is None
     assert "CANDIDATE_INSTRUMENT_MISMATCH_ACROSS_LESSONS" in out["reason_codes"]
+
+
+
+def test_lesson63_freezes_only_news_available_at_decision_cutoff():
+    feed = {
+        "snapshot_at_ms": NOW - 1_000,
+        "available_at_ms": NOW - 500,
+        "coverage_complete": True,
+        "feeds": {"wire": {"source_id": "wire-a"}},
+        "articles": [{
+            "article_id": "article-a",
+            "published_at_ms": NOW - 2_000,
+            "observed_at_ms": NOW - 1_000,
+            "available_at_ms": NOW - 500,
+            "evidence_id": "evidence-a",
+            "source_id": "wire-a",
+        }],
+    }
+
+    result = build_point_in_time_news_snapshot(
+        feed, decision_time_ms=NOW,
+        policy={"max_snapshot_age_ms": 5_000},
+    )
+
+    assert result["lesson"] == 63
+    assert result["status"] == "available"
+    assert result["no_lookahead_verified"] is True
+    assert result["decision_time_ms"] == NOW
+    assert [row["article_id"] for row in result["eligible_articles"]] == ["article-a"]
+    assert result["rejected"] == []
+    assert len(result["snapshot_digest_sha256"]) == 64
+
+
+def test_lesson63_rejects_future_article_and_stale_or_future_snapshot():
+    feed = {
+        "snapshot_at_ms": NOW - 1_000,
+        "available_at_ms": NOW - 500,
+        "coverage_complete": True,
+        "articles": [{
+            "article_id": "future-article",
+            "published_at_ms": NOW + 1,
+            "observed_at_ms": NOW + 2,
+            "available_at_ms": NOW + 3,
+            "evidence_id": "future-evidence",
+        }],
+    }
+    result = build_point_in_time_news_snapshot(
+        feed, decision_time_ms=NOW,
+        policy={"max_snapshot_age_ms": 5_000},
+    )
+    assert result["status"] == "partial"
+    assert result["no_lookahead_verified"] is False
+    assert result["eligible_articles"] == []
+    assert "article_not_available_at_decision_time" in result["rejected"]
+
+    stale = dict(feed, snapshot_at_ms=NOW - 10_000, available_at_ms=NOW - 9_000,
+                 articles=[])
+    stale_result = build_point_in_time_news_snapshot(
+        stale, decision_time_ms=NOW,
+        policy={"max_snapshot_age_ms": 5_000},
+    )
+    assert stale_result["stale_snapshot"] is True
+    assert stale_result["no_lookahead_verified"] is False
