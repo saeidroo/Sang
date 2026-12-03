@@ -19,11 +19,17 @@ Policy شامل instrument، سمت `long|short`، زمان دسترسی، حد�
 - شناسهٔ evidence صریح نامعتبر یا تکراری رد می‌شود؛ شناسهٔ مشتق‌شده جداگانه گزارش می‌شود.
 - تعداد source و venue، استقلال آماری/مالکیتی آن‌ها را اثبات نمی‌کند؛ خروجی `source_independence=not_verified` است.
 
+## بازپخش آرشیو واقعی (CryptoStruct)
+- مسیر CI آرشیوهای عمومی روزانهٔ BTCUSDT perpetual را برای Bybit (instrument 2449) و Binance USDⓈ-M (instrument 67824) دریافت می‌کند.
+- نرخ native در دادهٔ CryptoStruct به‌صورت fraction است؛ قبل از ورود به موتور درس ۳۶ در ۱۰۰ ضرب و به funding_rate_pct تبدیل می‌شود. در برخی رکوردهای Binance مقدار نرخ به‌صورت رشتهٔ عددی JSON است؛ parser باید آن را فقط در صورت تبدیل موفق به عدد متناهی بپذیرد.
+- آرشیو Binance در نمونهٔ واقعی یک قطع predecessor در زنجیرهٔ انتشار funding و یک وضعیت ERROR/READY داشت. replay درس ۳۶ فقط آخرین suffix پیوستهٔ funding بعد از آخرین قطع زنجیره را مصرف می‌کند؛ هرگز از روی gap پل نمی‌زند. تعداد gapها، تعداد رویدادهای suffix و شناسه‌های ابتدا/انتها در گزارش CI ثبت می‌شوند.
+- این قاعده صرفاً برای replay funding است؛ کامل‌بودن هم‌زمان جریان‌های OI و liquidation ادعا نمی‌شود و پذیرش سخت‌گیرانهٔ Lesson 9 موضوع جداگانه است.
+- برای هر مشاهده، source/venue ID و evidence ID صریح و مستقل از symbol حفظ می‌شود. آخرین publication هر settlement interval انتخاب می‌شود و LONG/SHORT جداگانه ارزیابی می‌شوند.
+
 ## محدودیت و ایمنی
-نرخ funding بین venueها ممکن است از نظر cadence، روش محاسبه، قرارداد و timestamp متفاوت باشد. پیش از replay باید adapter هر منبع، واحد، interval و semantics تسویه را مشخص کند. funding context به پیش‌بینی بازده تبدیل نمی‌شود؛ `score=null)، `genesis_score=null` و `verdict=UNKNOWN` حفظ می‌شوند. حالت `SHADOW_ONLY` و سفارش واقعی غیرفعال است.
+نرخ funding بین venueها ممکن است از نظر cadence، روش محاسبه، قرارداد و timestamp متفاوت باشد. هر adapter باید واحد، interval و semantics تسویه را صریح کند. استفاده از suffix پیوسته به معنی کامل بودن کل آرشیو نیست و فقط زنجیرهٔ قابل‌اثبات پس از آخرین gap را پوشش می‌دهد. funding context به پیش‌بینی بازده تبدیل نمی‌شود؛ score=null، genesis_score=null و verdict=UNKNOWN حفظ می‌شوند. حالت SHADOW_ONLY و سفارش واقعی غیرفعال است.
 
 ## تست و وضعیت
-- regression کنترل freshness قدیمی‌ترین observation اضافه شد.
-- شواهد CI روی commit `807dc261c7e6bd0fad4588d3d4c39b426e14cdab`: **633 passed, 24 skipped**.
-- ZIP Audit روی همان commit موفق شد.
-- بازپخش تاریخی چندمنبعی و ارزیابی خارج از نمونه هنوز انجام نشده؛ درس برای امتیازدهی نهایی تأیید نشده است.
+- تست‌های واقعی، آرشیو Bybit و Binance را دریافت و SHA-256 و حجم فشردهٔ هر دو را ثبت می‌کنند.
+- تست‌ها تبدیل واحد fraction به percent، پذیرش امن رشتهٔ عددی، انتخاب آخرین publication هر settlement و replay مستقل LONG/SHORT را کنترل می‌کنند.
+- وضعیت نهایی درس تا موفقیت replay واقعی روی آخرین commit و بازبینی گزارش CI تأیید نمی‌شود؛ تست fixture به‌تنهایی پذیرش واقعی نیست.
