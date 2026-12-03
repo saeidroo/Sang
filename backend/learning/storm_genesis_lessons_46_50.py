@@ -33,6 +33,10 @@ def _str(v: Any) -> str | None:
     return v.strip() if isinstance(v, str) and v.strip() else None
 
 
+def _evidence_id(row: dict, fallback: str) -> str | None:
+    raw = row.get("evidence_id")
+    return fallback if raw is None else _str(raw)
+
 def _base(lesson: int, status: str, now: int | None) -> dict:
     return {"version": VERSION, "lesson": lesson, "status": status,
             "score": None, "stance": "unknown", "observed_at_ms": now,
@@ -60,14 +64,17 @@ def analyze_realized_volatility_shock(rows: Any, *, observed_at_ms: int, policy:
         src, inst = _str(row.get("source_id")), _str(row.get("instrument_id"))
         ts, av = _int(row.get("close_time_ms")), _int(row.get("available_at_ms"))
         close = _num(row.get("close"))
+        evidence_id = _evidence_id(row, f"closed-bar:{src}:{ts}")
         key = (src, ts)
-        if (None in (src, inst, ts, av, close) or inst != instrument or close <= 0
+        if (None in (src, inst, ts, av, close, evidence_id) or inst != instrument or close <= 0
                 or ts > now or av > now or av < ts or key in seen or ts in close_times
                 or row.get("is_closed") is not True):
             return {**_base(46, "invalid_data", now), "reason": "invalid_open_or_duplicate_bar"}
         seen.add(key); close_times.add(ts); sources.add(src); avs.append(av)
         parsed.append((ts, close))
-        ids.append(_str(row.get("evidence_id")) or f"closed-bar:{src}:{ts}")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(46, "invalid_data", now), "reason": "duplicate_closed_bar_evidence_id"}
     if len(sources) != 1:
         return {**_base(46, "invalid_data", now), "reason": "mixed_bar_sources_require_reconciliation"}
     parsed.sort()
@@ -120,15 +127,18 @@ def analyze_funding_dispersion(rows: Any, *, observed_at_ms: int, policy: dict) 
         src, venue, inst = (_str(row.get(k)) for k in ("source_id", "venue_id", "instrument_id"))
         ts, av = _int(row.get("funding_time_ms")), _int(row.get("available_at_ms"))
         rate = _num(row.get("funding_rate"))
-        if (None in (src, venue, inst, ts, av, rate) or inst != instrument
+        evidence_id = _evidence_id(row, f"funding-dispersion:{venue}:{ts}:{interval}")
+        if (None in (src, venue, inst, ts, av, rate, evidence_id) or inst != instrument
                 or ts > now or av > now or av < ts or venue in venues
                 or _int(row.get("funding_interval_minutes")) != interval):
             return {**_base(47, "invalid_data", now), "reason": "invalid_or_duplicate_venue_funding"}
         venues.add(venue); sources.add(src); values.append(rate); times.append(ts); avs.append(av)
-        ids.append(_str(row.get("evidence_id")) or f"funding-dispersion:{venue}:{ts}:{interval}")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(47, "invalid_data", now), "reason": "duplicate_funding_dispersion_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(47, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if (len(venues) < min_venues or not times or now-max(times) > age
+    if (len(venues) < min_venues or not times or now-min(times) > age
             or max(times)-min(times) > max_skew):
         return {**_base(47, "partial", now), "reason": "venue_coverage_or_freshness_failed"}
     dispersion = max(values) - min(values)
@@ -157,7 +167,8 @@ def analyze_liquidation_oi_stress(lesson41: Any, lesson42: Any, *, observed_at_m
         return {**_base(48, "invalid_data", now), "reason": "instrument_mismatch"}
     observed = [_int(x.get("observed_at_ms")) for x in (a, b)]
     available = [_int(x.get("available_at_ms")) for x in (a, b)]
-    if None in observed or None in available or max(observed) > now or max(available) > now:
+    if (None in observed or None in available or max(observed) > now
+            or max(available) > now or any(av < obs for obs, av in zip(observed, available))):
         return {**_base(48, "invalid_data", now), "reason": "upstream_timestamps_invalid"}
     oi = _num(b.get("median_open_interest"))
     liquidation = _num(a.get("long_liquidation_notional"))
@@ -200,16 +211,19 @@ def analyze_cross_venue_depth_fragmentation(rows: Any, *, observed_at_ms: int, p
         src, venue, inst = (_str(row.get(k)) for k in ("source_id", "venue_id", "instrument_id"))
         ts, av = _int(row.get("snapshot_time_ms")), _int(row.get("available_at_ms"))
         bid, ask = _num(row.get("bid_depth")), _num(row.get("ask_depth"))
-        if (None in (src, venue, inst, ts, av, bid, ask) or inst != instrument
+        evidence_id = _evidence_id(row, f"depth-fragmentation:{venue}:{ts}")
+        if (None in (src, venue, inst, ts, av, bid, ask, evidence_id) or inst != instrument
                 or ts > now or av > now or av < ts or bid < 0 or ask < 0
                 or not math.isfinite(bid + ask) or bid + ask <= 0 or venue in venues):
             return {**_base(49, "invalid_data", now), "reason": "invalid_or_duplicate_venue_depth"}
         venues.add(venue); sources.add(src); depths.append(bid+ask); times.append(ts); avs.append(av)
-        ids.append(_str(row.get("evidence_id")) or f"depth-fragmentation:{venue}:{ts}")
+        ids.append(evidence_id)
+    if len(ids) != len(set(ids)):
+        return {**_base(49, "invalid_data", now), "reason": "duplicate_depth_evidence_id"}
     if available < max(avs, default=0):
         return {**_base(49, "invalid_data", now), "reason": "policy_availability_predates_rows"}
-    if (len(venues) < min_venues or now-max(times, default=0) > age
-            or max(times, default=0)-min(times, default=0) > max_skew):
+    if (len(venues) < min_venues or not times or now-min(times) > age
+            or max(times)-min(times) > max_skew):
         return {**_base(49, "partial", now), "reason": "venue_coverage_or_freshness_failed"}
     try:
         mean = math.fsum(depths) / len(depths)
@@ -255,13 +269,32 @@ def coordinate_lessons_1_to_49(lesson_results: Any, *, observed_at_ms: int) -> d
         if obs is None or av is None or obs > now or av > now: invalid.append(lesson)
         sources, evidence, events = set(), set(), set()
         for item in (raw, result) if raw is not result else (raw,):
-            sid = _str(item.get("source_id"))
-            if sid: sources.add(sid)
+            sid_raw = item.get("source_id")
+            if sid_raw is not None:
+                sid = _str(sid_raw)
+                if sid is None:
+                    invalid.append(lesson)
+                else:
+                    sources.add(sid)
             vals = item.get("source_ids", [])
-            if isinstance(vals, (list, tuple)): sources.update(_str(x) for x in vals if _str(x))
+            if vals is not None:
+                if not isinstance(vals, (list, tuple)):
+                    invalid.append(lesson)
+                else:
+                    normalized = [_str(x) for x in vals]
+                    if any(x is None for x in normalized) or len(normalized) != len(set(normalized)):
+                        invalid.append(lesson)
+                    sources.update(x for x in normalized if x)
             for key, target in (("evidence_ids", evidence), ("event_ids", events)):
                 vals = item.get(key, [])
-                if isinstance(vals, (list, tuple)): target.update(_str(x) for x in vals if _str(x))
+                if vals is not None:
+                    if not isinstance(vals, (list, tuple)):
+                        invalid.append(lesson)
+                    else:
+                        normalized = [_str(x) for x in vals]
+                        if any(x is None for x in normalized) or len(normalized) != len(set(normalized)):
+                            invalid.append(lesson)
+                        target.update(x for x in normalized if x)
         if not sources: no_source.append(lesson)
         if not evidence: no_evidence.append(lesson)
         for value in evidence: evidence_owners.setdefault(value, []).append(lesson)
