@@ -18,8 +18,10 @@ on:
     paths:
       - "backend/learning/storm_genesis_*.py"
       - "backend/learning/tardis_book_snapshot_replay.py"
+      - "backend/learning/tardis_options_chain_replay.py"
       - "tests/test_storm_genesis_*.py"
       - "tests/test_tardis_book_snapshot_replay.py"
+      - "tests/test_tardis_options_chain_replay.py"
       - ".github/workflows/storm-genesis-tests.yml"
   workflow_dispatch:
 
