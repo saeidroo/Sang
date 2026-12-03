@@ -916,3 +916,106 @@ def test_consensus_rejects_overlapping_daily_candle_observations():
     out = _aggregate(daily=daily)
     assert out["previous_day_candle_evidence"]["observations"]["usable"] is False
     assert out["previous_day_candle_evidence"]["observations"]["invalid_bar_count"] == 1
+
+
+def test_full_runner_trains_lesson26_from_verified_historical_1d_archive():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    day = 86_400_000
+    bars = []
+    for index in range(20):
+        opened = NOW - (22 - index) * day
+        closed = opened + day - 1
+        bars.append({
+            "evidence_id": f"history:train:{index}",
+            "open_time_ms": opened, "close_time_ms": closed,
+            "available_at_ms": closed,
+            "open": 100, "high": 104, "low": 99, "close": 103,
+        })
+    evaluation_open = NOW - day
+    bars.append({
+        "evidence_id": "history:evaluation:1",
+        "open_time_ms": evaluation_open, "close_time_ms": NOW - 1,
+        "available_at_ms": NOW - 1,
+        "open": 100, "high": 104, "low": 99, "close": 103,
+    })
+
+    output = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "lesson26_daily_history": {
+            "status": "available", "source_id": "historical-1d-provider",
+            "timeframe": "1d", "available_at_ms": NOW - 1,
+            "live_network_used": False, "source_venue_mixing": False,
+            "bars": bars,
+        },
+        "lesson26_training_cutoff_time_ms": NOW - 2 * day,
+        "lesson26_evaluation_start_time_ms": NOW - day,
+        "previous_day_training_policy": {
+            "min_samples": 20, "min_rule_samples": 3,
+        },
+    })
+
+    market = output["lesson_26_to_29"]
+    lesson26 = market["lessons"]["26"]
+    candle_gate = output["consensus"]["previous_day_candle_evidence"]
+
+    assert market["lesson26_input_mode"] == "history_1d_split"
+    assert market["lesson26_history_adapter"]["point_in_time_split_verified"] is True
+    assert lesson26["status"] == "available"
+    assert lesson26["training_sample_count"] == 20
+    assert lesson26["pattern_matching_status"] == "evaluated"
+    assert lesson26["matched_rule_ids"]
+    assert lesson26["matched_observation_count"] == 1
+    assert candle_gate["training"]["usable"] is True
+    assert candle_gate["observations"]["usable"] is True
+    assert candle_gate["both_components_usable"] is True
+    assert lesson26["score"] is None
+    assert lesson26["stance"] == "neutral"
+    assert output["genesis_score"] is None
+    assert output["verdict"] == "UNKNOWN"
+    assert output["real_orders_enabled"] is False
+
+
+def test_full_runner_never_invents_missing_lesson26_history_evidence_identity():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    day = 86_400_000
+    bars = []
+    for index in range(20):
+        opened = NOW - (22 - index) * day
+        closed = opened + day - 1
+        bars.append({
+            "evidence_id": f"history:train:{index}",
+            "open_time_ms": opened, "close_time_ms": closed,
+            "available_at_ms": closed,
+            "open": 100, "high": 104, "low": 99, "close": 103,
+        })
+    evaluation_open = NOW - day
+    bars.append({
+        "open_time_ms": evaluation_open, "close_time_ms": NOW - 1,
+        "available_at_ms": NOW - 1,
+        "open": 100, "high": 104, "low": 99, "close": 103,
+    })
+
+    output = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "lesson26_daily_history": {
+            "status": "available", "source_id": "historical-1d-provider",
+            "timeframe": "1d", "available_at_ms": NOW - 1,
+            "live_network_used": False, "source_venue_mixing": False,
+            "bars": bars,
+        },
+        "lesson26_training_cutoff_time_ms": NOW - 2 * day,
+        "lesson26_evaluation_start_time_ms": NOW - day,
+        "previous_day_training_policy": {
+            "min_samples": 20, "min_rule_samples": 3,
+        },
+    })
+
+    lesson26 = output["lesson_26_to_29"]["lessons"]["26"]
+    assert lesson26["status"] == "invalid_data"
+    assert lesson26["reason"] == "daily_ohlc_time_or_identity_invalid"
+    assert lesson26["score"] is None
+    assert lesson26["stance"] == "unknown"
+    assert output["genesis_score"] is None
+    assert output["real_orders_enabled"] is False
