@@ -874,3 +874,28 @@ def test_lesson27_runner_forwards_historical_returns_and_policy():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+
+
+def test_lesson29_marks_internal_exposure_ids_as_derived_not_provider_issued():
+    rows, policy = _exposure_inputs()
+    for row in rows:
+        row.pop("evidence_id")
+
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+
+    assert out["status"] == "available"
+    assert out["evidence_identity_mode"] == "derived"
+    assert out["derived_evidence_id_count"] == 2
+    assert len(out["evidence_ids"]) == 2
+
+
+def test_lesson29_reports_mixed_explicit_and_derived_evidence_identity():
+    rows, policy = _exposure_inputs()
+    rows[1].pop("evidence_id")
+
+    out = analyze_candidate_exposure_risk(rows, observed_at_ms=NOW, policy=policy)
+
+    assert out["status"] == "available"
+    assert out["evidence_identity_mode"] == "mixed_explicit_and_derived"
+    assert out["derived_evidence_id_count"] == 1
