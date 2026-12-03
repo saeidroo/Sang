@@ -21,8 +21,8 @@ Tardis برای `options_chain` نماد گروهی `OPTIONS` را ارائه م
 - برای وضعیت available حداقل دو source و دو tenor لازم است. استقلال مالکیتی sourceها اثبات نشده و خروجی صریحاً `source_independence=not_verified` دارد.
 
 ## آستانه‌های replay فعلی
-- حداکثر عمر snapshot: ۳۰ دقیقه
-- حداکثر اختلاف زمانی Call/Put: ۵ دقیقه
+- حداکثر عمر snapshot: ۲۴ ساعت (متناسب با آرشیو روزانه)
+- حداکثر اختلاف زمانی Call/Put: ۱ ساعت (برای اختلاف cadence به‌روزرسانی قراردادها)
 - فاصلهٔ مجاز delta از ۰٫۲۵: حداکثر ۰٫۰۵
 - حداقل source: ۲
 - حداقل tenor: ۲
