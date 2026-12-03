@@ -874,3 +874,56 @@ def test_lesson27_runner_forwards_historical_returns_and_policy():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson26_matches_trained_morphology_rules_against_closed_daily_bars():
+    training = {
+        "status": "available", "source_id": "training-v2",
+        "available_at_ms": NOW - 500, "training_end_time_ms": NOW - 86_500_000,
+        "trained_rules": [
+            {"rule_id": "rule-bullish-large-balanced",
+             "pattern_key": "bullish:large:balanced"},
+            {"rule_id": "rule-bearish-small-upper",
+             "pattern_key": "bearish:small:upper_dominant"},
+        ],
+    }
+    daily = {
+        "status": "available", "source_id": "daily-feed",
+        "available_at_ms": NOW - 100, "as_of_ms": NOW - 100,
+        "timezone": "UTC", "fully_closed": True,
+        "bars": [
+            {"evidence_id": "daily:bull", "open_time_ms": NOW - 86_400_000,
+             "close_time_ms": NOW - 1_000, "available_at_ms": NOW - 1_000,
+             "open": 100, "high": 104, "low": 99, "close": 103},
+        ],
+    }
+    out = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert out["pattern_matching_status"] == "evaluated"
+    assert out["matched_rule_ids"] == ["rule-bullish-large-balanced"]
+    assert out["unmatched_rule_ids"] == ["rule-bearish-small-upper"]
+    assert out["matched_observation_count"] == 1
+    assert out["stance"] == "neutral"
+    assert out["score"] is None
+    assert out["pattern_profitability_inferred"] is False
+
+
+def test_lesson26_legacy_rules_are_not_reported_as_pattern_matches():
+    training = _training()
+    out = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert out["pattern_matching_status"] == "not_comparable_legacy_rules"
+    assert out["matched_rule_ids"] == []
+    assert out["matched_observation_count"] is None
+    assert out["legacy_rule_ids_without_pattern_key"] == ["doji", "engulfing"]
+
+
+def test_lesson26_rejects_malformed_trained_pattern_vocabulary():
+    training = {
+        "status": "available", "source_id": "training-v2",
+        "available_at_ms": NOW - 500,
+        "trained_rules": [{"rule_id": "bad-rule", "pattern_key": "bullish:unknown:balanced"}],
+    }
+    out = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "trained_rule_pattern_key_invalid"
