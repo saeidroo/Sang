@@ -203,13 +203,16 @@ def build_point_in_time_news_snapshot(
             rejected.append("missing_article_point_in_time_fields"); continue
         if published > cutoff or observed > cutoff or available > cutoff or available < observed:
             rejected.append("article_not_available_at_decision_time"); continue
+        duplicate_row = False
         if aid in seen_article_ids:
             duplicate_article_ids.add(aid)
             rejected.append("duplicate_article_id")
-            continue
+            duplicate_row = True
         if evidence in seen_evidence_ids:
             duplicate_evidence_ids.add(evidence)
             rejected.append("duplicate_evidence_id")
+            duplicate_row = True
+        if duplicate_row:
             continue
         seen_article_ids.add(aid)
         seen_evidence_ids.add(evidence)
