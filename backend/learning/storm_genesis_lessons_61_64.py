@@ -103,7 +103,7 @@ def audit_article_lifecycle(
     if now is None or not isinstance(articles, (list, tuple)):
         return {**_base(62, "invalid_request", now), "reason": "articles_and_time_required"}
     seen: dict[str, dict] = {}
-    malformed, conflicts, coverage_missing, duplicate_ids = [], [], [], []
+    malformed, conflicts, coverage_missing = [], [], []
     supported = False
     for row in articles:
         if not isinstance(row, dict):
@@ -130,10 +130,8 @@ def audit_article_lifecycle(
                 "updated_at_ms": updated_at,
                 "source_id": _text(row.get("source_id"))}
         previous = seen.get(article_id)
-        if previous is not None:
-            duplicate_ids.append(article_id)
-            if previous != item:
-                conflicts.append(article_id)
+        if previous is not None and previous != item:
+            conflicts.append(article_id)
         seen[article_id] = item
     ids = set(seen)
     for item in seen.values():
@@ -152,7 +150,7 @@ def audit_article_lifecycle(
                 break
     if not supported:
         status, reason = "partial", "SOURCE_DOES_NOT_EXPOSE_CORRECTION_OR_RETRACTION_METADATA"
-    elif malformed or conflicts or coverage_missing or duplicate_ids:
+    elif malformed or conflicts or coverage_missing:
         status, reason = "partial", "ARTICLE_LIFECYCLE_METADATA_INCOMPLETE_OR_CONFLICTED"
     else:
         status, reason = "available", None
@@ -161,10 +159,10 @@ def audit_article_lifecycle(
             "source_ids": source_ids, "evidence_ids": ["news-lifecycle:" + _digest(list(seen.values()))] if seen else [],
             "articles": sorted(seen.values(), key=lambda x: x["article_id"]),
             "correction_metadata_supported": supported,
-            "lifecycle_coverage_complete": bool(seen) and not coverage_missing and not malformed and not conflicts and not duplicate_ids,
+            "lifecycle_coverage_complete": bool(seen) and not coverage_missing and not malformed and not conflicts,
             "articles_missing_lifecycle_metadata": sorted(set(coverage_missing)),
             "malformed": sorted(set(malformed)),
-            "conflicting_article_ids": sorted(set(conflicts)), "duplicate_article_ids": sorted(set(duplicate_ids)), "reason": reason,
+            "conflicting_article_ids": sorted(set(conflicts)), "reason": reason,
             "retracted_articles_are_not_reactivated_by_old_rss_copies": True}
 
 
