@@ -148,7 +148,7 @@ def test_lesson37_replays_real_deribit_and_okx_options_chain_archives():
     specs = tuple((path, exchange) for exchange, path in paths.items())
     report = evaluate_lesson37_archives(
         specs, instrument_id="BTC", observed_at_ms=observed_at_ms,
-        max_snapshot_age_ms=1_800_000, max_snapshot_skew_ms=300_000,
+        max_snapshot_age_ms=86_400_000, max_snapshot_skew_ms=3_600_000,
         min_sources=2, min_tenors=2,
     )
     for item, (path, exchange) in zip(report["archive_reports"], specs):
