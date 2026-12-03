@@ -433,6 +433,9 @@ def analyze_spot_perpetual_basis(observations: Any, *, observed_at_ms: int, poli
         "available_at_ms": available, "evidence_ids": sorted(set(ids)),
         "instrument_id": instrument, "median_basis_bps": basis,
         "source_count": len(sources), "venue_count": len(venues),
+        "evidence_identity_mode": "derived" if derived_evidence_id_count == len(ids) else
+            "mixed_explicit_and_derived" if derived_evidence_id_count else "explicit",
+        "derived_evidence_id_count": derived_evidence_id_count,
         "basis_state": "dislocated" if stressed else "within_policy",
     }
 
