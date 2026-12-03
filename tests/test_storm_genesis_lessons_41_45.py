@@ -220,3 +220,113 @@ def test_lesson44_rejects_aggressor_notional_sum_overflow():
     out = analyze_aggressor_flow(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["score"] is None
+
+
+def test_lessons_41_to_44_freshness_uses_oldest_contributing_observation():
+    old = NOW-5000
+    fresh = NOW-100
+    liq = [
+        {"source_id": "liq-a", "venue_id": "venue-a", "instrument_id": "BTC-PERP",
+         "event_time_ms": old, "available_at_ms": old+10, "event_id": "old-liq",
+         "liquidated_side": "long", "notional": 10, "evidence_id": "liq-old"},
+        {"source_id": "liq-b", "venue_id": "venue-b", "instrument_id": "BTC-PERP",
+         "event_time_ms": fresh, "available_at_ms": fresh+10, "event_id": "new-liq",
+         "liquidated_side": "long", "notional": 10, "evidence_id": "liq-new"},
+    ]
+    liq_policy = {"instrument_id": "BTC-PERP", "candidate_side": "long",
+                  "available_at_ms": fresh+10, "max_age_ms": 1000,
+                  "min_sources": 2, "min_venues": 2, "max_adverse_notional": 100}
+    assert analyze_liquidation_pressure(liq, observed_at_ms=NOW,
+                                        policy=liq_policy)["status"] == "partial"
+
+    oi = [
+        {"source_id": "oi-a", "instrument_id": "ETH-PERP",
+         "snapshot_time_ms": old, "available_at_ms": old+10,
+         "previous_open_interest": 100, "open_interest": 105, "evidence_id": "oi-old"},
+        {"source_id": "oi-b", "instrument_id": "ETH-PERP",
+         "snapshot_time_ms": fresh, "available_at_ms": fresh+10,
+         "previous_open_interest": 100, "open_interest": 106, "evidence_id": "oi-new"},
+    ]
+    oi_policy = {"instrument_id": "ETH-PERP", "available_at_ms": fresh+10,
+                 "max_age_ms": 1000, "min_sources": 2, "min_abs_change_pct": 2}
+    assert analyze_open_interest_regime(oi, observed_at_ms=NOW,
+                                        policy=oi_policy)["status"] == "partial"
+
+    book = [
+        {"source_id": f"book-{i}", "instrument_id": "BTC",
+         "snapshot_time_ms": ts, "available_at_ms": ts+10,
+         "bid_depth": 80, "ask_depth": 20, "evidence_id": f"book-{i}"}
+        for i, ts in enumerate((old, fresh, fresh+1))
+    ]
+    book_policy = {"instrument_id": "BTC", "candidate_side": "long",
+                   "available_at_ms": fresh+11, "max_age_ms": 1000,
+                   "min_snapshots": 3, "min_abs_imbalance": 0.2}
+    assert analyze_order_book_pressure(book, observed_at_ms=NOW,
+                                       policy=book_policy)["status"] == "partial"
+
+    trades = [
+        {"source_id": "tape-a", "instrument_id": "SOL", "trade_id": "old-trade",
+         "trade_time_ms": old, "available_at_ms": old+10,
+         "aggressor_side": "buy", "notional": 10, "evidence_id": "trade-old"},
+        {"source_id": "tape-b", "instrument_id": "SOL", "trade_id": "new-trade-1",
+         "trade_time_ms": fresh, "available_at_ms": fresh+10,
+         "aggressor_side": "buy", "notional": 10, "evidence_id": "trade-new-1"},
+        {"source_id": "tape-b", "instrument_id": "SOL", "trade_id": "new-trade-2",
+         "trade_time_ms": fresh+1, "available_at_ms": fresh+11,
+         "aggressor_side": "sell", "notional": 5, "evidence_id": "trade-new-2"},
+    ]
+    trade_policy = {"instrument_id": "SOL", "candidate_side": "long",
+                    "available_at_ms": fresh+11, "max_age_ms": 1000,
+                    "min_trades": 3, "min_abs_imbalance": 0.2}
+    assert analyze_aggressor_flow(trades, observed_at_ms=NOW,
+                                  policy=trade_policy)["status"] == "partial"
+
+
+def test_lessons_41_to_44_reject_explicit_empty_evidence_ids():
+    rows_and_calls = [
+        (
+            [{"source_id": "s1", "venue_id": "v1", "instrument_id": "BTC-PERP",
+              "event_time_ms": NOW-100, "available_at_ms": NOW-50, "event_id": "liq-1",
+              "liquidated_side": "long", "notional": 10, "evidence_id": ""},
+             {"source_id": "s2", "venue_id": "v2", "instrument_id": "BTC-PERP",
+              "event_time_ms": NOW-100, "available_at_ms": NOW-50, "event_id": "liq-2",
+              "liquidated_side": "long", "notional": 10, "evidence_id": "liq-2"}],
+            analyze_liquidation_pressure,
+            {"instrument_id": "BTC-PERP", "candidate_side": "long",
+             "available_at_ms": NOW-50, "max_age_ms": 1000, "min_sources": 2,
+             "min_venues": 2, "max_adverse_notional": 100},
+        ),
+        (
+            [{"source_id": "s1", "instrument_id": "ETH-PERP",
+              "snapshot_time_ms": NOW-100, "available_at_ms": NOW-50,
+              "previous_open_interest": 100, "open_interest": 105, "evidence_id": ""},
+             {"source_id": "s2", "instrument_id": "ETH-PERP",
+              "snapshot_time_ms": NOW-100, "available_at_ms": NOW-50,
+              "previous_open_interest": 100, "open_interest": 105, "evidence_id": "oi-2"}],
+            analyze_open_interest_regime,
+            {"instrument_id": "ETH-PERP", "available_at_ms": NOW-50,
+             "max_age_ms": 1000, "min_sources": 2, "min_abs_change_pct": 2},
+        ),
+        (
+            [{"source_id": f"s{i}", "instrument_id": "BTC",
+              "snapshot_time_ms": NOW-100+i, "available_at_ms": NOW-50,
+              "bid_depth": 80, "ask_depth": 20,
+              "evidence_id": "" if i == 0 else f"book-{i}"} for i in range(3)],
+            analyze_order_book_pressure,
+            {"instrument_id": "BTC", "candidate_side": "long",
+             "available_at_ms": NOW-50, "max_age_ms": 1000,
+             "min_snapshots": 3, "min_abs_imbalance": 0.2},
+        ),
+        (
+            [{"source_id": "tape", "instrument_id": "SOL", "trade_id": f"t{i}",
+              "trade_time_ms": NOW-100, "available_at_ms": NOW-50,
+              "aggressor_side": "buy", "notional": 10,
+              "evidence_id": "" if i == 0 else f"trade-{i}"} for i in range(3)],
+            analyze_aggressor_flow,
+            {"instrument_id": "SOL", "candidate_side": "long",
+             "available_at_ms": NOW-50, "max_age_ms": 1000,
+             "min_trades": 3, "min_abs_imbalance": 0.2},
+        ),
+    ]
+    for rows, analyzer, policy in rows_and_calls:
+        assert analyzer(rows, observed_at_ms=NOW, policy=policy)["status"] == "invalid_data"
