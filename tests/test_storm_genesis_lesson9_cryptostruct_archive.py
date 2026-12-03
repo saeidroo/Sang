@@ -138,6 +138,7 @@ def test_lesson36_replays_actual_bybit_and_binance_funding_archives():
     ]
     observations = []
     archive_hashes = {}
+    funding_chain_diagnostics = {}
     for path, instrument_id, venue in archives:
         header, events, observed_at_ns = _read_derivatives_events(
             path, expected_instrument_id=instrument_id,
@@ -175,6 +176,13 @@ def test_lesson36_replays_actual_bybit_and_binance_funding_archives():
             "venue": venue, "funding_events": len(funding_events),
             "funding_chain_gaps": funding_chain_gaps,
             "contiguous_suffix": len(contiguous_suffix),
+        }
+        funding_chain_diagnostics[venue] = {
+            "raw_funding_events": len(funding_events),
+            "predecessor_discontinuities": funding_chain_gaps,
+            "verified_contiguous_suffix_events": len(contiguous_suffix),
+            "first_predecessor_id": contiguous_suffix[0][2],
+            "last_event_id": contiguous_suffix[-1][3],
         }
 
         # Keep the latest publication for each settlement in the verified suffix.
@@ -230,6 +238,7 @@ def test_lesson36_replays_actual_bybit_and_binance_funding_archives():
     )
     report = {
         "archives": archive_hashes,
+        "funding_chain_diagnostics": funding_chain_diagnostics,
         "funding_observation_count": len(observations),
         "source_count": long_result.get("source_count"),
         "venue_count": long_result.get("venue_count"),
