@@ -386,3 +386,24 @@ def test_lesson19_rejects_negative_max_age_policy():
     )
     assert out["status"] == "invalid_request"
     assert out["reason"] == "execution_policy_age_limit_must_be_nonnegative"
+
+
+def test_lesson18_allows_zero_length_window_for_event_at_cutoff():
+    events = _supply_events()
+    events[0]["event_time_ms"] = NOW
+    out = analyze_token_supply_schedule(
+        events, observed_at_ms=NOW, feed_metadata=_feed(),
+        schedule_complete=True, policy={"lookback_ms": 0, "lookahead_ms": 0},
+    )
+    assert out["status"] == "available"
+    assert out["event_ids"] == ["unlock-q1"]
+
+
+def test_lesson19_allows_zero_max_age_for_snapshot_at_cutoff():
+    book = _book()
+    book["timestamp_ms"] = NOW
+    book["available_at_ms"] = NOW
+    policy = {**_execution_policy(), "max_age_ms": 0}
+    out = estimate_execution_cost(book, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["execution_gate"] == "within_configured_cost"
