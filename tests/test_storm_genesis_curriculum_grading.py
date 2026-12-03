@@ -458,7 +458,7 @@ def test_approved_lesson_2_grade_is_included_in_curriculum_mean():
         for key in ("foundation", "genesis", "zip_audit")
     )
     assert lesson2["verification_runs"]["foundation"]["tests_passed"] == 480
-    assert lesson2["verification_runs"]["genesis"]["tests_passed"] == 689
+    assert lesson2["verification_runs"]["genesis"]["tests_passed"] == 691
 
     result = build_curriculum_grading()
     assert result["status"] == "available"
@@ -484,7 +484,7 @@ def test_approved_lesson_1_grade_is_included_in_curriculum_mean():
         lesson1["verification_runs"][key]["status"] == "success"
         for key in ("foundation", "genesis", "zip_audit")
     )
-    assert lesson1["verification_runs"]["genesis"]["tests_passed"] == 689
+    assert lesson1["verification_runs"]["genesis"]["tests_passed"] == 691
 
     result = build_curriculum_grading()
     assert result["status"] == "available"
