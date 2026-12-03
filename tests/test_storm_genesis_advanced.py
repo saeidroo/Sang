@@ -1270,3 +1270,25 @@ def test_advanced_runner_routes_lesson13_bookdepth_without_side_effects():
     assert out["read_only"] is True
     assert out["real_orders_enabled"] is False
     assert out["radar_mutation"] is False
+
+
+def test_lesson15_invalid_requested_resample_cannot_pass_evidence_gate():
+    out = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        target_interval_ms=90_000,
+    )
+    assert out["normalization"]["status"] == "available"
+    assert out["resampling_status"] == "invalid_request"
+    assert out["status"] == "invalid_request"
+    assert out["evidence_gate"] == "blocked"
+
+
+def test_lesson15_insufficient_requested_resample_cannot_pass_evidence_gate():
+    out = analyze_data_integrity(
+        _ohlcv(), observed_at_ms=NOW, expected_interval_ms=60_000,
+        target_interval_ms=300_000,
+    )
+    assert out["normalization"]["status"] == "available"
+    assert out["resampling_status"] == "insufficient_data"
+    assert out["status"] == "insufficient_data"
+    assert out["evidence_gate"] == "blocked"
