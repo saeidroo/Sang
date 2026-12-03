@@ -125,7 +125,7 @@ def test_lesson36_replays_actual_bybit_and_binance_funding_archives():
     observations = []
     archive_hashes = {}
     for path, instrument_id, venue in archives:
-        header, events, _ = _read_derivatives_events(
+        header, events, observed_at_ns = _read_derivatives_events(
             path, expected_instrument_id=instrument_id,
             expected_venue_fragment=venue,
         )
@@ -134,13 +134,32 @@ def test_lesson36_replays_actual_bybit_and_binance_funding_archives():
             "compressed_bytes": path.stat().st_size,
             "sha256": __import__("hashlib").sha256(path.read_bytes()).hexdigest(),
         }
-        funding_events = [event for event in events if event[0] == 9]
-        assert funding_events, {"venue": venue, "event_count": len(events)}
-        for event in funding_events:
+        parsed = analyze_cryptostruct_derivatives_archive(
+            header, events, observed_at_ns=observed_at_ns,
+            max_age_ns=100_000_000_000_000,
+        )
+        assert parsed["status"] == "available", {"venue": venue, "parsed": parsed}
+        assert parsed["funding_conflict_count"] == 0
+        # Mirror the archive adapter: keep the latest publication for each settlement.
+        latest_by_settlement = {}
+        for event in (item for item in events if item[0] == 9):
             assert len(event) >= 7
             data = event[6]
             assert isinstance(data, (list, tuple)) and len(data) >= 2
             assert isinstance(data[0], (int, float)) and not isinstance(data[0], bool)
+            assert isinstance(data[1], int) and not isinstance(data[1], bool)
+            settlement = data[1]
+            previous = latest_by_settlement.get(settlement)
+            if previous is None or event[4] > previous[4]:
+                latest_by_settlement[settlement] = event
+            elif event[4] == previous[4]:
+                assert data[0] == previous[6][0], {
+                    "venue": venue, "settlement": settlement,
+                    "rates": [previous[6][0], data[0]],
+                }
+        assert latest_by_settlement, {"venue": venue, "event_count": len(events)}
+        for event in latest_by_settlement.values():
+            data = event[6]
             timestamp_ms = event[4] // 1_000_000
             observations.append({
                 "source_id": f"cryptostruct:{venue}",
