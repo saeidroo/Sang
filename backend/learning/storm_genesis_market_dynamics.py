@@ -394,7 +394,7 @@ def evaluate_previous_day_candle_learning(
            for a, b in zip(normalized, normalized[1:])):
         return {**_base(26, "invalid_data", now), "reason": "daily_bars_not_chronological"}
     training_end = _int(training.get("training_end_time_ms"))
-    if training_end is not None and training_end >= normalized[0]["open_time_ms"]:
+    if training_end is not None and training_end > normalized[0]["open_time_ms"]:
         return {**_base(26, "invalid_data", now),
                 "reason": "training_history_overlaps_daily_evaluation_window"}
 
