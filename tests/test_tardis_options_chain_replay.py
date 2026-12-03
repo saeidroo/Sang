@@ -183,4 +183,10 @@ def test_lesson37_replays_real_deribit_and_okx_options_chain_archives():
     assert report["genesis_score"] is None
     assert report["verdict"] == "UNKNOWN"
     assert report["mode_guard"] == "SHADOW_ONLY"
+    assert report["runner_result"] == result
+    assert report["runner_status"] == "shadow_only"
+    assert report["runner_vote_ready"] is False
+    assert report["affects_radar_membership"] is False
+    assert report["affects_radar_order"] is False
+    assert report["affects_radar_rank"] is False
     assert report["real_orders_enabled"] is False
