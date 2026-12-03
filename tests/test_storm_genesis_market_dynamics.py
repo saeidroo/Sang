@@ -887,3 +887,20 @@ def test_lesson26_rejects_duplicate_evidence_ids_across_distinct_daily_bars():
     out = evaluate_previous_day_candle_learning(_training(), daily, observed_at_ms=NOW)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "daily_ohlc_time_or_identity_invalid"
+
+
+def test_lesson26_training_rejects_duplicate_evidence_ids():
+    bars = []
+    for index, evidence_id in enumerate(("same", "same", "unique")):
+        opened = NOW - 10_000 + index * 2_000
+        bars.append({"open_time_ms": opened, "close_time_ms": opened + 1_000,
+                     "available_at_ms": opened + 1_000, "evidence_id": evidence_id,
+                     "open": 100, "high": 103, "low": 99, "close": 102})
+    history = {"status": "available", "source_id": "daily-history",
+               "available_at_ms": NOW - 1_000,
+               "training_cutoff_time_ms": NOW - 500, "bars": bars}
+    out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
+                                          policy={"min_samples": 2, "min_rule_samples": 1})
+    assert out["status"] == "available"
+    assert out["training_sample_count"] == 2
+    assert out["rejected_samples"] == 1
