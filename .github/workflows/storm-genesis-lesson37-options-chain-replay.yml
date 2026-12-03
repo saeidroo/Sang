@@ -73,7 +73,7 @@ jobs:
           echo "TARDIS_OPTIONS_SAMPLE_DATE=${selected}"
           echo "STORM_GENESIS_TARDIS_DERIBIT_OPTIONS_ARCHIVE=/tmp/storm-genesis-options/deribit-options-${selected}.csv.gz" >> "${GITHUB_ENV}"
           echo "STORM_GENESIS_TARDIS_OKX_OPTIONS_ARCHIVE=/tmp/storm-genesis-options/okx-options-${selected}.csv.gz" >> "${GITHUB_ENV}"
-          observed_at_ms="$(python -c 'from datetime import datetime, timedelta, timezone; import os; d=datetime.strptime(os.environ["SAMPLE_DATE"], "%Y-%m-%d").replace(tzinfo=timezone.utc); print(int((d+timedelta(days=1)).timestamp()*1000)-1)' SAMPLE_DATE="${selected}")"
+          observed_at_ms="$(SAMPLE_DATE="${selected}" python -c 'from datetime import datetime, timedelta, timezone; import os; d=datetime.strptime(os.environ["SAMPLE_DATE"], "%Y-%m-%d").replace(tzinfo=timezone.utc); print(int((d+timedelta(days=1)).timestamp()*1000)-1)')"
           echo "STORM_GENESIS_TARDIS_OPTIONS_OBSERVED_AT_MS=${observed_at_ms}" >> "${GITHUB_ENV}"
           stat -c 'DERIBIT_OPTIONS_ARCHIVE_BYTES=%s' "/tmp/storm-genesis-options/deribit-options-${selected}.csv.gz"
           sha256sum "/tmp/storm-genesis-options/deribit-options-${selected}.csv.gz"
