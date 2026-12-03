@@ -563,14 +563,10 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         training26 = raw_training
     raw_daily = payload.get("previous_day_candle_observations")
     if isinstance(raw_daily, dict):
+        # Preserve evidence identity exactly as supplied by the source. A
+        # source/time-derived synthetic ID is not a provider evidence ID and
+        # must never make an otherwise unidentified candle auditable.
         daily26 = dict(raw_daily)
-        if isinstance(daily26.get("bars"), (list, tuple)):
-            daily26["bars"] = [
-                {**row, "evidence_id": row.get("evidence_id") or
-                 f"daily-candle:{daily26.get('source_id')}:{row.get('open_time_ms')}"}
-                if isinstance(row, dict) else row
-                for row in daily26["bars"]
-            ]
     else:
         daily26 = raw_daily
     market26 = evaluate_previous_day_candle_learning(
