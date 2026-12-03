@@ -512,3 +512,53 @@ def test_lesson60_abstains_when_side_aware_lessons_mix_instruments():
     assert out["consensus_vote"] == "ABSTAIN"
     assert out["candidate_instrument_id"] is None
     assert "CANDIDATE_INSTRUMENT_MISMATCH_ACROSS_LESSONS" in out["reason_codes"]
+
+
+
+def test_lesson60_rejects_malformed_and_duplicate_provenance_lists():
+    results = {
+        str(i): {"status": "available", "observed_at_ms": NOW-100,
+                 "available_at_ms": NOW-50, "source_id": f"s{i}",
+                 "evidence_ids": [f"e{i}"]}
+        for i in range(1, 60)
+    }
+    for lesson in (31, 36, 41, 43, 44):
+        results[str(lesson)]["candidate_side"] = "long"
+        results[str(lesson)]["instrument_id"] = "BTCUSDT"
+    results["55"]["audit_ready"] = True
+    results["12"]["evidence_ids"] = ["e12", "e12"]
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["audit_ready"] is False
+    assert out["invalid_identity_lessons"] == [12]
+    assert "LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED" in out["reason_codes"]
+
+
+def test_lesson62_rejects_identical_duplicate_lifecycle_rows():
+    row = {"article_id": "a1", "lifecycle_status": "published", "source_id": "rss"}
+    out = audit_article_lifecycle([row, dict(row)], observed_at_ms=NOW)
+    assert out["status"] == "partial"
+    assert out["duplicate_article_ids"] == ["a1"]
+    assert out["lifecycle_coverage_complete"] is False
+
+
+def test_lesson64_rejects_duplicate_or_malformed_upstream_identity_lists():
+    upstream = {}
+    for lesson in range(1, 64):
+        upstream[str(lesson)] = {
+            "status": "available", "observed_at_ms": NOW-100,
+            "available_at_ms": NOW-50, "source_id": f"s{lesson}",
+            "evidence_ids": [f"e{lesson}"],
+        }
+    upstream["60"]["audit_ready"] = True
+    upstream["12"]["evidence_ids"] = ["e12", "e12"]
+    out = bridge_news_to_genesis(_news_alert(), observed_at_ms=NOW,
+                                 lesson_results_1_to_63=upstream)
+    assert out["full_curriculum_ready"] is False
+    assert 12 in out["invalid_upstream_lessons"]
+
+    upstream["12"]["evidence_ids"] = ["e12"]
+    upstream["13"]["source_ids"] = ["s13", None]
+    out = bridge_news_to_genesis(_news_alert(), observed_at_ms=NOW,
+                                 lesson_results_1_to_63=upstream)
+    assert out["full_curriculum_ready"] is False
+    assert 13 in out["invalid_upstream_lessons"]
