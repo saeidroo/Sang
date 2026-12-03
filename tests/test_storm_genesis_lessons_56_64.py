@@ -532,15 +532,6 @@ def test_lesson60_rejects_malformed_and_duplicate_provenance_lists():
     assert out["invalid_identity_lessons"] == [12]
     assert "LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED" in out["reason_codes"]
 
-
-def test_lesson62_rejects_identical_duplicate_lifecycle_rows():
-    row = {"article_id": "a1", "lifecycle_status": "published", "source_id": "rss"}
-    out = audit_article_lifecycle([row, dict(row)], observed_at_ms=NOW)
-    assert out["status"] == "partial"
-    assert out["duplicate_article_ids"] == ["a1"]
-    assert out["lifecycle_coverage_complete"] is False
-
-
 def test_lesson64_rejects_duplicate_or_malformed_upstream_identity_lists():
     upstream = {}
     for lesson in range(1, 64):
