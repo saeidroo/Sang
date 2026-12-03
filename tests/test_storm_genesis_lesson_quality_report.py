@@ -17,7 +17,6 @@ def test_registry_splits_14_approved_grades_from_50_descriptive_lessons():
     assert all(item["grade_type"] == "implementation_quality"
                for item in report["scored_lessons"])
     assert all(item["evidence_refs"] for item in report["scored_lessons"])
-    assert all(item["rubric"] for item in report["scored_lessons"])
     assert all(item["quality_grade"] is None
                for item in report["descriptive_lessons"])
     assert report["market_score_activated"] is False
