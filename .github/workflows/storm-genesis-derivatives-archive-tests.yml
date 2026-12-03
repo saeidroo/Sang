@@ -99,10 +99,6 @@ jobs:
           sha256sum "/tmp/cryptostruct-binance-btcusdt-perp-$BINANCE_DATE.txt.zst"
       - name: Replay actual funding, OI and liquidation event streams
         env:
-          STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE: ${{ steps.samples.outputs.BYBIT_URL }}
-          STORM_GENESIS_CRYPOSTRUCT_BINANCE_ARCHIVE: ${{ steps.samples.outputs.BINANCE_URL }}
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 "$STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE" -o /tmp/bybit-replay.txt.zst
-          curl --fail --location --retry 3 "$STORM_GENESIS_CRYPOSTRUCT_BINANCE_ARCHIVE" -o /tmp/binance-replay.txt.zst
-          STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE=/tmp/bybit-replay.txt.zst STORM_GENESIS_CRYPOSTRUCT_BINANCE_ARCHIVE=/tmp/binance-replay.txt.zst python -m pytest -q -s tests/test_storm_genesis_lesson9_cryptostruct_archive.py
+          STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE: /tmp/cryptostruct-bybit-btcusdt-perp-${{ steps.samples.outputs.BYBIT_DATE }}.txt.zst
+          STORM_GENESIS_CRYPOSTRUCT_BINANCE_ARCHIVE: /tmp/cryptostruct-binance-btcusdt-perp-${{ steps.samples.outputs.BINANCE_DATE }}.txt.zst
+        run: python -m pytest -q -s tests/test_storm_genesis_lesson9_cryptostruct_archive.py
