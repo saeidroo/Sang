@@ -43,9 +43,9 @@ def _daily_observations():
         "timezone": "UTC", "fully_closed": True,
         "bars": [
             {"open_time_ms": NOW-172_800_000, "close_time_ms": NOW-86_400_000,
-             "available_at_ms": NOW-86_400_000},
+             "available_at_ms": NOW-86_400_000, "evidence_id": "daily-bar-1"},
             {"open_time_ms": NOW-86_400_000, "close_time_ms": NOW-5000,
-             "available_at_ms": NOW-5000},
+             "available_at_ms": NOW-5000, "evidence_id": "daily-bar-2"},
         ],
     }
 
@@ -878,3 +878,41 @@ def test_consensus_accepts_identity_lists_when_absent_or_well_formed():
     out = _aggregate(lessons=lessons)
     assert out["coverage"]["invalid_identity_lessons"] == []
     assert out["lesson_statuses"]["10"]["status"] == "available"
+
+
+
+def test_consensus_rejects_malformed_or_duplicate_trained_rule_identity():
+    training = _training()
+    training["trained_rule_ids"] = ["valid-rule", "", "other-rule"]
+    out = _aggregate(training=training)
+    assert out["previous_day_candle_evidence"]["training"]["usable"] is False
+    assert out["previous_day_candle_evidence"]["training"]["invalid_rule_identity"] is True
+    assert out["previous_day_candle_evidence"]["training"]["trained_rule_count"] == 0
+
+    training = _training()
+    training["trained_rule_ids"] = ["same-rule", "same-rule"]
+    out = _aggregate(training=training)
+    assert out["previous_day_candle_evidence"]["training"]["usable"] is False
+    assert out["previous_day_candle_evidence"]["training"]["invalid_rule_identity"] is True
+
+
+def test_consensus_rejects_daily_candle_observations_without_unique_evidence_ids():
+    daily = _daily_observations()
+    daily["bars"][1]["evidence_id"] = daily["bars"][0]["evidence_id"]
+    out = _aggregate(daily=daily)
+    assert out["previous_day_candle_evidence"]["observations"]["usable"] is False
+    assert out["previous_day_candle_evidence"]["observations"]["invalid_bar_count"] == 1
+
+    daily = _daily_observations()
+    del daily["bars"][0]["evidence_id"]
+    out = _aggregate(daily=daily)
+    assert out["previous_day_candle_evidence"]["observations"]["usable"] is False
+
+
+def test_consensus_rejects_overlapping_daily_candle_observations():
+    daily = _daily_observations()
+    daily["bars"][0]["close_time_ms"] = NOW-80_000_000
+    daily["bars"][0]["available_at_ms"] = NOW-80_000_000
+    out = _aggregate(daily=daily)
+    assert out["previous_day_candle_evidence"]["observations"]["usable"] is False
+    assert out["previous_day_candle_evidence"]["observations"]["invalid_bar_count"] == 1
