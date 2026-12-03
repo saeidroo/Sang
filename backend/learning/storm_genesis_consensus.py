@@ -908,7 +908,9 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     curriculum_grading = build_curriculum_grading()
     from .storm_genesis_lesson_quality_report import build_lesson_quality_report
 
-    lesson_results_for_report = {str(key): value for key, value in results.items()}
+    # Reuse the exact provenance wrappers already consumed by the coordinators.
+    # This keeps caller-supplied source/time/evidence metadata visible in the report.
+    lesson_results_for_report = {str(key): value for key, value in wrapped_results.items()}
     lesson_results_for_report.update({
         "25": consensus,
         "30": lesson30,
