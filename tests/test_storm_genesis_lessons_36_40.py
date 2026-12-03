@@ -160,6 +160,26 @@ def test_lesson40_rejects_wrapper_result_conflicts_and_preserves_nested_ids():
     assert out["overlap_audit"]["deduplication_required"] is True
     assert out["consensus_vote"] == "ABSTAIN"
 
+
+def test_lesson40_rejects_malformed_and_duplicate_provenance_identity_lists():
+    for field in ("source_ids", "evidence_ids", "event_ids"):
+        data = _all_39()
+        data["1"][field] = ["valid-id", "   "]
+        out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+        assert out["vote_ready"] is False
+        assert out["consensus_vote"] == "ABSTAIN"
+        assert out["invalid_identity_lessons"] == [1]
+        assert "LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED" in out["reason_codes"]
+
+        data = _all_39()
+        data["1"]["result"][field] = ["duplicate-id", "duplicate-id"]
+        out = coordinate_lessons_1_to_39(data, observed_at_ms=NOW)
+        assert out["vote_ready"] is False
+        assert out["consensus_vote"] == "ABSTAIN"
+        assert out["invalid_identity_lessons"] == [1]
+        assert "LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED" in out["reason_codes"]
+
+
 def test_lesson40_exposes_source_time_evidence_and_event_provenance():
     data = _all_39()
     data["1"]["source_id"] = "wrapper-source-1"
