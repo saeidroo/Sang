@@ -114,6 +114,33 @@ def test_full_genesis_runner_exposes_the_report_for_all_64_lessons():
     assert result["verdict"] == "UNKNOWN"
 
 
+def test_full_runner_preserves_lesson_evidence_metadata_in_descriptive_report():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    result = run_full_genesis_evidence({
+        "observed_at_ms": 1_800_000_000_000,
+        "lesson_evidence_metadata": {
+            "1": {
+                "source_id": "fixture-provider-a",
+                "observed_at_ms": 1_799_999_999_000,
+                "available_at_ms": 1_799_999_999_100,
+                "evidence_ids": ["fixture:lesson1:barset"],
+                "event_ids": ["fixture:event:42"],
+            }
+        },
+    })
+    lesson1 = next(
+        item for item in result["lesson_quality_report"]["descriptive_lessons"]
+        if item["lesson_id"] == 1
+    )
+
+    assert lesson1["runtime"]["source_id"] == "fixture-provider-a"
+    assert lesson1["runtime"]["observed_at_ms"] == 1_799_999_999_000
+    assert lesson1["runtime"]["available_at_ms"] == 1_799_999_999_100
+    assert lesson1["runtime"]["evidence_ids"] == ["fixture:lesson1:barset"]
+    assert lesson1["runtime"]["event_ids"] == ["fixture:event:42"]
+
+
 
 def test_descriptive_report_preserves_reason_codes_and_wrapper_provenance():
     grading = {"lesson_grades": {}}
