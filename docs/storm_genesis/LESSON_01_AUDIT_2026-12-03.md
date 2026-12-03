@@ -13,9 +13,9 @@
 
 ## شواهد تست
 - تست اختصاصی `tests/test_storm_genesis_market_structure.py` شامل ۳۰ مورد regression/edge.
-- Genesis CI run `47045713863`: **689 passed / 24 skipped**.
-- Foundation CI run `47045713897`: **480 passed / 2 skipped**؛ شامل تست‌های مسیر Foundation و identity forwarding.
-- ZIP audit run `47046573092`: موفق.
+- Genesis CI run `47047208159`: **691 passed / 24 skipped**.
+- Foundation CI run `47047208228`: **480 passed / 2 skipped**؛ شامل تست‌های مسیر Foundation و identity forwarding.
+- ZIP audit run `47047208151`: موفق.
 
 ## Rubric
 | معیار | امتیاز |
