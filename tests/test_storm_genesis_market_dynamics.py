@@ -1054,3 +1054,37 @@ def test_lesson26_history_reader_rejects_evidence_identity_reuse_across_windows(
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "lesson26_train_evaluation_evidence_identity_overlap"
+
+
+def test_lesson26_history_reader_accepts_adjacent_exclusive_close_windows():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+
+    day = 86_400_000
+    bars = []
+    for index in range(21):
+        opened = NOW - (21 - index) * day
+        closed = opened + day
+        bars.append({
+            "evidence_id": f"daily:{index}",
+            "open_time_ms": opened,
+            "close_time_ms": closed,
+            "available_at_ms": closed,
+            "open": 100, "high": 104, "low": 99, "close": 103,
+        })
+    split = build_lesson26_inputs_from_history(
+        {
+            "status": "available", "source_id": "verified-1d-archive",
+            "timeframe": "1d", "live_network_used": False,
+            "source_venue_mixing": False, "bars": bars,
+        },
+        observed_at_ms=NOW,
+        training_cutoff_time_ms=NOW - day,
+        evaluation_start_time_ms=NOW - day,
+    )
+    assert split["status"] == "available"
+    assert split["point_in_time_split_verified"] is True
+    assert split["training_bar_count"] == 20
+    assert split["evaluation_bar_count"] == 1
+    assert split["training"]["bars"][-1]["close_time_ms"] == (
+        split["daily_candles"]["bars"][0]["open_time_ms"]
+    )
