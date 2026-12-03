@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,14 @@ from backend.learning.storm_genesis_context import (
     analyze_cryptostruct_derivatives_archive,
 )
 from backend.learning.storm_genesis_lessons_36_40 import analyze_funding_pressure
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _read_derivatives_events(path: Path, *, expected_instrument_id: int,
@@ -132,7 +141,7 @@ def test_lesson36_replays_actual_bybit_and_binance_funding_archives():
         assert header["instrument"]["code"] == "BTCUSDT"
         archive_hashes[venue] = {
             "compressed_bytes": path.stat().st_size,
-            "sha256": __import__("hashlib").sha256(path.read_bytes()).hexdigest(),
+            "sha256": _sha256_file(path),
         }
         parsed = analyze_cryptostruct_derivatives_archive(
             header, events, observed_at_ns=observed_at_ns,
