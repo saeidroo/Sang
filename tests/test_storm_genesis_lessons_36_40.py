@@ -689,3 +689,35 @@ def test_lesson38_rejects_mixed_post_shock_observation_horizons():
     out = analyze_liquidity_resilience(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "invalid_or_duplicate_liquidity_shock"
+
+
+def test_lesson39_rejects_malformed_and_duplicate_evidence_ids_and_reports_derivation():
+    policy = {"instrument_id":"SOL", "available_at_ms":NOW-50, "max_age_ms":1000,
+              "min_sources":2, "min_venues":2, "max_abs_basis_bps":30}
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"SOL",
+         "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "spot_price":100, "perpetual_price":101, "evidence_id":f"basis-{i}"}
+        for i in range(2)
+    ]
+    rows[0]["evidence_id"] = "   "
+    out = analyze_spot_perpetual_basis(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "invalid_basis_evidence_id"
+
+    rows = [
+        {"source_id":f"s{i}", "venue_id":f"v{i}", "instrument_id":"SOL",
+         "snapshot_time_ms":NOW-100, "available_at_ms":NOW-50,
+         "spot_price":100, "perpetual_price":101, "evidence_id":"duplicate"}
+        for i in range(2)
+    ]
+    out = analyze_spot_perpetual_basis(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "duplicate_basis_evidence_id"
+
+    for row in rows:
+        row.pop("evidence_id", None)
+    out = analyze_spot_perpetual_basis(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "available"
+    assert out["evidence_identity_mode"] == "derived"
+    assert out["derived_evidence_id_count"] == 2
