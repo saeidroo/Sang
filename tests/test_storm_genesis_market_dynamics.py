@@ -899,10 +899,17 @@ def test_lesson26_training_rejects_reused_evidence_identity():
 
 
 def test_lesson26_evaluation_rejects_reused_daily_evidence_identity():
-    bars = _daily()["bars"]
-    bars[1]["evidence_id"] = bars[0]["evidence_id"]
     daily = _daily()
-    daily["bars"] = bars
+    second = dict(daily["bars"][0])
+    second.update({
+        "open_time_ms": NOW - 43_200_000,
+        "close_time_ms": NOW - 500,
+        "available_at_ms": NOW - 500,
+        "evidence_id": daily["bars"][0]["evidence_id"],
+    })
+    daily["bars"].append(second)
+    daily["available_at_ms"] = NOW - 500
+    daily["as_of_ms"] = NOW - 500
     out = evaluate_previous_day_candle_learning(
         _training(), daily, observed_at_ms=NOW
     )
