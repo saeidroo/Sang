@@ -674,6 +674,7 @@ def evaluate_walk_forward_outcomes(
     dataset_available = _integer(dataset_metadata.get("available_at_ms"))
     manifest = dataset_metadata.get("universe_manifest")
     manifest_source = manifest_evidence = None
+    manifest_snapshot_ms = manifest_available_ms = None
     universe_members: set[str] = set()
     universe_controlled = False
     if isinstance(manifest, dict):
@@ -705,6 +706,8 @@ def evaluate_walk_forward_outcomes(
             and manifest_available <= dataset_available
         ):
             universe_members = set(parsed_members)
+            manifest_snapshot_ms = manifest_snapshot
+            manifest_available_ms = manifest_available
             universe_controlled = True
 
     if (None in (train_fraction, min_train, min_oos, embargo,
@@ -718,7 +721,8 @@ def evaluate_walk_forward_outcomes(
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
                 "duplicate_id": 0, "conflicting_duplicate": 0,
-                "outside_attested_universe": 0}
+                "outside_attested_universe": 0,
+                "manifest_not_available_at_decision": 0}
     by_id: dict[str, dict] = {}
     conflicted_ids = set()
     sources = {manifest_source} if universe_controlled and manifest_source else set()
@@ -748,6 +752,11 @@ def evaluate_walk_forward_outcomes(
                 or outcome_available < exit_time or outcome_available > now
                 or decision > now):
             rejected["future_or_unavailable"] += 1
+            continue
+        if universe_controlled and (
+            decision < manifest_snapshot_ms or decision < manifest_available_ms
+        ):
+            rejected["manifest_not_available_at_decision"] += 1
             continue
         if universe_controlled and instrument not in universe_members:
             rejected["outside_attested_universe"] += 1
@@ -840,6 +849,8 @@ def evaluate_walk_forward_outcomes(
         reasons.append("SURVIVORSHIP_CONTROL_ATTESTATION_REQUIRED")
     if rejected["outside_attested_universe"]:
         reasons.append("SAMPLE_OUTSIDE_ATTESTED_HISTORICAL_UNIVERSE")
+    if rejected["manifest_not_available_at_decision"]:
+        reasons.append("HISTORICAL_UNIVERSE_MANIFEST_NOT_AVAILABLE_AT_DECISION")
     if not oos_class_covered:
         reasons.append("OOS_POSITIVE_AND_NEGATIVE_CLASS_COVERAGE_INSUFFICIENT")
     if not ordered:
