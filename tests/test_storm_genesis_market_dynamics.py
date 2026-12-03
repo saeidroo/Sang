@@ -1015,3 +1015,42 @@ def test_lesson26_resolver_does_not_mix_partial_explicit_input_with_history():
     assert resolved["history_adapter"]["status"] == "not_used"
     assert resolved["training"]["source_id"] == "caller-training-source"
     assert resolved["daily_candles"] is None
+
+
+def test_lesson26_history_reader_rejects_evidence_identity_reuse_across_windows():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+
+    day = 86_400_000
+    training_open = NOW - 3 * day
+    evaluation_open = NOW - day
+    history = {
+        "status": "available",
+        "source_id": "verified-daily-archive",
+        "timeframe": "1d",
+        "live_network_used": False,
+        "source_venue_mixing": False,
+        "bars": [
+            {
+                "evidence_id": "reused-provider-row",
+                "open_time_ms": training_open,
+                "close_time_ms": training_open + day - 1,
+                "available_at_ms": training_open + day - 1,
+                "open": 100, "high": 104, "low": 99, "close": 103,
+            },
+            {
+                "evidence_id": "reused-provider-row",
+                "open_time_ms": evaluation_open,
+                "close_time_ms": NOW - 1,
+                "available_at_ms": NOW - 1,
+                "open": 100, "high": 104, "low": 99, "close": 103,
+            },
+        ],
+    }
+
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW,
+        training_cutoff_time_ms=NOW - 2 * day,
+        evaluation_start_time_ms=NOW - day,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "lesson26_train_evaluation_evidence_identity_overlap"
