@@ -269,13 +269,32 @@ def coordinate_lessons_1_to_49(lesson_results: Any, *, observed_at_ms: int) -> d
         if obs is None or av is None or obs > now or av > now: invalid.append(lesson)
         sources, evidence, events = set(), set(), set()
         for item in (raw, result) if raw is not result else (raw,):
-            sid = _str(item.get("source_id"))
-            if sid: sources.add(sid)
+            sid_raw = item.get("source_id")
+            if sid_raw is not None:
+                sid = _str(sid_raw)
+                if sid is None:
+                    invalid.append(lesson)
+                else:
+                    sources.add(sid)
             vals = item.get("source_ids", [])
-            if isinstance(vals, (list, tuple)): sources.update(_str(x) for x in vals if _str(x))
+            if vals is not None:
+                if not isinstance(vals, (list, tuple)):
+                    invalid.append(lesson)
+                else:
+                    normalized = [_str(x) for x in vals]
+                    if any(x is None for x in normalized) or len(normalized) != len(set(normalized)):
+                        invalid.append(lesson)
+                    sources.update(x for x in normalized if x)
             for key, target in (("evidence_ids", evidence), ("event_ids", events)):
                 vals = item.get(key, [])
-                if isinstance(vals, (list, tuple)): target.update(_str(x) for x in vals if _str(x))
+                if vals is not None:
+                    if not isinstance(vals, (list, tuple)):
+                        invalid.append(lesson)
+                    else:
+                        normalized = [_str(x) for x in vals]
+                        if any(x is None for x in normalized) or len(normalized) != len(set(normalized)):
+                            invalid.append(lesson)
+                        target.update(x for x in normalized if x)
         if not sources: no_source.append(lesson)
         if not evidence: no_evidence.append(lesson)
         for value in evidence: evidence_owners.setdefault(value, []).append(lesson)
