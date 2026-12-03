@@ -220,3 +220,19 @@ def test_lesson44_rejects_aggressor_notional_sum_overflow():
     out = analyze_aggressor_flow(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["score"] is None
+
+
+
+def test_lesson45_rejects_malformed_and_duplicate_identity_lists():
+    data = _all_44()
+    data["7"]["evidence_ids"] = ["evidence-7", "evidence-7"]
+    blocked = coordinate_lessons_1_to_44(data, observed_at_ms=NOW)
+    assert blocked["audit_ready"] is False
+    assert blocked["identity_invalid_lessons"] == [7]
+    assert "LESSON_EVIDENCE_IDENTITY_MALFORMED_OR_DUPLICATED" in blocked["reason_codes"]
+
+    data = _all_44()
+    data["8"]["source_ids"] = ["source-8", None]
+    blocked = coordinate_lessons_1_to_44(data, observed_at_ms=NOW)
+    assert blocked["audit_ready"] is False
+    assert blocked["identity_invalid_lessons"] == [8]
