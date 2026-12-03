@@ -114,7 +114,7 @@ def audit_news_articles(
         return {**_base(56, "invalid_request", now), "reason": "explicit_news_age_policy_required"}
 
     accepted, rejected = [], {"malformed": 0, "unknown_source": 0, "bad_url": 0,
-                             "bad_published_at": 0, "future_or_stale": 0, "missing_feed_metadata": 0}
+                             "bad_published_at": 0, "future_or_stale": 0, "missing_feed_metadata": 0, "duplicate_article": 0}
     source_ids, evidence_ids = set(), set()
     allowed_sources = {"CoinDesk": ("coindesk_rss", "coindesk"),
                        "CoinTelegraph": ("cointelegraph_rss", "cointelegraph")}
@@ -172,6 +172,9 @@ def audit_news_articles(
             continue
         article_key = _stable_id("article:", {"source": source_id, "url": url,
                                                "published_at_ms": published, "title": title.casefold()})
+        if article_key in evidence_ids:
+            rejected["duplicate_article"] += 1
+            continue
         item = {"article_id": article_key, "event_id": article_key,
                 "source": source, "source_id": source_id, "source_group": group,
                 "url": url, "title": title, "published_at_ms": published,
