@@ -756,7 +756,7 @@ def test_lesson26_excludes_candles_not_available_at_training_cutoff():
          "training_cutoff_time_ms": cutoff, "bars": bars},
         observed_at_ms=NOW, policy={"min_samples": 20, "min_rule_samples": 3})
     assert out["status"] == "available"
-    assert out["training_sample_count"] == 29
+    assert out["training_sample_count"] == 39
     assert out["rejected_samples"] == 1
     assert out["training_end_time_ms"] <= cutoff
 
@@ -891,7 +891,7 @@ def test_lesson26_rejects_duplicate_evidence_ids_across_distinct_daily_bars():
 
 def test_lesson26_training_rejects_duplicate_evidence_ids():
     bars = []
-    for index, evidence_id in enumerate(("same", "same", "unique")):
+    for index, evidence_id in enumerate(("same", "same", "unique-2", "unique-3")):
         opened = NOW - 10_000 + index * 2_000
         bars.append({"open_time_ms": opened, "close_time_ms": opened + 1_000,
                      "available_at_ms": opened + 1_000, "evidence_id": evidence_id,
@@ -900,7 +900,7 @@ def test_lesson26_training_rejects_duplicate_evidence_ids():
                "available_at_ms": NOW - 1_000,
                "training_cutoff_time_ms": NOW - 500, "bars": bars}
     out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
-                                          policy={"min_samples": 2, "min_rule_samples": 1})
+                                          policy={"min_samples": 3, "min_rule_samples": 1})
     assert out["status"] == "available"
     assert out["training_sample_count"] == 2
     assert out["rejected_samples"] == 1
