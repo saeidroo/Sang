@@ -1,7 +1,7 @@
 """Read-only, point-in-time bridge from Genesis SQLite candles to lesson payloads.
 
 No network, database writes, scoring or Radar mutations are performed here.
-One source/venue stream is mapped into the existing lessons 1-15 payload contract.
+One source/venue stream feeds lessons 1-15; verified 1d data also exposes the Lesson 26 history contract.
 Inverse contract units are withheld until verified base-volume conversion exists.
 """
 from __future__ import annotations
