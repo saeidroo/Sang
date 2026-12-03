@@ -145,6 +145,10 @@ def build_lesson_quality_report(
             "grade_0_to_10": float(grade),
             "grade_type": "implementation_quality",
             "reviewed_at": record.get("reviewed_at"),
+            "grading_note": record.get("grading_note"),
+            "non_blocking_limitations": record.get("non_blocking_limitations", []),
+            "evidence_refs": record.get("evidence_refs", []),
+            "rubric": record.get("rubric", {}),
         })
     scored.sort(key=lambda item: item["lesson_id"])
 
