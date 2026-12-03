@@ -93,6 +93,26 @@ def _extract_lesson(item: Any) -> dict:
             "wrapper": item, "result": item, "status_conflict": False}
 
 
+def _identity_declaration_invalid(container: dict, field: str) -> bool:
+    """Reject malformed or duplicate identity declarations instead of normalizing them away."""
+    if field not in container:
+        return False
+    value = container.get(field)
+    if not isinstance(value, (list, tuple)):
+        return True
+    normalized = []
+    for item in value:
+        text = _string(item)
+        if text is None:
+            return True
+        normalized.append(text)
+    return len(normalized) != len(set(normalized))
+
+
+def _scalar_identity_invalid(container: dict, field: str) -> bool:
+    return field in container and container.get(field) is not None and _string(container.get(field)) is None
+
+
 def _merged_ids(*values: Any) -> list[str]:
     merged = set()
     for value in values:
@@ -187,6 +207,7 @@ def aggregate_genesis_evidence(
     normalized = {}
     missing = []
     invalid_statuses = []
+    invalid_identity_lessons = []
     partial = []
     required_lesson_ids = (*range(1, 25), *range(26, 30))
     for lesson_id in required_lesson_ids:
@@ -203,6 +224,17 @@ def aggregate_genesis_evidence(
         result, wrapper = extracted["result"], extracted["wrapper"]
         status = extracted["status"]
         metadata_conflict = extracted.get("status_conflict", False)
+        identity_invalid = any(
+            _identity_declaration_invalid(container, field)
+            for container in (wrapper, result)
+            for field in ("source_ids", "evidence_ids", "event_ids")
+        ) or any(
+            _scalar_identity_invalid(container, "source_id")
+            for container in (wrapper, result)
+        )
+        if identity_invalid:
+            invalid_identity_lessons.append(lesson_id)
+            status = "invalid_data"
         if status not in VALID_STATUSES:
             status = "invalid_status"
             invalid_statuses.append(lesson_id)
@@ -367,6 +399,8 @@ def aggregate_genesis_evidence(
         reasons.append("ONE_OR_MORE_EVIDENCE_DOMAINS_UNCOVERED")
     if invalid_statuses:
         reasons.append("INVALID_LESSON_STATUS_OR_STANCE")
+    if invalid_identity_lessons:
+        reasons.append("LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED")
 
     # A caller-supplied flag can never turn scoring on. Calibration must be
     # registered and independently validated by a later reviewed release.
@@ -393,6 +427,7 @@ def aggregate_genesis_evidence(
             "missing_lessons": missing,
             "partial_lessons": partial,
             "time_unverified_lessons": time_invalid,
+            "invalid_identity_lessons": sorted(set(invalid_identity_lessons)),
             "all_lessons_present": all_lessons_present,
             "all_domains_covered": all_domains_covered,
         },
