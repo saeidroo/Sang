@@ -390,12 +390,9 @@ def analyze_token_supply_schedule(
             or not isinstance(schedule_complete, bool) or not isinstance(policy, dict)):
         return {**_base(18, "invalid_request", now),
                 "reason": "invalid_supply_schedule_input"}
-    lookback = _int(policy.get("lookback_ms"))
-    lookahead = _int(policy.get("lookahead_ms"))
+    lookback = _int(policy.get("lookback_ms"), positive=False)
+    lookahead = _int(policy.get("lookahead_ms"), positive=False)
     if lookback is None or lookahead is None:
-        return {**_base(18, "invalid_request", now),
-                "reason": "explicit_supply_lookback_and_lookahead_required"}
-    if lookback < 0 or lookahead < 0:
         return {**_base(18, "invalid_request", now),
                 "reason": "explicit_nonnegative_supply_windows_required"}
     feed = _feed_metadata(feed_metadata, now)
@@ -562,13 +559,13 @@ def estimate_execution_cost(
     target = _num(policy.get("target_notional_quote"), minimum=0.0)
     fee = _num(policy.get("taker_fee_bps"), minimum=0.0)
     max_cost = _num(policy.get("max_round_trip_cost_bps"), minimum=0.0)
-    max_age = _int(policy.get("max_age_ms"))
+    max_age = _int(policy.get("max_age_ms"), positive=False)
     expected_instrument = _text(policy.get("expected_instrument_id"))
     expected_quote = _text(policy.get("expected_quote_currency"))
-    if target is None or target <= 0 or fee is None or max_cost is None or max_age is None:
+    if target is None or target <= 0 or fee is None or max_cost is None:
         return {**_base(19, "invalid_request", now),
                 "reason": "explicit_positive_notional_and_cost_policy_required"}
-    if max_age < 0:
+    if max_age is None:
         return {**_base(19, "invalid_request", now),
                 "reason": "execution_policy_age_limit_must_be_nonnegative"}
 
