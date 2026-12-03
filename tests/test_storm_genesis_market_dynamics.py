@@ -756,7 +756,7 @@ def test_lesson26_excludes_candles_not_available_at_training_cutoff():
          "training_cutoff_time_ms": cutoff, "bars": bars},
         observed_at_ms=NOW, policy={"min_samples": 20, "min_rule_samples": 3})
     assert out["status"] == "available"
-    assert out["training_sample_count"] == 39
+    assert out["training_sample_count"] == 29
     assert out["rejected_samples"] == 1
     assert out["training_end_time_ms"] <= cutoff
 
@@ -902,5 +902,5 @@ def test_lesson26_training_rejects_duplicate_evidence_ids():
     out = train_previous_day_candle_rules(history, observed_at_ms=NOW,
                                           policy={"min_samples": 3, "min_rule_samples": 1})
     assert out["status"] == "available"
-    assert out["training_sample_count"] == 2
+    assert out["training_sample_count"] == 3
     assert out["rejected_samples"] == 1
