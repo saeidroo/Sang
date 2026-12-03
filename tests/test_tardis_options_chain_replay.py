@@ -55,7 +55,6 @@ def test_tardis_options_parser_uses_capture_time_and_latest_contract_state():
         [older, put, latest, eth, future],
         expected_exchange="deribit", instrument_id="BTC",
         observed_at_ms=NOW, max_snapshot_age_ms=10_000,
-        max_local_exchange_lag_ms=5_000,
     )
     observations = parsed["observations"]
     assert parsed["status"] == "available"
