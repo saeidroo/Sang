@@ -382,7 +382,7 @@ def test_lesson19_rejects_negative_max_age_policy():
         "max_round_trip_cost_bps": 30, "max_age_ms": -1,
     }
     out = estimate_execution_cost(
-        _execution_book(), observed_at_ms=NOW, policy=policy,
+        _book(), observed_at_ms=NOW, policy=policy,
     )
     assert out["status"] == "invalid_request"
-    assert out["reason"] == "explicit_positive_notional_and_cost_policy_required"
+    assert out["reason"] == "execution_policy_age_limit_must_be_nonnegative"
