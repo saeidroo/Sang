@@ -979,3 +979,39 @@ def test_lesson26_history_reader_requires_explicit_historical_only_provenance():
     )
     assert out["status"] == "partial"
     assert out["reason"] == "clean_historical_daily_reader_result_required"
+
+
+def test_lesson26_resolver_does_not_mix_partial_explicit_input_with_history():
+    from backend.learning.storm_genesis_market_dynamics import resolve_previous_day_candle_inputs
+
+    caller_training = {
+        "status": "available",
+        "source_id": "caller-training-source",
+        "available_at_ms": NOW - 500,
+        "trained_rules": [{
+            "rule_id": "caller-rule",
+            "pattern_key": "bullish:large:balanced",
+        }],
+    }
+    history = {
+        "status": "available",
+        "source_id": "archive-source",
+        "timeframe": "1d",
+        "live_network_used": False,
+        "source_venue_mixing": False,
+        "bars": [],
+    }
+
+    resolved = resolve_previous_day_candle_inputs({
+        "previous_day_training": caller_training,
+        "daily_candles": None,
+        "lesson26_daily_history": history,
+        "lesson26_training_cutoff_time_ms": NOW - 10_000,
+        "lesson26_evaluation_start_time_ms": NOW - 5_000,
+    }, observed_at_ms=NOW)
+
+    assert resolved["status"] == "partial"
+    assert resolved["input_mode"] == "explicit_inputs"
+    assert resolved["history_adapter"]["status"] == "not_used"
+    assert resolved["training"]["source_id"] == "caller-training-source"
+    assert resolved["daily_candles"] is None
