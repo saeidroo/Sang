@@ -1,7 +1,7 @@
 import math
 
 from backend.learning.storm_genesis_market_dynamics import (
-    evaluate_previous_day_candle_learning, analyze_volatility_clustering,
+    evaluate_previous_day_candle_learning, train_previous_day_candle_rules, analyze_volatility_clustering,
     analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
     coordinate_lessons_1_to_29, run_lessons_26_to_30,
 )
