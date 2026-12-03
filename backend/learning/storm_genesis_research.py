@@ -671,6 +671,7 @@ def evaluate_walk_forward_outcomes(
     # A caller-supplied boolean is not evidence that the historical universe
     # was survivorship-controlled. Require a point-in-time source-attested member
     # manifest and validate every sample against that exact universe snapshot.
+    dataset_available = _integer(dataset_metadata.get("available_at_ms"))
     manifest = dataset_metadata.get("universe_manifest")
     manifest_source = manifest_evidence = None
     universe_members: set[str] = set()
@@ -700,11 +701,12 @@ def evaluate_walk_forward_outcomes(
             and member_count == len(parsed_members)
             and manifest.get("completeness_attested") is True
             and manifest_snapshot <= manifest_available <= now
+            and dataset_available is not None
+            and manifest_available <= dataset_available
         ):
             universe_members = set(parsed_members)
             universe_controlled = True
 
-    dataset_available = _integer(dataset_metadata.get("available_at_ms"))
     if (None in (train_fraction, min_train, min_oos, embargo,
                  positive_label, negative_label, min_oos_positive,
                  min_oos_negative, dataset_available)
