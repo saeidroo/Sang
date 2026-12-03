@@ -251,6 +251,7 @@ def test_full_pipeline_uses_one_authoritative_news_alert_across_l56_and_l64():
         "evidence_id": "article:conflicting-nested-feed",
         "url": "https://www.coindesk.com/markets/conflicting-nested-feed",
         "title": "Conflicting nested feed article",
+        "published_at_ms": NOW-120_000,
     })
     conflicting["genesis_news_feed"]["articles"] = [conflicting_article]
 
@@ -260,16 +261,16 @@ def test_full_pipeline_uses_one_authoritative_news_alert_across_l56_and_l64():
         "lessons_61_to_64_payload": {"news_alert": conflicting},
     })
 
-    l56_ids = {
-        row.get("article_id")
+    l56_publication_times = {
+        row.get("published_at_ms")
         for row in result["lesson_56_to_59"]["56"].get("articles", [])
     }
-    l64_ids = {
-        row.get("article_id")
+    l64_publication_times = {
+        row.get("published_at_ms")
         for row in result["lesson_64_news_bridge"].get("news_packet", {}).get("articles", [])
     }
-    assert l56_ids == {"article:a1"}
-    assert l64_ids == l56_ids
+    assert l56_publication_times == {NOW-60_000}
+    assert l64_publication_times == l56_publication_times
 
 
 def test_full_pipeline_uses_nested_news_alert_when_top_level_is_absent():
@@ -281,16 +282,16 @@ def test_full_pipeline_uses_nested_news_alert_when_top_level_is_absent():
         "lessons_61_to_64_payload": {"news_alert": nested},
     })
 
-    l56_ids = {
-        row.get("article_id")
+    l56_publication_times = {
+        row.get("published_at_ms")
         for row in result["lesson_56_to_59"]["56"].get("articles", [])
     }
-    l64_ids = {
-        row.get("article_id")
+    l64_publication_times = {
+        row.get("published_at_ms")
         for row in result["lesson_64_news_bridge"].get("news_packet", {}).get("articles", [])
     }
-    assert l56_ids == {"article:a1"}
-    assert l64_ids == l56_ids
+    assert l56_publication_times == {NOW-60_000}
+    assert l64_publication_times == l56_publication_times
 
 
 def test_full_pipeline_exposes_l56_to_l64_and_keeps_unknown_safe_state():
