@@ -387,10 +387,22 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             partial.append(lesson)
         if outer_status is not None and inner_status is not None and outer_status != inner_status:
             invalid.append(lesson)
-        observed = raw.get("observed_at_ms") if raw.get("observed_at_ms") is not None else result.get("observed_at_ms")
-        available = raw.get("available_at_ms") if raw.get("available_at_ms") is not None else result.get("available_at_ms")
+        wrapper_observed = raw.get("observed_at_ms")
+        result_observed = result.get("observed_at_ms")
+        wrapper_available = raw.get("available_at_ms")
+        result_available = result.get("available_at_ms")
+        timestamp_conflict = (
+            wrapper_observed is not None and result_observed is not None
+            and wrapper_observed != result_observed
+        ) or (
+            wrapper_available is not None and result_available is not None
+            and wrapper_available != result_available
+        )
+        observed = wrapper_observed if wrapper_observed is not None else result_observed
+        available = wrapper_available if wrapper_available is not None else result_available
         obs, av = _int(observed), _int(available)
-        if obs is None or av is None or obs > now or av > now or av < obs:
+        if (timestamp_conflict or obs is None or av is None
+                or obs > now or av > now or av < obs):
             invalid.append(lesson)
         sources, evidence, events = set(), set(), set()
         identity_invalid = False
