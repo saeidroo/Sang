@@ -389,6 +389,38 @@ def test_consensus_falls_back_to_nested_timestamps_when_wrapper_values_are_null(
     assert out["lesson_statuses"]["1"]["available_at_ms"] == NOW-900
     assert out["lesson_statuses"]["1"]["source_id"] == "nested-provider"
 
+def test_full_runner_never_invents_missing_lesson26_candle_evidence_identity():
+    output = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "previous_day_candle_training": {
+            "status": "available",
+            "source_id": "training-provider",
+            "available_at_ms": NOW - 500,
+            "trained_rules": [{"rule_id": "rule-1"}],
+        },
+        "previous_day_candle_observations": {
+            "status": "available",
+            "source_id": "daily-provider",
+            "available_at_ms": NOW - 100,
+            "as_of_ms": NOW - 100,
+            "timezone": "UTC",
+            "fully_closed": True,
+            "bars": [{
+                "open_time_ms": NOW - 86_400_000,
+                "close_time_ms": NOW - 1_000,
+                "available_at_ms": NOW - 1_000,
+                "open": 100, "high": 103, "low": 99, "close": 102,
+                # Deliberately no provider evidence_id.
+            }],
+        },
+    })
+
+    lesson26 = output["lesson_26_to_29"]["26"]
+    assert lesson26["status"] == "invalid_data"
+    assert lesson26["reason"] == "daily_ohlc_time_or_identity_invalid"
+    assert lesson26.get("evidence_ids", []) == []
+
+
 def test_full_pipeline_exposes_missing_evidence_identity_and_internal_coordinator_evidence():
     out = run_full_genesis_evidence({"observed_at_ms": NOW})
     lesson40 = out["lesson_40_final_consensus"]
