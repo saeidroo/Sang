@@ -64,7 +64,7 @@ def parse_tardis_options_chain_rows(
     expected_exchange: str,
     instrument_id: str,
     observed_at_ms: int,
-    max_snapshot_age_ms: int = 1_800_000,
+    max_snapshot_age_ms: int = 86_400_000,
 ) -> dict:
     """Select the latest eligible observation for each option contract.
 
@@ -213,8 +213,8 @@ def read_tardis_options_chain_snapshot(path, **kwargs) -> dict:
 
 
 def evaluate_lesson37_archives(archive_specs, *, instrument_id: str, observed_at_ms: int,
-                               max_snapshot_age_ms: int = 1_800_000,
-                               max_snapshot_skew_ms: int = 300_000,
+                               max_snapshot_age_ms: int = 86_400_000,
+                               max_snapshot_skew_ms: int = 3_600_000,
                                min_sources: int = 2, min_tenors: int = 2) -> dict:
     """Parse multiple venue archives and call the existing Lesson 37 engine."""
     all_observations, archive_reports = [], []
