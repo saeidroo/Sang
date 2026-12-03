@@ -843,3 +843,38 @@ def test_lesson29_flows_through_full_genesis_as_non_directional_concentration_ri
     assert output["affects_radar_membership"] is False
     assert output["affects_radar_order"] is False
     assert output["affects_radar_rank"] is False
+
+
+
+def test_consensus_rejects_malformed_source_identity_list_in_lesson_result():
+    lessons = _lessons()
+    lessons["7"]["result"]["source_ids"] = "provider-7"
+    out = _aggregate(lessons=lessons)
+    assert out["coverage"]["invalid_identity_lessons"] == [7]
+    assert out["lesson_statuses"]["7"]["status"] == "invalid_data"
+    assert "LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED" in out["reason_codes"]
+
+
+def test_consensus_rejects_duplicate_evidence_ids_in_lesson_wrapper():
+    lessons = _lessons()
+    lessons["8"]["evidence_ids"] = ["same-evidence", " same-evidence "]
+    out = _aggregate(lessons=lessons)
+    assert out["coverage"]["invalid_identity_lessons"] == [8]
+    assert out["lesson_statuses"]["8"]["status"] == "invalid_data"
+
+
+def test_consensus_rejects_empty_event_identity_in_lesson_result():
+    lessons = _lessons()
+    lessons["9"]["result"]["event_ids"] = ["event-9", ""]
+    out = _aggregate(lessons=lessons)
+    assert out["coverage"]["invalid_identity_lessons"] == [9]
+    assert out["lesson_statuses"]["9"]["status"] == "invalid_data"
+
+
+def test_consensus_accepts_identity_lists_when_absent_or_well_formed():
+    lessons = _lessons()
+    lessons["10"]["result"].pop("evidence_ids", None)
+    lessons["10"]["result"]["source_ids"] = ["provider-10", "provider-10-secondary"]
+    out = _aggregate(lessons=lessons)
+    assert out["coverage"]["invalid_identity_lessons"] == []
+    assert out["lesson_statuses"]["10"]["status"] == "available"
