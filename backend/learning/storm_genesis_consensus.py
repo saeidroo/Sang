@@ -133,13 +133,28 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
     available = _positive_int(value.get("available_at_ms"))
     available_ok = available is not None and available <= observed_at_ms
     if training:
-        rules = _list_strings(value.get("trained_rule_ids"))
-        usable = status == "available" and source is not None and bool(rules) and available_ok
+        raw_rules = value.get("trained_rule_ids")
+        rules = _list_strings(raw_rules)
+        rule_identity_valid = (
+            isinstance(raw_rules, (list, tuple))
+            and len(rules) == len(raw_rules)
+            and bool(rules)
+            and len(rules) == len(set(rules))
+        )
+        usable = (
+            status == "available" and source is not None
+            and rule_identity_valid and available_ok
+        )
         return {
             "status": status if isinstance(status, str) else "invalid",
             "usable": usable, "source_id": source,
-            "trained_rule_count": len(set(rules)),
-            "reason": None if usable else "training_rules_or_provenance_not_verified",
+            "trained_rule_count": len(rules) if rule_identity_valid else 0,
+            "invalid_rule_identity": not rule_identity_valid,
+            "reason": None if usable else (
+                "training_rule_identity_malformed_or_duplicated"
+                if not rule_identity_valid else
+                "training_rules_or_provenance_not_verified"
+            ),
         }
 
     as_of = _positive_int(value.get("as_of_ms"))
@@ -147,6 +162,8 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
     bars = value.get("bars")
     valid_bars = []
     invalid = 0
+    seen_open_times = set()
+    seen_evidence_ids = set()
     if isinstance(bars, (list, tuple)):
         for row in bars:
             if not isinstance(row, dict):
@@ -155,12 +172,25 @@ def _previous_day_component(value: Any, observed_at_ms: int, *, training: bool) 
             close_time = _positive_int(row.get("close_time_ms"))
             open_time = _positive_int(row.get("open_time_ms"))
             row_available = _positive_int(row.get("available_at_ms"))
+            evidence_id = _string(row.get("evidence_id"))
             if (close_time is None or open_time is None or close_time <= open_time
                     or close_time > observed_at_ms or row_available is None
-                    or row_available < close_time or row_available > observed_at_ms):
+                    or row_available < close_time or row_available > observed_at_ms
+                    or evidence_id is None or open_time in seen_open_times
+                    or evidence_id in seen_evidence_ids):
                 invalid += 1
                 continue
+            seen_open_times.add(open_time)
+            seen_evidence_ids.add(evidence_id)
             valid_bars.append(row)
+    chronological = sorted(
+        valid_bars, key=lambda row: _positive_int(row.get("open_time_ms")) or 0
+    )
+    if any(
+        _positive_int(left.get("close_time_ms")) > _positive_int(right.get("open_time_ms"))
+        for left, right in zip(chronological, chronological[1:])
+    ):
+        invalid += 1
     usable = (
         status == "available" and source is not None and available_ok
         and as_of is not None and as_of <= observed_at_ms
