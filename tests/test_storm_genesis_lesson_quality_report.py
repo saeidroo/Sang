@@ -154,3 +154,24 @@ def test_every_descriptive_lesson_has_a_scope_explanation_and_explicit_role():
         assert item["title"].strip()
         assert item["role"] in {"descriptive_evidence", "non_voting_coordinator"}
         assert item["quality_grade"] is None
+
+
+
+def test_grade_registry_aliases_and_invalid_numeric_grades_cannot_inflate_mean():
+    grading = {
+        "lesson_grades": {
+            "3": {"grade_status": "approved", "grade_0_to_10": 8.0},
+            "03": {"grade_status": "approved", "grade_0_to_10": 10.0},
+            "4": {"grade_status": "approved", "grade_0_to_10": float("nan")},
+            "5": {"grade_status": "approved", "grade_0_to_10": float("inf")},
+            "6": {"grade_status": "approved", "grade_0_to_10": True},
+            "7": {"grade_status": "approved", "grade_0_to_10": 10.1},
+            "8": {"grade_status": "pending", "grade_0_to_10": 9.0},
+        }
+    }
+
+    report = build_lesson_quality_report(grading)
+
+    assert report["scored_lesson_count"] == 1
+    assert [item["lesson_id"] for item in report["scored_lessons"]] == [3]
+    assert report["approved_quality_mean_0_to_10"] == 8.0
