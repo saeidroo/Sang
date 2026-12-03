@@ -846,6 +846,15 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     # Bridge the exact RSS records and per-provider timestamps returned by the
     # existing V23 News panel into L56. Preserve explicit caller payload values.
     news_alert = payload.get("news_alert")
+    # The top-level News API payload is authoritative. If a caller supplies
+    # only the L61-L64 sub-payload, use its alert as the single shared source
+    # for both the L56-L59 article path and the L61-L64 lifecycle bridge.
+    if not isinstance(news_alert, dict):
+        l61_64_input = payload.get("lessons_61_to_64_payload")
+        nested_news_alert = (l61_64_input.get("news_alert")
+                             if isinstance(l61_64_input, dict) else None)
+        if isinstance(nested_news_alert, dict):
+            news_alert = nested_news_alert
     news_feed = news_alert.get("genesis_news_feed") if isinstance(news_alert, dict) else None
     if isinstance(news_feed, dict):
         if "articles" not in lessons56_payload:
@@ -901,8 +910,10 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from backend.learning.storm_genesis_lessons_61_64 import run_lessons_61_to_64
     lessons64_payload = payload.get("lessons_61_to_64_payload")
     lessons64_payload = dict(lessons64_payload) if isinstance(lessons64_payload, dict) else {}
-    if "news_alert" not in lessons64_payload and isinstance(payload.get("news_alert"), dict):
-        lessons64_payload["news_alert"] = payload["news_alert"]
+    if isinstance(news_alert, dict):
+        # Do not let a nested sub-payload silently switch the News source after
+        # L56-L59 have already analyzed the authoritative alert.
+        lessons64_payload["news_alert"] = news_alert
     lessons64_payload["lesson_results_1_to_60"] = upstream_60
     lessons64 = run_lessons_61_to_64(lessons64_payload, observed_at_ms=observed)
     curriculum_grading = build_curriculum_grading()
