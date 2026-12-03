@@ -353,3 +353,36 @@ def test_lesson19_rejects_orderbook_level_quote_notional_overflow():
     assert out["buy_depth_status"] == "invalid_book"
     assert out["sell_depth_status"] == "invalid_book"
 
+
+
+def test_lesson18_rejects_negative_lookback_or_lookahead_policy():
+    events = [{
+        "event_id": "unlock-negative-window", "asset_id": "XYZ",
+        "source_id": "token-feed", "event_type": "unlock",
+        "event_time_ms": NOW+1_000, "published_at_ms": NOW-2_000,
+        "available_at_ms": NOW-1_000, "amount": 10,
+        "circulating_supply_before": 1_000, "amount_unit": "XYZ",
+        "supply_unit": "XYZ",
+    }]
+    for policy in (
+        {"lookback_ms": -1, "lookahead_ms": 60_000},
+        {"lookback_ms": 60_000, "lookahead_ms": -1},
+    ):
+        out = analyze_token_supply_schedule(
+            events, observed_at_ms=NOW, feed_metadata=_feed(),
+            schedule_complete=True, policy=policy,
+        )
+        assert out["status"] == "invalid_request"
+        assert out["reason"] == "explicit_nonnegative_supply_windows_required"
+
+
+def test_lesson19_rejects_negative_max_age_policy():
+    policy = {
+        "target_notional_quote": 1_000, "taker_fee_bps": 5,
+        "max_round_trip_cost_bps": 30, "max_age_ms": -1,
+    }
+    out = estimate_execution_cost(
+        _execution_book(), observed_at_ms=NOW, policy=policy,
+    )
+    assert out["status"] == "invalid_request"
+    assert out["reason"] == "explicit_positive_notional_and_cost_policy_required"
