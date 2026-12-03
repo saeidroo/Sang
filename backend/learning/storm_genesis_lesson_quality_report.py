@@ -85,15 +85,25 @@ def _lesson_result(value: Any) -> dict:
     if not isinstance(value, dict):
         return {}
     nested = value.get("result")
-    return nested if isinstance(nested, dict) else value
+    if not isinstance(nested, dict):
+        return value
+    # Preserve wrapper-level provenance while preferring the actual lesson
+    # result for colliding analytical fields.
+    wrapper = {key: item for key, item in value.items() if key != "result"}
+    return {**wrapper, **nested}
 
 
 def _description_payload(result: dict) -> dict:
-    # Keep explanation-bearing fields only; do not copy bulky raw observations.
+    # Preserve explanation, data quality and provenance without copying raw
+    # candles/trades/books or other bulky source observations.
     keys = (
         "summary", "description", "explanation", "reason", "reason_code",
-        "limitations", "metrics", "findings", "data_quality", "risk_context",
-        "stance", "status", "available_at_ms", "observed_at_ms",
+        "reason_codes", "limitations", "metrics", "findings", "data_quality",
+        "risk_context", "quality", "warnings", "missing", "partial",
+        "component_statuses", "coverage", "coverage_status", "source_id",
+        "source_ids", "evidence_ids", "event_ids", "instrument_id",
+        "sample_count", "observation_count", "stance", "status",
+        "available_at_ms", "observed_at_ms",
     )
     details = {key: result[key] for key in keys if key in result and result[key] is not None}
     if "status" not in details:
