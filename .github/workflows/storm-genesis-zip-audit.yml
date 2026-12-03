@@ -6,6 +6,13 @@ on:
       - ".github/workflows/storm-genesis-zip-audit.yml"
       - "backend/learning/storm_genesis_*.py"
       - "tests/test_storm_genesis_*.py"
+  pull_request:
+    branches: [main]
+    paths:
+      - "TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY.zip"
+      - ".github/workflows/storm-genesis-zip-audit.yml"
+      - "backend/learning/storm_genesis_*.py"
+      - "tests/test_storm_genesis_*.py"
   workflow_dispatch:
 permissions:
   contents: read
