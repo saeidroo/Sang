@@ -65,9 +65,32 @@ def test_tardis_options_parser_uses_capture_time_and_latest_contract_state():
     assert by_type["call"]["available_at_ms"] == NOW-1_000
     assert by_type["put"]["delta"] == -0.25
     assert all(row["implied_vol_unit"] == "percent" for row in observations)
+    assert all(row["implied_vol_input_unit"] == "percent" for row in observations)
     assert all(row["evidence_id"].startswith("tardis-options-chain:") for row in observations)
     assert parsed["stats"]["records_after_cutoff"] == 1
     assert parsed["stats"]["selected_contracts"] == 2
+
+
+def test_tardis_options_parser_normalizes_okx_fraction_to_percent_without_heuristics():
+    call = _row(
+        exchange="okex-options", symbol="BTC-2027-01-29-100000-C",
+        mark_iv=0.6055,
+    )
+    put = _row(
+        exchange="okex-options", symbol="BTC-2027-01-29-100000-P",
+        option_type="put", delta=-0.25, mark_iv=0.5967,
+        local_ms=NOW-900, timestamp_ms=NOW-1_000,
+    )
+    parsed = parse_tardis_options_chain_rows(
+        [call, put], expected_exchange="okex-options", instrument_id="BTC",
+        observed_at_ms=NOW, max_snapshot_age_ms=10_000,
+    )
+    by_type = {row["option_type"]: row for row in parsed["observations"]}
+    assert by_type["call"]["raw_mark_iv"] == 0.6055
+    assert by_type["call"]["implied_vol_input_unit"] == "fraction"
+    assert by_type["call"]["implied_vol_pct"] == pytest.approx(60.55)
+    assert by_type["put"]["implied_vol_pct"] == pytest.approx(59.67)
+    assert all(row["implied_vol_unit"] == "percent" for row in parsed["observations"])
 
 
 def test_tardis_options_parser_drops_stale_expired_and_missing_iv_rows():
@@ -165,6 +188,12 @@ def test_lesson37_replays_real_deribit_and_okx_options_chain_archives():
     assert result["status"] == "available", report
     assert result["instrument_id"] == "BTC"
     assert result["tenor_count"] >= 2
+    # The real 2020-03-01 archives use different native IV scales. A unit
+    # normalization regression would produce a near-100x cross-venue mismatch.
+    for tenor in result["tenors"]:
+        ivs = [pair["call_iv_pct"] for pair in tenor["source_pairs"]]
+        ivs += [pair["put_iv_pct"] for pair in tenor["source_pairs"]]
+        assert all(10.0 <= iv <= 300.0 for iv in ivs), tenor
     assert set(result["source_ids"]) == {"deribit", "okex-options"}
     assert all(tenor["source_pair_count"] == 2 for tenor in result["tenors"])
     assert all(
