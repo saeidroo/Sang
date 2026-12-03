@@ -103,7 +103,7 @@ def audit_article_lifecycle(
     if now is None or not isinstance(articles, (list, tuple)):
         return {**_base(62, "invalid_request", now), "reason": "articles_and_time_required"}
     seen: dict[str, dict] = {}
-    malformed, conflicts, coverage_missing = [], [], []
+    malformed, conflicts, coverage_missing, duplicate_ids = [], [], [], []
     supported = False
     for row in articles:
         if not isinstance(row, dict):
@@ -130,8 +130,10 @@ def audit_article_lifecycle(
                 "updated_at_ms": updated_at,
                 "source_id": _text(row.get("source_id"))}
         previous = seen.get(article_id)
-        if previous is not None and previous != item:
-            conflicts.append(article_id)
+        if previous is not None:
+            duplicate_ids.append(article_id)
+            if previous != item:
+                conflicts.append(article_id)
         seen[article_id] = item
     ids = set(seen)
     for item in seen.values():
@@ -150,7 +152,7 @@ def audit_article_lifecycle(
                 break
     if not supported:
         status, reason = "partial", "SOURCE_DOES_NOT_EXPOSE_CORRECTION_OR_RETRACTION_METADATA"
-    elif malformed or conflicts or coverage_missing:
+    elif malformed or conflicts or coverage_missing or duplicate_ids:
         status, reason = "partial", "ARTICLE_LIFECYCLE_METADATA_INCOMPLETE_OR_CONFLICTED"
     else:
         status, reason = "available", None
@@ -159,10 +161,10 @@ def audit_article_lifecycle(
             "source_ids": source_ids, "evidence_ids": ["news-lifecycle:" + _digest(list(seen.values()))] if seen else [],
             "articles": sorted(seen.values(), key=lambda x: x["article_id"]),
             "correction_metadata_supported": supported,
-            "lifecycle_coverage_complete": bool(seen) and not coverage_missing and not malformed and not conflicts,
+            "lifecycle_coverage_complete": bool(seen) and not coverage_missing and not malformed and not conflicts and not duplicate_ids,
             "articles_missing_lifecycle_metadata": sorted(set(coverage_missing)),
             "malformed": sorted(set(malformed)),
-            "conflicting_article_ids": sorted(set(conflicts)), "reason": reason,
+            "conflicting_article_ids": sorted(set(conflicts)), "duplicate_article_ids": sorted(set(duplicate_ids)), "reason": reason,
             "retracted_articles_are_not_reactivated_by_old_rss_copies": True}
 
 
@@ -267,24 +269,44 @@ def bridge_news_to_genesis(
             continue
         result = raw.get("result") if isinstance(raw.get("result"), dict) else raw
         status = result.get("status", raw.get("status"))
-        observed = _int(raw.get("observed_at_ms") if raw.get("observed_at_ms") is not None
-                        else result.get("observed_at_ms"))
-        available = _int(raw.get("available_at_ms") if raw.get("available_at_ms") is not None
-                         else result.get("available_at_ms"))
+        observed_raw = raw.get("observed_at_ms")
+        inner_observed_raw = result.get("observed_at_ms")
+        available_raw = raw.get("available_at_ms")
+        inner_available_raw = result.get("available_at_ms")
+        observed = _int(observed_raw if observed_raw is not None else inner_observed_raw)
+        available = _int(available_raw if available_raw is not None else inner_available_raw)
+        identity_invalid = False
+        if raw is not result:
+            if (raw.get("status") is not None and result.get("status") is not None
+                    and raw.get("status") != result.get("status")):
+                identity_invalid = True
+            if (observed_raw is not None and inner_observed_raw is not None
+                    and observed_raw != inner_observed_raw):
+                identity_invalid = True
+            if (available_raw is not None and inner_available_raw is not None
+                    and available_raw != inner_available_raw):
+                identity_invalid = True
         source_ids, evidence_ids = set(), set()
         for item in (raw, result) if raw is not result else (raw,):
-            source = _text(item.get("source_id"))
+            source_raw = item.get("source_id")
+            source = _text(source_raw)
+            if source_raw is not None and source is None:
+                identity_invalid = True
             if source:
                 source_ids.add(source)
-            source_values = item.get("source_ids", [])
-            if isinstance(source_values, (list, tuple)):
-                source_ids.update(_text(x) for x in source_values if _text(x))
-            evidence_values = item.get("evidence_ids", [])
-            if isinstance(evidence_values, (list, tuple)):
-                evidence_ids.update(_text(x) for x in evidence_values if _text(x))
+            for key, target in (("source_ids", source_ids), ("evidence_ids", evidence_ids)):
+                values = item.get(key, [])
+                if key in item and not isinstance(values, (list, tuple)):
+                    identity_invalid = True
+                    continue
+                cleaned = [_text(value) for value in values]
+                valid = [value for value in cleaned if value is not None]
+                if any(value is None for value in cleaned) or len(valid) != len(set(valid)):
+                    identity_invalid = True
+                target.update(valid)
         if (status not in {"available", "ok"} or observed is None or available is None
                 or observed > now or available > now or available < observed
-                or not source_ids or not evidence_ids):
+                or not source_ids or not evidence_ids or identity_invalid):
             invalid_upstream.append(lesson)
     full_ready = l60_ready and not missing_upstream and not invalid_upstream
     packet_articles = snapshot.get("eligible_articles", [])
