@@ -88,6 +88,49 @@ def test_lesson59_measures_only_closed_bars_and_makes_no_causal_claim():
     assert out["causal_impact_established"] is False
 
 
+
+def test_lesson60_rejects_wrapper_result_timestamp_disagreement():
+    results = {str(i): {"status": "available", "observed_at_ms": NOW-100,
+                        "available_at_ms": NOW-50, "source_id": f"s{i}",
+                        "evidence_ids": [f"e{i}"]} for i in range(1, 60)}
+    for lesson in (31, 36, 41, 43, 44):
+        results[str(lesson)]["candidate_side"] = "long"
+        results[str(lesson)]["instrument_id"] = "BTCUSDT"
+    results["55"]["audit_ready"] = True
+    results["12"] = {
+        "result": {"status": "available", "observed_at_ms": NOW-100,
+                   "available_at_ms": NOW-50, "source_id": "s12",
+                   "evidence_ids": ["e12"]},
+        "status": "available", "observed_at_ms": NOW-90,
+        "available_at_ms": NOW-50, "source_id": "s12",
+        "evidence_ids": ["e12"],
+    }
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["audit_ready"] is False
+    assert 12 in out["invalid_lessons"]
+
+
+def test_lesson60_rejects_wrapper_result_availability_time_disagreement():
+    results = {str(i): {"status": "available", "observed_at_ms": NOW-100,
+                        "available_at_ms": NOW-50, "source_id": f"s{i}",
+                        "evidence_ids": [f"e{i}"]} for i in range(1, 60)}
+    for lesson in (31, 36, 41, 43, 44):
+        results[str(lesson)]["candidate_side"] = "long"
+        results[str(lesson)]["instrument_id"] = "BTCUSDT"
+    results["55"]["audit_ready"] = True
+    results["12"] = {
+        "result": {"status": "available", "observed_at_ms": NOW-100,
+                   "available_at_ms": NOW-50, "source_id": "s12",
+                   "evidence_ids": ["e12"]},
+        "status": "available", "observed_at_ms": NOW-100,
+        "available_at_ms": NOW-40, "source_id": "s12",
+        "evidence_ids": ["e12"],
+    }
+    out = coordinate_lessons_1_to_59(results, observed_at_ms=NOW)
+    assert out["audit_ready"] is False
+    assert 12 in out["invalid_lessons"]
+
+
 def test_lesson60_requires_complete_stage_and_lesson55_ready():
     results = {str(i): {"status": "available", "observed_at_ms": NOW-100,
                         "available_at_ms": NOW-50, "source_id": f"s{i}",
