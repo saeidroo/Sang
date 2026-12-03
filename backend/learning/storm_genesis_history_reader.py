@@ -418,6 +418,30 @@ def load_historical_lesson_payload(
         },
     }
     status = "available" if not gaps and not issues and not selected_missing_availability else "partial"
+    if timeframe == "1d" and status == "available":
+        engine_payload["lesson26_daily_history"] = {
+            "status": "available",
+            "source_id": metadata_source,
+            "timeframe": "1d",
+            "available_at_ms": latest_available_ms,
+            "live_network_used": False,
+            "source_venue_mixing": False,
+            "point_in_time_filter_applied": True,
+            "evidence_identity_mode": (
+                "derived_from_verified_source_venue_asset_timeframe_open_time"
+            ),
+            "bars": [
+                {
+                    "evidence_id": item["evidence_id"],
+                    "open_time_ms": item["open_time_ms"],
+                    "close_time_ms": item["close_time_ms"],
+                    "available_at_ms": item["available_at_ms"],
+                    "open": item["open"], "high": item["high"],
+                    "low": item["low"], "close": item["close"],
+                }
+                for item in bars
+            ],
+        }
     return {
         **base, "status": status, "bars": bars,
         "payload": engine_payload if status == "available" else None,
