@@ -59,7 +59,7 @@ jobs:
                       instrument_id = value.get("id")
                   date = value.get("date")
                   href = value.get("href") or value.get("download_url") or value.get("url")
-                  if instrument_id in targets and isinstance(date, str) and re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", date):
+                  if instrument_id in targets and isinstance(date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
                       if not href:
                           href = f"/api/download/sample/{instrument_id}/{date}"
                       found[instrument_id].append((date, href))
@@ -76,8 +76,8 @@ jobs:
                   date, href = sorted(found[instrument_id])[-1]
                   if href.startswith("/"):
                       href = "https://cryptostruct.com" + href
-                  output.write(f"{label}_DATE={date}\\n")
-                  output.write(f"{label}_URL={href}\\n")
+                  output.write(f"{label}_DATE={date}\n")
+                  output.write(f"{label}_URL={href}\n")
                   print(f"{label}_SAMPLE_DATE={date} URL={href}")
           PY
       - name: Download verified public archive samples
