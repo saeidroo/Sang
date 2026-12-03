@@ -1,4 +1,4 @@
-"""Deterministic pytest sharding for the 64 Storm Genesis audit workers."""
+"""Deterministic pytest sharding for the 128 Storm Genesis audit workers."""
 from __future__ import annotations
 
 import hashlib
