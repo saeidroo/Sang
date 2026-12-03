@@ -96,3 +96,18 @@ def test_unavailable_runtime_is_described_as_not_evaluated_without_fake_metrics(
     assert lesson52["runtime"]["status"] == "unavailable"
     assert lesson52["runtime"]["reason"] == "coverage_missing"
     assert "metrics" not in lesson52["runtime"]
+
+
+
+def test_full_genesis_runner_exposes_the_report_for_all_64_lessons():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    result = run_full_genesis_evidence({"observed_at_ms": 1_800_000_000_000})
+    report = result["lesson_quality_report"]
+
+    assert report["scored_lesson_count"] == 14
+    assert report["descriptive_lesson_count"] == 50
+    assert report["approved_quality_mean_0_to_10"] == 9.07
+    assert len(report["descriptive_lessons"]) == 50
+    assert result["genesis_score"] is None
+    assert result["verdict"] == "UNKNOWN"
