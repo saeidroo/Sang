@@ -369,6 +369,7 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if now is None or not isinstance(lesson_results, dict):
         return {**_base(60, "invalid_request", now), "reason": "lesson_results_and_time_required"}
     missing, partial, invalid, no_source, no_evidence = [], [], [], [], []
+    invalid_identity_lessons: list[int] = []
     invalid_candidate_side_lessons: list[int] = []
     invalid_candidate_instrument_lessons: list[int] = []
     candidate_sides: dict[int, str] = {}
@@ -392,14 +393,27 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
         if obs is None or av is None or obs > now or av > now or av < obs:
             invalid.append(lesson)
         sources, evidence, events = set(), set(), set()
+        identity_invalid = False
         for item in (raw, result) if raw is not result else (raw,):
-            sid = _text(item.get("source_id"))
+            sid_raw = item.get("source_id")
+            sid = _text(sid_raw)
+            if sid_raw is not None and sid is None:
+                identity_invalid = True
             if sid: sources.add(sid)
-            vals = item.get("source_ids", [])
-            if isinstance(vals, (list, tuple)): sources.update(_text(x) for x in vals if _text(x))
-            for key, target in (("evidence_ids", evidence), ("event_ids", events)):
+            for key, target in (("source_ids", sources),
+                                ("evidence_ids", evidence), ("event_ids", events)):
                 vals = item.get(key, [])
-                if isinstance(vals, (list, tuple)): target.update(_text(x) for x in vals if _text(x))
+                if key in item and not isinstance(vals, (list, tuple)):
+                    identity_invalid = True
+                    continue
+                cleaned = [_text(value) for value in vals]
+                valid = [value for value in cleaned if value is not None]
+                if any(value is None for value in cleaned) or len(valid) != len(set(valid)):
+                    identity_invalid = True
+                target.update(valid)
+        if identity_invalid:
+            invalid_identity_lessons.append(lesson)
+            invalid.append(lesson)
         if not sources: no_source.append(lesson)
         if not evidence: no_evidence.append(lesson)
         # Side-aware lessons must describe the same candidate hypothesis.
@@ -513,6 +527,7 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
     if missing: reasons.append("LESSON_1_TO_59_MISSING")
     if partial: reasons.append("LESSON_1_TO_59_NOT_AVAILABLE")
     if invalid: reasons.append("LESSON_TIME_OR_WRAPPER_CONFLICT")
+    if invalid_identity_lessons: reasons.append("LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED")
     if no_source: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
     if no_evidence: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if overlaps or event_overlaps: reasons.append("CROSS_LESSON_DOUBLE_COUNTING")
@@ -531,7 +546,7 @@ def coordinate_lessons_1_to_59(lesson_results: Any, *, observed_at_ms: int) -> d
             "source_ids": ["storm_genesis_lesson_60_coordinator"],
             "evidence_ids": ["lesson60:stage-audit"], "role": "non_voting_stage_coordinator",
             "required_lessons": 59, "missing_lessons": missing, "partial_lessons": partial,
-            "invalid_lessons": sorted(set(invalid)), "lessons_without_source_identity": no_source,
+            "invalid_lessons": sorted(set(invalid)), "invalid_identity_lessons": sorted(set(invalid_identity_lessons)), "lessons_without_source_identity": no_source,
             "lessons_without_evidence_identity": no_evidence,
             "overlap_audit": {"evidence_overlaps": overlaps, "event_overlaps": event_overlaps},
             "lesson_55_audit_ready": l55_ready, "audit_ready": ready, "reason_codes": reasons,
