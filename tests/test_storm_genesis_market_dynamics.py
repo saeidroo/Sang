@@ -874,3 +874,16 @@ def test_lesson27_runner_forwards_historical_returns_and_policy():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson26_rejects_duplicate_evidence_ids_across_distinct_daily_bars():
+    daily = _daily()
+    second = dict(daily["bars"][0])
+    second["open_time_ms"] -= 86_400_000
+    second["close_time_ms"] -= 86_400_000
+    second["available_at_ms"] -= 86_400_000
+    # Different candle timestamps must not let one evidence identity be counted twice.
+    daily["bars"].append(second)
+    out = evaluate_previous_day_candle_learning(_training(), daily, observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "daily_ohlc_time_or_identity_invalid"
