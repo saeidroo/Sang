@@ -17,7 +17,9 @@ import re
 from pathlib import Path
 from typing import Iterable
 
-from backend.learning.storm_genesis_lessons_36_40 import analyze_options_volatility_surface
+from backend.learning.storm_genesis_lessons_36_40 import (
+    analyze_options_volatility_surface, run_lessons_36_to_40,
+)
 
 VERSION = "tardis-options-chain-replay-v1"
 
@@ -242,6 +244,13 @@ def evaluate_lesson37_archives(archive_specs, *, instrument_id: str, observed_at
     result = analyze_options_volatility_surface(
         all_observations, observed_at_ms=observed_at_ms, policy=policy
     )
+    runner = run_lessons_36_to_40(
+        {"options_observations": all_observations, "options_policy": policy},
+        observed_at_ms=observed_at_ms,
+    )
+    runner_result = runner["lessons"]["37"]
+    if runner_result != result:
+        raise RuntimeError("lesson37_runner_result_mismatch")
     return {
         "adapter_version": VERSION,
         "mode": "offline_historical_only",
@@ -250,11 +259,17 @@ def evaluate_lesson37_archives(archive_specs, *, instrument_id: str, observed_at
         "archive_reports": archive_reports,
         "observation_count": len(all_observations),
         "lesson37_result": result,
-        "genesis_score": None,
-        "verdict": "UNKNOWN",
-        "mode_guard": "SHADOW_ONLY",
-        "read_only": True,
-        "real_orders_enabled": False,
+        "runner_result": runner_result,
+        "runner_status": runner["status"],
+        "runner_vote_ready": runner["vote_ready"],
+        "affects_radar_membership": runner["affects_radar_membership"],
+        "affects_radar_order": runner["affects_radar_order"],
+        "affects_radar_rank": runner["affects_radar_rank"],
+        "genesis_score": runner["genesis_score"],
+        "verdict": runner["verdict"],
+        "mode_guard": runner["mode"],
+        "read_only": runner["read_only"],
+        "real_orders_enabled": runner["real_orders_enabled"],
     }
 
 
