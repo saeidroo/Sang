@@ -165,7 +165,8 @@ def audit_article_lifecycle(
             "source_ids": source_ids, "evidence_ids": ["news-lifecycle:" + _digest(list(seen.values()))] if seen else [],
             "articles": sorted(seen.values(), key=lambda x: x["article_id"]),
             "correction_metadata_supported": supported,
-            "lifecycle_coverage_complete": bool(seen) and not coverage_missing and not malformed and not conflicts,
+            "lifecycle_coverage_complete": (bool(seen) and not coverage_missing and not malformed
+                                           and not conflicts and not duplicates),
             "articles_missing_lifecycle_metadata": sorted(set(coverage_missing)),
             "malformed": sorted(set(malformed)),
             "conflicting_article_ids": sorted(set(conflicts)),
