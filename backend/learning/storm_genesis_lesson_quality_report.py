@@ -139,7 +139,8 @@ def build_lesson_quality_report(
             lesson_id = int(key)
         except (TypeError, ValueError):
             continue
-        if (lesson_id not in expected_lessons or lesson_id in NON_VOTING_COORDINATORS
+        if (lesson_id in scored_ids or lesson_id not in expected_lessons
+                or lesson_id in NON_VOTING_COORDINATORS
                 or record.get("grade_status") != "approved"):
             continue
         grade = record.get("grade_0_to_10")
