@@ -1,7 +1,8 @@
 import math
 
 from backend.learning.storm_genesis_market_dynamics import (
-    evaluate_previous_day_candle_learning, analyze_volatility_clustering,
+    evaluate_previous_day_candle_learning, train_previous_day_candle_rules,
+    analyze_volatility_clustering,
     analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
     coordinate_lessons_1_to_29, run_lessons_26_to_30,
 )
@@ -927,3 +928,54 @@ def test_lesson26_rejects_malformed_trained_pattern_vocabulary():
     out = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
     assert out["status"] == "invalid_data"
     assert out["reason"] == "trained_rule_pattern_key_invalid"
+
+
+def test_lesson26_rejects_duplicate_evidence_ids_across_distinct_daily_bars():
+    daily = _daily()
+    second = dict(daily["bars"][0])
+    second["open_time_ms"] -= 86_400_000
+    second["close_time_ms"] -= 86_400_000
+    second["available_at_ms"] -= 86_400_000
+    daily["bars"].append(second)
+    out = evaluate_previous_day_candle_learning(_training(), daily, observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "daily_ohlc_time_or_identity_invalid"
+
+
+def test_lesson26_training_rejects_duplicate_evidence_ids():
+    bars = []
+    for index, evidence_id in enumerate(("same", "same", "unique-2", "unique-3")):
+        opened = NOW - 10_000 + index * 2_000
+        bars.append({
+            "open_time_ms": opened, "close_time_ms": opened + 1_000,
+            "available_at_ms": opened + 1_000, "evidence_id": evidence_id,
+            "open": 100, "high": 103, "low": 99, "close": 102,
+        })
+    history = {
+        "status": "available", "source_id": "daily-history",
+        "available_at_ms": NOW - 1_000,
+        "training_cutoff_time_ms": NOW - 500, "bars": bars,
+    }
+    out = train_previous_day_candle_rules(
+        history, observed_at_ms=NOW,
+        policy={"min_samples": 3, "min_rule_samples": 1},
+    )
+    assert out["status"] == "available"
+    assert out["training_sample_count"] == 3
+    assert out["rejected_samples"] == 1
+
+
+def test_lesson26_history_reader_requires_explicit_historical_only_provenance():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+
+    history = {
+        "status": "available", "timeframe": "1d", "source_id": "archive",
+        "bars": [], 
+    }
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW,
+        training_cutoff_time_ms=NOW - 10_000,
+        evaluation_start_time_ms=NOW - 5_000,
+    )
+    assert out["status"] == "partial"
+    assert out["reason"] == "clean_historical_daily_reader_result_required"
