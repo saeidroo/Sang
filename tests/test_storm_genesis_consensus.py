@@ -843,3 +843,76 @@ def test_lesson29_flows_through_full_genesis_as_non_directional_concentration_ri
     assert output["affects_radar_membership"] is False
     assert output["affects_radar_order"] is False
     assert output["affects_radar_rank"] is False
+
+
+def test_full_pipeline_routes_real_lesson36_and_37_evidence_without_side_effects():
+    funding = [
+        {"source_id": "bybit-archive", "venue_id": "bybit",
+         "instrument_id": "BTC-PERP", "funding_time_ms": NOW-100,
+         "available_at_ms": NOW-50, "funding_rate_pct": 0.08,
+         "evidence_id": "funding-bybit-1"},
+        {"source_id": "binance-archive", "venue_id": "binance",
+         "instrument_id": "BTC-PERP", "funding_time_ms": NOW-100,
+         "available_at_ms": NOW-50, "funding_rate_pct": 0.07,
+         "evidence_id": "funding-binance-1"},
+    ]
+    options = []
+    for expiry, call_iv, put_iv in ((NOW+10_000, 40, 48), (NOW+20_000, 38, 45)):
+        for source, shift in (("deribit-archive", 0), ("okx-archive", 1)):
+            options.extend([
+                {"source_id": source, "instrument_id": "BTC",
+                 "contract_id": f"BTC-{expiry}-{source}-C",
+                 "implied_vol_unit": "percent", "option_type": "call",
+                 "snapshot_time_ms": NOW-100, "available_at_ms": NOW-50,
+                 "expiry_time_ms": expiry, "delta": 0.25,
+                 "implied_vol_pct": call_iv+shift,
+                 "evidence_id": f"{source}-call-{expiry}"},
+                {"source_id": source, "instrument_id": "BTC",
+                 "contract_id": f"BTC-{expiry}-{source}-P",
+                 "implied_vol_unit": "percent", "option_type": "put",
+                 "snapshot_time_ms": NOW-100, "available_at_ms": NOW-50,
+                 "expiry_time_ms": expiry, "delta": -0.25,
+                 "implied_vol_pct": put_iv+shift,
+                 "evidence_id": f"{source}-put-{expiry}"},
+            ])
+
+    out = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "candidate_id": "btc-e2e-36-37",
+        "lessons_36_to_40_payload": {
+            "funding_observations": funding,
+            "funding_policy": {
+                "instrument_id": "BTC-PERP", "candidate_side": "long",
+                "available_at_ms": NOW-50, "max_age_ms": 1000,
+                "min_sources": 2, "min_venues": 2,
+                "max_adverse_funding_pct": 0.03,
+            },
+            "options_observations": options,
+            "options_policy": {
+                "instrument_id": "BTC", "available_at_ms": NOW-50,
+                "max_age_ms": 1000, "min_sources": 2, "min_tenors": 2,
+                "max_abs_skew_pct": 5, "max_front_back_inversion_pct": 5,
+                "max_25d_delta_distance": 0.05,
+                "max_snapshot_skew_ms": 100,
+            },
+        },
+    })
+
+    lesson36 = out["lesson_36_to_39"]["36"]
+    lesson37 = out["lesson_36_to_39"]["37"]
+    assert lesson36["status"] == "available"
+    assert lesson36["stance"] == "contradicts"
+    assert lesson36["candidate_side"] == "long"
+    assert lesson36["source_ids"] == ["binance-archive", "bybit-archive"]
+    assert lesson37["status"] == "available"
+    assert lesson37["risk_context_only"] is True
+    assert lesson37["directional_vote"] is False
+    assert lesson37["source_ids"] == ["deribit-archive", "okx-archive"]
+    assert out["lesson_40_final_consensus"]["vote_ready"] is False
+    assert out["genesis_score"] is None
+    assert out["verdict"] == "UNKNOWN"
+    assert out["mode"] == "SHADOW_ONLY"
+    assert out["affects_radar_membership"] is False
+    assert out["affects_radar_order"] is False
+    assert out["affects_radar_rank"] is False
+    assert out["real_orders_enabled"] is False
