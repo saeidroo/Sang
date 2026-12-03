@@ -673,6 +673,7 @@ def analyze_candidate_exposure_risk(
     bucket_weights: dict[str, list[float]] = {}
     exposure_ids: set[str] = set()
     evidence_ids: set[str] = set()
+    derived_evidence_id_count = 0
     instrument_buckets: dict[str, str] = {}
     row_available_times = []
     normalized_rows = []
@@ -742,8 +743,11 @@ def analyze_candidate_exposure_risk(
                         "instrument_id": instrument}
             instrument_buckets[instrument] = bucket
 
-        if evidence_id is None:
+        derived_evidence_id = evidence_id is None
+        if derived_evidence_id:
+            # This is a deterministic internal row identity, not a provider-issued ID.
             evidence_id = f"exposure:{source}:{snapshot}:{exposure_id}"
+            derived_evidence_id_count += 1
         if evidence_id in evidence_ids:
             return {**_base(29, "invalid_data", now),
                     "reason": "duplicate_exposure_evidence_id",
@@ -788,6 +792,9 @@ def analyze_candidate_exposure_risk(
         "max_age_ms": max_age,
         "time_valid": True,
         "evidence_ids": sorted(evidence_ids),
+        "evidence_identity_mode": "derived" if derived_evidence_id_count == len(normalized_rows) else
+            "mixed_explicit_and_derived" if derived_evidence_id_count else "explicit",
+        "derived_evidence_id_count": derived_evidence_id_count,
         "exposure_count": len(normalized_rows),
         "instrument_count": len(instrument_buckets),
         "risk_bucket_count": len(aggregated),
