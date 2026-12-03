@@ -276,8 +276,20 @@ def analyze_crowd_sentiment(
         samples = _int(raw.get("sample_count"))
         authors = _int(raw.get("unique_author_count"))
         bots = _num(raw.get("bot_fraction"), minimum=0.0, maximum=1.0)
+        raw_event_ids = raw.get("event_ids", [])
+        if raw_event_ids is None:
+            raw_event_ids = []
+        event_id_values = (
+            [_text(value) for value in raw_event_ids]
+            if isinstance(raw_event_ids, (list, tuple)) else None
+        )
+        event_ids_valid = (
+            event_id_values is not None
+            and all(value is not None for value in event_id_values)
+            and len(event_id_values) == len(set(event_id_values))
+        )
         if (None in (obs_id, asset, source, group, stamp, available, sentiment,
-                     samples, authors, bots) or authors > samples):
+                     samples, authors, bots) or authors > samples or not event_ids_valid):
             rejected["malformed"] += 1
             continue
         if (stamp > available or available > now or stamp > now
@@ -304,7 +316,7 @@ def analyze_crowd_sentiment(
             "available_at_ms": available, "sentiment": sentiment,
             "sample_count": samples, "unique_author_count": authors,
             "bot_fraction": bots, "signature": signature,
-            "event_ids": _strings(raw.get("event_ids")),
+            "event_ids": sorted(event_id_values),
         }
         source_ids.add(source)
 
