@@ -251,11 +251,21 @@ def evaluate_previous_day_candle_learning(
                     "reason": "daily_ohlc_time_or_identity_invalid"}
         seen.add(opened)
         span = hi - lo
+        body_to_range = abs(cl - op) / span if span > 0 else 0.0
+        body_band = ("small" if body_to_range < 0.25 else
+                     "medium" if body_to_range < 0.60 else "large")
+        direction = "bullish" if cl > op else "bearish" if cl < op else "doji"
+        upper_wick = hi - max(op, cl)
+        lower_wick = min(op, cl) - lo
+        wick_shape = (
+            "upper_dominant" if upper_wick > lower_wick * 1.5 else
+            "lower_dominant" if lower_wick > upper_wick * 1.5 else "balanced"
+        )
         normalized.append({
             "evidence_id": evidence_id, "open_time_ms": opened,
-            "close_time_ms": closed, "direction": "bullish" if cl > op
-            else "bearish" if cl < op else "doji",
-            "body_to_range": abs(cl-op)/span if span > 0 else 0.0,
+            "close_time_ms": closed, "direction": direction,
+            "body_to_range": body_to_range,
+            "pattern_key": f"{direction}:{body_band}:{wick_shape}",
         })
     normalized.sort(key=lambda item: item["open_time_ms"])
     if any(a["open_time_ms"] >= b["open_time_ms"]
@@ -265,6 +275,47 @@ def evaluate_previous_day_candle_learning(
     if training_end is not None and training_end >= normalized[0]["open_time_ms"]:
         return {**_base(26, "invalid_data", now),
                 "reason": "training_history_overlaps_daily_evaluation_window"}
+
+    # Compare observed closed-candle morphology with the exact rule vocabulary
+    # emitted by train_previous_day_candle_rules. Legacy rules without pattern
+    # keys remain provenance-valid, but are explicitly marked non-comparable.
+    pattern_rules = {}
+    legacy_rule_ids = []
+    valid_directions = {"bullish", "bearish", "doji"}
+    valid_body_bands = {"small", "medium", "large"}
+    valid_wick_shapes = {"upper_dominant", "lower_dominant", "balanced"}
+    for rule in rules:
+        rule_id = rule["rule_id"].strip()
+        pattern_key = _str(rule.get("pattern_key"))
+        if pattern_key is None:
+            legacy_rule_ids.append(rule_id)
+            continue
+        parts = pattern_key.split(":")
+        if (len(parts) != 3 or parts[0] not in valid_directions
+                or parts[1] not in valid_body_bands
+                or parts[2] not in valid_wick_shapes):
+            return {**_base(26, "invalid_data", now),
+                    "reason": "trained_rule_pattern_key_invalid"}
+        if pattern_key in pattern_rules:
+            return {**_base(26, "invalid_data", now),
+                    "reason": "duplicate_trained_rule_pattern_key"}
+        pattern_rules[pattern_key] = rule_id
+
+    matching_enabled = not legacy_rule_ids
+    observed_pattern_keys = sorted({row["pattern_key"] for row in normalized})
+    matched_rule_ids = (
+        sorted(pattern_rules[key] for key in observed_pattern_keys if key in pattern_rules)
+        if matching_enabled else []
+    )
+    unmatched_rule_ids = (
+        sorted(rule_id for key, rule_id in pattern_rules.items()
+               if key not in set(observed_pattern_keys))
+        if matching_enabled else []
+    )
+    matched_observation_count = (
+        sum(1 for row in normalized if row["pattern_key"] in pattern_rules)
+        if matching_enabled else None
+    )
     return {
         **_base(26, "available", now), "stance": "neutral",
         "available_at_ms": max(train_available, daily_available),
@@ -279,6 +330,15 @@ def evaluate_previous_day_candle_learning(
         "training_end_time_ms": training_end,
         "daily_bar_count": len(normalized),
         "daily_candle_observations": normalized,
+        "pattern_matching_status": (
+            "evaluated" if matching_enabled else "not_comparable_legacy_rules"
+        ),
+        "observed_pattern_keys": observed_pattern_keys,
+        "matched_rule_ids": matched_rule_ids,
+        "unmatched_rule_ids": unmatched_rule_ids,
+        "matched_observation_count": matched_observation_count,
+        "legacy_rule_ids_without_pattern_key": sorted(legacy_rule_ids),
+        "pattern_profitability_inferred": False,
         "training_and_market_evidence_separate": True,
         "pattern_profitability_inferred": False,
     }
