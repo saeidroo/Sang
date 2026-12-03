@@ -230,8 +230,21 @@ def _dataset_metadata():
         "dataset_version": "historical-set-v1",
         "universe_snapshot_id": "universe-2026-01",
         "label_policy_version": "net-return-label-v1",
+        # Legacy caller boolean is retained for compatibility but is not proof.
         "survivorship_controlled": True,
         "available_at_ms": NOW - 1,
+        "universe_manifest": {
+            "universe_id": "universe-2026-01",
+            "source_id": "historical-universe-provider",
+            "evidence_id": "universe-snapshot-evidence-2026-01",
+            "membership_rule": "all_listed_instruments_at_snapshot",
+            "attestation_type": "source_completeness_manifest",
+            "snapshot_time_ms": NOW - 2_000,
+            "available_at_ms": NOW - 1_000,
+            "member_instrument_ids": ["COIN-USDT"],
+            "member_count": 1,
+            "completeness_attested": True,
+        },
     }
 
 
@@ -402,3 +415,31 @@ def test_lesson24_missing_outcome_dataset_is_partial_not_invalid_request():
     assert lesson24["validation_ready"] is False
     assert lesson24["calibration_activated"] is False
     assert lesson24["score"] is None
+
+
+def test_lesson24_ignores_legacy_survivorship_boolean_without_attested_universe_manifest():
+    metadata = _dataset_metadata()
+    metadata.pop("universe_manifest")
+    metadata["survivorship_controlled"] = True
+
+    out = evaluate_walk_forward_outcomes(
+        _outcome_samples(), observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=metadata,
+    )
+    assert out["status"] == "partial"
+    assert out["validation_gate"] == "blocked"
+    assert out["validation_ready"] is False
+    assert "SURVIVORSHIP_CONTROL_ATTESTATION_REQUIRED" in out["reason_codes"]
+
+
+def test_lesson24_rejects_samples_outside_attested_historical_universe():
+    samples = _outcome_samples()
+    samples[0]["instrument_id"] = "ETH-USDT"
+    out = evaluate_walk_forward_outcomes(
+        samples, observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=_dataset_metadata(),
+    )
+    assert out["status"] == "partial"
+    assert out["validation_gate"] == "blocked"
+    assert out["validation_ready"] is False
+    assert "SAMPLE_OUTSIDE_ATTESTED_HISTORICAL_UNIVERSE" in out["reason_codes"]
