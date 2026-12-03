@@ -63,7 +63,6 @@ def parse_tardis_options_chain_rows(
     instrument_id: str,
     observed_at_ms: int,
     max_snapshot_age_ms: int = 1_800_000,
-    max_local_exchange_lag_ms: int = 300_000,
 ) -> dict:
     """Select the latest eligible observation for each option contract.
 
@@ -78,8 +77,7 @@ def parse_tardis_options_chain_rows(
             or not isinstance(observed_at_ms, int) or observed_at_ms <= 0
             or isinstance(max_snapshot_age_ms, bool) or not isinstance(max_snapshot_age_ms, int)
             or max_snapshot_age_ms <= 0
-            or isinstance(max_local_exchange_lag_ms, bool)
-            or not isinstance(max_local_exchange_lag_ms, int) or max_local_exchange_lag_ms < 0):
+            ):
         raise ValueError("invalid_options_replay_policy")
 
     latest_by_contract = {}
@@ -112,9 +110,6 @@ def parse_tardis_options_chain_rows(
         if local_us < previous_local_us:
             raise ValueError("options_capture_order_not_monotonic")
         previous_local_us = local_us
-        if local_us < exchange_us or local_us - exchange_us > max_local_exchange_lag_ms * 1000:
-            raise ValueError("invalid_options_local_exchange_time_order_or_lag")
-
         if not _matches_underlying(symbol, str(row.get("underlying_index") or ""), base):
             continue
         stats["records_for_underlying"] += 1
