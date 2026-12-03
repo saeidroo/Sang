@@ -2038,3 +2038,51 @@ def test_lesson5_classifies_lower_highs_and_lower_lows_as_downtrend_structure():
     assert out["swing_high_count"] >= 2
     assert out["swing_low_count"] >= 2
     assert out["score"] is None
+
+
+def test_lesson2_reports_bullish_bearish_and_doji_geometry_exactly():
+    rows = [
+        {"open_time_ms": NOW-3*MINUTE, "close_time_ms": NOW-2*MINUTE,
+         "open": 100.0, "high": 110.0, "low": 90.0, "close": 105.0, "volume": 10.0},
+        {"open_time_ms": NOW-2*MINUTE, "close_time_ms": NOW-MINUTE,
+         "open": 100.0, "high": 108.0, "low": 88.0, "close": 90.0, "volume": 8.0},
+        {"open_time_ms": NOW-MINUTE, "close_time_ms": NOW,
+         "open": 100.0, "high": 110.0, "low": 90.0, "close": 100.0, "volume": 0.0},
+    ]
+    source = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    out = analyze_candles(source)
+
+    assert out["status"] == "available"
+    bullish, bearish, doji = out["candles"]
+    assert bullish["direction"] == "bullish"
+    assert bullish["body_pct_of_open"] == pytest.approx(5.0)
+    assert bullish["range_pct_of_open"] == pytest.approx(20.0)
+    assert bullish["body_to_range"] == pytest.approx(0.25)
+    assert bullish["upper_wick_pct_of_open"] == pytest.approx(5.0)
+    assert bullish["lower_wick_pct_of_open"] == pytest.approx(10.0)
+    assert bullish["close_location"] == pytest.approx(0.75)
+    assert bearish["direction"] == "bearish"
+    assert bearish["body_to_range"] == pytest.approx(0.5)
+    assert bearish["close_location"] == pytest.approx(0.1)
+    assert doji["direction"] == "doji"
+    assert doji["volume"] == 0.0
+
+
+def test_lesson2_zero_range_doji_uses_null_for_undefined_ratios():
+    rows = [{
+        "open_time_ms": NOW-MINUTE, "close_time_ms": NOW,
+        "open": 100.0, "high": 100.0, "low": 100.0, "close": 100.0,
+        "volume": 0.0,
+    }]
+    source = normalize_ohlcv(rows, observed_at_ms=NOW, expected_interval_ms=MINUTE)
+    out = analyze_candles(source)
+
+    assert out["status"] == "available"
+    candle = out["candles"][0]
+    assert candle["direction"] == "doji"
+    assert candle["range_pct_of_open"] == 0.0
+    assert candle["body_pct_of_open"] == 0.0
+    assert candle["body_to_range"] is None
+    assert candle["close_location"] is None
+    assert candle["upper_wick_pct_of_open"] == 0.0
+    assert candle["lower_wick_pct_of_open"] == 0.0
