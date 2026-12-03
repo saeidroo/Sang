@@ -89,6 +89,7 @@ def _lesson_result(value: Any) -> dict:
         return value
     # Prefer the actual lesson result for analytical fields, but never let
     # null/empty nested provenance erase explicit wrapper-level evidence metadata.
+    # Non-empty nested metadata remains authoritative when both layers provide values.
     wrapper = {key: item for key, item in value.items() if key != "result"}
     merged = {**wrapper, **nested}
     for key in (
