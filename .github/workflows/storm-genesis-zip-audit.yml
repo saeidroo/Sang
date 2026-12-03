@@ -1,0 +1,59 @@
+name: Storm Genesis ZIP Audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/storm-genesis-zip-audit.yml"
+      - "backend/learning/storm_genesis_*.py"
+      - "tests/test_storm_genesis_*.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  inspect-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Validate and extract archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY.zip"
+          test -s "$ARCHIVE"
+          python - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath
+          archive = "TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY.zip"
+          with zipfile.ZipFile(archive) as z:
+              bad = []
+              for item in z.infolist():
+                  p = PurePosixPath(item.filename)
+                  if p.is_absolute() or ".." in p.parts or (p.parts and ":" in p.parts[0]):
+                      bad.append(item.filename)
+              if bad:
+                  raise SystemExit("Unsafe archive paths: " + repr(bad[:20]))
+              print("ARCHIVE_ENTRIES", len(z.infolist()))
+              for item in z.infolist():
+                  print(f"{item.file_size}\t{item.filename}")
+          PY
+          mkdir -p audit/extracted
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY.zip") as z:
+              z.extractall("audit/extracted")
+          PY
+          find audit/extracted -type f -printf '%s\t%p\n' | sort > audit/FILE_MANIFEST.txt
+          echo "EXTRACTED_FILES=$(find audit/extracted -type f | wc -l)" >> "$GITHUB_ENV"
+      - name: Package extracted source for review
+        run: |
+          cd audit
+          zip -qr ../storm-genesis-extracted-source.zip extracted FILE_MANIFEST.txt
+      - name: Upload extracted archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: storm-genesis-extracted-source
+          path: storm-genesis-extracted-source.zip
+          if-no-files-found: error
+          retention-days: 3

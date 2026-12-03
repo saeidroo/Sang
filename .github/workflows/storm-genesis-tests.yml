@@ -1,0 +1,64 @@
+name: Storm Genesis Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_*.py"
+      - "backend/learning/tardis_book_snapshot_replay.py"
+      - "scripts/validate_bybit_archive_e2e.py"
+      - ".github/workflows/bybit-real-archive-validation.yml"
+      - "tests/test_storm_genesis_*.py"
+      - "tests/test_tardis_book_snapshot_replay.py"
+      - ".github/workflows/storm-genesis-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/learning/storm_genesis_*.py"
+      - "backend/learning/tardis_book_snapshot_replay.py"
+      - "tests/test_storm_genesis_*.py"
+      - "tests/test_tardis_book_snapshot_replay.py"
+      - ".github/workflows/storm-genesis-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  storm-genesis-unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+      - name: Run Storm Genesis unit tests
+        run: >-
+          python -m pytest -q
+          tests/test_storm_genesis_foundation.py
+          tests/test_storm_genesis_lesson5_historical.py
+          tests/test_storm_genesis_lesson6_historical.py
+          tests/test_storm_genesis_lesson7_historical.py
+          tests/test_storm_genesis_context.py
+          tests/test_storm_genesis_market_structure.py
+          tests/test_storm_genesis_advanced.py
+          tests/test_storm_genesis_consensus.py
+          tests/test_storm_genesis_curriculum_grading.py
+          tests/test_storm_genesis_grading.py
+          tests/test_storm_genesis_extended.py
+          tests/test_storm_genesis_research.py
+          tests/test_storm_genesis_market_dynamics.py
+          tests/test_storm_genesis_lessons_31_35.py
+          tests/test_storm_genesis_lessons_36_40.py
+          tests/test_storm_genesis_lessons_41_45.py
+          tests/test_storm_genesis_lessons_46_50.py
+          tests/test_storm_genesis_lessons_51_55.py
+          tests/test_storm_genesis_lessons_56_64.py
+          tests/test_storm_genesis_bybit_ingestion_integration.py
+          tests/test_storm_genesis_bookdepth_bridge.py
+          tests/test_tardis_book_snapshot_replay.py

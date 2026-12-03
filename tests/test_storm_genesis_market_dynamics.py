@@ -901,8 +901,10 @@ def test_lesson26_training_rejects_reused_evidence_identity():
 def test_lesson26_evaluation_rejects_reused_daily_evidence_identity():
     bars = _daily()["bars"]
     bars[1]["evidence_id"] = bars[0]["evidence_id"]
+    daily = _daily()
+    daily["bars"] = bars
     out = evaluate_previous_day_candle_learning(
-        _training(), _daily(bars=bars), observed_at_ms=NOW
+        _training(), daily, observed_at_ms=NOW
     )
     assert out["status"] == "invalid_data"
     assert out["reason"] == "daily_ohlc_time_or_identity_invalid"
