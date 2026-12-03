@@ -561,7 +561,8 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from .storm_genesis_extended import run_lessons_16_to_19
     from .storm_genesis_research import run_lessons_21_to_24
     from .storm_genesis_market_dynamics import (
-        evaluate_previous_day_candle_learning, analyze_volatility_clustering,
+        evaluate_previous_day_candle_learning, resolve_previous_day_candle_inputs,
+        analyze_volatility_clustering,
         analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
         coordinate_lessons_1_to_29,
     )
@@ -617,30 +618,42 @@ def run_full_genesis_evidence(payload: dict) -> dict:
 
     # Lessons 26-29 are separate analytic evidence producers. Adapt only explicit
     # source fields; never fabricate a candle, timestamp, rule, or provider.
-    raw_training = payload.get("previous_day_candle_training")
-    if isinstance(raw_training, dict):
-        training26 = dict(raw_training)
-        if "trained_rules" not in training26 and isinstance(training26.get("trained_rule_ids"), (list, tuple)):
-            training26["trained_rules"] = [
-                {"rule_id": rule_id} for rule_id in training26["trained_rule_ids"]
-            ]
+    # Resolve Lesson 26 exactly once. Explicit app payloads remain authoritative;
+    # otherwise the same verified 1d history adapter used by the 26-30 runner
+    # can split, train and evaluate historical candles without synthetic IDs.
+    lesson26_resolution = resolve_previous_day_candle_inputs({
+        "previous_day_training": payload.get("previous_day_candle_training"),
+        "daily_candles": payload.get("previous_day_candle_observations"),
+        "lesson26_daily_history": payload.get("lesson26_daily_history"),
+        "lesson26_training_cutoff_time_ms": payload.get("lesson26_training_cutoff_time_ms"),
+        "lesson26_evaluation_start_time_ms": payload.get("lesson26_evaluation_start_time_ms"),
+        "previous_day_training_policy": payload.get(
+            "previous_day_candle_training_policy",
+            payload.get("previous_day_training_policy", {}),
+        ),
+    }, observed_at_ms=observed)
+    training26 = lesson26_resolution["training"]
+    daily26 = lesson26_resolution["daily_candles"]
+    if lesson26_resolution["status"] == "available":
+        market26 = evaluate_previous_day_candle_learning(
+            training26, daily26, observed_at_ms=observed
+        )
     else:
-        training26 = raw_training
-    raw_daily = payload.get("previous_day_candle_observations")
-    if isinstance(raw_daily, dict):
-        daily26 = dict(raw_daily)
-        if isinstance(daily26.get("bars"), (list, tuple)):
-            daily26["bars"] = [
-                {**row, "evidence_id": row.get("evidence_id") or
-                 f"daily-candle:{daily26.get('source_id')}:{row.get('open_time_ms')}"}
-                if isinstance(row, dict) else row
-                for row in daily26["bars"]
-            ]
-    else:
-        daily26 = raw_daily
-    market26 = evaluate_previous_day_candle_learning(
-        training26, daily26, observed_at_ms=observed
+        market26 = {
+            "version": "storm-genesis-market-dynamics-v1",
+            "lesson": 26, "status": lesson26_resolution["status"],
+            "score": None, "stance": "unknown", "observed_at_ms": observed,
+            "available_at_ms": None, "source_id": None,
+            "source_ids": [], "evidence_ids": [], "event_ids": [],
+            "reason": lesson26_resolution.get("reason"),
+            "read_only": True, "real_orders_enabled": False,
+            "training_and_market_evidence_separate": True,
+        }
+    market26["lesson26_input_mode"] = lesson26_resolution["input_mode"]
+    market26["history_split_verified"] = lesson26_resolution["history_adapter"].get(
+        "point_in_time_split_verified", False
     )
+    market26["history_adapter_status"] = lesson26_resolution["history_adapter"].get("status")
     dynamics_payload = payload.get("market_dynamics_payload")
     if not isinstance(dynamics_payload, dict):
         dynamics_payload = {}
@@ -657,6 +670,8 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         policy=dynamics_payload.get("exposure_policy", {}),
     )
     market_dynamics = {"status": "shadow_only", "mode": "SHADOW_ONLY",
+        "lesson26_input_mode": lesson26_resolution["input_mode"],
+        "lesson26_history_adapter": lesson26_resolution["history_adapter"],
         "lessons": {"26": market26, "27": lesson27, "28": lesson28, "29": lesson29}}
 
     results = {}
@@ -749,8 +764,8 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     consensus = aggregate_genesis_evidence(
         wrapped_results,
         observed_at_ms=observed,
-        previous_day_candle_training=payload.get("previous_day_candle_training"),
-        previous_day_candle_observations=payload.get("previous_day_candle_observations"),
+        previous_day_candle_training=training26,
+        previous_day_candle_observations=daily26,
         candidate_id=payload.get("candidate_id"),
     )
     audit_results = dict(wrapped_results)
