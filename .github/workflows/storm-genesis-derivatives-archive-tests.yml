@@ -49,14 +49,16 @@ jobs:
           payload = json.loads(Path("/tmp/cryptostruct-samples.json").read_text())
           targets = {2449: "BYBIT", 67824: "BINANCE"}
           found = {key: [] for key in targets}
-          pattern = re.compile(r"/api/download/sample/(\d+)/(\d{4}-\d{2}-\d{2})")
           def walk(value):
               if isinstance(value, dict):
+                  instrument_id = value.get("instrumentId", value.get("instrument_id"))
+                  date = value.get("date")
+                  if instrument_id in targets and isinstance(date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+                      href = value.get("href") or value.get("download_url") or value.get("url")
+                      if not href:
+                          href = f"/api/download/sample/{instrument_id}/{date}"
+                      found[instrument_id].append((date, href))
                   for child in value.values():
-                      if isinstance(child, str):
-                          match = pattern.search(child)
-                          if match and int(match.group(1)) in targets:
-                              found[int(match.group(1))].append((match.group(2), child))
                       walk(child)
               elif isinstance(value, list):
                   for child in value:
