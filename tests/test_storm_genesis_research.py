@@ -239,8 +239,8 @@ def _dataset_metadata():
             "evidence_id": "universe-snapshot-evidence-2026-01",
             "membership_rule": "all_listed_instruments_at_snapshot",
             "attestation_type": "source_completeness_manifest",
-            "snapshot_time_ms": NOW - 2_000,
-            "available_at_ms": NOW - 1_000,
+            "snapshot_time_ms": NOW - 200_000,
+            "available_at_ms": NOW - 199_000,
             "member_instrument_ids": ["COIN-USDT"],
             "member_count": 1,
             "completeness_attested": True,
@@ -444,3 +444,28 @@ def test_lesson24_rejects_samples_outside_attested_historical_universe():
     assert out["validation_gate"] == "blocked"
     assert out["validation_ready"] is False
     assert "SAMPLE_OUTSIDE_ATTESTED_HISTORICAL_UNIVERSE" in out["reason_codes"]
+
+
+def test_lesson24_blocks_universe_manifest_that_postdates_sample_decisions():
+    metadata = _dataset_metadata()
+    metadata["universe_manifest"]["snapshot_time_ms"] = NOW - 1_000
+    metadata["universe_manifest"]["available_at_ms"] = NOW - 900
+    out = evaluate_walk_forward_outcomes(
+        _outcome_samples(), observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=metadata,
+    )
+    assert out["status"] == "partial"
+    assert out["validation_gate"] == "blocked"
+    assert "HISTORICAL_UNIVERSE_MANIFEST_NOT_AVAILABLE_AT_DECISION" in out["reason_codes"]
+
+
+def test_lesson24_blocks_manifest_first_available_after_sample_decision():
+    metadata = _dataset_metadata()
+    metadata["universe_manifest"]["available_at_ms"] = NOW - 1_000
+    out = evaluate_walk_forward_outcomes(
+        _outcome_samples(), observed_at_ms=NOW,
+        policy=_outcome_policy(), dataset_metadata=metadata,
+    )
+    assert out["status"] == "partial"
+    assert out["validation_gate"] == "blocked"
+    assert "HISTORICAL_UNIVERSE_MANIFEST_NOT_AVAILABLE_AT_DECISION" in out["reason_codes"]
