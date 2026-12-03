@@ -148,7 +148,7 @@ def build_lesson26_inputs_from_history(
     cutoff = _int(training_cutoff_time_ms)
     evaluation_start = _int(evaluation_start_time_ms)
     if (now is None or cutoff is None or evaluation_start is None
-            or cutoff >= evaluation_start or evaluation_start > now
+            or cutoff > evaluation_start or evaluation_start > now
             or not isinstance(history, dict)):
         return {"status": "invalid_request", "reason": "invalid_lesson26_history_split_policy"}
     if (history.get("status") != "available" or history.get("timeframe") != "1d"
@@ -194,7 +194,7 @@ def build_lesson26_inputs_from_history(
             for a, b in zip(training_rows, training_rows[1:]))
             or any(a["open_time_ms"] >= b["open_time_ms"] or a["close_time_ms"] > b["open_time_ms"]
                    for a, b in zip(evaluation_rows, evaluation_rows[1:]))
-            or training_rows[-1]["close_time_ms"] >= evaluation_rows[0]["open_time_ms"]):
+            or training_rows[-1]["close_time_ms"] > evaluation_rows[0]["open_time_ms"]):
         return {"status": "invalid_data", "reason": "lesson26_train_evaluation_windows_overlap_or_duplicate"}
     training = {"status": "available", "source_id": source,
                 "available_at_ms": max(row["available_at_ms"] for row in training_rows),
