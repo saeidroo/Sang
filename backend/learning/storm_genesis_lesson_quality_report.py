@@ -129,7 +129,8 @@ def build_lesson_quality_report(
             lesson_id = int(key)
         except (TypeError, ValueError):
             continue
-        if lesson_id not in expected_lessons or record.get("grade_status") != "approved":
+        if (lesson_id not in expected_lessons or lesson_id in NON_VOTING_COORDINATORS
+                or record.get("grade_status") != "approved"):
             continue
         grade = record.get("grade_0_to_10")
         if isinstance(grade, bool) or not isinstance(grade, (int, float)):
@@ -165,11 +166,12 @@ def build_lesson_quality_report(
             "grade_status": "not_approved_or_not_registered",
         })
 
-    average = curriculum_grading.get("consensus_grade_0_to_10")
-    if isinstance(average, bool) or not isinstance(average, (int, float)):
-        average = None
-    else:
-        average = round(float(average), 2)
+    # Recompute from the exact displayed eligible set so coordinators can
+    # never leak into the mean, even if a malformed registry lists one.
+    average = (
+        round(sum(item["grade_0_to_10"] for item in scored) / len(scored), 2)
+        if scored else None
+    )
 
     return {
         "version": VERSION,
