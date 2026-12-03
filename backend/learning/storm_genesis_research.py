@@ -495,6 +495,13 @@ def analyze_onchain_network_activity(
             rejected["malformed"] += 1
             continue
         metric = _text(row.get("metric"))
+        if metric is None:
+            rejected["malformed"] += 1
+            continue
+        # Ignore metrics outside the caller's requested cohort before they can
+        # establish asset/chain identity or contaminate provenance and periods.
+        if metric not in metrics:
+            continue
         asset = _text(row.get("asset_id"))
         chain = _text(row.get("chain_id"))
         source = _text(row.get("source_id"))
