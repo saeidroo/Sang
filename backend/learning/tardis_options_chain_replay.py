@@ -21,7 +21,7 @@ from backend.learning.storm_genesis_lessons_36_40 import (
     analyze_options_volatility_surface, run_lessons_36_to_40,
 )
 
-VERSION = "tardis-options-chain-replay-v1"
+VERSION = "tardis-options-chain-replay-v2"
 
 
 def _int_us(value, code: str) -> int:
@@ -142,6 +142,22 @@ def parse_tardis_options_chain_rows(
             stats["records_invalid_contract_values"] += 1
             continue
 
+        # Tardis preserves venue-native mark_iv units: Deribit CSV values are
+        # percentage points (e.g. 59.63), while OKX Options values are fractions
+        # (e.g. 0.6055 == 60.55%). Normalize explicitly by venue; never infer
+        # units from a value threshold because that can silently corrupt IV.
+        if exchange == "deribit":
+            implied_vol_pct = mark_iv
+            implied_vol_input_unit = "percent"
+        elif exchange == "okex-options":
+            implied_vol_pct = mark_iv * 100.0
+            implied_vol_input_unit = "fraction"
+        else:
+            raise ValueError("unsupported_options_iv_unit:" + exchange)
+        if not math.isfinite(implied_vol_pct) or implied_vol_pct <= 0 or implied_vol_pct > 1000:
+            stats["records_invalid_contract_values"] += 1
+            continue
+
         identity = f"{exchange}|{symbol}|{exchange_us}|{local_us}|{row_index}"
         evidence_id = "tardis-options-chain:" + hashlib.sha256(
             identity.encode("utf-8")
@@ -155,10 +171,10 @@ def parse_tardis_options_chain_rows(
             "available_at_ms": local_ms,
             "expiry_time_ms": expiry_ms,
             "delta": delta,
-            # Tardis options_chain mark_iv is reported in percentage points
-            # (for example 62.89 in the official schema preview), not decimal.
-            "implied_vol_pct": mark_iv,
+            "implied_vol_pct": implied_vol_pct,
             "implied_vol_unit": "percent",
+            "implied_vol_input_unit": implied_vol_input_unit,
+            "raw_mark_iv": mark_iv,
             "evidence_id": evidence_id,
             "exchange_timestamp_ms": exchange_us // 1000,
             "capture_row_index": row_index,
@@ -190,6 +206,9 @@ def parse_tardis_options_chain_rows(
         "snapshot_clock": "tardis_local_timestamp_capture_time",
         "availability_clock": "tardis_local_timestamp_capture_time",
         "implied_volatility_unit": "percent",
+        "implied_volatility_input_units_by_exchange": {
+            "deribit": "percent", "okex-options": "fraction",
+        },
         "observations": observations,
         "stats": stats,
         "historical_only": True,
