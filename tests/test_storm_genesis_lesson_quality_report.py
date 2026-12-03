@@ -202,3 +202,35 @@ def test_grade_registry_aliases_and_invalid_numeric_grades_cannot_inflate_mean()
     assert report["scored_lesson_count"] == 1
     assert [item["lesson_id"] for item in report["scored_lessons"]] == [3]
     assert report["approved_quality_mean_0_to_10"] == 8.0
+
+def test_wrapper_provenance_survives_null_or_empty_nested_fields():
+    from backend.learning.storm_genesis_lesson_quality_report import _lesson_result
+
+    wrapped = _lesson_result({
+        "source_id": "provider-explicit",
+        "source_ids": ["provider-explicit"],
+        "observed_at_ms": 1_799_999_999_000,
+        "available_at_ms": 1_799_999_999_100,
+        "evidence_ids": ["evidence:outer"],
+        "event_ids": ["event:outer"],
+        "result": {
+            "status": "partial",
+            "reason_code": "INPUT_GAP",
+            "source_id": None,
+            "source_ids": [],
+            "observed_at_ms": None,
+            "available_at_ms": None,
+            "evidence_ids": [],
+            "event_ids": [],
+        },
+    })
+
+    assert wrapped["status"] == "partial"
+    assert wrapped["reason_code"] == "INPUT_GAP"
+    assert wrapped["source_id"] == "provider-explicit"
+    assert wrapped["source_ids"] == ["provider-explicit"]
+    assert wrapped["observed_at_ms"] == 1_799_999_999_000
+    assert wrapped["available_at_ms"] == 1_799_999_999_100
+    assert wrapped["evidence_ids"] == ["evidence:outer"]
+    assert wrapped["event_ids"] == ["event:outer"]
+
