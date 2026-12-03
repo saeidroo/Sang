@@ -415,7 +415,7 @@ def test_full_runner_never_invents_missing_lesson26_candle_evidence_identity():
         },
     })
 
-    lesson26 = output["lesson_26_to_29"]["26"]
+    lesson26 = output["lesson_26_to_29"]["lessons"]["26"]
     assert lesson26["status"] == "invalid_data"
     assert lesson26["reason"] == "daily_ohlc_time_or_identity_invalid"
     assert lesson26.get("evidence_ids", []) == []
