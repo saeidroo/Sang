@@ -73,7 +73,7 @@ LESSON_FIXTURE_AUDIT = {
     60: ("test_storm_genesis_lessons_56_64.py", "test_lesson60_requires_complete_stage_and_lesson55_ready"),
     61: ("test_storm_genesis_lessons_56_64.py", "test_lesson61_rejects_stale_fallback_even_when_cache_contains_data"),
     62: ("test_storm_genesis_lessons_56_64.py", "test_lesson62_accepts_explicit_correction_and_retraction_lineage"),
-    63: ("test_storm_genesis_lessons_56_64.py", "test_lesson64_marks_packet_not_ready_when_lifecycle_metadata_is_missing"),
+    63: ("test_storm_genesis_lessons_56_64.py", "test_lesson63_freezes_only_news_available_at_decision_cutoff"),
     64: ("test_storm_genesis_lessons_56_64.py", "test_lesson64_bridges_actual_news_payload_without_inventing_sentiment_or_trade_approval"),
 }
 
