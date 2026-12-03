@@ -512,3 +512,61 @@ def test_lesson60_abstains_when_side_aware_lessons_mix_instruments():
     assert out["consensus_vote"] == "ABSTAIN"
     assert out["candidate_instrument_id"] is None
     assert "CANDIDATE_INSTRUMENT_MISMATCH_ACROSS_LESSONS" in out["reason_codes"]
+
+
+def test_lesson56_rejects_duplicate_canonical_article_identity():
+    article = _article()
+    out = audit_news_articles(
+        [article, dict(article)], observed_at_ms=NOW, feed_metadata=_feed_meta(),
+        policy={"max_age_ms": 300_000, "max_future_skew_ms": 1_000},
+    )
+    assert out["accepted_count"] == 1
+    assert out["rejected"]["duplicate_article"] == 1
+    assert out["status"] == "partial"
+    assert len(out["evidence_ids"]) == 1
+
+
+def test_lesson61_requires_nonempty_feed_source_identity():
+    feeds = _feed_meta()
+    feeds["coindesk_rss"].pop("source_id")
+    out = audit_news_feed_health(
+        feeds, observed_at_ms=NOW,
+        policy={"max_age_ms": 300_000, "required_feed_ids": list(feeds)},
+    )
+    assert out["status"] == "partial"
+    assert "coindesk_rss" in out["missing_or_unhealthy_feeds"]
+    assert "coindesk_rss" not in out["source_ids"]
+
+
+def test_lesson61_requires_nonempty_feed_source_group():
+    feeds = _feed_meta()
+    feeds["macro_calendar"]["source_group"] = " "
+    out = audit_news_feed_health(
+        feeds, observed_at_ms=NOW,
+        policy={"max_age_ms": 300_000, "required_feed_ids": list(feeds)},
+    )
+    assert out["status"] == "partial"
+    assert "macro_calendar" in out["missing_or_unhealthy_feeds"]
+
+
+def test_lesson62_rejects_duplicate_article_lifecycle_rows_even_if_identical():
+    row = {"article_id": "same-article", "lifecycle_status": "published", "source_id": "coindesk_rss"}
+    out = audit_article_lifecycle([row, dict(row)], observed_at_ms=NOW)
+    assert out["status"] == "partial"
+    assert out["duplicate_article_ids"] == ["same-article"]
+    assert out["lifecycle_coverage_complete"] is False
+
+
+def test_lesson63_rejects_duplicate_article_and_evidence_ids():
+    row = {"article_id": "same-article", "published_at_ms": NOW-2000,
+           "observed_at_ms": NOW-1000, "available_at_ms": NOW-900,
+           "evidence_id": "same-evidence", "source_id": "coindesk_rss"}
+    feed = {"snapshot_at_ms": NOW-1000, "available_at_ms": NOW-900,
+            "coverage_complete": False, "articles": [row, dict(row)],
+            "feeds": _feed_meta()}
+    out = build_point_in_time_news_snapshot(
+        feed, decision_time_ms=NOW, policy={"max_snapshot_age_ms": 300_000},
+    )
+    assert out["no_lookahead_verified"] is False
+    assert out["duplicate_article_ids"] == ["same-article"]
+    assert out["duplicate_evidence_ids"] == ["same-evidence"]
