@@ -241,3 +241,18 @@ def test_lesson49_rejects_overflowed_cross_venue_depth():
     out = analyze_cross_venue_depth_fragmentation(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["score"] is None
+
+
+
+def test_lesson50_rejects_malformed_and_duplicate_identity_lists():
+    results = _all_49()
+    results["7"]["evidence_ids"] = ["evidence-7", "evidence-7"]
+    blocked = coordinate_lessons_1_to_49(results, observed_at_ms=NOW)
+    assert blocked["audit_ready"] is False
+    assert 7 in blocked["invalid_lessons"]
+
+    results = _all_49()
+    results["8"]["source_ids"] = ["source-8", None]
+    blocked = coordinate_lessons_1_to_49(results, observed_at_ms=NOW)
+    assert blocked["audit_ready"] is False
+    assert 8 in blocked["invalid_lessons"]
