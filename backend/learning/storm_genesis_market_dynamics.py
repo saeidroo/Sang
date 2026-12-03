@@ -358,6 +358,7 @@ def evaluate_previous_day_candle_learning(
             return {**_base(26, "invalid_data", now),
                     "reason": "daily_ohlc_time_or_identity_invalid"}
         seen.add(opened)
+        evidence_seen.add(evidence_id)
         span = hi - lo
         body_to_range = abs(cl - op) / span if span > 0 else 0.0
         body_band = ("small" if body_to_range < 0.25 else
