@@ -9,6 +9,7 @@ import zstandard
 from backend.learning.storm_genesis_context import (
     analyze_cryptostruct_derivatives_archive,
 )
+from backend.learning.storm_genesis_lessons_36_40 import analyze_funding_pressure
 
 
 def _read_derivatives_events(path: Path, *, expected_instrument_id: int,
@@ -113,3 +114,81 @@ def test_real_binance_usdtm_btcusdt_archive_contains_funding_oi_and_liquidations
     assert result["instrument_metadata"]["code"] == "BTCUSDT"
     assert result["instrument_metadata"]["base_currency"] == "BTC"
     assert result["instrument_metadata"]["quote_currency"] == "USDT"
+
+
+def test_lesson36_replays_actual_bybit_and_binance_funding_archives():
+    """Feed the same validated native archive events into Lesson 36 in percent units."""
+    archives = [
+        (Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_BYBIT_ARCHIVE"]), 2449, "bybit"),
+        (Path(os.environ["STORM_GENESIS_CRYPOSTRUCT_BINANCE_ARCHIVE"]), 67824, "binance"),
+    ]
+    observations = []
+    archive_hashes = {}
+    for path, instrument_id, venue in archives:
+        header, events, _ = _read_derivatives_events(
+            path, expected_instrument_id=instrument_id,
+            expected_venue_fragment=venue,
+        )
+        assert header["instrument"]["code"] == "BTCUSDT"
+        archive_hashes[venue] = {
+            "compressed_bytes": path.stat().st_size,
+            "sha256": __import__("hashlib").sha256(path.read_bytes()).hexdigest(),
+        }
+        funding_events = [event for event in events if event[0] == 9]
+        assert funding_events, {"venue": venue, "event_count": len(events)}
+        for event in funding_events:
+            assert len(event) >= 7
+            data = event[6]
+            assert isinstance(data, (list, tuple)) and len(data) >= 2
+            assert isinstance(data[0], (int, float)) and not isinstance(data[0], bool)
+            timestamp_ms = event[4] // 1_000_000
+            observations.append({
+                "source_id": f"cryptostruct:{venue}",
+                "venue_id": venue,
+                "instrument_id": "BTCUSDT",
+                "funding_time_ms": timestamp_ms,
+                "available_at_ms": timestamp_ms,
+                # Native CryptoStruct funding is a fraction; Lesson 36 contract is percent.
+                "funding_rate_pct": float(data[0]) * 100.0,
+                "evidence_id": f"cryptostruct:{venue}:{event[3]}",
+            })
+
+    observed_at_ms = max(row["available_at_ms"] for row in observations)
+    policy = {
+        "instrument_id": "BTCUSDT",
+        "candidate_side": "long",
+        "available_at_ms": observed_at_ms,
+        "max_age_ms": 100_000_000,
+        "min_sources": 2,
+        "min_venues": 2,
+        "max_adverse_funding_pct": 0.0,
+    }
+    long_result = analyze_funding_pressure(
+        observations, observed_at_ms=observed_at_ms, policy=policy,
+    )
+    policy["candidate_side"] = "short"
+    short_result = analyze_funding_pressure(
+        observations, observed_at_ms=observed_at_ms, policy=policy,
+    )
+    report = {
+        "archives": archive_hashes,
+        "funding_observation_count": len(observations),
+        "source_count": long_result.get("source_count"),
+        "venue_count": long_result.get("venue_count"),
+        "median_funding_rate_pct": long_result.get("median_funding_rate_pct"),
+        "long_stance": long_result.get("stance"),
+        "short_stance": short_result.get("stance"),
+    }
+    print("LESSON36_REAL_FUNDING_REPLAY", report, flush=True)
+
+    assert long_result["status"] == "available", report
+    assert short_result["status"] == "available", report
+    assert long_result["source_count"] == 2
+    assert long_result["venue_count"] == 2
+    assert long_result["evidence_identity_mode"] == "explicit"
+    assert long_result["derived_evidence_id_count"] == 0
+    assert long_result["score"] is None
+    assert short_result["score"] is None
+    assert long_result["read_only"] is True
+    assert long_result["real_orders_enabled"] is False
+    assert long_result["historical_observation_only"] is True
