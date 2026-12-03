@@ -102,8 +102,8 @@ jobs:
               && curl --fail --location --retry 2 --retry-delay 2 --max-time 300 --silent --show-error "${okx_url}" -o "${okx_file}" \
               && test -s "${deribit_file}" && test -s "${okx_file}" \
               && gzip -t "${deribit_file}" && gzip -t "${okx_file}" \
-              && gzip -cd "${deribit_file}" | head -n 2 | grep -q '^exchange,symbol,' \
-              && gzip -cd "${okx_file}" | head -n 2 | grep -q '^exchange,symbol,'; then
+              && python -c 'import gzip,sys; p=sys.argv[1]; f=gzip.open(p,"rt"); h=f.readline(); f.close(); sys.exit(0 if h.startswith("exchange,symbol,") else 1)' "${deribit_file}" \
+              && python -c 'import gzip,sys; p=sys.argv[1]; f=gzip.open(p,"rt"); h=f.readline(); f.close(); sys.exit(0 if h.startswith("exchange,symbol,") else 1)' "${okx_file}"; then
               selected="${sample_date}"
               break
             fi
