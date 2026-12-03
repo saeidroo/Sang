@@ -177,6 +177,19 @@ def build_lesson26_inputs_from_history(
     if not training_rows or not evaluation_rows:
         return {"status": "partial", "reason": "historical_train_or_evaluation_window_empty",
                 "training_rows": len(training_rows), "evaluation_rows": len(evaluation_rows)}
+    training_evidence_ids = {
+        evidence_id for row in training_rows
+        if (evidence_id := _str(row.get("evidence_id"))) is not None
+    }
+    evaluation_evidence_ids = {
+        evidence_id for row in evaluation_rows
+        if (evidence_id := _str(row.get("evidence_id"))) is not None
+    }
+    if training_evidence_ids.intersection(evaluation_evidence_ids):
+        return {
+            "status": "invalid_data",
+            "reason": "lesson26_train_evaluation_evidence_identity_overlap",
+        }
     if (any(a["open_time_ms"] >= b["open_time_ms"] or a["close_time_ms"] > b["open_time_ms"]
             for a, b in zip(training_rows, training_rows[1:]))
             or any(a["open_time_ms"] >= b["open_time_ms"] or a["close_time_ms"] > b["open_time_ms"]
