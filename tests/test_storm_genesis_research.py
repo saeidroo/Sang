@@ -265,6 +265,7 @@ def test_lesson24_builds_hindsight_labels_and_purges_chronological_train_overlap
 
 def test_lesson24_blocks_survivorship_unverified_or_insufficient_data():
     metadata = {**_dataset_metadata(), "survivorship_controlled": False}
+    metadata.pop("universe_manifest")
     out = evaluate_walk_forward_outcomes(
         _outcome_samples(3), observed_at_ms=NOW,
         policy=_outcome_policy(), dataset_metadata=metadata,
