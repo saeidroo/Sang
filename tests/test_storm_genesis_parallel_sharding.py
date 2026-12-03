@@ -8,15 +8,15 @@ from pytest_genesis_shard import is_dedicated_archive_test, shard_for_nodeid
 def test_shard_assignment_is_deterministic_and_in_range():
     for index in range(500):
         nodeid = f"tests/test_lesson_{index % 64}.py::test_case_{index}"
-        assigned = shard_for_nodeid(nodeid, 64)
+        assigned = shard_for_nodeid(nodeid, 128)
         assert assigned == shard_for_nodeid(nodeid, 64)
         assert 0 <= assigned < 64
 
 
-def test_64_workers_cover_synthetic_suite_exactly_once():
-    nodeids = [f"tests/test_lesson_{i % 64}.py::test_case_{i}" for i in range(4096)]
+def test_128_workers_cover_synthetic_suite_exactly_once():
+    nodeids = [f"tests/test_lesson_{i % 64}.py::test_case_{i}" for i in range(8192)]
     counts = Counter(shard_for_nodeid(nodeid, 64) for nodeid in nodeids)
-    assert set(counts) == set(range(64))
+    assert set(counts) == set(range(128))
     assert sum(counts.values()) == len(nodeids)
 
 
