@@ -49,7 +49,7 @@ jobs:
           payload = json.loads(Path("/tmp/cryptostruct-samples.json").read_text())
           targets = {2449: "BYBIT", 67824: "BINANCE"}
           found = {key: [] for key in targets}
-          pattern = re.compile(r"/api/download/sample/(\\d+)/(\\d{4}-\\d{2}-\\d{2})")
+          pattern = re.compile(r"/api/download/sample/(\d+)/(\d{4}-\d{2}-\d{2})")
           def walk(value):
               if isinstance(value, dict):
                   for child in value.values():
@@ -70,8 +70,8 @@ jobs:
                   date, href = sorted(found[instrument_id])[-1]
                   if href.startswith("/"):
                       href = "https://cryptostruct.com" + href
-                  output.write(f"{label}_DATE={date}\\n")
-                  output.write(f"{label}_URL={href}\\n")
+                  output.write(f"{label}_DATE={date}\n")
+                  output.write(f"{label}_URL={href}\n")
                   print(f"{label}_SAMPLE_DATE={date} URL={href}")
           PY
       - name: Download verified public archive samples
