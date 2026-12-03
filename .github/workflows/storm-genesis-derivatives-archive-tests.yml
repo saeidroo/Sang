@@ -49,21 +49,14 @@ jobs:
           payload = json.loads(Path("/tmp/cryptostruct-samples.json").read_text())
           targets = {2449: "BYBIT", 67824: "BINANCE"}
           found = {key: [] for key in targets}
+          pattern = re.compile(r"/api/download/sample/(\\d+)/(\\d{4}-\\d{2}-\\d{2})")
           def walk(value):
               if isinstance(value, dict):
-                  instrument = value.get("instrument")
-                  instrument_id = value.get("instrument_id")
-                  if instrument_id is None and isinstance(instrument, dict):
-                      instrument_id = instrument.get("id")
-                  if instrument_id is None:
-                      instrument_id = value.get("id")
-                  date = value.get("date")
-                  href = value.get("href") or value.get("download_url") or value.get("url")
-                  if instrument_id in targets and isinstance(date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
-                      if not href:
-                          href = f"/api/download/sample/{instrument_id}/{date}"
-                      found[instrument_id].append((date, href))
                   for child in value.values():
+                      if isinstance(child, str):
+                          match = pattern.search(child)
+                          if match and int(match.group(1)) in targets:
+                              found[int(match.group(1))].append((match.group(2), child))
                       walk(child)
               elif isinstance(value, list):
                   for child in value:
@@ -72,12 +65,13 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               for instrument_id, label in targets.items():
                   if not found[instrument_id]:
+                      print("SAMPLE_API_RESPONSE_PREFIX=" + json.dumps(payload)[:5000])
                       raise SystemExit(f"missing_free_sample_for_instrument:{instrument_id}")
                   date, href = sorted(found[instrument_id])[-1]
                   if href.startswith("/"):
                       href = "https://cryptostruct.com" + href
-                  output.write(f"{label}_DATE={date}\n")
-                  output.write(f"{label}_URL={href}\n")
+                  output.write(f"{label}_DATE={date}\\n")
+                  output.write(f"{label}_URL={href}\\n")
                   print(f"{label}_SAMPLE_DATE={date} URL={href}")
           PY
       - name: Download verified public archive samples
