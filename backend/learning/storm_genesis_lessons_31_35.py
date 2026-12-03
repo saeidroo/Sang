@@ -631,6 +631,8 @@ def coordinate_lessons_1_to_34(
     missing_evidence_identity = [
         lesson_id for lesson_id, item in normalized.items() if not item["evidence_ids"]
     ]
+    # A single lesson can fail multiple validation checks; report its ID once.
+    partial = sorted(set(partial))
     complete = (not missing and not partial and not invalid_time
                 and not missing_source_identity and not missing_evidence_identity)
     overlap = bool(event_overlap or evidence_overlap)
