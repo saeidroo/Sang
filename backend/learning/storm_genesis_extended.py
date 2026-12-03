@@ -395,6 +395,9 @@ def analyze_token_supply_schedule(
     if lookback is None or lookahead is None:
         return {**_base(18, "invalid_request", now),
                 "reason": "explicit_supply_lookback_and_lookahead_required"}
+    if lookback < 0 or lookahead < 0:
+        return {**_base(18, "invalid_request", now),
+                "reason": "explicit_nonnegative_supply_windows_required"}
     feed = _feed_metadata(feed_metadata, now)
     if not feed["valid"]:
         return {**_base(18, "invalid_data", now), "reason": feed["reason"]}
@@ -565,6 +568,9 @@ def estimate_execution_cost(
     if target is None or target <= 0 or fee is None or max_cost is None or max_age is None:
         return {**_base(19, "invalid_request", now),
                 "reason": "explicit_positive_notional_and_cost_policy_required"}
+    if max_age < 0:
+        return {**_base(19, "invalid_request", now),
+                "reason": "execution_policy_age_limit_must_be_nonnegative"}
 
     source = _text(book_snapshot.get("source_id"))
     snapshot_id = _text(book_snapshot.get("snapshot_id"))
