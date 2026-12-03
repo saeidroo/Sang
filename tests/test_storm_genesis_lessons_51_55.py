@@ -167,3 +167,81 @@ def test_lesson52_rejects_overflowed_reported_volume_total():
     out = analyze_spot_volume_concentration(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["score"] is None
+
+
+def test_lesson51_requires_fresh_contract_snapshots_and_unique_evidence_ids():
+    spot = {"price": 100.0, "source_id": "spot-feed", "evidence_id": "spot-e",
+            "observed_at_ms": NOW-100, "available_at_ms": NOW-50}
+    rows = [
+        {"source_id": "futures-feed", "venue_id": "venue-a", "instrument_id": "BTC",
+         "contract_id": "BTC-30", "expiry_time_ms": NOW+30*86_400_000,
+         "snapshot_time_ms": NOW-5000, "available_at_ms": NOW-4990,
+         "price": 101.0, "evidence_id": "future-old"},
+        {"source_id": "futures-feed", "venue_id": "venue-b", "instrument_id": "BTC",
+         "contract_id": "BTC-90", "expiry_time_ms": NOW+90*86_400_000,
+         "snapshot_time_ms": NOW-100, "available_at_ms": NOW-90,
+         "price": 102.0, "evidence_id": "future-new"},
+    ]
+    policy = {"instrument_id": "BTC", "spot_reference": spot, "max_age_ms": 1000,
+              "max_time_skew_ms": 10000, "min_contracts": 2,
+              "max_abs_annualized_basis_pct": 25}
+    assert analyze_futures_curve(rows, observed_at_ms=NOW,
+                                 policy=policy)["status"] == "partial"
+
+    rows[0]["snapshot_time_ms"] = NOW-100
+    rows[0]["available_at_ms"] = NOW-90
+    rows[0]["evidence_id"] = "duplicate-evidence"
+    rows[1]["evidence_id"] = "duplicate-evidence"
+    assert analyze_futures_curve(rows, observed_at_ms=NOW,
+                                 policy=policy)["status"] == "invalid_data"
+
+
+def test_lessons_52_and_54_reject_duplicate_or_malformed_evidence():
+    volume = [
+        {"source_id": f"feed-{i}", "venue_id": f"venue-{i}", "instrument_id": "BTC",
+         "window_start_ms": NOW-60000, "window_end_ms": NOW-1000,
+         "available_at_ms": NOW-500, "base_volume": 10,
+         "evidence_id": "same-volume-id"}
+        for i in range(2)
+    ]
+    volume_policy = {"instrument_id": "BTC", "window_start_ms": NOW-60000,
+                     "window_end_ms": NOW-1000, "max_age_ms": 5000,
+                     "min_venues": 2, "high_concentration_hhi": 0.5}
+    assert analyze_spot_volume_concentration(
+        volume, observed_at_ms=NOW, policy=volume_policy)["status"] == "invalid_data"
+    volume[0]["evidence_id"] = ""
+    assert analyze_spot_volume_concentration(
+        volume, observed_at_ms=NOW, policy=volume_policy)["status"] == "invalid_data"
+
+    events = [{"event_id": f"macro-{i}", "instrument_scope": "ALL",
+               "event_time_ms": NOW+60000+i, "available_at_ms": NOW-100,
+               "impact_level": "high", "status": "scheduled",
+               "source_ids": ["calendar-a", "calendar-b"], "evidence_id": "same-event-e"}
+              for i in range(2)]
+    event_policy = {"instrument_id": "BTC", "window_before_ms": 60000,
+                    "window_after_ms": 120000, "coverage_start_ms": NOW-60000,
+                    "coverage_end_ms": NOW+120000, "available_at_ms": NOW-50,
+                    "min_coverage_sources": 2, "max_age_ms": 1000,
+                    "coverage_source_ids": ["calendar-a", "calendar-b"],
+                    "coverage_complete": True}
+    assert analyze_scheduled_event_window(
+        events, observed_at_ms=NOW, policy=event_policy)["status"] == "invalid_data"
+    events[0]["evidence_id"] = ""
+    assert analyze_scheduled_event_window(
+        events, observed_at_ms=NOW, policy=event_policy)["status"] == "invalid_data"
+    events[0]["evidence_id"] = "event-e1"
+    events[0]["source_ids"] = ["calendar-a", ""]
+    assert analyze_scheduled_event_window(
+        events, observed_at_ms=NOW, policy=event_policy)["status"] == "invalid_data"
+
+
+def test_lesson55_rejects_malformed_and_duplicate_provenance_entries():
+    results = _all_54()
+    results["9"]["evidence_ids"] = ["valid-evidence", ""]
+    assert coordinate_lessons_1_to_54(
+        results, observed_at_ms=NOW)["audit_ready"] is False
+
+    results = _all_54()
+    results["9"]["source_ids"] = ["duplicate-source", "duplicate-source"]
+    assert coordinate_lessons_1_to_54(
+        results, observed_at_ms=NOW)["audit_ready"] is False
