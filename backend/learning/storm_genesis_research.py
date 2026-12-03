@@ -328,8 +328,9 @@ def analyze_cross_venue_integrity(
     max_dispersion = _number(policy.get("max_mid_dispersion_bps"), minimum=0.0)
     max_spread = _number(policy.get("max_spread_bps"), minimum=0.0)
     max_mark_index = _number(policy.get("max_mark_index_deviation_bps"), minimum=0.0)
-    if None in (min_venues, max_age, max_skew, max_dispersion, max_spread, max_mark_index) \
-            or min_venues < 2:
+    require_mark_index = policy.get("require_mark_index", False)
+    if (None in (min_venues, max_age, max_skew, max_dispersion, max_spread, max_mark_index)
+            or min_venues < 2 or not isinstance(require_mark_index, bool)):
         return {**_base(22, "invalid_request", now),
                 "reason": "explicit_venue_integrity_thresholds_required"}
 
@@ -425,11 +426,12 @@ def analyze_cross_venue_integrity(
         status = "partial"
         stance = "unknown"
         integrity = "venue_rows_rejected_or_conflicted"
-    elif not mark_values or mark_index_coverage < min_venues:
+    elif require_mark_index and mark_index_coverage < min_venues:
         status = "partial"
         stance = "unknown"
-        integrity = "insufficient_mark_index_coverage"
-    elif dispersion > max_dispersion or worst_spread > max_spread or worst_mark_index > max_mark_index:
+        integrity = "insufficient_required_mark_index_coverage"
+    elif (dispersion > max_dispersion or worst_spread > max_spread
+          or (worst_mark_index is not None and worst_mark_index > max_mark_index)):
         status = "available"
         stance = "contradicts"
         integrity = "venue_dislocation_or_quote_integrity_stress"
@@ -450,6 +452,11 @@ def analyze_cross_venue_integrity(
         "worst_spread_bps": worst_spread,
         "worst_mark_index_deviation_bps": worst_mark_index,
         "mark_index_coverage": mark_index_coverage,
+        "mark_index_assessment": (
+            "complete" if mark_index_coverage == len(valid)
+            else "partial" if mark_index_coverage else "not_provided"
+        ),
+        "mark_index_required": require_mark_index,
         "integrity_state": integrity, "rejected": rejected,
         "stance": stance,
     }
