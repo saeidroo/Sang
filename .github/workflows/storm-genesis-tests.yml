@@ -7,6 +7,7 @@ on:
       - "backend/learning/storm_genesis_*.py"
       - "backend/learning/tardis_book_snapshot_replay.py"
       - "scripts/validate_bybit_archive_e2e.py"
+      - "scripts/pytest_genesis_shard.py"
       - ".github/workflows/bybit-real-archive-validation.yml"
       - "tests/test_storm_genesis_*.py"
       - "tests/test_tardis_book_snapshot_replay.py"
@@ -16,6 +17,7 @@ on:
     paths:
       - "backend/learning/storm_genesis_*.py"
       - "backend/learning/tardis_book_snapshot_replay.py"
+      - "scripts/pytest_genesis_shard.py"
       - "tests/test_storm_genesis_*.py"
       - "tests/test_tardis_book_snapshot_replay.py"
       - ".github/workflows/storm-genesis-tests.yml"
@@ -26,8 +28,21 @@ permissions:
 
 jobs:
   storm-genesis-unit-tests:
+    name: Genesis worker ${{ matrix.shard }}/64
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 64
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+                32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+                48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63]
+    env:
+      GENESIS_TEST_SHARD_INDEX: ${{ matrix.shard }}
+      GENESIS_TEST_SHARD_COUNT: 64
+      PYTHONPATH: scripts
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,28 +52,8 @@ jobs:
           python-version: "3.11"
       - name: Install test runner
         run: python -m pip install --upgrade pip pytest
-      - name: Run Storm Genesis unit tests
+      - name: Run assigned Storm Genesis tests
         run: >-
-          python -m pytest -q
-          tests/test_storm_genesis_foundation.py
-          tests/test_storm_genesis_lesson5_historical.py
-          tests/test_storm_genesis_lesson6_historical.py
-          tests/test_storm_genesis_lesson7_historical.py
-          tests/test_storm_genesis_context.py
-          tests/test_storm_genesis_market_structure.py
-          tests/test_storm_genesis_advanced.py
-          tests/test_storm_genesis_consensus.py
-          tests/test_storm_genesis_curriculum_grading.py
-          tests/test_storm_genesis_grading.py
-          tests/test_storm_genesis_extended.py
-          tests/test_storm_genesis_research.py
-          tests/test_storm_genesis_market_dynamics.py
-          tests/test_storm_genesis_lessons_31_35.py
-          tests/test_storm_genesis_lessons_36_40.py
-          tests/test_storm_genesis_lessons_41_45.py
-          tests/test_storm_genesis_lessons_46_50.py
-          tests/test_storm_genesis_lessons_51_55.py
-          tests/test_storm_genesis_lessons_56_64.py
-          tests/test_storm_genesis_bybit_ingestion_integration.py
-          tests/test_storm_genesis_bookdepth_bridge.py
+          python -m pytest -q -p pytest_genesis_shard
+          tests/test_storm_genesis_*.py
           tests/test_tardis_book_snapshot_replay.py
