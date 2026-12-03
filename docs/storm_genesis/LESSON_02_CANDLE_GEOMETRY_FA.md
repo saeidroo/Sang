@@ -184,3 +184,15 @@ GitHub Actions با Python 3.11.18: **131 passed in 0.30s**، run **46200509529*
 GitHub Actions run `46369129354` روی commit `5e0fe73e3a05c158c1495203cc37478e0770d16a`: **۳۸۲ passed in 0.96s**. این CI، unit/regression tests با fixture است و صحت دادهٔ زندهٔ provider یا اتصال production را اثبات نمی‌کند.
 
 **وضعیت درس ۲:** کد نرمال‌سازی/هندسه از نظر این ممیزی و regressionهای اجراشده PASS؛ اتصال مستقیم کندل‌های زندهٔ Binance و مسیر fallback به runner و کنترل مستقل اصالت/توالی provider هنوز BLOCKED است. تا آن زمان خروجی صرفاً SHADOW_ONLY است و score یا مجوز معامله تولید نمی‌کند.
+
+
+## ممیزی نهایی و نمرهٔ درس ۲ — ۳ دسامبر ۲۰۲۶
+
+- تست‌های تکمیلی دقیق برای کندل bullish، bearish و doji اضافه شدند؛ مقادیر بدنه، دامنه، wickها و close-location با مقادیر تحلیلی مورد انتظار مقایسه می‌شوند.
+- برای کندل doji با دامنهٔ صفر، `body_to_range` و `close_location` به‌درستی `null` هستند؛ صفر ساختگی یا NaN/Infinity تولید نمی‌شود.
+- Genesis CI روی commit تست `ba45602850ce27a857cc088bcb03a46a580652ab`: **689 passed / 24 skipped**، run `47045713863`.
+- Foundation CI روی همان commit: **480 passed / 2 skipped**، run `47045713897`.
+- بستهٔ ZIP برنامه در run `47046573092` با موفقیت از نظر ساختار و سلامت archive بررسی شد.
+- Rubric: قرارداد فرمول و scope (2)، ورودی normalized/closed و اعتبارسنجی زمان (2)، regressionهای دقیق و مرزی (2)، CI Foundation/Genesis (2)، replay مستقیم archive از خود تابع هندسه (1 از 2).
+- **نمرهٔ رسمی درس ۲: ۹ از ۱۰.** یک امتیاز به دلیل نبود replay اختصاصی checksum-verified که مستقیماً `analyze_candles` را روی آرشیو تاریخی اجرا کند، کسر شد.
+- این نمره کیفیت پیاده‌سازی و ممیزی است؛ نه دقت پیش‌بینی، سودآوری یا مجوز معامله.
