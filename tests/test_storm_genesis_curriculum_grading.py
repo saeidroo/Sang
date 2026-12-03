@@ -435,7 +435,7 @@ def test_approved_lesson_28_grade_is_included_in_curriculum_mean():
     result = build_curriculum_grading()
     assert result["consensus_grade_0_to_10"] == 9.0
     assert result["eligible_lesson_ids"] == [
-        2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 27, 28
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 27, 28
     ]
     assert 28 not in result["ungraded_lesson_ids"]
     assert result["lesson_grades"]["28"]["grade_0_to_10"] == 9.0
