@@ -51,7 +51,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install test runner
-        run: python -m pip install --upgrade pip pytest
+        run: python -m pip install --upgrade pip pytest zstandard
       - name: Run assigned Storm Genesis tests
         run: >-
           python -m pytest -q -p pytest_genesis_shard
