@@ -958,6 +958,7 @@ def test_full_runner_trains_lesson26_from_verified_historical_1d_archive():
     market = output["lesson_26_to_29"]
     lesson26 = market["lessons"]["26"]
     candle_gate = output["consensus"]["previous_day_candle_evidence"]
+    lesson30_candle_gate = output["lesson_30_final_integration_audit"]["previous_day_candle_learning"]
 
     assert market["lesson26_input_mode"] == "history_1d_split"
     assert market["lesson26_history_adapter"]["point_in_time_split_verified"] is True
@@ -969,6 +970,8 @@ def test_full_runner_trains_lesson26_from_verified_historical_1d_archive():
     assert candle_gate["training"]["usable"] is True
     assert candle_gate["observations"]["usable"] is True
     assert candle_gate["both_components_usable"] is True
+    assert lesson30_candle_gate["usable"] is True
+    assert lesson30_candle_gate["trained_rule_count"] == 1
     assert lesson26["score"] is None
     assert lesson26["stance"] == "neutral"
     assert output["genesis_score"] is None
