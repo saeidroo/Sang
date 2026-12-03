@@ -112,3 +112,45 @@ def test_full_genesis_runner_exposes_the_report_for_all_64_lessons():
     assert len(report["descriptive_lessons"]) == 50
     assert result["genesis_score"] is None
     assert result["verdict"] == "UNKNOWN"
+
+
+
+def test_descriptive_report_preserves_reason_codes_and_wrapper_provenance():
+    grading = {"lesson_grades": {}}
+    runtime = {
+        "61": {
+            "result": {
+                "lesson": 61,
+                "status": "partial",
+                "reason_codes": ["FEED_STALE", "CACHE_FALLBACK_REJECTED"],
+                "metrics": {"fresh_feed_count": 2},
+            },
+            "source_id": "news-provider-a",
+            "observed_at_ms": 1_800_000_000_000,
+            "available_at_ms": 1_800_000_000_010,
+            "evidence_ids": ["news-health:feed-a"],
+        }
+    }
+
+    report = build_lesson_quality_report(grading, runtime)
+    lesson61 = next(item for item in report["descriptive_lessons"]
+                    if item["lesson_id"] == 61)
+
+    assert lesson61["runtime"]["status"] == "partial"
+    assert lesson61["runtime"]["reason_codes"] == [
+        "FEED_STALE", "CACHE_FALLBACK_REJECTED"
+    ]
+    assert lesson61["runtime"]["source_id"] == "news-provider-a"
+    assert lesson61["runtime"]["observed_at_ms"] == 1_800_000_000_000
+    assert lesson61["runtime"]["available_at_ms"] == 1_800_000_000_010
+    assert lesson61["runtime"]["evidence_ids"] == ["news-health:feed-a"]
+
+
+def test_every_descriptive_lesson_has_a_scope_explanation_and_explicit_role():
+    report = build_lesson_quality_report({"lesson_grades": {}})
+    assert len(report["descriptive_lessons"]) == 64
+    for item in report["descriptive_lessons"]:
+        assert item["scope_description"].strip()
+        assert item["title"].strip()
+        assert item["role"] in {"descriptive_evidence", "non_voting_coordinator"}
+        assert item["quality_grade"] is None
