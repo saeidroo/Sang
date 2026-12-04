@@ -19,10 +19,10 @@ def _insert(
     source="bybit_public_trade_archive", venue="BYBIT", quote="USDT",
     market="spot", volume=0.03, trade_count=2, buy_volume=0.01,
     sell_volume=0.02, buy_quantity=None, sell_quantity=None,
-    buy_count=1, sell_count=1, unit="base_asset",
+    buy_count=1, sell_count=1, unit="base_asset", timeframe="1m",
     available_at=None, availability_model="bar_close_from_execution_timestamp_proxy",
 ):
-    step = 60
+    step = {"1m": 60, "1d": 86400}[timeframe]
     open_price = 100.0 + (timestamp - START) / step * 0.1
     close_price = open_price + 0.02
     con.execute(
@@ -33,7 +33,7 @@ def _insert(
          buy_trade_count,sell_trade_count,quantity_unit)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
-            asset, symbol, "1m", timestamp, open_price,
+            asset, symbol, timeframe, timestamp, open_price,
             close_price + 0.01, open_price - 0.01, close_price, volume,
             source, venue, market, quote, timestamp,
             trade_count, available_at if available_at is not None else timestamp + step,
@@ -204,3 +204,90 @@ def test_reader_rejects_unregistered_availability_model_even_with_plausible_time
     assert result["status"] == "no_point_in_time_rows"
     assert result["rows_missing_availability"] == 1
     assert result["payload"] is None
+
+
+def test_reader_1d_payload_runs_through_full_genesis_lesson26(tmp_path):
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    db = _db(tmp_path / "daily-history.sqlite3")
+    daily_start = 1_609_459_200  # 2021-01-01 00:00:00 UTC
+    day = 86_400
+    for index in range(21):
+        opened = daily_start + index * day
+        with sqlite3.connect(db) as con:
+            _insert(
+                con, timestamp=opened, timeframe="1d",
+                available_at=opened + day,
+                availability_model="candle_close_utc",
+            )
+
+    observed_at_ms = (daily_start + 21 * day) * 1000
+    history = load_historical_lesson_payload(
+        db, asset_id="bitcoin", timeframe="1d",
+        observed_at_ms=observed_at_ms, quote="USDT", market_type="spot",
+    )
+    assert history["status"] == "available"
+    assert history["bar_count"] == 21
+    engine_payload = dict(history["payload"])
+    assert "lesson26_daily_history" in engine_payload
+    lesson26_history = engine_payload["lesson26_daily_history"]
+    assert lesson26_history["status"] == "available"
+    assert lesson26_history["timeframe"] == "1d"
+    assert lesson26_history["live_network_used"] is False
+    assert lesson26_history["source_venue_mixing"] is False
+    assert lesson26_history["evidence_identity_mode"] == (
+        "derived_from_verified_source_venue_asset_timeframe_open_time"
+    )
+    assert len({bar["evidence_id"] for bar in lesson26_history["bars"]}) == 21
+
+    split_boundary_ms = (daily_start + 20 * day) * 1000
+    engine_payload.update({
+        "lesson26_training_cutoff_time_ms": split_boundary_ms,
+        "lesson26_evaluation_start_time_ms": split_boundary_ms,
+        "previous_day_training_policy": {
+            "min_samples": 20, "min_rule_samples": 3,
+        },
+    })
+    output = run_full_genesis_evidence(engine_payload)
+    lesson26 = output["lesson_26_to_29"]["lessons"]["26"]
+    consensus_candles = output["consensus"]["previous_day_candle_evidence"]
+    lesson30_candles = output["lesson_30_final_integration_audit"][
+        "previous_day_candle_learning"
+    ]
+
+    assert lesson26["status"] == "available"
+    assert lesson26["training_sample_count"] == 20
+    assert lesson26["matched_observation_count"] == 1
+    assert lesson26["matched_rule_ids"]
+    assert consensus_candles["both_components_usable"] is True
+    assert lesson30_candles["status"] == "available"
+    assert lesson30_candles["training_sample_count"] == 20
+    assert lesson30_candles["daily_bar_count"] == 1
+    assert output["genesis_score"] is None
+    assert output["verdict"] == "UNKNOWN"
+    assert output["real_orders_enabled"] is False
+
+
+def test_reader_does_not_expose_lesson26_payload_for_partial_1d_history(tmp_path):
+    db = _db(tmp_path / "partial-daily-history.sqlite3")
+    daily_start = 1_609_459_200
+    day = 86_400
+    with sqlite3.connect(db) as con:
+        _insert(
+            con, timestamp=daily_start, timeframe="1d",
+            available_at=daily_start + day,
+            availability_model="candle_close_utc",
+        )
+        _insert(
+            con, timestamp=daily_start + 2 * day, timeframe="1d",
+            available_at=daily_start + 3 * day,
+            availability_model="candle_close_utc",
+        )
+    history = load_historical_lesson_payload(
+        db, asset_id="bitcoin", timeframe="1d",
+        observed_at_ms=(daily_start + 3 * day) * 1000,
+        quote="USDT", market_type="spot",
+    )
+    assert history["status"] == "partial"
+    assert history["payload"] is None
+    assert history["lesson_execution_allowed"] is False

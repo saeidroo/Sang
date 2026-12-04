@@ -80,7 +80,7 @@ def train_previous_day_candle_rules(
             or min_samples < 3 or min_rule_samples < 1
             or not isinstance(bars, (list, tuple))):
         return {**_base(26, "partial", now), "reason": "historical_training_provenance_or_policy_missing"}
-    seen, normalized, rejected = set(), [], 0
+    seen, evidence_seen, normalized, rejected = set(), set(), [], 0
     for row in bars:
         if not isinstance(row, dict):
             rejected += 1
@@ -92,10 +92,11 @@ def train_previous_day_candle_rules(
                 or min(op, hi, lo, cl) <= 0 or hi < max(op, cl, lo)
                 or lo > min(op, cl, hi) or closed <= opened
                 or closed > cutoff or row_available < closed or row_available > cutoff
-                or opened in seen):
+                or opened in seen or evidence_id in evidence_seen):
             rejected += 1
             continue
         seen.add(opened)
+        evidence_seen.add(evidence_id)
         span = hi - lo
         body = abs(cl - op) / span if span > 0 else 0.0
         body_band = "small" if body < 0.25 else "medium" if body < 0.60 else "large"
@@ -147,12 +148,12 @@ def build_lesson26_inputs_from_history(
     cutoff = _int(training_cutoff_time_ms)
     evaluation_start = _int(evaluation_start_time_ms)
     if (now is None or cutoff is None or evaluation_start is None
-            or cutoff >= evaluation_start or evaluation_start > now
+            or cutoff > evaluation_start or evaluation_start > now
             or not isinstance(history, dict)):
         return {"status": "invalid_request", "reason": "invalid_lesson26_history_split_policy"}
     if (history.get("status") != "available" or history.get("timeframe") != "1d"
-            or history.get("live_network_used") is True
-            or history.get("source_venue_mixing") is True):
+            or history.get("live_network_used") is not False
+            or history.get("source_venue_mixing") is not False):
         return {"status": "partial", "reason": "clean_historical_daily_reader_result_required"}
     source = _str(history.get("source_id"))
     bars = history.get("bars")
@@ -176,11 +177,24 @@ def build_lesson26_inputs_from_history(
     if not training_rows or not evaluation_rows:
         return {"status": "partial", "reason": "historical_train_or_evaluation_window_empty",
                 "training_rows": len(training_rows), "evaluation_rows": len(evaluation_rows)}
+    training_evidence_ids = {
+        evidence_id for row in training_rows
+        if (evidence_id := _str(row.get("evidence_id"))) is not None
+    }
+    evaluation_evidence_ids = {
+        evidence_id for row in evaluation_rows
+        if (evidence_id := _str(row.get("evidence_id"))) is not None
+    }
+    if training_evidence_ids.intersection(evaluation_evidence_ids):
+        return {
+            "status": "invalid_data",
+            "reason": "lesson26_train_evaluation_evidence_identity_overlap",
+        }
     if (any(a["open_time_ms"] >= b["open_time_ms"] or a["close_time_ms"] > b["open_time_ms"]
             for a, b in zip(training_rows, training_rows[1:]))
             or any(a["open_time_ms"] >= b["open_time_ms"] or a["close_time_ms"] > b["open_time_ms"]
                    for a, b in zip(evaluation_rows, evaluation_rows[1:]))
-            or training_rows[-1]["close_time_ms"] >= evaluation_rows[0]["open_time_ms"]):
+            or training_rows[-1]["close_time_ms"] > evaluation_rows[0]["open_time_ms"]):
         return {"status": "invalid_data", "reason": "lesson26_train_evaluation_windows_overlap_or_duplicate"}
     training = {"status": "available", "source_id": source,
                 "available_at_ms": max(row["available_at_ms"] for row in training_rows),
@@ -193,6 +207,112 @@ def build_lesson26_inputs_from_history(
             "training_bar_count": len(training_rows), "evaluation_bar_count": len(evaluation_rows),
             "source_id": source, "point_in_time_split_verified": True,
             "live_network_used": False}
+
+
+def resolve_previous_day_candle_inputs(
+    payload: Any, *, observed_at_ms: int,
+) -> dict:
+    """Resolve Lesson 26 inputs once for both the standalone and full-curriculum runners.
+
+    Explicit training/observation inputs remain authoritative. The 1d archive
+    bridge is used only when both explicit inputs are absent; partial explicit
+    payloads are never silently completed from a second data path.
+    """
+    now = _int(observed_at_ms)
+    if now is None or not isinstance(payload, dict):
+        return {
+            "status": "invalid_request", "reason": "lesson26_payload_and_time_required",
+            "training": None, "daily_candles": None, "input_mode": "invalid_request",
+            "history_adapter": {"status": "not_used", "point_in_time_split_verified": False},
+        }
+
+    raw_training = payload.get("previous_day_training")
+    raw_daily = payload.get("daily_candles")
+    input_mode = "explicit_inputs" if raw_training is not None or raw_daily is not None else "missing_inputs"
+    history_adapter = {
+        "status": "not_used", "reason": None,
+        "point_in_time_split_verified": False,
+        "training_bar_count": 0, "evaluation_bar_count": 0,
+        "live_network_used": False,
+    }
+
+    history = payload.get("lesson26_daily_history")
+    if raw_training is None and raw_daily is None and isinstance(history, dict):
+        input_mode = "history_1d_split"
+        split = build_lesson26_inputs_from_history(
+            history, observed_at_ms=now,
+            training_cutoff_time_ms=payload.get("lesson26_training_cutoff_time_ms"),
+            evaluation_start_time_ms=payload.get("lesson26_evaluation_start_time_ms"),
+        )
+        history_adapter = {
+            "status": split.get("status", "partial"),
+            "reason": split.get("reason"),
+            "point_in_time_split_verified": split.get("point_in_time_split_verified", False),
+            "training_bar_count": split.get("training_bar_count", 0),
+            "evaluation_bar_count": split.get("evaluation_bar_count", 0),
+            "live_network_used": split.get("live_network_used", False),
+        }
+        if split.get("status") != "available":
+            return {
+                "status": split.get("status", "partial"),
+                "reason": split.get("reason", "historical_daily_split_unavailable"),
+                "training": None, "daily_candles": None,
+                "input_mode": input_mode, "history_adapter": history_adapter,
+            }
+        raw_training, raw_daily = split["training"], split["daily_candles"]
+
+    training = dict(raw_training) if isinstance(raw_training, dict) else raw_training
+    daily = dict(raw_daily) if isinstance(raw_daily, dict) else raw_daily
+
+    if isinstance(training, dict) and "trained_rules" not in training:
+        raw_rule_ids = training.get("trained_rule_ids")
+        if isinstance(raw_rule_ids, (list, tuple)):
+            training["trained_rules"] = [{"rule_id": rule_id} for rule_id in raw_rule_ids]
+        elif isinstance(training.get("bars"), (list, tuple)):
+            input_mode = (
+                "history_1d_split" if input_mode == "history_1d_split"
+                else "explicit_training_history"
+            )
+            training = train_previous_day_candle_rules(
+                training, observed_at_ms=now,
+                policy=payload.get("previous_day_training_policy", {}),
+            )
+
+    if isinstance(training, dict) and isinstance(training.get("trained_rules"), (list, tuple)):
+        # Preserve every declared rule identity, including malformed entries,
+        # so downstream strict validators can reject rather than silently drop it.
+        training.setdefault(
+            "trained_rule_ids",
+            [
+                rule.get("rule_id") if isinstance(rule, dict) else None
+                for rule in training["trained_rules"]
+            ],
+        )
+
+    if not isinstance(training, dict) or not isinstance(daily, dict):
+        reason = "previous_day_training_and_daily_candles_not_supplied"
+        if raw_training is not None or raw_daily is not None:
+            reason = "both_training_and_daily_candle_inputs_are_required"
+        return {
+            "status": "partial", "reason": reason,
+            "training": training, "daily_candles": daily,
+            "input_mode": input_mode, "history_adapter": history_adapter,
+        }
+
+    training_status = training.get("status")
+    if training_status != "available":
+        return {
+            "status": training_status if isinstance(training_status, str) else "partial",
+            "reason": training.get("reason", "previous_day_training_not_available"),
+            "training": training, "daily_candles": daily,
+            "input_mode": input_mode, "history_adapter": history_adapter,
+        }
+
+    return {
+        "status": "available", "reason": None,
+        "training": training, "daily_candles": daily,
+        "input_mode": input_mode, "history_adapter": history_adapter,
+    }
 
 
 def evaluate_previous_day_candle_learning(
@@ -234,6 +354,7 @@ def evaluate_previous_day_candle_learning(
         return {**_base(26, "invalid_data", now), "reason": "duplicate_trained_rule_id"}
     normalized = []
     seen = set()
+    evidence_seen = set()
     for row in bars:
         if not isinstance(row, dict):
             return {**_base(26, "invalid_data", now), "reason": "daily_bar_must_be_object"}
@@ -246,25 +367,77 @@ def evaluate_previous_day_candle_learning(
                 or min(op, hi, lo, cl) <= 0 or hi < max(op, cl, lo)
                 or lo > min(op, cl, hi) or closed <= opened
                 or closed > now or available < closed or available > now
-                or opened in seen):
+                or opened in seen or evidence_id in evidence_seen):
             return {**_base(26, "invalid_data", now),
                     "reason": "daily_ohlc_time_or_identity_invalid"}
         seen.add(opened)
+        evidence_seen.add(evidence_id)
         span = hi - lo
+        body_to_range = abs(cl - op) / span if span > 0 else 0.0
+        body_band = ("small" if body_to_range < 0.25 else
+                     "medium" if body_to_range < 0.60 else "large")
+        direction = "bullish" if cl > op else "bearish" if cl < op else "doji"
+        upper_wick = hi - max(op, cl)
+        lower_wick = min(op, cl) - lo
+        wick_shape = (
+            "upper_dominant" if upper_wick > lower_wick * 1.5 else
+            "lower_dominant" if lower_wick > upper_wick * 1.5 else "balanced"
+        )
         normalized.append({
             "evidence_id": evidence_id, "open_time_ms": opened,
-            "close_time_ms": closed, "direction": "bullish" if cl > op
-            else "bearish" if cl < op else "doji",
-            "body_to_range": abs(cl-op)/span if span > 0 else 0.0,
+            "close_time_ms": closed, "direction": direction,
+            "body_to_range": body_to_range,
+            "pattern_key": f"{direction}:{body_band}:{wick_shape}",
         })
     normalized.sort(key=lambda item: item["open_time_ms"])
     if any(a["open_time_ms"] >= b["open_time_ms"]
            for a, b in zip(normalized, normalized[1:])):
         return {**_base(26, "invalid_data", now), "reason": "daily_bars_not_chronological"}
     training_end = _int(training.get("training_end_time_ms"))
-    if training_end is not None and training_end >= normalized[0]["open_time_ms"]:
+    if training_end is not None and training_end > normalized[0]["open_time_ms"]:
         return {**_base(26, "invalid_data", now),
                 "reason": "training_history_overlaps_daily_evaluation_window"}
+
+    # Compare observed closed-candle morphology with the exact rule vocabulary
+    # emitted by train_previous_day_candle_rules. Legacy rules without pattern
+    # keys remain provenance-valid, but are explicitly marked non-comparable.
+    pattern_rules = {}
+    legacy_rule_ids = []
+    valid_directions = {"bullish", "bearish", "doji"}
+    valid_body_bands = {"small", "medium", "large"}
+    valid_wick_shapes = {"upper_dominant", "lower_dominant", "balanced"}
+    for rule in rules:
+        rule_id = rule["rule_id"].strip()
+        pattern_key = _str(rule.get("pattern_key"))
+        if pattern_key is None:
+            legacy_rule_ids.append(rule_id)
+            continue
+        parts = pattern_key.split(":")
+        if (len(parts) != 3 or parts[0] not in valid_directions
+                or parts[1] not in valid_body_bands
+                or parts[2] not in valid_wick_shapes):
+            return {**_base(26, "invalid_data", now),
+                    "reason": "trained_rule_pattern_key_invalid"}
+        if pattern_key in pattern_rules:
+            return {**_base(26, "invalid_data", now),
+                    "reason": "duplicate_trained_rule_pattern_key"}
+        pattern_rules[pattern_key] = rule_id
+
+    matching_enabled = not legacy_rule_ids
+    observed_pattern_keys = sorted({row["pattern_key"] for row in normalized})
+    matched_rule_ids = (
+        sorted(pattern_rules[key] for key in observed_pattern_keys if key in pattern_rules)
+        if matching_enabled else []
+    )
+    unmatched_rule_ids = (
+        sorted(rule_id for key, rule_id in pattern_rules.items()
+               if key not in set(observed_pattern_keys))
+        if matching_enabled else []
+    )
+    matched_observation_count = (
+        sum(1 for row in normalized if row["pattern_key"] in pattern_rules)
+        if matching_enabled else None
+    )
     return {
         **_base(26, "available", now), "stance": "neutral",
         "available_at_ms": max(train_available, daily_available),
@@ -279,6 +452,14 @@ def evaluate_previous_day_candle_learning(
         "training_end_time_ms": training_end,
         "daily_bar_count": len(normalized),
         "daily_candle_observations": normalized,
+        "pattern_matching_status": (
+            "evaluated" if matching_enabled else "not_comparable_legacy_rules"
+        ),
+        "observed_pattern_keys": observed_pattern_keys,
+        "matched_rule_ids": matched_rule_ids,
+        "unmatched_rule_ids": unmatched_rule_ids,
+        "matched_observation_count": matched_observation_count,
+        "legacy_rule_ids_without_pattern_key": sorted(legacy_rule_ids),
         "training_and_market_evidence_separate": True,
         "pattern_profitability_inferred": False,
     }
@@ -1077,35 +1258,26 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
     if now is None or not isinstance(payload, dict):
         return {"version": VERSION, "status": "invalid_request", "mode": "SHADOW_ONLY",
                 "lessons": {}, "genesis_score": None, "verdict": "UNKNOWN"}
-    first_input, second_input = payload.get("previous_day_training"), payload.get("daily_candles")
-    if first_input is None and second_input is None and isinstance(payload.get("lesson26_daily_history"), dict):
-        split = build_lesson26_inputs_from_history(
-            payload.get("lesson26_daily_history"), observed_at_ms=now,
-            training_cutoff_time_ms=payload.get("lesson26_training_cutoff_time_ms"),
-            evaluation_start_time_ms=payload.get("lesson26_evaluation_start_time_ms"))
-        if split.get("status") == "available":
-            first_input, second_input = split["training"], split["daily_candles"]
-    if isinstance(first_input, dict) and "trained_rules" not in first_input and isinstance(first_input.get("bars"), (list, tuple)):
-        first_input = train_previous_day_candle_rules(
-            first_input, observed_at_ms=now, policy=payload.get("previous_day_training_policy", {}))
+    resolution = resolve_previous_day_candle_inputs(payload, observed_at_ms=now)
+    first_input, second_input = resolution["training"], resolution["daily_candles"]
     results = {}
     # Preserve the effective inputs after history splitting and optional training.
     # Re-reading payload["daily_candles"] here would silently discard the bridge output.
-    if not isinstance(first_input, dict) or not isinstance(second_input, dict):
-        # Missing training/observations are expected in partial historical
-        # imports. Report abstention instead of misclassifying as bad request.
+    if resolution["status"] != "available":
         results["26"] = {
-            **_base(26, "partial", now),
-            "reason": "previous_day_training_and_daily_candles_not_supplied",
-            "training_component_status": "missing" if not isinstance(first_input, dict) else "supplied",
-            "daily_candle_component_status": "missing" if not isinstance(second_input, dict) else "supplied",
+            **_base(26, resolution["status"], now),
+            "reason": resolution.get("reason"),
+            "training_component_status": "available" if isinstance(first_input, dict) else "missing",
+            "daily_candle_component_status": "available" if isinstance(second_input, dict) else "missing",
             "training_and_market_evidence_separate": True,
+            "lesson26_input_mode": resolution["input_mode"],
             "score": None,
         }
     else:
         results["26"] = evaluate_previous_day_candle_learning(
             first_input, second_input, observed_at_ms=now
         )
+    results["26"]["lesson26_input_mode"] = resolution["input_mode"]
     results["27"] = analyze_volatility_clustering(
         payload.get("returns"), observed_at_ms=now, policy=payload.get("volatility_policy", {}))
     results["28"] = analyze_cross_sectional_strength(
@@ -1125,6 +1297,8 @@ def run_lessons_26_to_30(payload: dict, *, observed_at_ms: int) -> dict:
     return {
         "version": VERSION, "status": "shadow_only", "mode": "SHADOW_ONLY",
         "read_only": True, "lessons": results,
+        "lesson26_input_mode": resolution["input_mode"],
+        "lesson26_history_adapter": resolution["history_adapter"],
         "integration_gate": results["30"]["integration_gate"],
         "genesis_score": None, "verdict": "UNKNOWN", "badge": "neutral",
         "affects_radar_membership": False, "affects_radar_order": False,

@@ -1,7 +1,8 @@
 import math
 
 from backend.learning.storm_genesis_market_dynamics import (
-    evaluate_previous_day_candle_learning, analyze_volatility_clustering,
+    evaluate_previous_day_candle_learning, train_previous_day_candle_rules,
+    analyze_volatility_clustering,
     analyze_cross_sectional_strength, analyze_candidate_exposure_risk,
     coordinate_lessons_1_to_29, run_lessons_26_to_30,
 )
@@ -874,3 +875,216 @@ def test_lesson27_runner_forwards_historical_returns_and_policy():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson26_matches_trained_morphology_rules_against_closed_daily_bars():
+    training = {
+        "status": "available", "source_id": "training-v2",
+        "available_at_ms": NOW - 500, "training_end_time_ms": NOW - 86_500_000,
+        "trained_rules": [
+            {"rule_id": "rule-bullish-large-balanced",
+             "pattern_key": "bullish:large:balanced"},
+            {"rule_id": "rule-bearish-small-upper",
+             "pattern_key": "bearish:small:upper_dominant"},
+        ],
+    }
+    daily = {
+        "status": "available", "source_id": "daily-feed",
+        "available_at_ms": NOW - 100, "as_of_ms": NOW - 100,
+        "timezone": "UTC", "fully_closed": True,
+        "bars": [
+            {"evidence_id": "daily:bull", "open_time_ms": NOW - 86_400_000,
+             "close_time_ms": NOW - 1_000, "available_at_ms": NOW - 1_000,
+             "open": 100, "high": 104, "low": 99, "close": 103},
+        ],
+    }
+    out = evaluate_previous_day_candle_learning(training, daily, observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert out["pattern_matching_status"] == "evaluated"
+    assert out["matched_rule_ids"] == ["rule-bullish-large-balanced"]
+    assert out["unmatched_rule_ids"] == ["rule-bearish-small-upper"]
+    assert out["matched_observation_count"] == 1
+    assert out["stance"] == "neutral"
+    assert out["score"] is None
+    assert out["pattern_profitability_inferred"] is False
+
+
+def test_lesson26_legacy_rules_are_not_reported_as_pattern_matches():
+    training = _training()
+    out = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
+    assert out["status"] == "available"
+    assert out["pattern_matching_status"] == "not_comparable_legacy_rules"
+    assert out["matched_rule_ids"] == []
+    assert out["matched_observation_count"] is None
+    assert out["legacy_rule_ids_without_pattern_key"] == ["doji", "engulfing"]
+
+
+def test_lesson26_rejects_malformed_trained_pattern_vocabulary():
+    training = {
+        "status": "available", "source_id": "training-v2",
+        "available_at_ms": NOW - 500,
+        "trained_rules": [{"rule_id": "bad-rule", "pattern_key": "bullish:unknown:balanced"}],
+    }
+    out = evaluate_previous_day_candle_learning(training, _daily(), observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "trained_rule_pattern_key_invalid"
+
+
+def test_lesson26_rejects_duplicate_evidence_ids_across_distinct_daily_bars():
+    daily = _daily()
+    second = dict(daily["bars"][0])
+    second["open_time_ms"] -= 86_400_000
+    second["close_time_ms"] -= 86_400_000
+    second["available_at_ms"] -= 86_400_000
+    daily["bars"].append(second)
+    out = evaluate_previous_day_candle_learning(_training(), daily, observed_at_ms=NOW)
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "daily_ohlc_time_or_identity_invalid"
+
+
+def test_lesson26_training_rejects_duplicate_evidence_ids():
+    bars = []
+    for index, evidence_id in enumerate(("same", "same", "unique-2", "unique-3")):
+        opened = NOW - 10_000 + index * 2_000
+        bars.append({
+            "open_time_ms": opened, "close_time_ms": opened + 1_000,
+            "available_at_ms": opened + 1_000, "evidence_id": evidence_id,
+            "open": 100, "high": 103, "low": 99, "close": 102,
+        })
+    history = {
+        "status": "available", "source_id": "daily-history",
+        "available_at_ms": NOW - 1_000,
+        "training_cutoff_time_ms": NOW - 500, "bars": bars,
+    }
+    out = train_previous_day_candle_rules(
+        history, observed_at_ms=NOW,
+        policy={"min_samples": 3, "min_rule_samples": 1},
+    )
+    assert out["status"] == "available"
+    assert out["training_sample_count"] == 3
+    assert out["rejected_samples"] == 1
+
+
+def test_lesson26_history_reader_requires_explicit_historical_only_provenance():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+
+    history = {
+        "status": "available", "timeframe": "1d", "source_id": "archive",
+        "bars": [], 
+    }
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW,
+        training_cutoff_time_ms=NOW - 10_000,
+        evaluation_start_time_ms=NOW - 5_000,
+    )
+    assert out["status"] == "partial"
+    assert out["reason"] == "clean_historical_daily_reader_result_required"
+
+
+def test_lesson26_resolver_does_not_mix_partial_explicit_input_with_history():
+    from backend.learning.storm_genesis_market_dynamics import resolve_previous_day_candle_inputs
+
+    caller_training = {
+        "status": "available",
+        "source_id": "caller-training-source",
+        "available_at_ms": NOW - 500,
+        "trained_rules": [{
+            "rule_id": "caller-rule",
+            "pattern_key": "bullish:large:balanced",
+        }],
+    }
+    history = {
+        "status": "available",
+        "source_id": "archive-source",
+        "timeframe": "1d",
+        "live_network_used": False,
+        "source_venue_mixing": False,
+        "bars": [],
+    }
+
+    resolved = resolve_previous_day_candle_inputs({
+        "previous_day_training": caller_training,
+        "daily_candles": None,
+        "lesson26_daily_history": history,
+        "lesson26_training_cutoff_time_ms": NOW - 10_000,
+        "lesson26_evaluation_start_time_ms": NOW - 5_000,
+    }, observed_at_ms=NOW)
+
+    assert resolved["status"] == "partial"
+    assert resolved["input_mode"] == "explicit_inputs"
+    assert resolved["history_adapter"]["status"] == "not_used"
+    assert resolved["training"]["source_id"] == "caller-training-source"
+    assert resolved["daily_candles"] is None
+
+
+def test_lesson26_history_reader_rejects_evidence_identity_reuse_across_windows():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+
+    day = 86_400_000
+    training_open = NOW - 3 * day
+    evaluation_open = NOW - day
+    history = {
+        "status": "available",
+        "source_id": "verified-daily-archive",
+        "timeframe": "1d",
+        "live_network_used": False,
+        "source_venue_mixing": False,
+        "bars": [
+            {
+                "evidence_id": "reused-provider-row",
+                "open_time_ms": training_open,
+                "close_time_ms": training_open + day - 1,
+                "available_at_ms": training_open + day - 1,
+                "open": 100, "high": 104, "low": 99, "close": 103,
+            },
+            {
+                "evidence_id": "reused-provider-row",
+                "open_time_ms": evaluation_open,
+                "close_time_ms": NOW - 1,
+                "available_at_ms": NOW - 1,
+                "open": 100, "high": 104, "low": 99, "close": 103,
+            },
+        ],
+    }
+
+    out = build_lesson26_inputs_from_history(
+        history, observed_at_ms=NOW,
+        training_cutoff_time_ms=NOW - 2 * day,
+        evaluation_start_time_ms=NOW - day,
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "lesson26_train_evaluation_evidence_identity_overlap"
+
+
+def test_lesson26_history_reader_accepts_adjacent_exclusive_close_windows():
+    from backend.learning.storm_genesis_market_dynamics import build_lesson26_inputs_from_history
+
+    day = 86_400_000
+    bars = []
+    for index in range(21):
+        opened = NOW - (21 - index) * day
+        closed = opened + day
+        bars.append({
+            "evidence_id": f"daily:{index}",
+            "open_time_ms": opened,
+            "close_time_ms": closed,
+            "available_at_ms": closed,
+            "open": 100, "high": 104, "low": 99, "close": 103,
+        })
+    split = build_lesson26_inputs_from_history(
+        {
+            "status": "available", "source_id": "verified-1d-archive",
+            "timeframe": "1d", "live_network_used": False,
+            "source_venue_mixing": False, "bars": bars,
+        },
+        observed_at_ms=NOW,
+        training_cutoff_time_ms=NOW - day,
+        evaluation_start_time_ms=NOW - day,
+    )
+    assert split["status"] == "available"
+    assert split["point_in_time_split_verified"] is True
+    assert split["training_bar_count"] == 20
+    assert split["evaluation_bar_count"] == 1
+    assert split["training"]["bars"][-1]["close_time_ms"] == (
+        split["daily_candles"]["bars"][0]["open_time_ms"]
+    )
