@@ -725,3 +725,16 @@ def test_lesson35_partial_diagnostic_abstains_when_evidence_overlap_exists():
     assert out["provisional_vote_domains"] == []
     assert out["vote_ready"] is False
     assert out["consensus_vote"] == "ABSTAIN"
+
+
+def test_lesson35_partial_lesson_ids_are_reported_once_when_multiple_checks_fail():
+    data = _all_34()
+    data["1"]["status"] = "partial"
+    data["1"]["evidence_ids"] = ["valid-evidence", " "]
+
+    out = coordinate_lessons_1_to_34(data, observed_at_ms=NOW)
+
+    assert out["vote_ready"] is False
+    assert out["consensus_vote"] == "ABSTAIN"
+    assert out["partial_lessons"].count(1) == 1
+    assert out["available_lessons"] == 33
