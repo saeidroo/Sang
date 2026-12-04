@@ -353,3 +353,27 @@ def test_lesson19_rejects_orderbook_level_quote_notional_overflow():
     assert out["buy_depth_status"] == "invalid_book"
     assert out["sell_depth_status"] == "invalid_book"
 
+
+
+def test_lesson17_rejects_malformed_optional_event_identity_instead_of_dropping_it():
+    rows = _sentiment_observations()
+    rows[0]["event_ids"] = ["headline-1", " "]
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=_sentiment_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert "headline-1" not in out["event_ids"]
+
+
+def test_lesson17_rejects_duplicate_event_ids_inside_one_observation():
+    rows = _sentiment_observations()
+    rows[0]["event_ids"] = ["headline-1", "headline-1"]
+    out = analyze_crowd_sentiment(
+        rows, observed_at_ms=NOW, feed_metadata=_feed(),
+        feed_complete=True, policy=_sentiment_policy(),
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert "headline-1" not in out["event_ids"]
