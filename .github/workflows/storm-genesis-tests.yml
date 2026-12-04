@@ -49,6 +49,8 @@ jobs:
           tests/test_storm_genesis_advanced.py
           tests/test_storm_genesis_consensus.py
           tests/test_storm_genesis_curriculum_grading.py
+          tests/test_storm_genesis_lesson_quality_report.py
+          tests/test_storm_genesis_lesson_synthetic_audit.py
           tests/test_storm_genesis_grading.py
           tests/test_storm_genesis_extended.py
           tests/test_storm_genesis_research.py

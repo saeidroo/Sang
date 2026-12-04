@@ -512,3 +512,30 @@ def test_lesson60_abstains_when_side_aware_lessons_mix_instruments():
     assert out["consensus_vote"] == "ABSTAIN"
     assert out["candidate_instrument_id"] is None
     assert "CANDIDATE_INSTRUMENT_MISMATCH_ACROSS_LESSONS" in out["reason_codes"]
+
+
+
+def test_lesson63_freezes_only_news_available_at_decision_cutoff():
+    feed = {
+        "snapshot_at_ms": NOW - 1_000,
+        "available_at_ms": NOW - 500,
+        "coverage_complete": True,
+        "feeds": {"wire": {"source_id": "wire-a"}},
+        "articles": [{
+            "article_id": "article-a",
+            "published_at_ms": NOW - 2_000,
+            "observed_at_ms": NOW - 1_000,
+            "available_at_ms": NOW - 500,
+            "evidence_id": "evidence-a",
+            "source_id": "wire-a",
+        }],
+    }
+    result = build_point_in_time_news_snapshot(
+        feed, decision_time_ms=NOW, policy={"max_snapshot_age_ms": 5_000})
+    assert result["lesson"] == 63
+    assert result["status"] == "available"
+    assert result["no_lookahead_verified"] is True
+    assert result["decision_time_ms"] == NOW
+    assert [row["article_id"] for row in result["eligible_articles"]] == ["article-a"]
+    assert result["rejected"] == []
+    assert len(result["snapshot_digest_sha256"]) == 64
