@@ -570,7 +570,6 @@ def run_full_genesis_evidence(payload: dict) -> dict:
     from .storm_genesis_lessons_36_40 import run_lessons_36_to_40
     from .storm_genesis_lessons_41_45 import run_lessons_41_to_45
     from .storm_genesis_lessons_46_50 import run_lessons_46_to_50
-    from .storm_genesis_curriculum_grading import build_curriculum_grading
 
     foundation_input = payload.get("foundation_payload")
     if not isinstance(foundation_input, dict):
@@ -985,39 +984,77 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         lessons64_payload["news_alert"] = payload["news_alert"]
     lessons64_payload["lesson_results_1_to_60"] = upstream_60
     lessons64 = run_lessons_61_to_64(lessons64_payload, observed_at_ms=observed)
-    curriculum_grading = build_curriculum_grading()
-    from .storm_genesis_lesson_quality_report import build_lesson_quality_report
 
-    # Preserve exact runtime lesson outputs and provenance in a complete report.
-    lesson_results_for_report = {str(key): value for key, value in wrapped_results.items()}
-    lesson_results_for_report.update({
-        "25": consensus,
-        "30": lesson30,
-        "35": lessons35.get("lessons", {}).get("35", {}),
-        "40": lessons40.get("lessons", {}).get("40", {}),
-        "45": lessons45.get("lessons", {}).get("45", {}),
-        "50": lessons50.get("lessons", {}).get("50", {}),
-        "55": lessons55.get("lessons", {}).get("55", {}),
-        "60": lessons56.get("lessons", {}).get("60", {}),
-        "64": lessons64.get("lessons", {}).get("64", {}),
-    })
+    # Flat, UI/API-friendly runtime view. No engineering/curriculum grade is produced.
+    lesson_results = {str(key): value for key, value in results.items()}
+    lesson_results["25"] = consensus
+    lesson_results["30"] = lesson30
     for lesson_id in range(31, 35):
-        lesson_results_for_report[str(lesson_id)] = lessons35.get("lessons", {}).get(str(lesson_id), {})
+        lesson_results[str(lesson_id)] = lessons35.get("lessons", {}).get(str(lesson_id), {})
+    lesson_results["35"] = lessons35.get("lessons", {}).get("35", {})
     for lesson_id in range(36, 40):
-        lesson_results_for_report[str(lesson_id)] = lessons40.get("lessons", {}).get(str(lesson_id), {})
+        lesson_results[str(lesson_id)] = lessons40.get("lessons", {}).get(str(lesson_id), {})
+    lesson_results["40"] = lessons40.get("lessons", {}).get("40", {})
     for lesson_id in range(41, 45):
-        lesson_results_for_report[str(lesson_id)] = lessons45.get("lessons", {}).get(str(lesson_id), {})
+        lesson_results[str(lesson_id)] = lessons45.get("lessons", {}).get(str(lesson_id), {})
+    lesson_results["45"] = lessons45.get("lessons", {}).get("45", {})
     for lesson_id in range(46, 50):
-        lesson_results_for_report[str(lesson_id)] = lessons50.get("lessons", {}).get(str(lesson_id), {})
+        lesson_results[str(lesson_id)] = lessons50.get("lessons", {}).get(str(lesson_id), {})
+    lesson_results["50"] = lessons50.get("lessons", {}).get("50", {})
     for lesson_id in range(51, 55):
-        lesson_results_for_report[str(lesson_id)] = lessons55.get("lessons", {}).get(str(lesson_id), {})
+        lesson_results[str(lesson_id)] = lessons55.get("lessons", {}).get(str(lesson_id), {})
+    lesson_results["55"] = lessons55.get("lessons", {}).get("55", {})
     for lesson_id in range(56, 60):
-        lesson_results_for_report[str(lesson_id)] = lessons56.get("lessons", {}).get(str(lesson_id), {})
+        lesson_results[str(lesson_id)] = lessons56.get("lessons", {}).get(str(lesson_id), {})
+    lesson_results["60"] = lessons56.get("lessons", {}).get("60", {})
     for lesson_id in range(61, 64):
-        lesson_results_for_report[str(lesson_id)] = lessons64.get("lessons", {}).get(str(lesson_id), {})
-    lesson_quality_report = build_lesson_quality_report(
-        curriculum_grading, lesson_results_for_report
-    )
+        lesson_results[str(lesson_id)] = lessons64.get("lessons", {}).get(str(lesson_id), {})
+    lesson_results["64"] = lessons64.get("lessons", {}).get("64", {})
+    for lesson_id in range(1, 65):
+        item = lesson_results.get(str(lesson_id))
+        if not isinstance(item, dict) or not item:
+            lesson_results[str(lesson_id)] = {
+                "lesson": lesson_id, "status": "not_evaluated", "score": None,
+                "reason_codes": ["LESSON_RESULT_MISSING_FROM_RUNNER"],
+            }
+
+    status_fa = {
+        "available": "اجرا شد؛ جزئیات و شواهد همین درس در خروجی موجود است.",
+        "ok": "اجرا شد؛ جزئیات و شواهد همین درس در خروجی موجود است.",
+        "partial": "بخشی از ورودی‌ها یا شواهد این درس ناقص است.",
+        "insufficient_data": "دادهٔ کافی برای ارزیابی این درس وجود ندارد.",
+        "insufficient_history": "تاریخچهٔ کافی برای ارزیابی این درس وجود ندارد.",
+        "unavailable": "منبع یا دادهٔ موردنیاز این درس در دسترس نیست.",
+        "not_evaluated": "این درس در این اجرا ارزیابی نشده است.",
+        "invalid_data": "دادهٔ ورودی نامعتبر یا ناسازگار بوده و پذیرفته نشده است.",
+        "invalid_input": "ساختار ورودی این درس معتبر نیست.",
+        "invalid_request": "درخواست این درس معتبر نیست.",
+    }
+    lesson_explanations = []
+    for lesson_id in range(1, 65):
+        item = lesson_results[str(lesson_id)]
+        status = str(item.get("status") or "not_evaluated")
+        reason = item.get("reason") or item.get("error")
+        reason_codes = item.get("reason_codes")
+        reason_text = ", ".join(str(code) for code in reason_codes) if isinstance(reason_codes, (list, tuple)) and reason_codes else None
+        explanation = status_fa.get(status, f"وضعیت اجرا: {status}")
+        if reason:
+            explanation += f" دلیل: {str(reason)[:500]}"
+        elif reason_text:
+            explanation += f" کدهای علت: {reason_text[:500]}"
+        lesson_explanations.append({
+            "lesson_id": lesson_id, "status": status,
+            "score": item.get("score", item.get("score_1_to_10")),
+            "stance": item.get("stance", "unknown"),
+            "explanation_fa": explanation,
+            "reason": reason, "reason_codes": reason_codes or [],
+            "source_id": item.get("source_id"),
+            "source_ids": item.get("source_ids", []),
+            "evidence_ids": item.get("evidence_ids", []),
+            "observed_at_ms": item.get("observed_at_ms"),
+            "available_at_ms": item.get("available_at_ms"),
+        })
+
     return {
         "engine": "storm_genesis", "version": VERSION,
         "status": "shadow_only", "mode": "SHADOW_ONLY",
@@ -1025,8 +1062,15 @@ def run_full_genesis_evidence(payload: dict) -> dict:
         "affects_radar_membership": False, "affects_radar_order": False,
         "affects_radar_rank": False,
         "as_of_ms": observed,
-        "curriculum_grading": curriculum_grading,
-        "lesson_quality_report": lesson_quality_report,
+        "lesson_results": lesson_results,
+        "lesson_explanations": lesson_explanations,
+        "lesson_coverage": {
+            "total": 64,
+            "available": sum(1 for item in lesson_results.values() if item.get("status") in ("available", "ok")),
+            "partial": sum(1 for item in lesson_results.values() if item.get("status") == "partial"),
+            "not_evaluated": sum(1 for item in lesson_results.values() if item.get("status") == "not_evaluated"),
+            "other_status": sum(1 for item in lesson_results.values() if item.get("status") not in ("available", "ok", "partial", "not_evaluated")),
+        },
         "lesson_1_to_5": foundation,
         "lesson_6_to_10": context,
         "lesson_11_to_15": advanced,

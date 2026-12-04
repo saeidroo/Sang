@@ -96,14 +96,3 @@ def test_every_genesis_lesson_has_a_named_fixture_regression_test():
         if not path.is_file() or test_name not in _test_function_names(path):
             missing.append((lesson_id, filename, test_name))
     assert not missing, f"Genesis lessons missing fixture test coverage: {missing}"
-
-
-def test_fixture_audit_does_not_mislabel_quality_grades_as_market_scores():
-    from backend.learning.storm_genesis_lesson_quality_report import build_lesson_quality_report
-    from backend.learning.storm_genesis_curriculum_grading import build_curriculum_grading
-
-    report = build_lesson_quality_report(build_curriculum_grading())
-    assert report["grade_semantics"] == "implementation_quality_not_market_direction_or_profit_probability"
-    assert report["market_score_activated"] is False
-    assert report["scored_lesson_count"] == 14
-    assert report["descriptive_lesson_count"] == 50
