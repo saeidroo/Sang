@@ -1,0 +1,28 @@
+name: Export Genesis Bybit Validator
+on:
+  push:
+    branches:
+      - export/genesis-validator-only-20261204
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package validator
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          p=Path('scripts/validate_bybit_archive_e2e.py')
+          if not p.is_file(): raise SystemExit('validator missing')
+          with ZipFile('genesis-validator.zip','w',ZIP_DEFLATED) as z:
+              z.write(p,p.as_posix())
+          print('validator_bytes',p.stat().st_size)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: genesis-bybit-validator
+          path: genesis-validator.zip
+          retention-days: 3
