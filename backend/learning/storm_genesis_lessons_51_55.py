@@ -63,7 +63,7 @@ def analyze_futures_curve(rows: Any, *, observed_at_ms: int, policy: dict) -> di
         price = _num(row.get("price"), 1e-9)
         if (None in (src, venue, inst, contract, evidence, expiry, stamp, available, price)
                 or inst != instrument or expiry <= now or stamp > now or available < stamp
-                or available > now or contract in contracts):
+                or available > now or contract in contracts or evidence in ids):
             return {**_base(51, "invalid_data", now), "reason": "invalid_or_duplicate_futures_contract"}
         contracts.add(contract); sources.add(src); ids.add(evidence); times.append(stamp); avs.append(available)
         basis = ((price/sp)-1.0) * DAY_MS/(expiry-stamp) * 365.0 * 100.0
@@ -73,7 +73,7 @@ def analyze_futures_curve(rows: Any, *, observed_at_ms: int, policy: dict) -> di
                       "price": price, "annualized_basis_pct": basis})
     if len(curve) < minimum or len({x["expiry_time_ms"] for x in curve}) < 2:
         return {**_base(51, "partial", now), "reason": "insufficient_distinct_expiries"}
-    if max(times)-min(times) > skew or now-max(times) > age:
+    if max(times)-min(times) > skew or now-min(times) > age:
         return {**_base(51, "partial", now), "reason": "futures_curve_time_alignment_failed"}
     curve.sort(key=lambda x: x["expiry_time_ms"])
     curve_slope = curve[-1]["annualized_basis_pct"] - curve[0]["annualized_basis_pct"]
@@ -108,7 +108,7 @@ def analyze_spot_volume_concentration(rows: Any, *, observed_at_ms: int, policy:
         rs, re, av = (_int(row.get(k)) for k in ("window_start_ms", "window_end_ms", "available_at_ms"))
         volume, evidence = _num(row.get("base_volume"), 0.0), _str(row.get("evidence_id"))
         if (None in (src, venue, inst, rs, re, av, volume, evidence) or inst != instrument
-                or rs != start or re != end or av < end or av > now or venue in venues):
+                or rs != start or re != end or av < end or av > now or venue in venues or evidence in ids):
             return {**_base(52, "invalid_data", now), "reason": "invalid_or_duplicate_venue_volume"}
         venues.add(venue); sources.add(src); ids.add(evidence); volumes.append(volume); avs.append(av)
     try:
@@ -209,7 +209,11 @@ def analyze_scheduled_event_window(events: Any, *, observed_at_ms: int, policy: 
             or start > now-before or end < now+after or available > now or max_age is None
             or now-available > max_age or minimum < 2):
         return {**_base(54, "partial", now), "reason": "complete_multi_source_calendar_coverage_required"}
-    declared = {_str(x) for x in declared_raw if _str(x)}
+    normalized_declared = [_str(x) for x in declared_raw]
+    if (any(x is None for x in normalized_declared)
+            or len(normalized_declared) != len(set(normalized_declared))):
+        return {**_base(54, "invalid_data", now), "reason": "invalid_calendar_coverage_source_ids"}
+    declared = set(normalized_declared)
     if len(declared) < minimum:
         return {**_base(54, "partial", now), "reason": "insufficient_calendar_coverage_sources"}
     seen, ids, included, avs = set(), set(), [], [available]
@@ -220,11 +224,17 @@ def analyze_scheduled_event_window(events: Any, *, observed_at_ms: int, policy: 
         event_time, event_av = _int(row.get("event_time_ms")), _int(row.get("available_at_ms"))
         impact, status, evidence = _str(row.get("impact_level")), _str(row.get("status")), _str(row.get("evidence_id"))
         raw_sources = row.get("source_ids")
-        sources = {_str(x) for x in raw_sources if _str(x)} if isinstance(raw_sources, (list, tuple)) else set()
+        normalized_sources = ([_str(x) for x in raw_sources]
+                              if isinstance(raw_sources, (list, tuple)) else [])
+        sources = {x for x in normalized_sources if x}
+        if (any(x is None for x in normalized_sources)
+                or len(normalized_sources) != len(set(normalized_sources))
+                or not isinstance(raw_sources, (list, tuple))):
+            return {**_base(54, "invalid_data", now), "reason": "invalid_event_source_ids"}
         if (None in (event_id, scope, event_time, event_av, impact, status, evidence)
                 or event_id in seen or len(sources) < 2 or not sources.issubset(declared)
                 or event_av > now or impact not in {"low", "medium", "high"}
-                or status not in {"scheduled", "cancelled"}):
+                or status not in {"scheduled", "cancelled"} or evidence in ids):
             return {**_base(54, "invalid_data", now), "reason": "invalid_or_duplicate_calendar_event"}
         seen.add(event_id); ids.add(evidence); avs.append(event_av)
         if scope in {"ALL", instrument} and now-before <= event_time <= now+after and status == "scheduled":
@@ -262,16 +272,33 @@ def coordinate_lessons_1_to_54(lesson_results: Any, *, observed_at_ms: int) -> d
         if ((oo is not None and oi is not None and oo != oi) or (ao is not None and ai is not None and ao != ai)):
             invalid.append(lesson)
         obs, av = _int(oo if oo is not None else oi), _int(ao if ao is not None else ai)
-        if obs is None or av is None or obs > now or av > now: invalid.append(lesson)
+        if obs is None or av is None or obs > now or av > now or av < obs: invalid.append(lesson)
         sources, evidence, events = set(), set(), set()
         for item in (raw, result) if raw is not result else (raw,):
-            sid = _str(item.get("source_id"))
-            if sid: sources.add(sid)
+            sid_raw = item.get("source_id")
+            if sid_raw is not None:
+                sid = _str(sid_raw)
+                if sid is None: invalid.append(lesson)
+                else: sources.add(sid)
             vals = item.get("source_ids", [])
-            if isinstance(vals, (list, tuple)): sources.update(_str(x) for x in vals if _str(x))
+            if vals is not None:
+                if not isinstance(vals, (list, tuple)):
+                    invalid.append(lesson)
+                else:
+                    normalized = [_str(x) for x in vals]
+                    if any(x is None for x in normalized) or len(normalized) != len(set(normalized)):
+                        invalid.append(lesson)
+                    sources.update(x for x in normalized if x)
             for key, target in (("evidence_ids", evidence), ("event_ids", events)):
                 vals = item.get(key, [])
-                if isinstance(vals, (list, tuple)): target.update(_str(x) for x in vals if _str(x))
+                if vals is not None:
+                    if not isinstance(vals, (list, tuple)):
+                        invalid.append(lesson)
+                    else:
+                        normalized = [_str(x) for x in vals]
+                        if any(x is None for x in normalized) or len(normalized) != len(set(normalized)):
+                            invalid.append(lesson)
+                        target.update(x for x in normalized if x)
         if not sources: no_source.append(lesson)
         if not evidence: no_evidence.append(lesson)
         for value in evidence: evidence_owners.setdefault(value, []).append(lesson)
