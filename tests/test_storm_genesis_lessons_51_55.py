@@ -167,3 +167,18 @@ def test_lesson52_rejects_overflowed_reported_volume_total():
     out = analyze_spot_volume_concentration(rows, observed_at_ms=NOW, policy=policy)
     assert out["status"] == "invalid_data"
     assert out["score"] is None
+
+
+
+def test_lesson55_rejects_malformed_and_duplicate_identity_lists():
+    results = _all_54()
+    results["7"]["evidence_ids"] = ["evidence-7", "evidence-7"]
+    blocked = coordinate_lessons_1_to_54(results, observed_at_ms=NOW)
+    assert blocked["audit_ready"] is False
+    assert 7 in blocked["invalid_lessons"]
+
+    results = _all_54()
+    results["8"]["source_ids"] = ["source-8", None]
+    blocked = coordinate_lessons_1_to_54(results, observed_at_ms=NOW)
+    assert blocked["audit_ready"] is False
+    assert 8 in blocked["invalid_lessons"]

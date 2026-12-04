@@ -264,14 +264,26 @@ def coordinate_lessons_1_to_54(lesson_results: Any, *, observed_at_ms: int) -> d
         obs, av = _int(oo if oo is not None else oi), _int(ao if ao is not None else ai)
         if obs is None or av is None or obs > now or av > now: invalid.append(lesson)
         sources, evidence, events = set(), set(), set()
+        identity_invalid = False
         for item in (raw, result) if raw is not result else (raw,):
-            sid = _str(item.get("source_id"))
+            sid_raw = item.get("source_id")
+            sid = _str(sid_raw)
+            if sid_raw is not None and sid is None:
+                identity_invalid = True
             if sid: sources.add(sid)
-            vals = item.get("source_ids", [])
-            if isinstance(vals, (list, tuple)): sources.update(_str(x) for x in vals if _str(x))
-            for key, target in (("evidence_ids", evidence), ("event_ids", events)):
+            for key, target in (("source_ids", sources),
+                                ("evidence_ids", evidence), ("event_ids", events)):
                 vals = item.get(key, [])
-                if isinstance(vals, (list, tuple)): target.update(_str(x) for x in vals if _str(x))
+                if key in item and not isinstance(vals, (list, tuple)):
+                    identity_invalid = True
+                    continue
+                cleaned = [_str(value) for value in vals]
+                valid = [value for value in cleaned if value is not None]
+                if any(value is None for value in cleaned) or len(valid) != len(set(valid)):
+                    identity_invalid = True
+                target.update(valid)
+        if identity_invalid:
+            invalid.append(lesson)
         if not sources: no_source.append(lesson)
         if not evidence: no_evidence.append(lesson)
         for value in evidence: evidence_owners.setdefault(value, []).append(lesson)

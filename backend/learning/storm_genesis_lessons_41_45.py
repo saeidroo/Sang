@@ -252,7 +252,7 @@ def coordinate_lessons_1_to_44(lesson_results: Any, *, observed_at_ms: int) -> d
     now = _int(observed_at_ms)
     if now is None or not isinstance(lesson_results, dict):
         return {**_base(45, "invalid_request", now), "reason": "lesson_results_and_time_required"}
-    missing, partial, bad_time, no_source, no_evidence = [], [], [], [], []
+    missing, partial, bad_time, bad_identity, no_source, no_evidence = [], [], [], [], [], []
     owners, event_owners, provenance = {}, {}, {}
     for lesson in range(1, 45):
         raw = lesson_results.get(str(lesson), lesson_results.get(lesson))
@@ -276,15 +276,27 @@ def coordinate_lessons_1_to_44(lesson_results: Any, *, observed_at_ms: int) -> d
             bad_time.append(lesson)
         containers = (raw, result) if result is not raw else (raw,)
         sources, evidence, events = set(), set(), set()
+        identity_invalid = False
         for item in containers:
-            sid = _str(item.get("source_id"))
+            sid_raw = item.get("source_id")
+            sid = _str(sid_raw)
+            if sid_raw is not None and sid is None:
+                identity_invalid = True
             if sid: sources.add(sid)
-            for x in item.get("source_ids", []) if isinstance(item.get("source_ids", []), (list, tuple)) else []:
-                if _str(x): sources.add(_str(x))
-            for field, target in (("evidence_ids", evidence), ("event_ids", events)):
+            for field, target in (("source_ids", sources),
+                                  ("evidence_ids", evidence), ("event_ids", events)):
                 values = item.get(field, [])
-                if isinstance(values, (list, tuple)):
-                    target.update(_str(x) for x in values if _str(x))
+                if field in item and not isinstance(values, (list, tuple)):
+                    identity_invalid = True
+                    continue
+                cleaned = [_str(value) for value in values]
+                valid = [value for value in cleaned if value is not None]
+                if any(value is None for value in cleaned) or len(valid) != len(set(valid)):
+                    identity_invalid = True
+                target.update(valid)
+        if identity_invalid:
+            bad_identity.append(lesson)
+            partial.append(lesson)
         if not sources: no_source.append(lesson)
         if not evidence: no_evidence.append(lesson)
         provenance[str(lesson)] = {"source_ids": sorted(sources), "observed_at_ms": obs,
@@ -299,11 +311,12 @@ def coordinate_lessons_1_to_44(lesson_results: Any, *, observed_at_ms: int) -> d
     l40_raw = lesson_results.get("40", lesson_results.get(40, {}))
     l40 = l40_raw.get("result", l40_raw) if isinstance(l40_raw, dict) else {}
     upstream_ready = isinstance(l40, dict) and l40.get("vote_ready") is True
-    ready = not (missing or partial or bad_time or no_source or no_evidence or overlaps or event_overlaps) and upstream_ready
+    ready = not (missing or partial or bad_time or bad_identity or no_source or no_evidence or overlaps or event_overlaps) and upstream_ready
     reasons = []
     if missing: reasons.append("LESSON_1_TO_44_MISSING")
     if partial: reasons.append("LESSON_1_TO_44_NOT_AVAILABLE")
     if bad_time: reasons.append("LESSON_EVIDENCE_TIME_INVALID")
+    if bad_identity: reasons.append("LESSON_EVIDENCE_IDENTITY_MALFORMED_OR_DUPLICATED")
     if no_source: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
     if no_evidence: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if overlaps or event_overlaps: reasons.append("CROSS_LESSON_EVIDENCE_OVERLAP")
@@ -313,7 +326,7 @@ def coordinate_lessons_1_to_44(lesson_results: Any, *, observed_at_ms: int) -> d
             "source_ids": ["storm_genesis_lesson_45_coordinator"],
             "evidence_ids": ["lesson45:final-audit"], "role": "non_voting_final_audit",
             "independent_vote": False, "required_lessons": 44, "missing_lessons": missing,
-            "partial_lessons": partial, "time_invalid_lessons": sorted(set(bad_time)),
+            "partial_lessons": partial, "time_invalid_lessons": sorted(set(bad_time)), "identity_invalid_lessons": sorted(set(bad_identity)),
             "lessons_without_source_identity": no_source,
             "lessons_without_evidence_identity": no_evidence,
             "overlap_audit": {"evidence_overlaps": overlaps, "event_overlaps": event_overlaps,

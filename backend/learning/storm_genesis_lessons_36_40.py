@@ -464,7 +464,7 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
         # Lesson 38 is liquidity/execution risk context, not a directional vote.
         39:"spot_perpetual_basis",
     }
-    missing, partial, bad_time = [], [], []
+    missing, partial, bad_time, invalid_identity_lessons = [], [], [], []
     evidence_owner, event_owner = {}, {}
     provenance = {}
     votes = {name: {"supports": [], "contradicts": [], "neutral": []}
@@ -501,19 +501,29 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
             bad_time.append(lesson)
         containers = (raw, result) if result is not raw else (raw,)
         source_ids, evidence_ids, event_ids = set(), set(), set()
+        identity_invalid = False
         for container in containers:
-            source_id = _string(container.get("source_id"))
+            source_id_raw = container.get("source_id")
+            source_id = _string(source_id_raw)
+            if source_id_raw is not None and source_id is None:
+                identity_invalid = True
             if source_id:
                 source_ids.add(source_id)
-            raw_sources = container.get("source_ids", [])
-            if isinstance(raw_sources, (list, tuple)):
-                source_ids.update(x.strip() for x in raw_sources
-                                  if isinstance(x, str) and x.strip())
-            for field, collected in (("evidence_ids", evidence_ids), ("event_ids", event_ids)):
+            for field, collected in (("source_ids", source_ids),
+                                     ("evidence_ids", evidence_ids),
+                                     ("event_ids", event_ids)):
                 raw_values = container.get(field, [])
-                if isinstance(raw_values, (list, tuple)):
-                    collected.update(x.strip() for x in raw_values
-                                     if isinstance(x, str) and x.strip())
+                if field in container and not isinstance(raw_values, (list, tuple)):
+                    identity_invalid = True
+                    continue
+                cleaned = [_string(value) for value in raw_values]
+                valid_values = [value for value in cleaned if value is not None]
+                if (any(value is None for value in cleaned)
+                        or len(valid_values) != len(set(valid_values))):
+                    identity_invalid = True
+                collected.update(valid_values)
+        if identity_invalid:
+            invalid_identity_lessons.append(lesson)
         provenance[str(lesson)] = {
             "source_ids": sorted(source_ids), "observed_at_ms": observed,
             "available_at_ms": available, "evidence_ids": sorted(evidence_ids),
@@ -551,8 +561,8 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     missing_evidence_identity = [
         int(lesson_id) for lesson_id, item in provenance.items() if not item["evidence_ids"]
     ]
-    complete = not (missing or partial or bad_time or missing_source_identity
-                    or missing_evidence_identity)
+    complete = not (missing or partial or bad_time or invalid_identity_lessons
+                    or missing_source_identity or missing_evidence_identity)
     # Incomplete, stale, conflicting-identity, or upstream-unready evidence
     # must abstain rather than display a directional consensus.
     if not complete or not l35_ready or overlaps:
@@ -567,6 +577,7 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
     if missing: reasons.append("LESSON_1_TO_39_MISSING")
     if partial: reasons.append("LESSON_1_TO_39_NOT_AVAILABLE")
     if bad_time: reasons.append("LESSON_EVIDENCE_TIME_INVALID")
+    if invalid_identity_lessons: reasons.append("LESSON_PROVENANCE_IDENTITY_MALFORMED_OR_DUPLICATED")
     if missing_source_identity: reasons.append("LESSON_SOURCE_IDENTITY_MISSING")
     if missing_evidence_identity: reasons.append("LESSON_EVIDENCE_IDENTITY_MISSING")
     if not l35_ready: reasons.append("LESSON_35_COORDINATION_NOT_READY")
@@ -584,7 +595,8 @@ def coordinate_lessons_1_to_39(lesson_results: Any, *, observed_at_ms: int,
         "role": "non_voting_final_audit_and_coordinator",
         "independent_vote": False, "required_lessons": 39,
         "missing_lessons": missing, "partial_lessons": partial,
-        "time_invalid_lessons": bad_time, "domain_votes": domain_votes,
+        "time_invalid_lessons": bad_time,
+        "invalid_identity_lessons": sorted(set(invalid_identity_lessons)), "domain_votes": domain_votes,
         "supporting_domains": support, "contradicting_domains": oppose,
         "mixed_domains": mixed, "consensus_vote": vote, "vote_ready": ready,
         "lesson_35_coordinator_ready": l35_ready,
