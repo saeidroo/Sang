@@ -30,4 +30,15 @@ policy باید train_fraction، حداقل تعداد train/OOS، embargo_ms، 
 تعداد و توزیع برچسب‌ها، شناسهٔ trainهای نگه‌داشته‌شده و purged، اندازهٔ OOS، میانگین net return، directional hit rate و reason codeها.
 
 ## مرز بسیار مهم
-عبور lesson 24 فقط یعنی ساختار dataset و جداسازی OOS از نظر قواعد این adapter قابل قبول است. این ماژول مدل امتیاز را fit نمی‌کند، score را کالیبره نمی‌کند و احتمال سود را محاسبه نمی‌کند. تأیید survivorship در این نسخه بر اساس metadata اعلام‌شدهٔ caller است و مستقلاً اثبات رمزنگاری‌شده یا audit خارجی نیست.
+عبور lesson 24 فقط یعنی ساختار dataset و جداسازی OOS از نظر قواعد این adapter قابل قبول است. این ماژول مدل امتیاز را fit نمی‌کند، score را کالیبره نمی‌کند و احتمال سود را محاسبه نمی‌کند. تأیید survivorship دیگر از boolean اعلام‌شدهٔ caller پذیرفته نمی‌شود. اکنون manifest نقطه‌درزمانی با universe ID، source ID، evidence ID، membership rule، attestation type، فهرست اعضا، تعداد اعضا، زمان snapshot/availability و completeness attestation لازم است. manifest باید پیش از زمان تصمیم هر sample در دسترس بوده باشد و instrument هر sample باید عضو همان universe باشد. این attestation metadata-based است و به‌تنهایی امضای رمزنگاری‌شده یا audit مستقل ناشر را اثبات نمی‌کند.
+
+
+## ممیزی تکمیلی survivorship — ۳ دسامبر ۲۰۲۶
+
+- نقص: مقدار `survivorship_controlled=True` از caller به‌تنهایی می‌توانست `validation_ready=True` ایجاد کند، بدون فهرست universe و زمان/منبع شواهد.
+- اصلاح: legacy boolean نادیده گرفته می‌شود؛ manifest با هویت منبع و evidence، membership rule، attestation type، فهرست اعضا، member count و زمان snapshot/availability لازم است.
+- هر sample باید در manifest باشد و manifest باید پیش از زمان تصمیم همان sample در دسترس بوده باشد؛ manifest پس از decision باعث رد نمونه و مسدودشدن OOS می‌شود.
+- regressionها: نبود manifest با boolean=true، sample خارج از universe، snapshot/availability پس از decision.
+- Genesis CI run `47047877257`: **691 passed / 24 skipped**.
+- نمرهٔ رسمی Lesson 24 هنوز ثبت نمی‌شود؛ آرشیو تاریخی مستقل و اعتبارسنجی واقعی manifest provider در این PR اثبات نشده است.
+- همچنان `calibration_activated=False` و `score=null`.

@@ -668,8 +668,48 @@ def evaluate_walk_forward_outcomes(
     dataset_version = _text(dataset_metadata.get("dataset_version"))
     universe_snapshot = _text(dataset_metadata.get("universe_snapshot_id"))
     label_version = _text(dataset_metadata.get("label_policy_version"))
-    universe_controlled = dataset_metadata.get("survivorship_controlled") is True
+    # A caller-supplied boolean is not evidence that the historical universe
+    # was survivorship-controlled. Require a point-in-time source-attested member
+    # manifest and validate every sample against that exact universe snapshot.
     dataset_available = _integer(dataset_metadata.get("available_at_ms"))
+    manifest = dataset_metadata.get("universe_manifest")
+    manifest_source = manifest_evidence = None
+    manifest_snapshot_ms = manifest_available_ms = None
+    universe_members: set[str] = set()
+    universe_controlled = False
+    if isinstance(manifest, dict):
+        manifest_id = _text(manifest.get("universe_id"))
+        manifest_source = _text(manifest.get("source_id"))
+        manifest_evidence = _text(manifest.get("evidence_id"))
+        membership_rule = _text(manifest.get("membership_rule"))
+        attestation_type = _text(manifest.get("attestation_type"))
+        manifest_snapshot = _integer(manifest.get("snapshot_time_ms"))
+        manifest_available = _integer(manifest.get("available_at_ms"))
+        raw_members = manifest.get("member_instrument_ids")
+        member_count = _integer(manifest.get("member_count"))
+        if isinstance(raw_members, (list, tuple)):
+            parsed_members = [_text(value) for value in raw_members]
+        else:
+            parsed_members = None
+        if (
+            manifest_id == universe_snapshot
+            and manifest_source is not None and manifest_evidence is not None
+            and membership_rule is not None and attestation_type is not None
+            and manifest_snapshot is not None and manifest_available is not None
+            and parsed_members is not None and bool(parsed_members)
+            and all(value is not None for value in parsed_members)
+            and len(set(parsed_members)) == len(parsed_members)
+            and member_count == len(parsed_members)
+            and manifest.get("completeness_attested") is True
+            and manifest_snapshot <= manifest_available <= now
+            and dataset_available is not None
+            and manifest_available <= dataset_available
+        ):
+            universe_members = set(parsed_members)
+            manifest_snapshot_ms = manifest_snapshot
+            manifest_available_ms = manifest_available
+            universe_controlled = True
+
     if (None in (train_fraction, min_train, min_oos, embargo,
                  positive_label, negative_label, min_oos_positive,
                  min_oos_negative, dataset_available)
@@ -680,10 +720,12 @@ def evaluate_walk_forward_outcomes(
                 "reason": "explicit_chronological_oos_and_dataset_provenance_policy_required"}
 
     rejected = {"malformed": 0, "future_or_unavailable": 0,
-                "duplicate_id": 0, "conflicting_duplicate": 0}
+                "duplicate_id": 0, "conflicting_duplicate": 0,
+                "outside_attested_universe": 0,
+                "manifest_not_available_at_decision": 0}
     by_id: dict[str, dict] = {}
     conflicted_ids = set()
-    sources = set()
+    sources = {manifest_source} if universe_controlled and manifest_source else set()
     for raw in samples:
         if not isinstance(raw, dict):
             rejected["malformed"] += 1
@@ -710,6 +752,14 @@ def evaluate_walk_forward_outcomes(
                 or outcome_available < exit_time or outcome_available > now
                 or decision > now):
             rejected["future_or_unavailable"] += 1
+            continue
+        if universe_controlled and (
+            decision < manifest_snapshot_ms or decision < manifest_available_ms
+        ):
+            rejected["manifest_not_available_at_decision"] += 1
+            continue
+        if universe_controlled and instrument not in universe_members:
+            rejected["outside_attested_universe"] += 1
             continue
         gross = (exit_price / entry - 1.0) * 10_000.0
         net = gross - cost
@@ -796,6 +846,11 @@ def evaluate_walk_forward_outcomes(
         reasons.append("OUTCOME_ROWS_REJECTED_OR_CONFLICTED")
     if not universe_controlled:
         reasons.append("SURVIVORSHIP_CONTROL_NOT_VERIFIED")
+        reasons.append("SURVIVORSHIP_CONTROL_ATTESTATION_REQUIRED")
+    if rejected["outside_attested_universe"]:
+        reasons.append("SAMPLE_OUTSIDE_ATTESTED_HISTORICAL_UNIVERSE")
+    if rejected["manifest_not_available_at_decision"]:
+        reasons.append("HISTORICAL_UNIVERSE_MANIFEST_NOT_AVAILABLE_AT_DECISION")
     if not oos_class_covered:
         reasons.append("OOS_POSITIVE_AND_NEGATIVE_CLASS_COVERAGE_INSUFFICIENT")
     if not ordered:
@@ -812,13 +867,18 @@ def evaluate_walk_forward_outcomes(
         ),
         "source_id": next(iter(sources)) if len(sources) == 1 else None,
         "source_ids": sorted(sources),
-        "evidence_ids": [f"outcome:{row['sample_id']}" for row in ordered],
+        "evidence_ids": (
+            ([f"universe:{manifest_evidence}"] if universe_controlled and manifest_evidence else [])
+            + [f"outcome:{row['sample_id']}" for row in ordered]
+        ),
         "event_ids": [f"outcome-event:{row['sample_id']}" for row in ordered],
         "dataset": {
             "dataset_version": dataset_version,
             "universe_snapshot_id": universe_snapshot,
             "label_policy_version": label_version,
             "survivorship_controlled": universe_controlled,
+            "universe_manifest_status": "attested" if universe_controlled else "missing_or_invalid",
+            "universe_manifest_evidence_id": manifest_evidence if universe_controlled else None,
             "available_at_ms": dataset_available,
         },
         "label_counts": counts,
