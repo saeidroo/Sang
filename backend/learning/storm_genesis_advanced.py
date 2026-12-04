@@ -1324,10 +1324,17 @@ def analyze_data_integrity(
     quality = normalized.get("quality", {})
     if not isinstance(quality, dict):
         quality = {}
-    status = normalized.get("status", "invalid_data")
+    normalization_status = normalized.get("status", "invalid_data")
+    status = normalization_status
     resample_status = resampled.get("status") if isinstance(resampled, dict) else None
+    # If the caller requested resampling, its result is part of the requested
+    # evidence contract. A failed or incomplete resample must not inherit the
+    # normalizer's "available" status or pass the lesson evidence gate.
+    if target_interval_ms is not None and resampled is not None and resample_status != "available":
+        status = resample_status or "invalid_data"
     return {
-        **base, "status": status, "normalization": normalized,
+        **base, "status": status, "normalization_status": normalization_status,
+        "normalization": normalized,
         "resampling": resampled, "resampling_status": resample_status,
         "quality": quality,
         "source_id": _unit(source_id), "instrument_id": _unit(instrument_id),
