@@ -237,6 +237,63 @@ def test_runner_keeps_l56_to_l64_shadow_only_and_abstains_on_missing_real_payloa
     assert second["real_orders_enabled"] is False
 
 
+
+
+def test_full_pipeline_uses_one_authoritative_news_alert_across_l56_and_l64():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    primary = _news_alert()
+    conflicting = _news_alert()
+    conflicting_article = dict(conflicting["genesis_news_feed"]["articles"][0])
+    conflicting_article.update({
+        "article_id": "article:conflicting-nested-feed",
+        "event_id": "article:conflicting-nested-feed",
+        "evidence_id": "article:conflicting-nested-feed",
+        "url": "https://www.coindesk.com/markets/conflicting-nested-feed",
+        "title": "Conflicting nested feed article",
+        "published_at_ms": NOW-120_000,
+    })
+    conflicting["genesis_news_feed"]["articles"] = [conflicting_article]
+
+    result = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "news_alert": primary,
+        "lessons_61_to_64_payload": {"news_alert": conflicting},
+    })
+
+    l56_publication_times = {
+        row.get("published_at_ms")
+        for row in result["lesson_56_to_59"]["56"].get("articles", [])
+    }
+    l64_publication_times = {
+        row.get("published_at_ms")
+        for row in result["lesson_64_news_bridge"].get("news_packet", {}).get("articles", [])
+    }
+    assert l56_publication_times == {NOW-60_000}
+    assert l64_publication_times == l56_publication_times
+
+
+def test_full_pipeline_uses_nested_news_alert_when_top_level_is_absent():
+    from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
+
+    nested = _news_alert()
+    result = run_full_genesis_evidence({
+        "observed_at_ms": NOW,
+        "lessons_61_to_64_payload": {"news_alert": nested},
+    })
+
+    l56_publication_times = {
+        row.get("published_at_ms")
+        for row in result["lesson_56_to_59"]["56"].get("articles", [])
+    }
+    l64_publication_times = {
+        row.get("published_at_ms")
+        for row in result["lesson_64_news_bridge"].get("news_packet", {}).get("articles", [])
+    }
+    assert l56_publication_times == {NOW-60_000}
+    assert l64_publication_times == l56_publication_times
+
+
 def test_full_pipeline_exposes_l56_to_l64_and_keeps_unknown_safe_state():
     from backend.learning.storm_genesis_consensus import run_full_genesis_evidence
     result = run_full_genesis_evidence({"observed_at_ms": NOW, "news_alert": _news_alert()})
