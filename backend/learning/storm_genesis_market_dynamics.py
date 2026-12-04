@@ -80,7 +80,7 @@ def train_previous_day_candle_rules(
             or min_samples < 3 or min_rule_samples < 1
             or not isinstance(bars, (list, tuple))):
         return {**_base(26, "partial", now), "reason": "historical_training_provenance_or_policy_missing"}
-    seen, normalized, rejected = set(), [], 0
+    seen, seen_evidence, normalized, rejected = set(), set(), [], 0
     for row in bars:
         if not isinstance(row, dict):
             rejected += 1
@@ -92,10 +92,11 @@ def train_previous_day_candle_rules(
                 or min(op, hi, lo, cl) <= 0 or hi < max(op, cl, lo)
                 or lo > min(op, cl, hi) or closed <= opened
                 or closed > cutoff or row_available < closed or row_available > cutoff
-                or opened in seen):
+                or opened in seen or evidence_id in seen_evidence):
             rejected += 1
             continue
         seen.add(opened)
+        seen_evidence.add(evidence_id)
         span = hi - lo
         body = abs(cl - op) / span if span > 0 else 0.0
         body_band = "small" if body < 0.25 else "medium" if body < 0.60 else "large"
@@ -234,6 +235,7 @@ def evaluate_previous_day_candle_learning(
         return {**_base(26, "invalid_data", now), "reason": "duplicate_trained_rule_id"}
     normalized = []
     seen = set()
+    seen_evidence = set()
     for row in bars:
         if not isinstance(row, dict):
             return {**_base(26, "invalid_data", now), "reason": "daily_bar_must_be_object"}
@@ -246,10 +248,11 @@ def evaluate_previous_day_candle_learning(
                 or min(op, hi, lo, cl) <= 0 or hi < max(op, cl, lo)
                 or lo > min(op, cl, hi) or closed <= opened
                 or closed > now or available < closed or available > now
-                or opened in seen):
+                or opened in seen or evidence_id in seen_evidence):
             return {**_base(26, "invalid_data", now),
                     "reason": "daily_ohlc_time_or_identity_invalid"}
         seen.add(opened)
+        seen_evidence.add(evidence_id)
         span = hi - lo
         normalized.append({
             "evidence_id": evidence_id, "open_time_ms": opened,

@@ -874,3 +874,44 @@ def test_lesson27_runner_forwards_historical_returns_and_policy():
     assert out["mode"] == "SHADOW_ONLY"
     assert out["genesis_score"] is None
     assert out["real_orders_enabled"] is False
+
+
+def test_lesson26_training_rejects_reused_evidence_identity():
+    from backend.learning.storm_genesis_market_dynamics import train_previous_day_candle_rules
+
+    history = {
+        "source_id": "archive",
+        "available_at_ms": NOW - 1,
+        "training_cutoff_time_ms": NOW - 100,
+        "bars": [
+            {"open_time_ms": NOW-5000, "close_time_ms": NOW-4000, "available_at_ms": NOW-4000,
+             "open": 100, "high": 103, "low": 99, "close": 102, "evidence_id": "same"},
+            {"open_time_ms": NOW-3000, "close_time_ms": NOW-2000, "available_at_ms": NOW-2000,
+             "open": 100, "high": 103, "low": 99, "close": 102, "evidence_id": "same"},
+        ],
+    }
+    out = train_previous_day_candle_rules(
+        history, observed_at_ms=NOW, policy={"min_samples": 3, "min_rule_samples": 1}
+    )
+    assert out["status"] == "insufficient_data"
+    assert out["accepted_samples"] == 1
+    assert out["rejected_samples"] == 1
+
+
+def test_lesson26_evaluation_rejects_reused_daily_evidence_identity():
+    daily = _daily()
+    second = dict(daily["bars"][0])
+    second.update({
+        "open_time_ms": NOW - 43_200_000,
+        "close_time_ms": NOW - 500,
+        "available_at_ms": NOW - 500,
+        "evidence_id": daily["bars"][0]["evidence_id"],
+    })
+    daily["bars"].append(second)
+    daily["available_at_ms"] = NOW - 500
+    daily["as_of_ms"] = NOW - 500
+    out = evaluate_previous_day_candle_learning(
+        _training(), daily, observed_at_ms=NOW
+    )
+    assert out["status"] == "invalid_data"
+    assert out["reason"] == "daily_ohlc_time_or_identity_invalid"
