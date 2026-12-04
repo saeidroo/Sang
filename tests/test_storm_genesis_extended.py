@@ -353,3 +353,35 @@ def test_lesson19_rejects_orderbook_level_quote_notional_overflow():
     assert out["buy_depth_status"] == "invalid_book"
     assert out["sell_depth_status"] == "invalid_book"
 
+
+
+def test_lesson16_rejects_malformed_asset_mapping_instead_of_silently_dropping_values():
+    event = {
+        "event_id": "event-malformed-assets", "source_id": "wire-a",
+        "source_group": "group-a", "asset_ids": ["BTC", " "],
+        "category": "macro_rate_decision", "impact_direction": "unknown",
+        "severity": 4, "published_at_ms": NOW-1000,
+        "available_at_ms": NOW-900, "event_time_ms": NOW+1000,
+    }
+    out = analyze_news_event_risk(
+        [event], observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert out["event_count"] == 0
+
+
+def test_lesson16_rejects_duplicate_asset_mapping_inside_one_event():
+    event = {
+        "event_id": "event-duplicate-assets", "source_id": "wire-a",
+        "source_group": "group-a", "asset_ids": ["BTC", "BTC"],
+        "category": "macro_rate_decision", "impact_direction": "unknown",
+        "severity": 4, "published_at_ms": NOW-1000,
+        "available_at_ms": NOW-900, "event_time_ms": NOW+1000,
+    }
+    out = analyze_news_event_risk(
+        [event], observed_at_ms=NOW, feed_metadata=_feed(), feed_complete=True
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
+    assert out["event_count"] == 0

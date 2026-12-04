@@ -138,14 +138,25 @@ def analyze_news_event_risk(
             rejected["malformed"] += 1
             continue
         event_id, source_id = _text(raw.get("event_id")), _text(raw.get("source_id"))
-        source_group, asset_ids = _text(raw.get("source_group")), _strings(raw.get("asset_ids"))
+        source_group = _text(raw.get("source_group"))
+        raw_asset_ids = raw.get("asset_ids")
+        asset_id_values = (
+            [_text(value) for value in raw_asset_ids]
+            if isinstance(raw_asset_ids, (list, tuple)) else None
+        )
+        asset_ids_valid = (
+            asset_id_values is not None and bool(asset_id_values)
+            and all(value is not None for value in asset_id_values)
+            and len(asset_id_values) == len(set(asset_id_values))
+        )
+        asset_ids = sorted(value for value in asset_id_values if value is not None) if asset_ids_valid else []
         category, direction = _text(raw.get("category")), raw.get("impact_direction")
         severity = _int(raw.get("severity"))
         published = _int(raw.get("published_at_ms"))
         available = _int(raw.get("available_at_ms"))
         event_time = _int(raw.get("event_time_ms"))
         if (event_id is None or source_id is None or source_group is None
-                or not asset_ids or category is None
+                or not asset_ids_valid or not asset_ids or category is None
                 or direction not in ("bullish", "bearish", "neutral", "unknown")
                 or severity is None or severity > 5
                 or published is None or available is None or event_time is None):
