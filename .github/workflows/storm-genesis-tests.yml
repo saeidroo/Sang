@@ -62,3 +62,33 @@ jobs:
           tests/test_storm_genesis_bybit_ingestion_integration.py
           tests/test_storm_genesis_bookdepth_bridge.py
           tests/test_tardis_book_snapshot_replay.py
+
+  package-zip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Verify packaged application ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY.zip"
+          test -s "$ARCHIVE"
+          python - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath
+          archive = "TradingSignalAIPro_V23.0.334_STORM_GENESIS_DATA_QUALITY.zip"
+          with zipfile.ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt ZIP member: {bad}")
+              unsafe = []
+              for item in z.infolist():
+                  path = PurePosixPath(item.filename)
+                  if path.is_absolute() or ".." in path.parts or (path.parts and ":" in path.parts[0]):
+                      unsafe.append(item.filename)
+              if unsafe:
+                  raise SystemExit(f"Unsafe ZIP paths: {unsafe[:10]}")
+              print("PACKAGE_ZIP_OK", len(z.infolist()), "entries")
+          PY

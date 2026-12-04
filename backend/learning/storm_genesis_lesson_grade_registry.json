@@ -6,6 +6,108 @@
   },
   "policy": "Only fully documented, defect-free, CI-verified lessons receive grades. Unfinished/bugged lessons are omitted, never treated as zero.",
   "lessons": {
+    "1": {
+      "lesson_id": 1,
+      "grade_0_to_10": 8,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-03",
+      "rubric": {
+        "instrument_identity_and_scope_contract": 2,
+        "orderbook_and_trade_microstructure_calculations": 2,
+        "fail_closed_edge_case_regressions": 2,
+        "foundation_genesis_ci_and_package_audit": 2,
+        "checksum_verified_real_microstructure_archive_replay": 0
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "47047208228",
+          "status": "success",
+          "tests_passed": 480,
+          "tests_skipped": 2,
+          "commit": "5847098f2c10ee67ff63baa49705de5f6600fe39"
+        },
+        "genesis": {
+          "run_id": "47047208159",
+          "status": "success",
+          "tests_passed": 691,
+          "tests_skipped": 24,
+          "commit": "5847098f2c10ee67ff63baa49705de5f6600fe39"
+        },
+        "zip_audit": {
+          "run_id": "47047208151",
+          "status": "success",
+          "commit": "5847098f2c10ee67ff63baa49705de5f6600fe39"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_01_MARKET_MICROSTRUCTURE_FA.md",
+        "backend/learning/storm_genesis_market_structure.py",
+        "tests/test_storm_genesis_market_structure.py",
+        "tests/test_storm_genesis_foundation.py",
+        ".github/workflows/storm-genesis-tests.yml"
+      ],
+      "grading_note": "Approved at 8/10 for implementation and audit quality. The analyzer enforces canonical instrument identity across Spot/derivatives/dated futures, validates order-book levels and freshness, computes spread/depth/imbalance/microprice and uses explicit quantity/contract semantics for quote notional. Trade batches require matching identity; stable trade IDs are deduplicated and conflicting IDs rejected. Thirty dedicated regression cases plus Foundation-to-market-structure routing checks pass in Genesis/Foundation CI. Two points are withheld because no dedicated checksum-verified real historical order-book/trade archive replay for this exact lesson is recorded and provider authenticity remains caller-declared. This grade is not market prediction or profitability.",
+      "non_blocking_limitations": [
+        "No dedicated checksum-verified real historical order-book and trade replay directly through analyze_market_structure is recorded.",
+        "Instrument identity agreement checks caller-declared metadata; it does not cryptographically authenticate the venue/provider.",
+        "The analyzer is descriptive evidence only; it does not vote directionally, rank Radar candidates or submit orders."
+      ]
+    },
+    "2": {
+      "lesson_id": 2,
+      "grade_0_to_10": 9,
+      "grade_status": "approved",
+      "information_complete": true,
+      "known_bug_count": 0,
+      "open_blocker_count": 0,
+      "verification_status": "passed",
+      "reviewed_at": "2026-12-03",
+      "rubric": {
+        "scope_and_formula_contract": 2,
+        "normalized_closed_bar_input_and_validation": 2,
+        "exact_geometry_and_boundary_regressions": 2,
+        "foundation_and_genesis_ci_verification": 2,
+        "direct_real_archive_candle_geometry_replay": 1
+      },
+      "verification_runs": {
+        "foundation": {
+          "run_id": "47047208228",
+          "status": "success",
+          "tests_passed": 480,
+          "tests_skipped": 2,
+          "commit": "5847098f2c10ee67ff63baa49705de5f6600fe39"
+        },
+        "genesis": {
+          "run_id": "47047208159",
+          "status": "success",
+          "tests_passed": 691,
+          "tests_skipped": 24,
+          "commit": "5847098f2c10ee67ff63baa49705de5f6600fe39"
+        },
+        "zip_audit": {
+          "run_id": "47047208151",
+          "status": "success",
+          "commit": "5847098f2c10ee67ff63baa49705de5f6600fe39"
+        }
+      },
+      "evidence_refs": [
+        "docs/storm_genesis/LESSON_02_CANDLE_GEOMETRY_FA.md",
+        "backend/learning/storm_genesis_foundation.py",
+        "tests/test_storm_genesis_foundation.py",
+        ".github/workflows/storm-genesis-foundation-tests.yml",
+        ".github/workflows/storm-genesis-tests.yml"
+      ],
+      "grading_note": "Approved at 9/10 for deterministic candle-geometry implementation and audit quality. The function consumes only normalized, closed OHLCV bars; verifies time/interval/gap metadata; computes bullish, bearish and doji geometry; returns null for mathematically undefined zero-range ratios; and rejects malformed/forged normalized evidence. Two new exact-formula and zero-range regression tests pass. One point is withheld because a dedicated checksum-verified archive replay through analyze_candles itself is not recorded. This grade is not price-direction accuracy, profitability or permission to trade.",
+      "non_blocking_limitations": [
+        "No dedicated checksum-verified historical archive replay directly invoking analyze_candles is recorded; historical normalizer/foundation coverage is separate.",
+        "Provider authenticity and live feed provenance are outside this lesson's calculation contract.",
+        "The lesson is descriptive candle geometry only; it is not a forecast or trade signal."
+      ]
+    },
     "3": {
       "lesson_id": 3,
       "grade_0_to_10": 10,
@@ -918,10 +1020,12 @@
     "fail_closed": "If a lesson claims approved but fails any eligibility requirement, exclude it and report a registry_integrity_error; do not silently include it."
   },
   "current_aggregate": {
-    "score_0_to_10": 9.07,
-    "approved_lesson_count": 14,
-    "excluded_ungraded_lesson_count": 50,
+    "score_0_to_10": 9,
+    "approved_lesson_count": 16,
+    "excluded_ungraded_lesson_count": 48,
     "eligible_lessons": [
+      "1",
+      "2",
       "3",
       "4",
       "5",
@@ -938,7 +1042,7 @@
       "28"
     ],
     "excluded_lessons": [],
-    "calculation": "round((10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9) / 14, 2) = 9.07",
-    "note": "Lessons 3 through 14 and lessons 27-28 are approved and verified. The remaining 50 curriculum lessons are ungraded and excluded, never treated as zero."
+    "calculation": "round((8 + 9 + 10 + 9 + 9 + 10 + 9 + 9 + 9 + 9 + 9 + 9 + 9 + 8 + 9 + 9) / 16, 2) = 9.00",
+    "note": "Lessons 1-14 and lessons 27-28 are approved and verified. The remaining 48 curriculum lessons are ungraded and excluded, never treated as zero."
   }
 }
