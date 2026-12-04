@@ -402,3 +402,33 @@ def test_lesson24_missing_outcome_dataset_is_partial_not_invalid_request():
     assert lesson24["validation_ready"] is False
     assert lesson24["calibration_activated"] is False
     assert lesson24["score"] is None
+
+
+def test_lesson23_unrequested_metrics_cannot_poison_requested_asset_identity():
+    rows = _onchain_observations()
+    unrelated = dict(rows[0])
+    unrelated.update({
+        "observation_id": "unrequested-other-asset",
+        "metric": "unrequested_metric",
+        "asset_id": "OTHER_COIN",
+        "chain_id": "other-chain",
+        "source_id": "unrelated-provider",
+    })
+    out = analyze_onchain_network_activity(
+        [unrelated, *rows], observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "available"
+    assert out["asset_id"] == "COIN"
+    assert out["chain_id"] == "chain-x"
+    assert out["source_ids"] == ["chain-indexer"]
+    assert out["rejected"]["unit_or_identity_mismatch"] == 0
+
+
+def test_lesson23_malformed_metric_identifier_is_rejected():
+    rows = _onchain_observations()
+    rows[0]["metric"] = ""
+    out = analyze_onchain_network_activity(
+        rows, observed_at_ms=NOW, policy=_onchain_policy()
+    )
+    assert out["status"] == "partial"
+    assert out["rejected"]["malformed"] == 1
