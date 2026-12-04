@@ -1,0 +1,32 @@
+name: Genesis Source Bundle
+
+on:
+  push:
+    branches:
+      - genesis/remove-engineering-score-20261204
+    paths:
+      - "backend/learning/storm_genesis_*.py"
+      - "tests/test_storm_genesis_*.py"
+      - ".github/workflows/genesis-source-bundle.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package Genesis source and regression tests
+        run: |
+          mkdir -p dist
+          zip -r dist/genesis-source-bundle.zip backend/learning tests .github/workflows/storm-genesis-tests.yml
+          sha256sum dist/genesis-source-bundle.zip > dist/genesis-source-bundle.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: genesis-source-bundle
+          path: |
+            dist/genesis-source-bundle.zip
+            dist/genesis-source-bundle.sha256
+          if-no-files-found: error
+          retention-days: 7
