@@ -402,3 +402,45 @@ def test_lesson24_missing_outcome_dataset_is_partial_not_invalid_request():
     assert lesson24["validation_ready"] is False
     assert lesson24["calibration_activated"] is False
     assert lesson24["score"] is None
+
+
+def test_lesson22_spot_venues_without_mark_index_remain_usable():
+    rows = _venues()
+    for row in rows:
+        row.pop("mark_price")
+        row.pop("index_price")
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "available"
+    assert out["stance"] == "supports"
+    assert out["integrity_state"] == "cross_venue_quotes_within_configured_limits"
+    assert out["mark_index_coverage"] == 0
+    assert out["mark_index_assessment"] == "not_provided"
+    assert out["mark_index_required"] is False
+
+
+def test_lesson22_can_explicitly_require_mark_index_coverage():
+    rows = _venues()
+    for row in rows:
+        row.pop("mark_price")
+        row.pop("index_price")
+    policy = _venue_policy()
+    policy["require_mark_index"] = True
+    out = analyze_cross_venue_integrity(rows, observed_at_ms=NOW, policy=policy)
+    assert out["status"] == "partial"
+    assert out["stance"] == "unknown"
+    assert out["integrity_state"] == "insufficient_required_mark_index_coverage"
+
+
+def test_lesson22_partial_optional_mark_index_does_not_block_spot_quotes():
+    rows = _venues()
+    rows[0].pop("mark_price")
+    rows[0].pop("index_price")
+    out = analyze_cross_venue_integrity(
+        rows, observed_at_ms=NOW, policy=_venue_policy()
+    )
+    assert out["status"] == "available"
+    assert out["stance"] == "supports"
+    assert out["mark_index_coverage"] == 1
+    assert out["mark_index_assessment"] == "partial"
