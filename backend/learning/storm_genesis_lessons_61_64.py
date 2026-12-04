@@ -72,14 +72,17 @@ def audit_news_feed_health(
         provider_ok = raw.get("provider_fetch_success") is True
         stale = raw.get("stale_fallback") is True or state == "stale_fallback"
         age = now - observed if observed is not None and observed <= now else None
+        source_id = _text(raw.get("source_id"))
+        source_group = _text(raw.get("source_group"))
         valid = (observed is not None and available is not None and observed <= now
                  and available <= now and available >= observed and age is not None
                  and age <= max_age and provider_ok and not stale
-                 and state in {"fresh", "cache_hit"})
+                 and state in {"fresh", "cache_hit"}
+                 and source_id is not None and source_group is not None)
         checked[key] = {"valid": valid, "cache_state": state,
                          "provider_fetch_success": provider_ok, "stale_fallback": stale,
-                         "age_ms": age, "source_id": _text(raw.get("source_id")),
-                         "source_group": _text(raw.get("source_group")),
+                         "age_ms": age, "source_id": source_id,
+                         "source_group": source_group,
                          "observed_at_ms": observed, "available_at_ms": available,
                          "error_code": _text(raw.get("error_code"))}
         if not valid:
@@ -103,7 +106,7 @@ def audit_article_lifecycle(
     if now is None or not isinstance(articles, (list, tuple)):
         return {**_base(62, "invalid_request", now), "reason": "articles_and_time_required"}
     seen: dict[str, dict] = {}
-    malformed, conflicts, coverage_missing = [], [], []
+    malformed, conflicts, coverage_missing, duplicates = [], [], [], []
     supported = False
     for row in articles:
         if not isinstance(row, dict):
@@ -130,9 +133,12 @@ def audit_article_lifecycle(
                 "updated_at_ms": updated_at,
                 "source_id": _text(row.get("source_id"))}
         previous = seen.get(article_id)
-        if previous is not None and previous != item:
-            conflicts.append(article_id)
-        seen[article_id] = item
+        if previous is not None:
+            duplicates.append(article_id)
+            if previous != item:
+                conflicts.append(article_id)
+        else:
+            seen[article_id] = item
     ids = set(seen)
     for item in seen.values():
         parent = item["supersedes_article_id"] or item["retracts_article_id"]
@@ -150,7 +156,7 @@ def audit_article_lifecycle(
                 break
     if not supported:
         status, reason = "partial", "SOURCE_DOES_NOT_EXPOSE_CORRECTION_OR_RETRACTION_METADATA"
-    elif malformed or conflicts or coverage_missing:
+    elif malformed or conflicts or coverage_missing or duplicates:
         status, reason = "partial", "ARTICLE_LIFECYCLE_METADATA_INCOMPLETE_OR_CONFLICTED"
     else:
         status, reason = "available", None
@@ -159,10 +165,12 @@ def audit_article_lifecycle(
             "source_ids": source_ids, "evidence_ids": ["news-lifecycle:" + _digest(list(seen.values()))] if seen else [],
             "articles": sorted(seen.values(), key=lambda x: x["article_id"]),
             "correction_metadata_supported": supported,
-            "lifecycle_coverage_complete": bool(seen) and not coverage_missing and not malformed and not conflicts,
+            "lifecycle_coverage_complete": (bool(seen) and not coverage_missing and not malformed
+                                           and not conflicts and not duplicates),
             "articles_missing_lifecycle_metadata": sorted(set(coverage_missing)),
             "malformed": sorted(set(malformed)),
-            "conflicting_article_ids": sorted(set(conflicts)), "reason": reason,
+            "conflicting_article_ids": sorted(set(conflicts)),
+            "duplicate_article_ids": sorted(set(duplicates)), "reason": reason,
             "retracted_articles_are_not_reactivated_by_old_rss_copies": True}
 
 
@@ -182,6 +190,8 @@ def build_point_in_time_news_snapshot(
     future_snapshot = snapshot_at > cutoff or available_at > cutoff
     stale_snapshot = cutoff - snapshot_at > max_age if snapshot_at <= cutoff else True
     eligible, rejected = [], []
+    seen_article_ids, seen_evidence_ids = set(), set()
+    duplicate_article_ids, duplicate_evidence_ids = set(), set()
     for article in articles:
         if not isinstance(article, dict):
             rejected.append("malformed_article"); continue
@@ -194,6 +204,19 @@ def build_point_in_time_news_snapshot(
             rejected.append("missing_article_point_in_time_fields"); continue
         if published > cutoff or observed > cutoff or available > cutoff or available < observed:
             rejected.append("article_not_available_at_decision_time"); continue
+        duplicate_row = False
+        if aid in seen_article_ids:
+            duplicate_article_ids.add(aid)
+            rejected.append("duplicate_article_id")
+            duplicate_row = True
+        if evidence in seen_evidence_ids:
+            duplicate_evidence_ids.add(evidence)
+            rejected.append("duplicate_evidence_id")
+            duplicate_row = True
+        if duplicate_row:
+            continue
+        seen_article_ids.add(aid)
+        seen_evidence_ids.add(evidence)
         eligible.append({"article_id": aid, "published_at_ms": published,
                          "observed_at_ms": observed, "available_at_ms": available,
                          "evidence_id": evidence})
@@ -201,7 +224,9 @@ def build_point_in_time_news_snapshot(
     digest = _digest({"snapshot_at_ms": snapshot_at, "available_at_ms": available_at,
                       "decision_time_ms": cutoff, "articles": canonical})
     coverage_declared = news_feed.get("coverage_complete") is True
-    ok = not future_snapshot and not stale_snapshot and (bool(canonical) or coverage_declared) and not rejected
+    ok = (not future_snapshot and not stale_snapshot
+          and (bool(canonical) or coverage_declared) and not rejected
+          and not duplicate_article_ids and not duplicate_evidence_ids)
     feed_sources = news_feed.get("feeds", {})
     feed_source_ids = set()
     if isinstance(feed_sources, dict):
@@ -218,7 +243,10 @@ def build_point_in_time_news_snapshot(
             "source_available_at_ms": available_at,
             "decision_time_ms": cutoff, "snapshot_age_ms": max(0, cutoff-snapshot_at),
             "snapshot_digest_sha256": digest, "eligible_articles": canonical,
-            "rejected": rejected, "future_snapshot": future_snapshot,
+            "rejected": rejected,
+            "duplicate_article_ids": sorted(duplicate_article_ids),
+            "duplicate_evidence_ids": sorted(duplicate_evidence_ids),
+            "future_snapshot": future_snapshot,
             "stale_snapshot": stale_snapshot, "coverage_declared_complete": coverage_declared,
             "no_lookahead_verified": ok}
 
